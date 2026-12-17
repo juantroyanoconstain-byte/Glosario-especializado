@@ -1,0 +1,172 @@
+/**
+ * Copias de prueba generadas al vuelo, con datos CLARAMENTE FICTICIOS: palabras inventadas,
+ * «Autor Sintético n», «Obra Sintética n», dominios .invalid. Nunca se usan como contenido real.
+ */
+import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../../src/datos/copias'
+import type { Autor, Datos, Definicion, Obra, Termino } from '../../src/dominio/tipos'
+
+const T0 = Date.UTC(2026, 0, 1)
+
+function crearMarcaTiempo() {
+  let n = 0
+  return () => {
+    const t = T0 + n++
+    return { creadoEn: t, actualizadoEn: t, borradoEn: null }
+  }
+}
+
+/** Generador pseudoaleatorio con semilla: los datos son siempre los mismos. */
+function azar(semilla: number): () => number {
+  let s = semilla
+  return () => {
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const SILABAS = ['ba', 'ce', 'di', 'fo', 'gu', 'la', 'me', 'ni', 'po', 'ru', 'sa', 'te', 'vi', 'zo', 'cha', 'lli']
+
+function definicionBase(id: string, terminoId: string, obraId: string, cita: string, localizacion: string): Definicion {
+  return {
+    id,
+    terminoId,
+    acepcion: '',
+    obraId,
+    edicionId: null,
+    cita,
+    textoOriginal: '',
+    localizacion,
+    pagina: '',
+    fecha: null,
+    clase: 'sin',
+    url: '',
+    fechaConsulta: '2026-01-01',
+    tomadaDe: '',
+    estado: 'sin-verificar',
+    fechaVerificacion: '',
+    cotejadaCon: '',
+    notaVerificacion: '',
+    miNota: '',
+    preferida: false,
+    creadoEn: 0,
+    actualizadoEn: 0,
+    borradoEn: null,
+  }
+}
+
+function copia(datos: Datos): string {
+  const c: Copia = {
+    formato: FORMATO,
+    schemaVersion: VERSION_ESQUEMA,
+    exportedAt: new Date(T0).toISOString(),
+    appVersion: 'pruebas',
+    recuentos: recuentosDe(datos),
+    listas: null,
+    datos,
+  }
+  return textoCopia(c)
+}
+
+/**
+ * Una definición documentada (ficticia) por cada término indicado y, aparte, definiciones en borrador
+ * (sin localización) para los términos de `borradores`.
+ */
+export function copiaConTerminos(nombres: string[], borradores: string[] = []): string {
+  const tiempo = crearMarcaTiempo()
+  const autor: Autor = { id: 'prueba-autor', nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Teólogo/a'], notaFechas: '', ...tiempo() }
+  const obra: Obra = {
+    id: 'prueba-obra',
+    titulo: 'Tratado Inventado de Pruebas',
+    autorId: autor.id,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: 'https://ejemplo.invalid/tratado',
+    ...tiempo(),
+  }
+  const terminos: Termino[] = []
+  const definiciones: Definicion[] = []
+  ;[...nombres, ...borradores].forEach((nombre, i) => {
+    const t: Termino = { id: `prueba-termino-${i}`, nombre, variantes: [], ...tiempo() }
+    terminos.push(t)
+    const documentada = i < nombres.length
+    definiciones.push({
+      ...definicionBase(`prueba-definicion-${i}`, t.id, obra.id, 'Cita inventada para las pruebas.', documentada ? `cap. ${i + 1}` : ''),
+      ...tiempo(),
+    })
+  })
+  return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
+}
+
+/** Muchas definiciones sintéticas para medir la búsqueda (criterio 5). */
+export function copiaSintetica(nDefiniciones: number): string {
+  const r = azar(20261217)
+  const tiempo = crearMarcaTiempo()
+  const palabra = () =>
+    Array.from({ length: 2 + Math.floor(r() * 3) }, () => SILABAS[Math.floor(r() * SILABAS.length)] ?? 'ba').join('')
+  const nTerminos = Math.max(1, Math.ceil(nDefiniciones / 10))
+  const terminos: Termino[] = []
+  const usados = new Set<string>()
+  while (terminos.length < nTerminos) {
+    const nombre = palabra()
+    if (usados.has(nombre)) continue
+    usados.add(nombre)
+    terminos.push({ id: `sint-t-${terminos.length}`, nombre, variantes: [], ...tiempo() })
+  }
+  const autores: Autor[] = Array.from({ length: 100 }, (_, i) => ({
+    id: `sint-a-${i}`,
+    nombre: `Autor Sintético ${i + 1}`,
+    clase: 'persona',
+    tipos: [i % 3 === 0 ? 'Teólogo/a' : 'Santo/a'],
+    notaFechas: '',
+    ...tiempo(),
+  }))
+  const obras: Obra[] = Array.from({ length: 300 }, (_, i) => ({
+    id: `sint-o-${i}`,
+    titulo: `Obra Sintética ${i + 1}`,
+    autorId: autores[i % autores.length]?.id ?? null,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1000 + i },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: `https://ejemplo.invalid/obra-${i + 1}`,
+    ...tiempo(),
+  }))
+  const definiciones: Definicion[] = Array.from({ length: nDefiniciones }, (_, i) => {
+    const cita = `Cita sintética ${i + 1}: ${Array.from({ length: 12 }, palabra).join(' ')}.`
+    return {
+      ...definicionBase(`sint-d-${i}`, terminos[i % nTerminos]?.id ?? '', obras[i % obras.length]?.id ?? '', cita, `cap. ${1 + (i % 40)}`),
+      ...tiempo(),
+    }
+  })
+  return copia({ terminos, autores, obras, ediciones: [], definiciones, marcas: [] })
+}
+
+/** Palabras que seguro aparecen en los datos sintéticos, para las búsquedas de la prueba de rendimiento. */
+export function consultasSinteticas(texto: string, cuantas: number): string[] {
+  const c = JSON.parse(texto) as Copia
+  const consultas: string[] = []
+  const terminos = c.datos.terminos.map((t) => t.nombre)
+  for (let i = 0; consultas.length < cuantas; i++) {
+    const t = terminos[(i * 37) % terminos.length] ?? 'ba'
+    switch (i % 4) {
+      case 0:
+        consultas.push(t) // un término entero
+        break
+      case 1:
+        consultas.push(t.slice(0, 3)) // prefijo corto: muchas coincidencias
+        break
+      case 2:
+        consultas.push(`autor sintético ${1 + ((i * 7) % 100)}`)
+        break
+      default:
+        consultas.push(`${t} obra`)
+    }
+  }
+  return consultas
+}
