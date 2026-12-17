@@ -5,9 +5,10 @@ import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion } from '../../dominio/tipo
 import { autorDe, edicionDe, fechaEfectiva, obraDe, urlEfectiva } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
-import { indice } from '../consultas'
+import { indice, slugDe } from '../consultas'
 import { h, type Hijo } from '../h'
 import { enlace } from '../rutas'
+import { abrirCompartir } from './compartir'
 
 function fila(nombre: string, ...valor: Hijo[]): HTMLElement[] {
   const vacio = valor.every((v) => v === '' || v === null || v === undefined || v === false)
@@ -34,13 +35,15 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
     { class: 'fuente' },
     fila(
       'Autor',
-      autor ? autor.nombre : '',
+      autor ? h('a', { href: enlace({ vista: 'autor', id: autor.id }) }, autor.nombre) : '',
       autor && autor.tipos.length ? ` (${autor.tipos.join(', ')})` : '',
     ),
     fila('Obra', obra ? h('cite', null, obra.titulo) : '', obra?.tipoDocumento ? ` — ${obra.tipoDocumento}` : ''),
     fila(
       'Promulgado por',
-      promulgador && promulgador.borradoEn === null ? promulgador.nombre : '',
+      promulgador && promulgador.borradoEn === null
+        ? h('a', { href: enlace({ vista: 'autor', id: promulgador.id }) }, promulgador.nombre)
+        : '',
     ),
     fila('Fecha', fechaLarga(fecha), d.fecha ? ' (propia de esta cita)' : obra?.notaFecha ? ` — ${obra.notaFecha}` : ''),
     fila('Localización', d.localizacion),
@@ -94,6 +97,8 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
 export interface OpcionesTarjeta {
   /** Muestra el término encima de la cita (en listas de varios términos). */
   conTermino?: boolean
+  /** Muestra la fuente completa desplegada (al elegir un autor). */
+  abierta?: boolean
   acciones?: Hijo[]
 }
 
@@ -104,7 +109,9 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
   return h(
     'article',
     { class: `tarjeta${d.preferida ? ' preferida' : ''}`, 'data-definicion': d.id },
-    op.conTermino && termino ? h('p', { class: 'tarjeta-termino' }, termino.nombre) : '',
+    op.conTermino && termino
+      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre))
+      : '',
     h(
       'div',
       { class: 'etiquetas' },
@@ -115,11 +122,12 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
     ),
     h('blockquote', { class: 'cita' }, entrecomillar(d.cita)),
     h('p', { class: 'referencia' }, '— ', referenciaBreve(d, f)),
-    h('details', { class: 'detalles-fuente' }, h('summary', null, 'Ver fuente completa'), fuenteCompleta(d, repo)),
+    h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', null, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(
       'div',
       { class: 'acciones' },
       op.acciones ?? '',
+      h('button', { type: 'button', class: 'boton compartir', onclick: () => abrirCompartir(d, repo) }, 'Copiar o compartir'),
       h('a', { class: 'boton', href: enlace({ vista: 'definicion', id: d.id }) }, 'Editar'),
       h(
         'button',

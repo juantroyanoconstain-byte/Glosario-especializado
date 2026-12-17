@@ -30,7 +30,14 @@ export function vistaBorradores(ctx: Contexto): Vista {
               return h(
                 'li',
                 { class: 'item-borrador', 'data-definicion': d.id },
-                h('p', { class: 'borrador-termino' }, h('span', { class: 'etiqueta pendiente' }, 'Borrador'), ' ', t?.nombre ?? ''),
+                h(
+                  'p',
+                  { class: 'borrador-termino' },
+                  h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
+                  ' ',
+                  t?.nombre ?? '',
+                  t && !ind.documentadasPor.has(t.id) ? [' ', h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas')] : '',
+                ),
                 h('p', { class: 'cita-breve' }, d.cita ? entrecomillar(d.cita) : '(sin cita)'),
                 t && !ind.documentadasPor.has(t.id)
                   ? h('p', { class: 'ayuda' }, `«${t.nombre}» no sale en el índice A–Z hasta que tenga al menos una definición documentada.`)
@@ -60,8 +67,8 @@ export function vistaBorradores(ctx: Contexto): Vista {
         ? h(
             'section',
             { class: 'sin-definiciones' },
-            h('h2', null, 'Términos sin ninguna definición'),
-            h('p', { class: 'ayuda' }, 'No aparecen en el índice A–Z hasta tener al menos una definición documentada.'),
+            h('h2', null, 'Términos sin definiciones documentadas'),
+            h('p', { class: 'ayuda' }, 'Aún no tienen ninguna definición, ni siquiera en borrador. No aparecen en el índice A–Z hasta tener al menos una definición documentada.'),
             h(
               'ul',
               { class: 'lista-sin-definiciones' },
@@ -69,7 +76,13 @@ export function vistaBorradores(ctx: Contexto): Vista {
                 h(
                   'li',
                   null,
-                  h('a', { href: enlace({ vista: 'termino', slug: slugDe(t, repo) }) }, t.nombre),
+                  h(
+                    'span',
+                    { class: 'termino-pendiente' },
+                    h('a', { href: enlace({ vista: 'termino', slug: slugDe(t, repo) }) }, t.nombre),
+                    ' ',
+                    h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas'),
+                  ),
                   h('a', { class: 'boton', href: enlace({ vista: 'nueva', terminoId: t.id }) }, 'Añadir definición'),
                 ),
               ),

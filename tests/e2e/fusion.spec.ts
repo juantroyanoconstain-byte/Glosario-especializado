@@ -60,6 +60,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     // Sin definiciones, el término sale aparte en «Borradores».
     await page.goto('#/borradores')
     await expect(page.locator('.sin-definiciones')).toContainText(FICTICIA.termino)
+    await expect(page.locator('.sin-definiciones')).toContainText('sin definiciones documentadas')
     await vaciarPapelera(page)
     await importarFusionando(page, antigua)
     await page.goto(`#/termino/${SLUG}`)

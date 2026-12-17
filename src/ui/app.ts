@@ -4,6 +4,7 @@ import { cuentaPendientes, indice } from './consultas'
 import { h, vaciarYPoner } from './h'
 import { enlace, leerRuta, type Ruta } from './rutas'
 import { vistaAjustes } from './vistas/ajustes'
+import { vistaAutor } from './vistas/autor'
 import { vistaBorradores } from './vistas/borradores'
 import { vistaEditar } from './vistas/editar'
 import { vistaFormulario } from './vistas/formulario'
@@ -17,7 +18,7 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'inicio':
       return vistaInicio(ctx)
     case 'termino':
-      return vistaTermino(ctx, ruta.slug)
+      return vistaTermino(ctx, ruta.slug, ruta.autor)
     case 'nueva':
       return vistaFormulario(ctx, null, ruta.terminoId)
     case 'definicion':
@@ -31,6 +32,7 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'editar':
       return vistaEditar(ctx, ruta.tabla, ruta.id)
     case 'autor':
+      return vistaAutor(ctx, ruta.id)
     case 'instalar':
     case 'no-encontrada':
       return vistaNoEncontrada()

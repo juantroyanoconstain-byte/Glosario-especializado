@@ -326,6 +326,102 @@ button.boton {
   padding: 1rem 0;
 }
 
+/* --- Búsqueda ----------------------------------------------------------- */
+
+.busqueda {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.busqueda label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.entrada-busqueda {
+  width: 100%;
+  font: inherit;
+  font-size: max(16px, 1.05rem);
+  color: var(--texto);
+  background: var(--superficie);
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 0.65rem 0.8rem;
+  min-height: 48px;
+}
+
+.entrada-busqueda:focus-visible {
+  border-color: var(--foco);
+}
+
+.estado-busqueda {
+  color: var(--suave);
+  font-size: 0.92rem;
+  min-height: 1.4em;
+  margin: 0.35rem 0 0;
+}
+
+.grupo-resultados h2 {
+  border-bottom: 1px solid var(--borde);
+  padding-bottom: 0.25rem;
+}
+
+.lista-resultados {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.lista-resultados li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.lista-resultados a {
+  display: block;
+  flex: 1;
+  padding: 0.7rem 0;
+  min-height: 44px;
+}
+
+.resultado-definicion a,
+.resultado-autor a,
+.resultado-borrador a {
+  text-decoration: none;
+  color: var(--texto);
+}
+
+.resultado-termino {
+  font-weight: 700;
+  color: var(--acento);
+}
+
+.resultado-definicion .resultado-termino,
+.resultado-autor .resultado-termino,
+.resultado-cita,
+.resultado-referencia {
+  display: block;
+}
+
+.resultado-cita {
+  font-family: var(--fuente-cita);
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.resultado-referencia {
+  color: var(--suave);
+  font-size: 0.92rem;
+}
+
 /* --- Tarjetas de definición -------------------------------------------- */
 
 .lista-definiciones {
@@ -384,6 +480,12 @@ button.boton {
   color: var(--atencion);
   border-color: var(--atencion);
   font-weight: 600;
+}
+
+.etiqueta.sin-documentar {
+  color: var(--atencion);
+  border-style: dashed;
+  border-color: var(--atencion);
 }
 
 .cita {
@@ -459,6 +561,112 @@ details.mas summary,
   background: var(--atencion-suave);
   border-radius: var(--radio);
   padding: 0.75rem 1rem;
+}
+
+/* --- Ficha del término y página de autor ------------------------------ */
+
+.selector-titulo {
+  font-weight: 700;
+  margin: 1rem 0 0.4rem;
+}
+
+.chips {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--acento);
+  background: var(--superficie);
+  color: var(--acento);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.chip[aria-current='true'] {
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-weight: 600;
+}
+
+.controles-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.controles-lista > .campo-filtro {
+  flex: 1 1 16rem;
+}
+
+.campo-filtro label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.filtros {
+  flex: 1 1 100%;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0 1rem;
+}
+
+.filtros > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--acento);
+}
+
+.filtros[open] {
+  padding-bottom: 1rem;
+}
+
+.campos-filtro {
+  display: grid;
+  gap: 0.5rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  margin-bottom: 0.75rem;
+}
+
+.estado-lista {
+  color: var(--suave);
+  margin: 0 0 0.5rem;
+}
+
+.estado-lista:empty {
+  display: none;
+}
+
+.nota-fechas {
+  color: var(--suave);
+}
+
+.vista-autor .etiquetas {
+  margin-top: -0.25rem;
+}
+
+.lista-documentos {
+  padding-left: 1.25rem;
+}
+
+.documento-promulgado {
+  margin-bottom: 0.75rem;
 }
 
 /* --- Formularios ------------------------------------------------------- */
@@ -795,3 +1003,58 @@ body:has(.acciones-formulario) .avisos {
   padding: 2rem 0;
 }
 
+
+/* --- Copiar o compartir ------------------------------------------------- */
+
+.dialogo-compartir {
+  width: min(36rem, calc(100% - 2rem));
+}
+
+.formato-cita {
+  border: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+}
+
+.formato-cita legend {
+  font-weight: 600;
+  padding: 0;
+}
+
+.formato-cita .opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.35rem 0;
+}
+
+.formato-cita input {
+  margin-top: 0.3rem;
+}
+
+.formato-cita strong,
+.formato-cita .ayuda {
+  display: block;
+  margin: 0;
+}
+
+.vista-previa {
+  font-family: var(--fuente);
+  font-style: normal;
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+  max-height: 40vh;
+  overflow: auto;
+  user-select: text;
+}
+
+.mensaje-compartir:empty {
+  display: none;
+}

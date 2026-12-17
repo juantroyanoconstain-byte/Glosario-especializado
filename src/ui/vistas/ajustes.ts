@@ -5,6 +5,7 @@ import { recuentos } from '../../datos/estado'
 import { AJUSTE, type InformeImportacion } from '../../datos/repositorio'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
+import { botonCargarEjemplos, TEXTO_EJEMPLOS } from '../componentes/ejemplos'
 import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
@@ -274,6 +275,13 @@ export function vistaAjustes(ctx: Contexto): Vista {
       ),
       h('section', { class: 'bloque' }, h('h2', null, 'Papelera'), zonaPapelera),
       h('section', { class: 'bloque' }, h('h2', null, 'Posibles duplicados'), zonaDuplicados),
+      h(
+        'section',
+        { class: 'bloque ejemplos' },
+        h('h2', null, 'Ejemplos'),
+        h('p', { class: 'ayuda' }, TEXTO_EJEMPLOS),
+        h('div', { class: 'acciones' }, botonCargarEjemplos(repo)),
+      ),
       h('section', { class: 'bloque' }, h('h2', null, 'Acerca de'), zonaAcerca),
     ),
   }

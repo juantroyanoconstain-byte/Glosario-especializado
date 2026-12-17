@@ -1,0 +1,148 @@
+// Búsqueda (criterio 5). Los términos de prueba son palabras sueltas y las citas, claramente inventadas.
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, it } from 'vitest'
+import { crearBuscador, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
+import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
+import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { Repositorio } from '../../src/datos/repositorio'
+import { buscar } from '../../src/ui/busqueda'
+import { definicionVacia } from './ayudas'
+
+const termino = (id: string, nombre: string, variantes = ''): DocumentoBusqueda => ({
+  id: `t:${id}`,
+  tipo: 'termino',
+  refId: id,
+  termino: nombre,
+  variantes,
+})
+
+const DOCUMENTOS: DocumentoBusqueda[] = [
+  termino('obediencia', 'obediencia', 'oboedientia'),
+  termino('oracion', 'oración'),
+  termino('pinguino', 'pingüino'),
+  termino('anio', 'año'),
+  termino('gracia', 'gracia'),
+  { id: 'a:tomas', tipo: 'autor', refId: 'tomas', autor: 'Santo Tomás de Aquino' },
+  {
+    id: 'd:1',
+    tipo: 'definicion',
+    refId: 'def-tomas',
+    termino: 'obediencia',
+    autor: 'Santo Tomás de Aquino',
+    obra: 'Obra Inventada',
+    cita: 'Cita inventada para las pruebas.',
+  },
+  {
+    id: 'd:2',
+    tipo: 'definicion',
+    refId: 'def-otro',
+    termino: 'obediencia',
+    autor: 'Autor Ficticio',
+    obra: 'Tratado Inventado de Pruebas',
+    cita: 'Otra cita inventada que menciona la gracia.',
+  },
+]
+
+const buscador = crearBuscador(DOCUMENTOS)
+const ids = (consulta: string) => buscador.buscar(consulta).map((c) => c.refId)
+
+describe('Buscador', () => {
+  it('«OBEDIENCIA» y «obediéncia» encuentran «obediencia» (primero, por el peso del término)', () => {
+    expect(ids('OBEDIENCIA')[0]).toBe('obediencia')
+    expect(ids('obediéncia')[0]).toBe('obediencia')
+  })
+
+  it('«aquino» encuentra a santo Tomás (como autor y en su definición)', () => {
+    expect(ids('aquino')).toEqual(expect.arrayContaining(['tomas', 'def-tomas']))
+    expect(ids('aquino')).not.toContain('def-otro')
+  })
+
+  it('«oracion» encuentra «oración»', () => {
+    expect(ids('oracion')).toContain('oracion')
+  })
+
+  it('«pingüino» se pliega a «pinguino» y lo encuentran las dos grafías', () => {
+    expect(procesarPalabra('pingüino')).toBe('pinguino')
+    expect(ids('pinguino')).toContain('pinguino')
+    expect(ids('pingüino')).toContain('pinguino')
+  })
+
+  it('«ano» no devuelve «año» (la ñ se conserva), pero «año» sí', () => {
+    expect(procesarPalabra('AÑO')).toBe('año')
+    expect(ids('ano')).not.toContain('anio')
+    expect(ids('año')).toContain('anio')
+  })
+
+  it('busca por prefijo mientras escribes', () => {
+    expect(ids('obedi')).toContain('obediencia')
+    expect(ids('ora')).toContain('oracion')
+  })
+
+  it('tolera erratas solo en palabras de 5 letras o más', () => {
+    expect(ids('obedencia')).toContain('obediencia')
+    expect(ids('aqino')).toContain('tomas')
+    expect(ids('ana')).toEqual([])
+  })
+
+  it('el término pesa más que la cita', () => {
+    const r = ids('gracia')
+    expect(r).toEqual(['gracia', 'def-otro'])
+  })
+
+  it('exige todas las palabras: «obediencia aquino» solo encuentra la de santo Tomás', () => {
+    expect(ids('obediencia aquino')).toEqual(['def-tomas'])
+  })
+
+  it('encuentra variantes y no devuelve nada con la consulta vacía', () => {
+    expect(ids('oboedientia')).toContain('obediencia')
+    expect(ids('   ')).toEqual([])
+  })
+})
+
+describe('Buscar en los datos de la app', () => {
+  let abiertos: Repositorio[] = []
+  let n = 0
+  afterEach(() => {
+    for (const r of abiertos) r.cerrar()
+    abiertos = []
+  })
+  const abrir = async () => {
+    const r = await Repositorio.abrir(`busqueda-${Date.now()}-${n++}`)
+    abiertos.push(r)
+    return r
+  }
+
+  it('con los ejemplos: «aquino» encuentra a santo Tomás y su definición; «catecismo», la del Catecismo', async () => {
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    const r = buscar(repo, 'aquino')
+    expect(r.autores.elementos.map((a) => a.id)).toEqual([ID_EJEMPLOS.tomas])
+    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defTomas])
+    expect(buscar(repo, 'catecismo').definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defCatecismo])
+    expect(buscar(repo, 'OBEDIENCIA').terminos.elementos.map((t) => t.nombre)).toEqual(['obediencia'])
+  })
+
+  it('los borradores salen aparte, también el término sin definiciones documentadas', async () => {
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    await repo.modificar((e, reloj) => {
+      const t = guardarTerminoEn(e, null, { nombre: 'humildad', variantes: [] }, reloj)
+      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Cita inventada en borrador.' }, reloj)
+    })
+    const r = buscar(repo, 'humildad')
+    expect(r.terminos.total).toBe(0)
+    // La cita de san Benito contiene «humildad»: también se busca en las citas.
+    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defBenito])
+    expect(r.borradores.elementos.map((b) => b.tipo).sort()).toEqual(['definicion', 'termino'])
+    // Las documentadas no se mezclan con los borradores.
+    expect(buscar(repo, 'inventada').borradores.total).toBe(1)
+    expect(buscar(repo, 'inventada').definiciones.total).toBe(0)
+  })
+
+  it('el índice se actualiza al cambiar los datos', async () => {
+    const repo = await abrir()
+    expect(buscar(repo, 'obediencia').total).toBe(0)
+    await repo.cargarEjemplos()
+    expect(buscar(repo, 'obediencia').terminos.total).toBe(1)
+  })
+})

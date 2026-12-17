@@ -24,6 +24,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(borrador).toContainText('término solo en borrador')
     await expect(borrador).toContainText('Falta la localización exacta')
     await expect(borrador).toContainText('no sale en el índice A–Z')
+    await expect(borrador.locator('.etiqueta.sin-documentar')).toHaveText('sin definiciones documentadas')
     // Cada cosa pendiente cuenta una sola vez.
     await expect(page.getByRole('navigation').getByRole('link', { name: /Borradores\s*\(1\)/ })).toBeVisible()
     await expect(page.locator('.sin-definiciones')).toHaveCount(0)
