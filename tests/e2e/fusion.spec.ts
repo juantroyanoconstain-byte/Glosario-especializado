@@ -1,0 +1,88 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import {
+  borrarDefinicionDe,
+  crearDocumentada,
+  descargarCopia,
+  editarCitaDe,
+  FICTICIA,
+  importarFusionando,
+  SLUG,
+  vaciarPapelera,
+} from './ayudas'
+
+/** Dos «dispositivos»: dos contextos del navegador con almacenamiento separado. */
+async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
+  const ca = await browser.newContext()
+  const cb = await browser.newContext()
+  return {
+    a: await ca.newPage(),
+    b: await cb.newPage(),
+    cerrar: async () => {
+      await ca.close()
+      await cb.close()
+    },
+  }
+}
+
+const copiaDe = async (page: Page) => (await descargarCopia(page)).texto
+
+test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => {
+  test('si borro en A y después edito en B, se conserva la edición', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a)
+    await importarFusionando(b, await copiaDe(a))
+    await borrarDefinicionDe(a, SLUG)
+    await editarCitaDe(b, SLUG, 'Cita corregida en B.')
+    await importarFusionando(a, await copiaDe(b))
+    await a.goto(`#/termino/${SLUG}`)
+    await expect(a.locator('.tarjeta blockquote.cita')).toHaveText('«Cita corregida en B.»')
+    await cerrar()
+  })
+
+  test('si edito en A y después borro en B, queda borrado', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a)
+    await importarFusionando(b, await copiaDe(a))
+    await editarCitaDe(a, SLUG, 'Cita corregida en A.')
+    await borrarDefinicionDe(b, SLUG)
+    await importarFusionando(a, await copiaDe(b))
+    await a.goto(`#/termino/${SLUG}`)
+    await expect(a.locator('.tarjeta')).toHaveCount(0)
+    await a.goto('#/papelera')
+    await expect(a.locator('.lista-papelera')).toContainText(FICTICIA.termino)
+    await cerrar()
+  })
+
+  test('vaciar la papelera y fusionar una copia antigua no resucita nada', async ({ page }) => {
+    await crearDocumentada(page)
+    const antigua = await copiaDe(page)
+    await borrarDefinicionDe(page, SLUG)
+    // Sin definiciones, el término sale aparte en «Borradores».
+    await page.goto('#/borradores')
+    await expect(page.locator('.sin-definiciones')).toContainText(FICTICIA.termino)
+    await vaciarPapelera(page)
+    await importarFusionando(page, antigua)
+    await page.goto(`#/termino/${SLUG}`)
+    await expect(page.locator('.tarjeta')).toHaveCount(0)
+    await page.goto('#/papelera')
+    await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos')).toHaveCount(0)
+  })
+
+  test('un mismo término creado en dos dispositivos aparece como posible duplicado', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a)
+    await crearDocumentada(b)
+    await importarFusionando(b, await copiaDe(a))
+    await expect(b.locator('.informe')).toContainText('posibles duplicados')
+    await expect(b.locator('.duplicados')).toContainText(`«${FICTICIA.termino}», «${FICTICIA.termino}»`)
+    // Los dos siguen accesibles: cada uno con su propio enlace.
+    await b.goto('#/')
+    const enlaces = b.locator('.lista-terminos a', { hasText: FICTICIA.termino })
+    await expect(enlaces).toHaveCount(2)
+    const destinos = await enlaces.evaluateAll((els) => els.map((e) => e.getAttribute('href')))
+    expect(new Set(destinos).size).toBe(2)
+    await cerrar()
+  })
+})

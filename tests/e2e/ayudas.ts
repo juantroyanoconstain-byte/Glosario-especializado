@@ -1,0 +1,131 @@
+/**
+ * Ayudas para las pruebas de extremo a extremo. Los datos son claramente ficticios.
+ */
+import { expect, type Download, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+export interface DatosFormulario {
+  termino: string
+  obra?: string
+  autor?: string
+  tipoDocumento?: string
+  anio?: string
+  cita?: string
+  localizacion?: string
+  url?: string
+  tomadaDe?: string
+}
+
+export const FICTICIA: Required<DatosFormulario> = {
+  termino: 'término de prueba',
+  obra: 'Tratado Inventado de Pruebas',
+  autor: 'Autor Ficticio',
+  tipoDocumento: 'Tratado',
+  anio: '1900',
+  cita: 'Cita inventada para las pruebas.',
+  localizacion: 'cap. 1',
+  url: 'https://ejemplo.invalid/tratado',
+  tomadaDe: '',
+}
+
+export function campo(page: Page, nombre: string) {
+  return page.locator(`[data-campo="${nombre}"]`)
+}
+
+/** Abre el formulario «Añadir definición» y lo rellena (lo que no se indique, queda vacío). */
+export async function rellenarDefinicion(page: Page, d: DatosFormulario): Promise<void> {
+  await page.goto('#/nueva')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+  await campo(page, 'termino').getByRole('combobox').fill(d.termino)
+  if (d.obra) {
+    await campo(page, 'obra').getByRole('combobox').fill(d.obra)
+    if (d.autor) await campo(page, 'autor').getByRole('combobox').fill(d.autor)
+    if (d.tipoDocumento) await campo(page, 'tipoDocumento').getByRole('combobox').fill(d.tipoDocumento)
+    if (d.anio) {
+      const fecha = campo(page, 'fechaObra')
+      await fecha.getByLabel('Precisión').selectOption('anio')
+      await fecha.getByLabel('Año', { exact: true }).fill(d.anio)
+    }
+  }
+  if (d.cita) await campo(page, 'cita').getByRole('textbox').fill(d.cita)
+  if (d.localizacion) await campo(page, 'localizacion').getByRole('textbox').fill(d.localizacion)
+  if (d.url || d.tomadaDe) {
+    await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
+    if (d.url) await campo(page, 'url').getByRole('textbox').fill(d.url)
+    if (d.tomadaDe) await campo(page, 'tomadaDe').getByRole('textbox').fill(d.tomadaDe)
+  }
+}
+
+export async function guardar(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+}
+
+export async function guardarComoBorrador(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Guardar como borrador' }).click()
+}
+
+/** Crea una definición documentada y espera a ver su ficha. */
+export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> = {}): Promise<void> {
+  await rellenarDefinicion(page, { ...FICTICIA, ...d })
+  await guardar(page)
+  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page.locator('.tarjeta').first()).toBeVisible()
+}
+
+/** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
+export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
+  await page.goto('#/ajustes')
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+  const ruta = await descarga.path()
+  return { texto: await readFile(ruta, 'utf8'), descarga }
+}
+
+/** Elige un archivo de copia en Ajustes (sin confirmar todavía la importación). */
+export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
+  await page.goto('#/ajustes')
+  await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
+}
+
+/** Quita la fecha de exportación para comparar copias hechas en momentos distintos. */
+export function sinFecha(texto: string): unknown {
+  const o = JSON.parse(texto) as Record<string, unknown>
+  delete o['exportedAt']
+  return o
+}
+
+/** Enlace de la ficha del término ficticio por defecto. */
+export const SLUG = 'termino-de-prueba'
+
+/** Importa una copia con «Fusionar con mis datos» y espera el informe. */
+export async function importarFusionando(page: Page, texto: string): Promise<void> {
+  await elegirCopia(page, texto)
+  await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+  await expect(page.locator('.informe')).toContainText('Fusión terminada')
+}
+
+/** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
+export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
+  await page.goto(`#/termino/${slug}`)
+  await page.locator('.tarjeta').getByRole('button', { name: 'Borrar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await expect(page.locator('.tarjeta')).toHaveCount(0)
+}
+
+/** Cambia la cita de la (única) definición de la ficha indicada y la guarda. */
+export async function editarCitaDe(page: Page, slug: string, cita: string): Promise<void> {
+  await page.goto(`#/termino/${slug}`)
+  await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+  await expect(page).toHaveURL(/#\/definicion\//)
+  await campo(page, 'cita').getByRole('textbox').fill(cita)
+  await guardar(page)
+  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+}
+
+/** Vacía la papelera confirmando el diálogo. */
+export async function vaciarPapelera(page: Page): Promise<void> {
+  await page.goto('#/papelera')
+  await page.getByRole('button', { name: 'Vaciar la papelera' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
+  await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+}
