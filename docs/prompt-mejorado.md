@@ -2,6 +2,8 @@
 
 Quiero que construyas desde cero, en este repositorio (`Glosario-especializado`, hoy prácticamente vacío y **privado**), mi app web personal: un **glosario de términos espirituales documentados**. No soy programador: háblame en español sencillo y explícame brevemente cada decisión importante.
 
+> **Aprobado el 17-12-2026** con estas decisiones: publicación en GitHub Pages (haré público el repositorio cuando llegue el momento), los 4 ejemplos de la sección 7 y mis dispositivos: **iPhone o iPad, Android y Windows**.
+
 ## Resumen (lo que estoy aprobando)
 
 1. Una app que se abre en el navegador y se instala en el teléfono, la tableta y el computador; una vez instalada, **funciona sin internet**.
@@ -105,7 +107,7 @@ Estas 4 citas se verificaron en su fuente el 11-12-2026. Cárgalas **literalment
 9. **Seguridad:** una cita con `<b>&</b>` se ve tal cual y un enlace `javascript:` se rechaza.
 10. **Ejemplos:** ninguno está «verificada» sin fecha y «cotejada con», y sus referencias coinciden con valores fijados en las pruebas.
 
-**Manuales** (Playwright no reproduce Safari de iOS): pregúntame qué dispositivos tengo y escribe `docs/pruebas-manuales.md` solo para ellos, con pasos numerados en español llano, lo que debo ver en cada paso y una casilla «funciona / no funciona» para devolvértela. Deben cubrir: instalar, crear datos, reabrir en modo avión, volver del segundo plano, exportar, importar en otro dispositivo y actualizar.
+**Manuales** (Playwright no reproduce Safari de iOS): mis dispositivos son iPhone o iPad, Android y Windows; escribe `docs/pruebas-manuales.md` solo para ellos, con pasos numerados en español llano, lo que debo ver en cada paso y una casilla «funciona / no funciona» para devolvértela. Deben cubrir: instalar, crear datos, reabrir en modo avión, volver del segundo plano, exportar, importar en otro dispositivo y actualizar.
 
 ## 9. Forma de trabajo
 
