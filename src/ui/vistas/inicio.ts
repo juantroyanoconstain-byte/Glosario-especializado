@@ -9,6 +9,7 @@ import { cuentaPendientes, indice, slugDe, type Indice } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace } from '../rutas'
 import { plural } from '../texto'
+import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
 /** Mínimo de letras para empezar a buscar. */
@@ -255,14 +256,19 @@ export function vistaInicio(ctx: Contexto): Vista {
 
   pintarDatos()
 
+  const indicador = indicadorSinConexion()
   return {
     titulo: 'Inicio',
     alCambiarDatos: pintarDatos,
-    destruir: () => window.clearTimeout(espera),
+    destruir: () => {
+      window.clearTimeout(espera)
+      indicador.destruir()
+    },
     el: h(
       'section',
       { class: 'vista-inicio' },
       h('h1', { tabindex: '-1' }, 'Glosario'),
+      indicador.el,
       formulario,
       h(
         'div',

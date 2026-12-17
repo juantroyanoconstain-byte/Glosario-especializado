@@ -3,6 +3,7 @@ import { leerCopia, nombreArchivo, textoCopia, type Copia } from '../../datos/co
 import { posiblesDuplicados } from '../../datos/duplicados'
 import { recuentos } from '../../datos/estado'
 import { AJUSTE, type InformeImportacion } from '../../datos/repositorio'
+import { estadoPwa, suscribirPwa } from '../../pwa/estado'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
 import { botonCargarEjemplos, TEXTO_EJEMPLOS } from '../componentes/ejemplos'
@@ -10,6 +11,7 @@ import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { plural } from '../texto'
+import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
 const TAMANO_MAXIMO = 50 * 1024 * 1024
@@ -239,9 +241,23 @@ export function vistaAjustes(ctx: Contexto): Vista {
   }
   pintarDatos()
 
+  const indicador = indicadorSinConexion()
+  const zonaInstalacion = h('div')
+  const pintarInstalacion = () =>
+    vaciarYPoner(
+      zonaInstalacion,
+      h('p', null, estadoPwa().instalada ? 'La estás usando como app instalada.' : 'La estás usando en el navegador, sin instalar.'),
+    )
+  pintarInstalacion()
+  const dejarPwa = suscribirPwa(pintarInstalacion)
+
   return {
     titulo: 'Ajustes',
     alCambiarDatos: pintarDatos,
+    destruir: () => {
+      indicador.destruir()
+      dejarPwa()
+    },
     el: h(
       'section',
       { class: 'vista-ajustes' },
@@ -272,6 +288,14 @@ export function vistaAjustes(ctx: Contexto): Vista {
         h('p', { class: 'ayuda' }, 'Elige un archivo de copia del glosario (.json o .txt). Antes de cambiar nada verás lo que contiene.'),
         h('div', { class: 'acciones' }, entradaArchivo, h('label', { for: idArchivo, class: 'boton' }, 'Elegir archivo de copia…')),
         zonaImportacion,
+      ),
+      h(
+        'section',
+        { class: 'bloque instalacion' },
+        h('h2', null, 'Instalar y usar sin conexión'),
+        zonaInstalacion,
+        indicador.el,
+        h('div', { class: 'acciones' }, h('a', { class: 'boton', href: enlace({ vista: 'instalar' }) }, 'Cómo instalar')),
       ),
       h('section', { class: 'bloque' }, h('h2', null, 'Papelera'), zonaPapelera),
       h('section', { class: 'bloque' }, h('h2', null, 'Posibles duplicados'), zonaDuplicados),

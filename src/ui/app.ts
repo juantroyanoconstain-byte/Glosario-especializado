@@ -1,5 +1,7 @@
 import type { Repositorio } from '../datos/repositorio'
+import { avisarCambioDePantalla } from '../pwa/registro'
 import { avisar, cerrarAvisos, montarAvisos } from './avisos'
+import { montarAvisosFijos } from './componentes/avisos-fijos'
 import { cuentaPendientes, indice } from './consultas'
 import { h, vaciarYPoner } from './h'
 import { enlace, leerRuta, type Ruta } from './rutas'
@@ -9,6 +11,7 @@ import { vistaBorradores } from './vistas/borradores'
 import { vistaEditar } from './vistas/editar'
 import { vistaFormulario } from './vistas/formulario'
 import { vistaInicio } from './vistas/inicio'
+import { vistaInstalar } from './vistas/instalar'
 import { vistaPapelera } from './vistas/papelera'
 import { vistaNoEncontrada, vistaTermino } from './vistas/termino'
 import type { Contexto, Vista } from './vistas/tipos'
@@ -34,13 +37,19 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'autor':
       return vistaAutor(ctx, ruta.id)
     case 'instalar':
+      return vistaInstalar(ctx)
     case 'no-encontrada':
       return vistaNoEncontrada()
   }
 }
 
-/** Monta la app: cabecera, navegación y la pantalla que indique la ruta (#/…). */
-export function montarApp(raiz: HTMLElement, repo: Repositorio): void {
+export interface App {
+  /** true si la pantalla actual es un formulario con cambios sin guardar. */
+  formularioAMedias(): boolean
+}
+
+/** Monta la app: cabecera, avisos, navegación y la pantalla que indique la ruta (#/…). */
+export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
   const ctx: Contexto = { repo }
   const contenido = h('main', { id: 'contenido', tabindex: '-1' })
   const cuentaBorradores = h('span', { class: 'cuenta-nav' })
@@ -59,6 +68,7 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): void {
   const avisosFijos = h('div', { class: 'avisos-fijos' })
   raiz.replaceChildren(cabecera, avisosFijos, contenido)
   montarAvisos(document.body)
+  const avisos = montarAvisosFijos(avisosFijos, repo)
 
   // El enlace «Saltar al contenido» no debe cambiar la ruta.
   document.querySelector('a.saltar')?.addEventListener('click', (ev) => {
@@ -87,10 +97,13 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): void {
       else a.removeAttribute('aria-current')
     }
     actualizarCuentas()
+    avisos.refrescar()
     if (enfocar) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
       contenido.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
     }
+    // Si se pidió actualizar mientras había un formulario a medias, ahora quizá ya se pueda.
+    avisarCambioDePantalla()
   }
 
   window.addEventListener('hashchange', () => pintar(true))
@@ -110,4 +123,8 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): void {
     }
   })
   pintar(false)
+
+  return {
+    formularioAMedias: () => Boolean(vista?.esFormulario && (vista.tieneCambios?.() ?? true)),
+  }
 }

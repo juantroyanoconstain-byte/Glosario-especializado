@@ -1,5 +1,7 @@
 import './ui/estilos.css'
 import { Repositorio } from './datos/repositorio'
+import { escucharInstalacion } from './pwa/instalacion'
+import { registrarServiceWorker } from './pwa/registro'
 import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
 import { h } from './ui/h'
@@ -12,12 +14,29 @@ window.addEventListener('unhandledrejection', (ev) => {
   avisar(`Error inesperado: ${motivo}`, 'error')
 })
 
+// El navegador puede ofrecer la instalación muy pronto: se escucha antes de nada.
+escucharInstalacion()
+
+/** Registra el service worker cuando la página terminó de cargar (para no retrasar la primera pantalla). */
+function alTerminarDeCargar(fn: () => void): void {
+  if (document.readyState === 'complete') fn()
+  else window.addEventListener('load', fn, { once: true })
+}
+
 async function iniciar(): Promise<void> {
   const raiz = document.getElementById('app')
   if (!raiz) return
   try {
     const repo = await Repositorio.abrir()
-    montarApp(raiz, repo)
+    const app = montarApp(raiz, repo)
+    if (import.meta.env.PROD) {
+      alTerminarDeCargar(() => {
+        void registrarServiceWorker({
+          formularioAMedias: app.formularioAMedias,
+          antesDeRecargar: () => repo.esperarEscrituras(),
+        })
+      })
+    }
   } catch (err) {
     raiz.replaceChildren(
       h(

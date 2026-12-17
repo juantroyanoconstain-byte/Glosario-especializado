@@ -1058,3 +1058,121 @@ body:has(.acciones-formulario) .avisos {
 .mensaje-compartir:empty {
   display: none;
 }
+
+/* --- Avisos fijos, instalación y uso sin conexión ----------------------- */
+
+.avisos-fijos {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.avisos-fijos:empty,
+.zona-actualizacion:empty,
+.zona-instalar:empty {
+  display: none;
+}
+
+.aviso-fijo {
+  margin: 0;
+  border: 1px solid var(--borde);
+  border-left-width: 4px;
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0.5rem 0.85rem;
+}
+
+.aviso-fijo p {
+  margin: 0.35rem 0;
+}
+
+.aviso-prueba {
+  border-color: var(--atencion);
+  background: var(--atencion-suave);
+  color: var(--texto);
+}
+
+.aviso-actualizacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.aviso-instalar {
+  border-color: var(--atencion);
+}
+
+.aviso-instalar .acciones {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.aviso-instalar .ayuda {
+  font-size: 0.9rem;
+}
+
+.aviso-instalar.plegado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.riesgos summary {
+  cursor: pointer;
+  color: var(--acento);
+  padding: 0.6rem 0;
+}
+
+.riesgos ul {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.boton.boton-pequeno {
+  min-height: 44px;
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+}
+
+.estado-sin-conexion {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  color: var(--suave);
+  font-size: 0.95rem;
+}
+
+.icono-estado {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 2px solid var(--atencion);
+}
+
+.estado-sin-conexion[data-estado='lista'] {
+  color: var(--exito);
+  font-weight: 600;
+}
+
+.estado-sin-conexion[data-estado='lista'] .icono-estado {
+  background: var(--exito);
+  border-color: var(--exito);
+}
+
+.estado-sin-conexion[data-estado='no-disponible'] .icono-estado {
+  border-color: var(--suave);
+}
+
+.vista-instalar .pasos {
+  padding-left: 1.5rem;
+}
+
+.vista-instalar .pasos li {
+  margin: 0.25rem 0;
+}
