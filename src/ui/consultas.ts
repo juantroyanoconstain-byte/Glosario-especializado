@@ -1,0 +1,99 @@
+import { valorOrden } from '../dominio/fechas'
+import { comparar, slug } from '../dominio/normalizar'
+import type { Definicion, Id, Termino } from '../dominio/tipos'
+import { autorDe, estaDocumentada, faltantes, fechaEfectiva, type Problema } from '../dominio/validacion'
+import type { Repositorio } from '../datos/repositorio'
+
+/** Datos derivados (qué está documentado, qué es borrador, índice A–Z…), recalculados solo cuando cambian los datos. */
+export interface Indice {
+  /** Definiciones documentadas por término, ya ordenadas (preferida primero y luego cronológico). */
+  documentadasPor: Map<Id, Definicion[]>
+  /** Definiciones vivas que aún no están documentadas, con lo que les falta. */
+  borradores: { definicion: Definicion; faltan: Problema[] }[]
+  /** Términos con al menos una definición documentada, en orden alfabético. */
+  terminosIndice: Termino[]
+  /** Términos vivos sin ninguna definición (ni documentada ni en borrador). */
+  terminosSinDefiniciones: Termino[]
+  porSlug: Map<string, Termino[]>
+}
+
+let cache: { repo: Repositorio; version: number; indice: Indice } | null = null
+
+export function ordenarDefiniciones(defs: Definicion[], repo: Repositorio, inverso = false): Definicion[] {
+  const f = repo.fuentes
+  const clave = (d: Definicion) => valorOrden(fechaEfectiva(d, f))
+  return [...defs].sort((a, b) => {
+    if (a.preferida !== b.preferida) return a.preferida ? -1 : 1
+    const fa = clave(a)
+    const fb = clave(b)
+    if (fa !== fb) {
+      // Las fechas desconocidas van siempre al final, también en orden inverso.
+      if (fa === Number.POSITIVE_INFINITY) return 1
+      if (fb === Number.POSITIVE_INFINITY) return -1
+      return inverso ? fb - fa : fa - fb
+    }
+    const porAutor = comparar(autorDe(a, f)?.nombre ?? '', autorDe(b, f)?.nombre ?? '')
+    return porAutor || a.creadoEn - b.creadoEn
+  })
+}
+
+export function indice(repo: Repositorio): Indice {
+  if (cache && cache.repo === repo && cache.version === repo.version) return cache.indice
+  const e = repo.estado
+  const f = repo.fuentes
+  const documentadasPor = new Map<Id, Definicion[]>()
+  const borradores: Indice['borradores'] = []
+  for (const d of e.definiciones.values()) {
+    if (d.borradoEn !== null) continue
+    if (estaDocumentada(d, f)) {
+      const lista = documentadasPor.get(d.terminoId)
+      if (lista) lista.push(d)
+      else documentadasPor.set(d.terminoId, [d])
+    } else {
+      borradores.push({ definicion: d, faltan: faltantes(d, f) })
+    }
+  }
+  for (const [id, lista] of documentadasPor) documentadasPor.set(id, ordenarDefiniciones(lista, repo))
+
+  const terminosIndice: Termino[] = []
+  const terminosSinDefiniciones: Termino[] = []
+  const conBorradores = new Set(borradores.map((b) => b.definicion.terminoId))
+  const porSlug = new Map<string, Termino[]>()
+  for (const t of e.terminos.values()) {
+    if (t.borradoEn !== null) continue
+    if (documentadasPor.has(t.id)) terminosIndice.push(t)
+    else if (!conBorradores.has(t.id)) terminosSinDefiniciones.push(t)
+    const s = slug(t.nombre)
+    const lista = porSlug.get(s)
+    if (lista) lista.push(t)
+    else porSlug.set(s, [t])
+  }
+  terminosIndice.sort((a, b) => comparar(a.nombre, b.nombre))
+  terminosSinDefiniciones.sort((a, b) => comparar(a.nombre, b.nombre))
+  borradores.sort((a, b) =>
+    comparar(e.terminos.get(a.definicion.terminoId)?.nombre ?? '', e.terminos.get(b.definicion.terminoId)?.nombre ?? '') ||
+    b.definicion.actualizadoEn - a.definicion.actualizadoEn,
+  )
+  const resultado: Indice = { documentadasPor, borradores, terminosIndice, terminosSinDefiniciones, porSlug }
+  cache = { repo, version: repo.version, indice: resultado }
+  return resultado
+}
+
+/** Lo pendiente en «Borradores»: definiciones incompletas y términos sin ninguna definición (cada cosa una sola vez). */
+export function cuentaPendientes(ind: Indice): number {
+  return ind.borradores.length + ind.terminosSinDefiniciones.length
+}
+
+/** Enlace legible del término; si hay otro con el mismo enlace, se usa su identificador. */
+export function slugDe(t: Termino, repo: Repositorio): string {
+  const s = slug(t.nombre)
+  const mismos = indice(repo).porSlug.get(s)
+  return s && mismos && mismos.length === 1 ? s : t.id
+}
+
+export function terminoDeSlug(s: string, repo: Repositorio): Termino | undefined {
+  const porId = repo.estado.terminos.get(s)
+  if (porId && porId.borradoEn === null) return porId
+  const lista = indice(repo).porSlug.get(slug(s))
+  return lista?.[0]
+}

@@ -1,0 +1,1116 @@
+import { describirEdicion } from '../../dominio/cita'
+import { fechaCorta, hoyISO } from '../../dominio/fechas'
+import { clave, comparar, limpiar } from '../../dominio/normalizar'
+import {
+  NOMBRE_CLASE,
+  NOMBRE_CLASE_AUTOR,
+  type Autor,
+  type ClaseAutor,
+  type ClaseDefinicion,
+  type Definicion,
+  type EstadoVerificacion,
+  type Id,
+  type Obra,
+  type Termino,
+} from '../../dominio/tipos'
+import { faltantes, type Problema } from '../../dominio/validacion'
+import { fuentesDe, vivos, type Estado } from '../../datos/estado'
+import {
+  ErrorOperacion,
+  ErrorValidacion,
+  guardarAutorEn,
+  guardarDefinicionEn,
+  guardarEdicionEn,
+  guardarObraEn,
+  guardarTerminoEn,
+} from '../../datos/operaciones'
+import type { Reloj } from '../../datos/reloj'
+import { avisar, confirmar } from '../avisos'
+import {
+  campoFecha,
+  campoTexto,
+  casilla,
+  estadoFechaDe,
+  estadoFechaVacio,
+  fechaDeEstado,
+  grupoRadios,
+  type Campo,
+  type EstadoFecha,
+} from '../componentes/campos'
+import { indice, slugDe } from '../consultas'
+import { h, idUnico, vaciarYPoner } from '../h'
+import { enlace, ir } from '../rutas'
+import type { Contexto, Vista } from './tipos'
+
+// ---------------------------------------------------------------------------
+// Estado del formulario (texto tal como se escribe; se guarda solo en este dispositivo mientras se edita)
+// ---------------------------------------------------------------------------
+
+interface EdicionNueva {
+  titulo: string
+  traductor: string
+  editorial: string
+  lugar: string
+  anio: string
+  detalles: string
+  url: string
+}
+
+export interface EstadoFormulario {
+  v: 1
+  termino: string
+  acepcion: string
+  obra: string
+  /** Obra existente elegida cuando hay varias con el mismo título, o «nueva». */
+  obraElegida: string
+  autor: string
+  autorClase: ClaseAutor
+  autorTipos: string[]
+  tipoDocumento: string
+  fechaObra: EstadoFecha
+  notaFechaObra: string
+  idiomaObra: string
+  urlObra: string
+  promulgadoPor: string
+  /** '' = ninguna, id de una edición existente, o «nueva». */
+  edicion: string
+  edicionNueva: EdicionNueva
+  cita: string
+  localizacion: string
+  pagina: string
+  fechaPropia: EstadoFecha
+  clase: ClaseDefinicion
+  url: string
+  fechaConsulta: string
+  tomadaDe: string
+  estado: EstadoVerificacion
+  fechaVerificacion: string
+  cotejadaCon: string
+  notaVerificacion: string
+  textoOriginal: string
+  miNota: string
+  preferida: boolean
+}
+
+export function formularioVacio(): EstadoFormulario {
+  return {
+    v: 1,
+    termino: '',
+    acepcion: '',
+    obra: '',
+    obraElegida: '',
+    autor: '',
+    autorClase: 'persona',
+    autorTipos: [],
+    tipoDocumento: '',
+    fechaObra: estadoFechaVacio(),
+    notaFechaObra: '',
+    idiomaObra: '',
+    urlObra: '',
+    promulgadoPor: '',
+    edicion: '',
+    edicionNueva: { titulo: '', traductor: '', editorial: '', lugar: '', anio: '', detalles: '', url: '' },
+    cita: '',
+    localizacion: '',
+    pagina: '',
+    fechaPropia: estadoFechaVacio(),
+    clase: 'sin',
+    url: '',
+    fechaConsulta: hoyISO(),
+    tomadaDe: '',
+    estado: 'sin-verificar',
+    fechaVerificacion: '',
+    cotejadaCon: '',
+    notaVerificacion: '',
+    textoOriginal: '',
+    miNota: '',
+    preferida: false,
+  }
+}
+
+export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
+  const s = formularioVacio()
+  const obra = d.obraId ? e.obras.get(d.obraId) : undefined
+  return {
+    ...s,
+    termino: e.terminos.get(d.terminoId)?.nombre ?? '',
+    acepcion: d.acepcion,
+    obra: obra?.titulo ?? '',
+    obraElegida: obra?.id ?? '',
+    edicion: d.edicionId ?? '',
+    cita: d.cita,
+    localizacion: d.localizacion,
+    pagina: d.pagina,
+    fechaPropia: estadoFechaDe(d.fecha),
+    clase: d.clase,
+    url: d.url,
+    fechaConsulta: d.fechaConsulta,
+    tomadaDe: d.tomadaDe,
+    estado: d.estado,
+    fechaVerificacion: d.fechaVerificacion,
+    cotejadaCon: d.cotejadaCon,
+    notaVerificacion: d.notaVerificacion,
+    textoOriginal: d.textoOriginal,
+    miNota: d.miNota,
+    preferida: d.preferida,
+  }
+}
+
+const PREFIJO_BORRADOR = 'glosario-espiritual:formulario:'
+
+function leerBorradorLocal(claveB: string): EstadoFormulario | null {
+  try {
+    const t = localStorage.getItem(PREFIJO_BORRADOR + claveB)
+    if (!t) return null
+    const o = JSON.parse(t) as Partial<EstadoFormulario>
+    if (o.v !== 1) return null
+    return { ...formularioVacio(), ...o } as EstadoFormulario
+  } catch {
+    return null
+  }
+}
+
+function guardarBorradorLocal(claveB: string, s: EstadoFormulario): void {
+  try {
+    localStorage.setItem(PREFIJO_BORRADOR + claveB, JSON.stringify(s))
+  } catch {
+    // Sin espacio o sin almacenamiento: el formulario sigue funcionando.
+  }
+}
+
+function borrarBorradorLocal(claveB: string): void {
+  try {
+    localStorage.removeItem(PREFIJO_BORRADOR + claveB)
+  } catch {
+    // nada
+  }
+}
+
+/** ¿Hay algo escrito en el formulario guardado para esta clave? */
+export function hayBorradorLocal(claveB: string): boolean {
+  return leerBorradorLocal(claveB) !== null
+}
+
+// ---------------------------------------------------------------------------
+// Búsquedas por nombre (sin mayúsculas ni tildes)
+// ---------------------------------------------------------------------------
+
+function terminoPorNombre(e: Estado, nombre: string): Termino | undefined {
+  const k = clave(nombre)
+  return k ? vivos(e, 'terminos').find((t) => clave(t.nombre) === k) : undefined
+}
+
+function autorPorNombre(e: Estado, nombre: string): Autor | undefined {
+  const k = clave(nombre)
+  return k ? vivos(e, 'autores').find((a) => clave(a.nombre) === k) : undefined
+}
+
+function obrasPorTitulo(e: Estado, titulo: string): Obra[] {
+  const k = clave(titulo)
+  return k ? vivos(e, 'obras').filter((o) => clave(o.titulo) === k) : []
+}
+
+type ResolucionObra =
+  | { tipo: 'vacia' }
+  | { tipo: 'existente'; obra: Obra; hayOtras: boolean }
+  | { tipo: 'varias'; obras: Obra[] }
+  | { tipo: 'nueva'; hayParecidas: boolean }
+
+export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {
+  if (!limpiar(s.obra)) return { tipo: 'vacia' }
+  const candidatas = obrasPorTitulo(e, s.obra)
+  if (s.obraElegida === 'nueva') return { tipo: 'nueva', hayParecidas: candidatas.length > 0 }
+  const elegida = candidatas.find((o) => o.id === s.obraElegida)
+  if (elegida) return { tipo: 'existente', obra: elegida, hayOtras: candidatas.length > 1 }
+  if (candidatas.length === 1) return { tipo: 'existente', obra: candidatas[0]!, hayOtras: false }
+  if (candidatas.length > 1) return { tipo: 'varias', obras: candidatas }
+  return { tipo: 'nueva', hayParecidas: false }
+}
+
+function conCampo(err: unknown, mapa: Record<string, string>): never {
+  if (err instanceof ErrorValidacion) {
+    throw new ErrorValidacion(err.problemas.map((p) => ({ ...p, campo: (mapa[p.campo] ?? p.campo) as Problema['campo'] })))
+  }
+  throw err
+}
+
+/**
+ * Aplica el formulario sobre `e` (una copia de los datos): crea lo que haga falta (término, autor, obra, edición)
+ * y guarda la definición. Con modo «documentada», si falta algo lanza los errores y no se guarda nada.
+ */
+export function aplicarFormulario(
+  e: Estado,
+  reloj: Reloj,
+  s: EstadoFormulario,
+  idDefinicion: Id | null,
+  modo: 'documentada' | 'borrador',
+): Definicion {
+  const nombreTermino = limpiar(s.termino)
+  if (!nombreTermino) throw new ErrorValidacion([{ campo: 'termino', mensaje: 'Escribe el término (es lo único imprescindible para guardar un borrador).' }])
+  const termino = terminoPorNombre(e, nombreTermino) ?? guardarTerminoEn(e, null, { nombre: nombreTermino, variantes: [] }, reloj)
+
+  const fechaPropia = fechaDeEstado(s.fechaPropia)
+  if (fechaPropia.error) throw new ErrorValidacion([{ campo: 'fechaPropia', mensaje: fechaPropia.error }])
+
+  let obraId: Id | null = null
+  const r = resolverObra(e, s)
+  if (r.tipo === 'existente') obraId = r.obra.id
+  else if (r.tipo === 'varias') throw new ErrorValidacion([{ campo: 'obra', mensaje: 'Hay varias obras con ese título: elige cuál es.' }])
+  else if (r.tipo === 'nueva') {
+    const fechaObra = fechaDeEstado(s.fechaObra)
+    if (fechaObra.error) throw new ErrorValidacion([{ campo: 'fechaObra', mensaje: fechaObra.error }])
+    let autorId: Id | null = null
+    const nombreAutor = limpiar(s.autor)
+    if (nombreAutor) {
+      autorId = (
+        autorPorNombre(e, nombreAutor) ??
+        guardarAutorEn(e, null, { nombre: nombreAutor, clase: s.autorClase, tipos: s.autorTipos, notaFechas: '' }, reloj)
+      ).id
+    }
+    let promulgadoPorId: Id | null = null
+    const nombrePromulgador = limpiar(s.promulgadoPor)
+    if (nombrePromulgador) {
+      promulgadoPorId = (
+        autorPorNombre(e, nombrePromulgador) ??
+        guardarAutorEn(e, null, { nombre: nombrePromulgador, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+      ).id
+    }
+    try {
+      obraId = guardarObraEn(
+        e,
+        null,
+        {
+          titulo: s.obra,
+          autorId,
+          promulgadoPorId,
+          tipoDocumento: s.tipoDocumento,
+          fecha: fechaObra.fecha,
+          notaFecha: s.notaFechaObra,
+          idiomaOriginal: s.idiomaObra,
+          url: s.urlObra,
+        },
+        reloj,
+      ).id
+    } catch (err) {
+      conCampo(err, { titulo: 'obra' })
+    }
+  }
+
+  let edicionId: Id | null = null
+  if (obraId) {
+    if (s.edicion === 'nueva') {
+      try {
+        edicionId = guardarEdicionEn(e, null, { obraId, ...s.edicionNueva }, reloj).id
+      } catch (err) {
+        conCampo(err, { edicion: 'edicionNueva' })
+      }
+    } else if (s.edicion) {
+      const ed = e.ediciones.get(s.edicion)
+      if (ed && ed.borradoEn === null && ed.obraId === obraId) edicionId = ed.id
+    }
+  }
+
+  const def = guardarDefinicionEn(
+    e,
+    idDefinicion,
+    {
+      terminoId: termino.id,
+      acepcion: s.acepcion,
+      obraId,
+      edicionId,
+      cita: s.cita,
+      textoOriginal: s.textoOriginal,
+      localizacion: s.localizacion,
+      pagina: s.pagina,
+      fecha: fechaPropia.fecha,
+      clase: s.clase,
+      url: s.url,
+      fechaConsulta: s.fechaConsulta,
+      tomadaDe: s.tomadaDe,
+      estado: s.estado,
+      fechaVerificacion: s.fechaVerificacion,
+      cotejadaCon: s.cotejadaCon,
+      notaVerificacion: s.notaVerificacion,
+      miNota: s.miNota,
+      preferida: s.preferida,
+    },
+    reloj,
+  )
+  if (modo === 'documentada') {
+    const faltan = faltantes(def, fuentesDe(e))
+    if (faltan.length > 0) throw new ErrorValidacion(faltan)
+  }
+  return def
+}
+
+// ---------------------------------------------------------------------------
+// Pantalla
+// ---------------------------------------------------------------------------
+
+export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoInicial?: Id): Vista {
+  const { repo } = ctx
+  const existente = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
+  if (idDefinicion && (!existente || existente.borradoEn !== null)) {
+    return {
+      titulo: 'Definición no encontrada',
+      el: h(
+        'section',
+        null,
+        h('h1', { tabindex: '-1' }, 'Definición no encontrada'),
+        h('p', null, 'Puede que se haya borrado o que esté en la papelera.'),
+        h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
+      ),
+    }
+  }
+
+  const claveBorrador = idDefinicion ?? 'nueva'
+  const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
+  if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
+  const recuperado = leerBorradorLocal(claveBorrador)
+  const s: EstadoFormulario = recuperado ?? inicial
+  let modificado = recuperado !== null
+
+  const campos = new Map<string, Campo>()
+  let temporizador = 0
+  const cambio = () => {
+    modificado = true
+    window.clearTimeout(temporizador)
+    temporizador = window.setTimeout(() => guardarBorradorLocal(claveBorrador, s), 300)
+  }
+
+  const listas = repo.listas
+  const idListaTerminos = idUnico('lista-terminos')
+  const idListaObras = idUnico('lista-obras')
+  const idListaAutores = idUnico('lista-autores')
+  const idListaTipos = idUnico('lista-tipos')
+  const nombresUnicos = (xs: string[]) => [...new Set(xs)].sort(comparar)
+  const datalists = [
+    h('datalist', { id: idListaTerminos }, nombresUnicos(vivos(repo.estado, 'terminos').map((t) => t.nombre)).map((n) => h('option', { value: n }))),
+    h('datalist', { id: idListaObras }, nombresUnicos(vivos(repo.estado, 'obras').map((o) => o.titulo)).map((n) => h('option', { value: n }))),
+    h('datalist', { id: idListaAutores }, nombresUnicos(vivos(repo.estado, 'autores').map((a) => a.nombre)).map((n) => h('option', { value: n }))),
+    h('datalist', { id: idListaTipos }, listas.tiposDocumento.map((n) => h('option', { value: n }))),
+  ]
+
+  const registrar = (nombre: string, c: Campo) => {
+    campos.set(nombre, c)
+    return c.envoltorio
+  }
+
+  // --- Término -------------------------------------------------------------
+  const pistaTermino = h('p', { class: 'ayuda', 'aria-live': 'polite' })
+  const pintarPistaTermino = () => {
+    const t = terminoPorNombre(repo.estado, s.termino)
+    if (!limpiar(s.termino)) pistaTermino.textContent = ''
+    else if (t) {
+      const n = indice(repo).documentadasPor.get(t.id)?.length ?? 0
+      pistaTermino.textContent = `Término registrado: «${t.nombre}» (${n} ${n === 1 ? 'definición documentada' : 'definiciones documentadas'}).`
+    } else pistaTermino.textContent = `Se creará el término nuevo «${limpiar(s.termino)}».`
+  }
+  const campoTermino = campoTexto({
+    etiqueta: 'Término',
+    valor: s.termino,
+    obligatorio: true,
+    lista: idListaTerminos,
+    ayuda: 'Por ejemplo: obediencia. Si ya existe, se usa el registrado.',
+    nombre: 'termino',
+    alCambiar: (v) => {
+      s.termino = v
+      pintarPistaTermino()
+      cambio()
+    },
+  })
+  campoTermino.envoltorio.appendChild(pistaTermino)
+  pintarPistaTermino()
+
+  // --- Obra (y su autor) ---------------------------------------------------
+  const zonaObra = h('div', { class: 'zona-obra' })
+  const zonaEdicion = h('div', { class: 'zona-edicion' })
+
+  const pintarAutorNuevo = (contenedor: HTMLElement) => {
+    const zonaAutor = h('div', { class: 'zona-autor' })
+    const textoAutorNuevo = h('p', { class: 'ayuda' })
+    let firmaAutor: string | null = null
+    // Solo se vuelve a pintar si cambia lo que hay que mostrar (sin autor, autor registrado o autor nuevo).
+    const pintar = () => {
+      const a = autorPorNombre(repo.estado, s.autor)
+      textoAutorNuevo.textContent = `Se creará el autor nuevo «${limpiar(s.autor)}».`
+      const firma = !limpiar(s.autor) ? 'vacio' : a ? `e:${a.id}` : 'nuevo'
+      if (firma === firmaAutor) return
+      firmaAutor = firma
+      if (!limpiar(s.autor)) {
+        vaciarYPoner(zonaAutor, h('p', { class: 'ayuda' }, 'Sin autor, la definición quedará en Borradores.'))
+      } else if (a) {
+        vaciarYPoner(
+          zonaAutor,
+          h('p', { class: 'ayuda' }, `Autor registrado: ${a.nombre}${a.tipos.length ? ` (${a.tipos.join(', ')})` : ''}.`),
+        )
+      } else {
+        vaciarYPoner(
+          zonaAutor,
+          textoAutorNuevo,
+          registrar(
+            'autorClase',
+            grupoRadios<ClaseAutor>({
+              leyenda: '¿Es una persona o una organización?',
+              opciones: [
+                { valor: 'persona', etiqueta: NOMBRE_CLASE_AUTOR.persona },
+                { valor: 'organizacion', etiqueta: NOMBRE_CLASE_AUTOR.organizacion },
+              ],
+              valor: s.autorClase,
+              alCambiar: (v) => {
+                s.autorClase = v
+                cambio()
+              },
+            }),
+          ),
+          h(
+            'fieldset',
+            { class: 'campo tipos' },
+            h('legend', null, 'Tipos (puedes marcar varios)'),
+            h(
+              'div',
+              { class: 'opciones-tipos' },
+              listas.tiposAutor.map((tipo) =>
+                casilla({
+                  etiqueta: tipo,
+                  valor: s.autorTipos.includes(tipo),
+                  alCambiar: (marcado) => {
+                    s.autorTipos = marcado ? [...s.autorTipos, tipo] : s.autorTipos.filter((x) => x !== tipo)
+                    cambio()
+                  },
+                }).envoltorio,
+              ),
+            ),
+          ),
+        )
+      }
+    }
+    const campoAutor = campoTexto({
+      etiqueta: 'Autor (persona u organización)',
+      valor: s.autor,
+      lista: idListaAutores,
+      ayuda: 'El nombre tal como quieres verlo, p. ej. «San Juan Pablo II» o «Iglesia Católica».',
+      nombre: 'autor',
+      alCambiar: (v) => {
+        s.autor = v
+        pintar()
+        cambio()
+      },
+    })
+    pintar()
+    contenedor.append(registrar('autor', campoAutor), zonaAutor)
+  }
+
+  const textoObraNueva = h('p', { class: 'ayuda' })
+  let firmaObra: string | null = null
+  // Solo se vuelve a pintar si cambia lo que hay que mostrar; mientras se escribe el título,
+  // los campos de la obra nueva no se tocan (así no se pierde el foco ni lo escrito).
+  const pintarObra = () => {
+    const r = resolverObra(repo.estado, s)
+    textoObraNueva.textContent = `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`
+    const firma =
+      r.tipo === 'existente'
+        ? `e:${r.obra.id}:${r.hayOtras}`
+        : r.tipo === 'varias'
+          ? `v:${r.obras.map((o) => o.id).join(',')}`
+          : r.tipo === 'nueva'
+            ? `n:${r.hayParecidas}`
+            : 'vacia'
+    if (firma === firmaObra) return
+    firmaObra = firma
+    if (r.tipo === 'vacia') {
+      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Escribe el título de la obra de donde sale la cita. Si ya está registrada, no tendrás que repetir sus datos.'))
+    } else if (r.tipo === 'existente') {
+      const o = r.obra
+      const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
+      vaciarYPoner(
+        zonaObra,
+        h(
+          'div',
+          { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
+          h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
+          h(
+            'p',
+            null,
+            [autor?.nombre ?? 'sin autor', o.tipoDocumento || 'sin tipo de documento', o.fecha ? fechaCorta(o.fecha) : 'sin fecha']
+              .filter(Boolean)
+              .join(' · '),
+          ),
+          h(
+            'p',
+            { class: 'acciones' },
+            h('a', { href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'boton-enlace',
+                onclick: () => {
+                  s.obraElegida = 'nueva'
+                  s.edicion = ''
+                  cambio()
+                  pintarObra()
+                },
+              },
+              'Es otra obra con el mismo título',
+            ),
+          ),
+        ),
+      )
+    } else if (r.tipo === 'varias') {
+      vaciarYPoner(
+        zonaObra,
+        registrar(
+          'obraElegida',
+          grupoRadios({
+            leyenda: 'Hay varias obras con ese título: ¿cuál es?',
+            opciones: [
+              ...r.obras.map((o) => ({
+                valor: o.id,
+                etiqueta: `${o.titulo} — ${(o.autorId && repo.estado.autores.get(o.autorId)?.nombre) || 'sin autor'}${o.fecha ? ` (${fechaCorta(o.fecha)})` : ''}`,
+              })),
+              { valor: 'nueva', etiqueta: 'Ninguna: es otra obra' },
+            ],
+            valor: s.obraElegida,
+            alCambiar: (v) => {
+              s.obraElegida = v
+              s.edicion = ''
+              cambio()
+              pintarObra()
+            },
+          }),
+        ),
+      )
+    } else {
+      const nueva = h('div', { class: 'obra-nueva' })
+      nueva.append(
+        textoObraNueva,
+        r.hayParecidas
+          ? h(
+              'p',
+              null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'boton-enlace',
+                  onclick: () => {
+                    s.obraElegida = ''
+                    cambio()
+                    pintarObra()
+                  },
+                },
+                'Usar la obra ya registrada con este título',
+              ),
+            )
+          : '',
+      )
+      pintarAutorNuevo(nueva)
+      nueva.append(
+        registrar(
+          'tipoDocumento',
+          campoTexto({
+            etiqueta: 'Tipo de documento',
+            valor: s.tipoDocumento,
+            lista: idListaTipos,
+            ayuda: 'Encíclica, Catecismo, Regla, Tratado, Homilía… (elige de la lista o escribe otro).',
+            nombre: 'tipoDocumento',
+            alCambiar: (v) => {
+              s.tipoDocumento = v
+              cambio()
+            },
+          }),
+        ),
+        registrar(
+          'fechaObra',
+          campoFecha({
+            leyenda: 'Fecha del texto',
+            valor: s.fechaObra,
+            permitirVacia: true,
+            ayuda: 'Con la precisión que conozcas. Si no se sabe, elige «Desconocida (a propósito)».',
+            nombre: 'fechaObra',
+            alCambiar: (v) => {
+              s.fechaObra = v
+              cambio()
+            },
+          }),
+        ),
+        registrar(
+          'notaFechaObra',
+          campoTexto({
+            etiqueta: '¿De dónde sale esa fecha? (opcional)',
+            valor: s.notaFechaObra,
+            ayuda: 'Por ejemplo: «datación según fuentes secundarias».',
+            alCambiar: (v) => {
+              s.notaFechaObra = v
+              cambio()
+            },
+          }),
+        ),
+        registrar(
+          'urlObra',
+          campoTexto({
+            etiqueta: 'Enlace general de la obra (opcional)',
+            valor: s.urlObra,
+            tipo: 'url',
+            modoEntrada: 'url',
+            nombre: 'urlObra',
+            alCambiar: (v) => {
+              s.urlObra = v
+              cambio()
+            },
+          }),
+        ),
+        h(
+          'details',
+          { class: 'mas' },
+          h('summary', null, 'Más datos de la obra (opcional)'),
+          registrar(
+            'promulgadoPor',
+            campoTexto({
+              etiqueta: 'Promulgado por',
+              valor: s.promulgadoPor,
+              lista: idListaAutores,
+              ayuda: 'Por ejemplo, el Catecismo lo promulgó san Juan Pablo II.',
+              alCambiar: (v) => {
+                s.promulgadoPor = v
+                cambio()
+              },
+            }),
+          ),
+          registrar(
+            'idiomaObra',
+            campoTexto({
+              etiqueta: 'Idioma original',
+              valor: s.idiomaObra,
+              alCambiar: (v) => {
+                s.idiomaObra = v
+                cambio()
+              },
+            }),
+          ),
+        ),
+      )
+      vaciarYPoner(zonaObra, nueva)
+    }
+    pintarEdicion()
+  }
+
+  const campoObra = campoTexto({
+    etiqueta: 'Obra',
+    valor: s.obra,
+    lista: idListaObras,
+    ayuda: 'Título del documento o libro: Vita consecrata, Suma Teológica, Regla…',
+    nombre: 'obra',
+    alCambiar: (v) => {
+      s.obra = v
+      s.obraElegida = ''
+      pintarObra()
+      cambio()
+    },
+  })
+
+  // --- Edición ---------------------------------------------------------------
+  const pintarEdicionNueva = (): HTMLElement => {
+    const en = s.edicionNueva
+    const texto = (etiqueta: string, k: keyof EdicionNueva, ayuda?: string, tipo?: 'url') =>
+      registrar(
+        k === 'url' ? 'urlEdicion' : `edicion-${k}`,
+        campoTexto({
+          etiqueta,
+          valor: en[k],
+          ayuda,
+          tipo,
+          modoEntrada: tipo === 'url' ? 'url' : undefined,
+          nombre: k === 'url' ? 'urlEdicion' : undefined,
+          alCambiar: (v) => {
+            en[k] = v
+            cambio()
+          },
+        }),
+      )
+    const zona = h(
+      'div',
+      { class: 'edicion-nueva', 'data-campo': 'edicionNueva' },
+      texto('Título de la edición (si difiere)', 'titulo'),
+      texto('Traductor', 'traductor'),
+      texto('Editorial', 'editorial'),
+      texto('Lugar', 'lugar'),
+      texto('Año de la edición', 'anio'),
+      texto('Otros datos', 'detalles', 'Número de edición, tomo… p. ej. «3.ª ed.».'),
+      texto('Enlace de la edición (opcional)', 'url', undefined, 'url'),
+    )
+    const error = h('p', { class: 'error-campo', hidden: true })
+    zona.appendChild(error)
+    campos.set('edicionNueva', {
+      envoltorio: zona,
+      control: zona,
+      mostrarError: (m) => {
+        error.textContent = m ?? ''
+        error.hidden = !m
+      },
+    })
+    return zona
+  }
+
+  function pintarEdicion(): void {
+    const r = resolverObra(repo.estado, s)
+    if (r.tipo === 'vacia' || r.tipo === 'varias') {
+      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Primero indica la obra.'))
+      return
+    }
+    const ediciones =
+      r.tipo === 'existente' ? vivos(repo.estado, 'ediciones').filter((x) => x.obraId === r.obra.id) : []
+    if (s.edicion && s.edicion !== 'nueva' && !ediciones.some((x) => x.id === s.edicion)) s.edicion = ''
+    const radios = grupoRadios({
+      leyenda: 'Edición o traducción que usaste',
+      nombre: 'edicion',
+      ayuda: 'Necesaria si no hay enlace: con editorial, año y página.',
+      opciones: [
+        { valor: '', etiqueta: 'No indicar edición' },
+        ...ediciones.map((x) => ({ valor: x.id, etiqueta: describirEdicion(x) })),
+        { valor: 'nueva', etiqueta: ediciones.length ? 'Otra edición (nueva)' : 'Añadir la edición que usé' },
+      ],
+      valor: s.edicion,
+      alCambiar: (v) => {
+        s.edicion = v
+        cambio()
+        pintarEdicion()
+      },
+    })
+    vaciarYPoner(zonaEdicion, registrar('edicion', radios), s.edicion === 'nueva' ? pintarEdicionNueva() : '')
+  }
+
+  // --- Verificación ------------------------------------------------------------
+  const zonaVerificacion = h('div', { class: 'zona-verificacion' })
+  const pintarVerificacion = () => {
+    vaciarYPoner(
+      zonaVerificacion,
+      registrar(
+        'estado',
+        grupoRadios<EstadoVerificacion>({
+          leyenda: 'Estado de verificación',
+          nombre: 'estado',
+          opciones: [
+            { valor: 'sin-verificar', etiqueta: 'Sin verificar', ayuda: 'Aún no la comparé con la fuente.' },
+            { valor: 'por-cotejar', etiqueta: 'Por cotejar', ayuda: 'Pendiente de comparar con el original o con la edición.' },
+            { valor: 'verificada', etiqueta: 'Verificada', ayuda: 'La comparé palabra por palabra con la fuente.' },
+          ],
+          valor: s.estado,
+          alCambiar: (v) => {
+            s.estado = v
+            if (v === 'verificada' && !s.fechaVerificacion) s.fechaVerificacion = hoyISO()
+            cambio()
+            pintarVerificacion()
+          },
+        }),
+      ),
+      s.estado === 'verificada'
+        ? [
+            registrar(
+              'fechaVerificacion',
+              campoTexto({
+                etiqueta: 'Fecha del cotejo',
+                tipo: 'date',
+                valor: s.fechaVerificacion,
+                nombre: 'fechaVerificacion',
+                alCambiar: (v) => {
+                  s.fechaVerificacion = v
+                  cambio()
+                },
+              }),
+            ),
+            registrar(
+              'cotejadaCon',
+              campoTexto({
+                etiqueta: 'Cotejada con',
+                valor: s.cotejadaCon,
+                ayuda: 'Con qué la comparaste: la edición impresa, el PDF, la página web…',
+                nombre: 'cotejadaCon',
+                alCambiar: (v) => {
+                  s.cotejadaCon = v
+                  cambio()
+                },
+              }),
+            ),
+          ]
+        : '',
+      registrar(
+        'notaVerificacion',
+        campoTexto({
+          etiqueta: 'Nota de verificación (opcional)',
+          valor: s.notaVerificacion,
+          multilinea: true,
+          filas: 2,
+          alCambiar: (v) => {
+            s.notaVerificacion = v
+            cambio()
+          },
+        }),
+      ),
+    )
+  }
+  pintarVerificacion()
+
+  // --- Resto de campos -------------------------------------------------------
+  const texto = (nombre: keyof EstadoFormulario & string, etiqueta: string, extra: Partial<Parameters<typeof campoTexto>[0]> = {}) =>
+    registrar(
+      nombre,
+      campoTexto({
+        etiqueta,
+        valor: String(s[nombre] ?? ''),
+        nombre,
+        ...extra,
+        alCambiar: (v) => {
+          ;(s as unknown as Record<string, unknown>)[nombre] = v
+          cambio()
+        },
+      }),
+    )
+
+  const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  const avisoRecuperado = recuperado
+    ? h(
+        'div',
+        { class: 'nota' },
+        h('p', null, 'Se recuperó lo que estabas escribiendo la última vez.'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'boton',
+            onclick: async () => {
+              const ok = await confirmar({ titulo: '¿Descartar lo recuperado?', texto: 'Se volverá a la versión guardada.', aceptar: 'Descartar', peligro: true })
+              if (!ok) return
+              borrarBorradorLocal(claveBorrador)
+              window.dispatchEvent(new HashChangeEvent('hashchange'))
+            },
+          },
+          'Descartar lo recuperado',
+        ),
+      )
+    : ''
+
+  const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
+  const botonBorrador = h('button', { type: 'button', class: 'boton' }, 'Guardar como borrador')
+  // En el teléfono, «Cancelar» va al final del formulario para que la barra fija quepa en una fila.
+  const botonCancelar = h('button', { type: 'button', class: 'boton cancelar-en-barra' }, 'Cancelar')
+  const botonCancelarFinal = h('button', { type: 'button', class: 'boton cancelar-al-final' }, 'Cancelar')
+
+  const form = h(
+    'form',
+    { class: 'formulario', novalidate: true },
+    datalists,
+    resumenErrores,
+    h(
+      'fieldset',
+      { class: 'seccion' },
+      h('legend', null, 'Término'),
+      registrar('termino', campoTermino),
+      texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «obediencia de la fe».' }),
+    ),
+    h('fieldset', { class: 'seccion' }, h('legend', null, 'Obra y autor'), registrar('obra', campoObra), zonaObra),
+    h(
+      'fieldset',
+      { class: 'seccion' },
+      h('legend', null, 'Cita'),
+      texto('cita', 'Cita literal', {
+        multilinea: true,
+        filas: 5,
+        obligatorio: true,
+        ayuda: 'Copiada palabra por palabra, sin comillas. Marca los cortes con […] y los añadidos entre corchetes.',
+      }),
+      texto('localizacion', 'Localización exacta', {
+        obligatorio: true,
+        ayuda: 'Número, capítulo y versículos, cuestión y artículo, canon… p. ej. «n. 144» o «II-II, q. 104, a. 2».',
+      }),
+      texto('pagina', 'Página', { ayuda: 'En la edición usada. Si no hay páginas fijas: capítulo, sección o posición; en audio o video, el minuto.' }),
+      registrar(
+        'clase',
+        grupoRadios<ClaseDefinicion>({
+          leyenda: 'Clase',
+          opciones: (['formal', 'ensenanza', 'sin'] as const).map((c) => ({ valor: c, etiqueta: NOMBRE_CLASE[c] })),
+          valor: s.clase,
+          alCambiar: (v) => {
+            s.clase = v
+            cambio()
+          },
+        }),
+      ),
+    ),
+    h(
+      'details',
+      { class: 'seccion plegable', 'data-seccion': 'consulta' },
+      h('summary', null, 'Dónde consultarla'),
+      h('p', { class: 'ayuda' }, 'Hace falta un enlace que lleve al texto citado (con su fecha de consulta) o una edición con editorial, año y página.'),
+      texto('url', 'Enlace concreto de la cita', {
+        tipo: 'url',
+        modoEntrada: 'url',
+        ayuda: 'Si lo dejas vacío, vale el de la edición o el de la obra.',
+      }),
+      texto('fechaConsulta', 'Fecha de consulta', { tipo: 'date' }),
+      zonaEdicion,
+      texto('tomadaDe', 'Tomada de (si es de segunda mano)', {
+        ayuda: 'Libro, página o web de donde copiaste la cita, si no la tomaste del original.',
+      }),
+    ),
+    h('details', { class: 'seccion plegable', 'data-seccion': 'verificacion' }, h('summary', null, 'Verificación'), zonaVerificacion),
+    h(
+      'details',
+      { class: 'seccion plegable', 'data-seccion': 'mas' },
+      h('summary', null, 'Más datos'),
+      registrar(
+        'fechaPropia',
+        campoFecha({
+          leyenda: 'Fecha propia de esta cita (opcional)',
+          valor: s.fechaPropia,
+          permitirVacia: true,
+          ayuda: 'Solo si no coincide con la de la obra; si la pones, es la que se muestra.',
+          nombre: 'fechaPropia',
+          alCambiar: (v) => {
+            s.fechaPropia = v
+            cambio()
+          },
+        }),
+      ),
+      texto('textoOriginal', 'Texto en el idioma original (opcional)', { multilinea: true, filas: 3 }),
+      texto('miNota', 'Mi nota (opcional)', {
+        multilinea: true,
+        filas: 3,
+        ayuda: 'Tus comentarios o paráfrasis. Nunca se copian con la cita.',
+      }),
+      registrar(
+        'preferida',
+        casilla({
+          etiqueta: 'Preferida para este término (y acepción)',
+          valor: s.preferida,
+          ayuda: 'Sale primero en la ficha. Si otra era la preferida, deja de serlo.',
+          alCambiar: (v) => {
+            s.preferida = v
+            cambio()
+          },
+        }),
+      ),
+    ),
+    h('div', { class: 'acciones acciones-formulario' }, botonGuardar, botonBorrador, botonCancelar),
+    botonCancelarFinal,
+  )
+  pintarObra()
+
+  const limpiarErrores = () => {
+    for (const c of campos.values()) c.mostrarError(null)
+    resumenErrores.hidden = true
+    resumenErrores.replaceChildren()
+  }
+
+  const ENFOQUE: Record<string, string> = {
+    autor: 'autor',
+    tipoDocumento: 'tipoDocumento',
+    fecha: 'fechaPropia',
+    consulta: 'url',
+    titulo: 'obra',
+  }
+
+  const mostrarErrores = (problemas: Problema[], documentada: boolean) => {
+    limpiarErrores()
+    const r = resolverObra(repo.estado, s)
+    for (const p of problemas) {
+      let destino = p.campo as string
+      if (r.tipo === 'nueva' && p.campo === 'fecha') destino = 'fechaObra'
+      if (r.tipo === 'existente' && (p.campo === 'autor' || p.campo === 'tipoDocumento')) destino = 'obra'
+      const c = campos.get(destino) ?? campos.get(ENFOQUE[p.campo] ?? '') ?? campos.get('obra')
+      c?.mostrarError(p.mensaje)
+      c?.envoltorio.closest('details')?.setAttribute('open', '')
+    }
+    resumenErrores.hidden = false
+    vaciarYPoner(
+      resumenErrores,
+      h('h2', null, documentada ? 'No se guardó: faltan datos para que esté documentada' : 'No se guardó: revisa estos datos'),
+      h(
+        'ul',
+        null,
+        problemas.map((p) => h('li', null, p.mensaje)),
+      ),
+      documentada ? h('p', null, 'Si aún no los tienes, usa «Guardar como borrador»: quedará en Borradores, sin salir en la ficha.') : '',
+    )
+    resumenErrores.focus()
+  }
+
+  let guardando = false
+  const enviar = async (modo: 'documentada' | 'borrador') => {
+    if (guardando) return
+    guardando = true
+    botonGuardar.disabled = true
+    botonBorrador.disabled = true
+    window.clearTimeout(temporizador)
+    guardarBorradorLocal(claveBorrador, s)
+    try {
+      const def = await repo.modificar((borrador, reloj) => aplicarFormulario(borrador, reloj, s, idDefinicion, modo))
+      borrarBorradorLocal(claveBorrador)
+      modificado = false
+      const termino = repo.estado.terminos.get(def.terminoId)
+      const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
+      if (documentada && termino) {
+        avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
+        ir({ vista: 'termino', slug: slugDe(termino, repo) })
+      } else {
+        avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
+        ir({ vista: 'borradores' })
+      }
+    } catch (err) {
+      if (err instanceof ErrorValidacion) mostrarErrores(err.problemas, modo === 'documentada')
+      else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
+      else avisar(`No se pudo guardar: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    } finally {
+      guardando = false
+      botonGuardar.disabled = false
+      botonBorrador.disabled = false
+    }
+  }
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault()
+    void enviar('documentada')
+  })
+  botonBorrador.addEventListener('click', () => {
+    void enviar('borrador')
+  })
+  const cancelar = async () => {
+    if (modificado) {
+      const ok = await confirmar({
+        titulo: '¿Descartar lo escrito?',
+        texto: 'Se perderá lo que no hayas guardado.',
+        aceptar: 'Descartar',
+        cancelar: 'Seguir editando',
+        peligro: true,
+      })
+      if (!ok) return
+    }
+    window.clearTimeout(temporizador)
+    borrarBorradorLocal(claveBorrador)
+    modificado = false
+    if (history.length > 1) history.back()
+    else ir({ vista: 'inicio' })
+  }
+  botonCancelar.addEventListener('click', () => void cancelar())
+  botonCancelarFinal.addEventListener('click', () => void cancelar())
+
+  const titulo = existente ? 'Editar definición' : 'Añadir definición'
+  return {
+    titulo,
+    esFormulario: true,
+    el: h(
+      'section',
+      { class: 'vista-formulario' },
+      h('h1', { tabindex: '-1' }, titulo),
+      avisoRecuperado,
+      h('p', { class: 'ayuda' }, 'Para que salga en la ficha necesita: término, obra con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.'),
+      form,
+    ),
+    destruir: () => {
+      window.clearTimeout(temporizador)
+      if (modificado) guardarBorradorLocal(claveBorrador, s)
+    },
+  }
+}
+

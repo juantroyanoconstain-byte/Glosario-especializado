@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
-import { RUTA_BASE } from './ruta-base'
+import { RUTA_BASE } from './ruta-base.ts'
 
 const PUERTO = 4173
 const URL_APP = `http://localhost:${PUERTO}${RUTA_BASE}`
