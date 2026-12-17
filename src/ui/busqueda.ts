@@ -30,8 +30,12 @@ function* documentosDe(repo: Repositorio): Generator<DocumentoBusqueda> {
   const f = repo.fuentes
   const ind = indice(repo)
   const enIndice = new Set(ind.terminosIndice.map((t) => t.id))
+  const sinDefiniciones = new Set(ind.terminosSinDefiniciones.map((t) => t.id))
   for (const t of e.terminos.values()) {
     if (t.borradoEn !== null) continue
+    // Como en «Borradores», cada cosa pendiente sale una sola vez: un término que solo tiene borradores
+    // se encuentra a través de ellos (llevan su nombre y sus variantes).
+    if (!enIndice.has(t.id) && !sinDefiniciones.has(t.id)) continue
     yield {
       id: `t:${t.id}`,
       tipo: enIndice.has(t.id) ? 'termino' : 'termino-sin-documentar',
@@ -54,6 +58,7 @@ function* documentosDe(repo: Repositorio): Generator<DocumentoBusqueda> {
       tipo: documentadas.has(d.id) ? 'definicion' : 'borrador',
       refId: d.id,
       termino: t?.nombre ?? '',
+      variantes: t?.variantes.join(' ') ?? '',
       acepcion: d.acepcion,
       autor: autorDe(d, f)?.nombre ?? '',
       obra: obraDe(d, f)?.titulo ?? '',

@@ -211,7 +211,7 @@ test.describe('Criterio 5: búsqueda', () => {
 
   test('«oracion», «pingüino» y «ano»; los borradores aparte; la ñ después de la n', async ({ page }) => {
     await page.goto('#/')
-    await importarFusionando(page, copiaConTerminos(['oración', 'pingüino', 'año', 'nube', 'ñandú', 'ocaso'], ['término en borrador']))
+    await importarFusionando(page, copiaConTerminos(['oración', 'pingüino', 'año', 'nube', 'ñandú', 'ocaso'], ['término en borrador'], ['borrador sin definiciones']))
     await page.goto('#/')
 
     await buscar(page, 'oracion')
@@ -225,12 +225,16 @@ test.describe('Criterio 5: búsqueda', () => {
     await buscar(page, 'ano')
     await expect(page.locator('.estado-busqueda')).toHaveText('No se encontró nada con «ano».')
 
-    // Los borradores salen aparte y marcados.
+    // Los borradores salen aparte y marcados: una definición en borrador y un término sin definiciones.
     await buscar(page, 'borrador')
     await expect(grupo(page, 'terminos')).toHaveCount(0)
     const borradores = grupo(page, 'borradores')
     await expect(borradores.locator('.resultado-borrador')).toHaveCount(2)
+    await expect(borradores.locator('.resultado-termino')).toHaveText(['borrador sin definiciones', 'término en borrador'], {
+      useInnerText: true,
+    })
     await expect(borradores.locator('.etiqueta.pendiente')).toHaveText(['Borrador', 'Borrador'])
+    await expect(borradores.locator('.etiqueta.sin-documentar')).toHaveText(['sin definiciones documentadas', 'sin definiciones documentadas'])
 
     // Índice A–Z: la ñ va después de la n.
     await page.getByLabel('Buscar').fill('')

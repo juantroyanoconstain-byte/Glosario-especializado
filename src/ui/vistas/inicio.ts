@@ -176,6 +176,7 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
           h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
           ' ',
           h('span', { class: 'resultado-termino' }, e.terminos.get(d.terminoId)?.nombre ?? ''),
+          ind.documentadasPor.has(d.terminoId) ? '' : [' ', h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas')],
           h('span', { class: 'resultado-cita' }, d.cita ? entrecomillar(d.cita) : '(sin cita)'),
         ),
       )

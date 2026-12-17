@@ -133,10 +133,22 @@ describe('Buscar en los datos de la app', () => {
     expect(r.terminos.total).toBe(0)
     // La cita de san Benito contiene «humildad»: también se busca en las citas.
     expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defBenito])
-    expect(r.borradores.elementos.map((b) => b.tipo).sort()).toEqual(['definicion', 'termino'])
+    // El término solo tiene un borrador: sale una sola vez, a través de ese borrador.
+    expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
     // Las documentadas no se mezclan con los borradores.
     expect(buscar(repo, 'inventada').borradores.total).toBe(1)
     expect(buscar(repo, 'inventada').definiciones.total).toBe(0)
+  })
+
+  it('un término sin ninguna definición sale en «Borradores»; con un borrador, solo sale el borrador', async () => {
+    const repo = await abrir()
+    const t = await repo.modificar((e, reloj) => guardarTerminoEn(e, null, { nombre: 'humildad', variantes: ['humilitas'] }, reloj))
+    expect(buscar(repo, 'humildad').borradores.elementos).toEqual([{ tipo: 'termino', termino: expect.objectContaining({ id: t.id }) }])
+    await repo.modificar((e, reloj) => {
+      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Cita inventada en borrador.' }, reloj)
+    })
+    const r = buscar(repo, 'humilitas')
+    expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
   })
 
   it('el índice se actualiza al cambiar los datos', async () => {

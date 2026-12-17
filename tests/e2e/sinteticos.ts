@@ -70,10 +70,10 @@ function copia(datos: Datos): string {
 }
 
 /**
- * Una definición documentada (ficticia) por cada término indicado y, aparte, definiciones en borrador
- * (sin localización) para los términos de `borradores`.
+ * Una definición documentada (ficticia) por cada término indicado; aparte, definiciones en borrador
+ * (sin localización) para los términos de `borradores`, y términos sin ninguna definición.
  */
-export function copiaConTerminos(nombres: string[], borradores: string[] = []): string {
+export function copiaConTerminos(nombres: string[], borradores: string[] = [], sinDefiniciones: string[] = []): string {
   const tiempo = crearMarcaTiempo()
   const autor: Autor = { id: 'prueba-autor', nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Teólogo/a'], notaFechas: '', ...tiempo() }
   const obra: Obra = {
@@ -99,6 +99,7 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = []): 
       ...tiempo(),
     })
   })
+  sinDefiniciones.forEach((nombre, i) => terminos.push({ id: `prueba-termino-solo-${i}`, nombre, variantes: [], ...tiempo() }))
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
 }
 
