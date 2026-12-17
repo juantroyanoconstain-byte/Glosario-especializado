@@ -13,6 +13,12 @@ function unir(partes: (string | undefined | null | false)[], sep = ', '): string
   return partes.filter((p): p is string => typeof p === 'string' && p.trim() !== '').join(sep)
 }
 
+/** Cierra una frase con punto, sin duplicarlo («3.ª ed.» no pasa a «3.ª ed..»). */
+function conPunto(texto: string): string {
+  const t = texto.trimEnd()
+  return /[.!?…]$/u.test(t) ? t : `${t}.`
+}
+
 /** «Autor, Obra, localización (fecha)» */
 export function referenciaBreve(def: Definicion, f: Fuentes): string {
   const autor = autorDe(def, f)?.nombre
@@ -24,7 +30,7 @@ export function referenciaBreve(def: Definicion, f: Fuentes): string {
 
 /** Formato breve: «cita» — Autor, Obra, localización (fecha). */
 export function citaBreve(def: Definicion, f: Fuentes): string {
-  return `${entrecomillar(def.cita)} — ${referenciaBreve(def, f)}.`
+  return `${entrecomillar(def.cita)} — ${conPunto(referenciaBreve(def, f))}`
 }
 
 export function describirEdicion(e: Edicion): string {
@@ -45,15 +51,17 @@ export function citaCompleta(def: Definicion, f: Fuentes): string {
   const promulgador = obra?.promulgadoPorId ? f.autor(obra.promulgadoPorId) : undefined
   const fecha = fechaLarga(fechaEfectiva(def, f))
 
-  const detalleObra = unir([obra?.tipoDocumento, fecha], '; ')
+  // El tipo no se repite cuando coincide con el título (la «Regla», tipo «Regla»).
+  const tipo = obra && obra.tipoDocumento.trim().toLocaleLowerCase('es') !== obra.titulo.trim().toLocaleLowerCase('es') ? obra.tipoDocumento : ''
+  const detalleObra = unir([tipo, fecha], '; ')
   const obraTexto = obra ? (detalleObra ? `${obra.titulo} (${detalleObra})` : obra.titulo) : ''
   const lineas: string[] = []
   lineas.push(entrecomillar(def.cita))
-  lineas.push(`— ${unir([autor?.nombre, obraTexto, def.localizacion, def.pagina ? `p. ${def.pagina}` : ''])}.`)
-  if (def.acepcion.trim()) lineas.push(`Acepción: ${def.acepcion.trim()}.`)
-  if (promulgador && promulgador.borradoEn === null) lineas.push(`Promulgado por: ${promulgador.nombre}.`)
-  if (edicion) lineas.push(`Edición: ${describirEdicion(edicion)}.`)
-  if (def.tomadaDe.trim()) lineas.push(`Tomada de: ${def.tomadaDe.trim()}.`)
+  lineas.push(conPunto(`— ${unir([autor?.nombre, obraTexto, def.localizacion, def.pagina ? `p. ${def.pagina}` : ''])}`))
+  if (def.acepcion.trim()) lineas.push(conPunto(`Acepción: ${def.acepcion.trim()}`))
+  if (promulgador && promulgador.borradoEn === null) lineas.push(conPunto(`Promulgado por: ${promulgador.nombre}`))
+  if (edicion) lineas.push(conPunto(`Edición: ${describirEdicion(edicion)}`))
+  if (def.tomadaDe.trim()) lineas.push(conPunto(`Tomada de: ${def.tomadaDe.trim()}`))
   const url = urlEfectiva(def, f)
   if (url) lineas.push(def.fechaConsulta ? `${url} (consultado el ${isoADma(def.fechaConsulta)}).` : url)
   return lineas.join('\n')

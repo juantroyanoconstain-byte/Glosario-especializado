@@ -4,6 +4,7 @@ import type { Fuentes } from '../dominio/validacion'
 import { crearBaseDatos, NOMBRE_BD, type BaseDatos } from './bd'
 import { choqueDeTablas, crearCopia, type Copia } from './copias'
 import { posiblesDuplicados } from './duplicados'
+import { insertarEjemplos, type InformeEjemplos } from './ejemplos'
 import {
   clonarEstado,
   diferencias,
@@ -287,6 +288,19 @@ export class Repositorio {
       const { nuevo, borrados, avisos } = vaciarPapelera(this.#estado, this.#reloj)
       await this.#confirmar(nuevo)
       return { borrados, avisos }
+    })
+  }
+
+  /**
+   * Carga los 4 ejemplos verificados: solo añade los que no existan; nunca sobrescribe ni restaura nada.
+   * Devuelve también cuántos grupos de posibles duplicados hay después.
+   */
+  cargarEjemplos(): Promise<InformeEjemplos & { duplicados: number }> {
+    return this.#encolar(async () => {
+      const nuevo = clonarEstado(this.#estado)
+      const informe = insertarEjemplos(nuevo, this.#reloj)
+      await this.#confirmar(nuevo)
+      return { ...informe, duplicados: posiblesDuplicados(nuevo).length }
     })
   }
 
