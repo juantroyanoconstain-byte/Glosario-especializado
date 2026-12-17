@@ -1,0 +1,97 @@
+# Pruebas en cada push y pull request; solo `main` publica en GitHub Pages, y solo si las pruebas pasan.
+#
+# El trabajo «publicar» es el flujo oficial de Vite para GitHub Pages
+# (https://vite.dev/guide/static-deploy#github-pages, consultado el 17-12-2026), con estos cambios:
+# espera a que pasen las pruebas (`needs`), solo corre en `main` (`if`) y no publica un commit que ya no
+# sea el último de `main` (así nunca se publica una versión vieja encima de una nueva).
+# La versión de Node sale de .nvmrc (Node 26, la LTS activa en diciembre de 2026).
+name: Pruebas y publicación
+
+on:
+  push:
+  pull_request:
+  # Permite lanzarlo a mano desde la pestaña Actions.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un envío nuevo a la misma rama cancela la ejecución anterior, pruebas incluidas: en `main` gana
+# siempre el último commit, aunque sus pruebas terminen antes que las del anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Tipos, pruebas unitarias, build y pruebas de navegador
+        run: npm run verificar
+
+  publicar:
+    needs: pruebas
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Sets the GITHUB_TOKEN permissions to allow deployment to GitHub Pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # Allow one concurrent deployment
+    concurrency:
+      group: 'pages'
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Si mientras tanto llegó otro commit a main (o se relanza una ejecución antigua), no se publica:
+      # se publicará el más reciente.
+      - name: Comprobar que es el último commit de main
+        id: ultimo
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            echo "publicar=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Este commit ya no es el último de main: no se publica (se publicará el más reciente)."
+            echo "publicar=no" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Node
+        if: steps.ultimo.outputs.publicar == 'si'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        if: steps.ultimo.outputs.publicar == 'si'
+        run: npm ci
+      - name: Build
+        if: steps.ultimo.outputs.publicar == 'si'
+        run: npm run build
+      - name: Setup Pages
+        if: steps.ultimo.outputs.publicar == 'si'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload artifact
+        if: steps.ultimo.outputs.publicar == 'si'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          # Upload dist folder
+          path: './dist'
+      - name: Deploy to GitHub Pages
+        if: steps.ultimo.outputs.publicar == 'si'
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
