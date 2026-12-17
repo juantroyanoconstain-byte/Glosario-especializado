@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { campo, guardar, importarFusionando } from './ayudas'
+import { campo, cargarEjemplos, guardar, importarFusionando } from './ayudas'
 import { consultasSinteticas, copiaConTerminos, copiaSintetica } from './sinteticos'
 
 /** Referencias breves de los 4 ejemplos, en orden cronológico y con las fechas tal como se introdujeron. */
@@ -10,12 +10,6 @@ const REFERENCIAS = [
   '— San Juan Pablo II, Vita consecrata, n. 91, 2.º párrafo (1996)',
 ]
 const [BENITO = '', TOMAS = '', CATECISMO = '', JUAN_PABLO = ''] = REFERENCIAS
-
-async function cargarEjemplos(page: Page): Promise<void> {
-  await page.goto('#/ajustes')
-  await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
-  await expect(page.locator('.avisos')).toContainText('Ejemplos cargados: 4 definiciones nuevas de «obediencia».')
-}
 
 const referencias = (page: Page) => page.locator('.tarjeta .referencia')
 

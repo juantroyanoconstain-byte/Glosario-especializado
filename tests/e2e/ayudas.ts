@@ -28,6 +28,13 @@ export const FICTICIA: Required<DatosFormulario> = {
   tomadaDe: '',
 }
 
+/** Carga los 4 ejemplos de «obediencia» desde Ajustes. */
+export async function cargarEjemplos(page: Page): Promise<void> {
+  await page.goto('#/ajustes')
+  await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
+  await expect(page.locator('.avisos')).toContainText('Ejemplos cargados: 4 definiciones nuevas de «obediencia».')
+}
+
 export function campo(page: Page, nombre: string) {
   return page.locator(`[data-campo="${nombre}"]`)
 }

@@ -1,0 +1,254 @@
+import { expect, test, type Page } from '@playwright/test'
+import { descargarCopia } from './ayudas'
+
+const TEXTO_AVISO =
+  'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
+const CLAVE_PLEGADO = 'glosario-espiritual:aviso-instalar-plegado'
+const DIA = 24 * 60 * 60 * 1000
+
+const aviso = (page: Page) => page.locator('.aviso-instalar')
+
+/** Simula que el navegador ofrece instalar la app (Chrome y Edge lanzan «beforeinstallprompt»). */
+async function ofrecerInstalacion(page: Page, respuesta: 'accepted' | 'dismissed' = 'accepted'): Promise<void> {
+  const prevenido = await page.evaluate((r) => {
+    const ev = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+      prompt: () => Promise<void>
+      userChoice: Promise<{ outcome: string }>
+    }
+    const w = window as unknown as { dialogosInstalar: number }
+    w.dialogosInstalar = 0
+    ev.prompt = async () => {
+      w.dialogosInstalar++
+    }
+    Object.defineProperty(ev, 'userChoice', { value: Promise.resolve({ outcome: r }) })
+    window.dispatchEvent(ev)
+    return ev.defaultPrevented
+  }, respuesta)
+  // La app se queda el evento para su botón (el navegador no muestra su propio aviso).
+  expect(prevenido).toBe(true)
+}
+
+/** Simula que se plegó el aviso hace `dias` días. */
+async function plegadoHace(page: Page, dias: number): Promise<void> {
+  await page.evaluate(([clave, cuando]) => localStorage.setItem(clave, String(cuando)), [CLAVE_PLEGADO, Date.now() - dias * DIA] as const)
+}
+
+test.describe('Aviso de instalación', () => {
+  test('en una pestaña sin instalar se ve el aviso, con «Cómo instalar»; sin botón de instalar se puede plegar', async ({ page }) => {
+    await page.goto('./')
+    await expect(aviso(page)).toBeVisible()
+    await expect(aviso(page).locator('p').first()).toHaveText(TEXTO_AVISO)
+    await expect(aviso(page).getByRole('button', { name: 'Instalar', exact: true })).toHaveCount(0)
+
+    // Explica también otros riesgos.
+    await aviso(page).getByText('Más cosas que pueden borrar tus datos').click()
+    await expect(aviso(page).locator('.riesgos li')).toHaveText([
+      'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: descarga antes una copia.',
+      'En Android, borrar los datos de Chrome borra también el glosario.',
+      'En una ventana privada o de incógnito, los datos se pierden al cerrarla.',
+    ])
+
+    // Se ve en todas las pantallas, también en los formularios.
+    for (const ruta of ['#/nueva', '#/borradores', '#/ajustes']) {
+      await page.goto(ruta)
+      await expect(aviso(page)).toContainText('Instálala antes de guardar datos reales.')
+    }
+
+    // Plegar: se queda plegado al recargar; «Mostrar aviso» lo despliega.
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+    await expect(aviso(page)).toHaveText(/Aquí la usas en el navegador, sin instalar: tus datos pueden borrarse\./)
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeFocused()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeVisible()
+    await page.getByRole('button', { name: 'Mostrar aviso' }).click()
+    await expect(aviso(page).locator('p').first()).toHaveText(TEXTO_AVISO)
+    // Al desplegarlo, el foco va al texto del aviso (lo primero que hay que leer).
+    await expect(aviso(page).locator('p').first()).toBeFocused()
+
+    await aviso(page).getByRole('link', { name: 'Cómo instalar' }).click()
+    await expect(page).toHaveURL(/#\/instalar$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
+  })
+
+  test('plegado, vuelve si pasan 7 días sin copia; una copia reciente lo mantiene plegado', async ({ page }) => {
+    await page.goto('./')
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+
+    await plegadoHace(page, 6)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeVisible()
+
+    await plegadoHace(page, 8)
+    await page.reload()
+    await expect(aviso(page).locator('p').first()).toHaveText(TEXTO_AVISO)
+    await expect(page.getByRole('button', { name: 'Plegar aviso' })).toBeVisible()
+
+    // Con una copia de hoy, aunque se plegara hace 8 días, sigue plegado.
+    await descargarCopia(page)
+    await plegadoHace(page, 8)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeVisible()
+  })
+
+  test('si el navegador ofrece instalar: botón «Instalar», el aviso no se pliega y, al instalar, lo dice', async ({ page }) => {
+    await page.goto('./')
+    await ofrecerInstalacion(page)
+    await expect(aviso(page).getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Plegar aviso' })).toHaveCount(0)
+    // También en la pantalla «Cómo instalar».
+    await page.goto('#/instalar')
+    await expect(page.locator('.vista-instalar').getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
+
+    await aviso(page).getByRole('button', { name: 'Instalar', exact: true }).click()
+    expect(await page.evaluate(() => (window as unknown as { dialogosInstalar: number }).dialogosInstalar)).toBe(1)
+    await expect(page.locator('.avisos')).toContainText('Instalando la app. Después, ábrela desde su icono.')
+    // El evento solo sirve una vez: el botón desaparece, y el foco no se pierde (pasa al texto del aviso).
+    await expect(page.getByRole('button', { name: 'Instalar', exact: true })).toHaveCount(0)
+    await expect(aviso(page).locator('p').first()).toBeFocused()
+
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+    await expect(page.locator('.avisos')).toContainText('App instalada. Ábrela desde su icono.')
+    // El aviso de esta pestaña se pliega y dice la verdad: la app ya está instalada.
+    await expect(aviso(page).locator('p').first()).toHaveText('App instalada. Ábrela desde su icono para usarla.')
+    await expect(aviso(page).locator('p').first()).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeVisible()
+  })
+
+  test('si se rechaza el diálogo de instalar, lo dice; el aviso sigue sin poder plegarse (el navegador aún deja instalarla)', async ({ page }) => {
+    await page.goto('./')
+    await ofrecerInstalacion(page, 'dismissed')
+    await aviso(page).getByRole('button', { name: 'Instalar', exact: true }).click()
+    await expect(page.locator('.avisos')).toContainText('No se instaló. Puedes hacerlo más tarde desde «Cómo instalar».')
+    // El evento ya se usó: no hay botón, pero el navegador sigue permitiendo instalarla desde su menú.
+    await expect(page.getByRole('button', { name: 'Instalar', exact: true })).toHaveCount(0)
+    await expect(aviso(page).locator('p').first()).toHaveText(TEXTO_AVISO)
+    await expect(page.getByRole('button', { name: 'Plegar aviso' })).toHaveCount(0)
+    await expect(aviso(page).getByRole('link', { name: 'Cómo instalar' })).toBeVisible()
+  })
+
+  test('en iPhone o iPad (Safari, sin instalar) el aviso no se puede plegar: Safari permite «Añadir a pantalla de inicio»', async ({ page }) => {
+    await page.addInitScript(
+      ([clave, cuando]) => {
+        // Safari de iPhone y iPad tiene navigator.standalone (false en una pestaña) y nunca lanza beforeinstallprompt.
+        Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true })
+        // Aunque se hubiera plegado ayer, se ve desplegado.
+        localStorage.setItem(clave, String(cuando))
+      },
+      [CLAVE_PLEGADO, Date.now() - DIA] as const,
+    )
+    await page.goto('./')
+    await expect(aviso(page).locator('p').first()).toHaveText(TEXTO_AVISO)
+    await expect(page.getByRole('button', { name: 'Plegar aviso' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Instalar', exact: true })).toHaveCount(0)
+    await aviso(page).getByRole('link', { name: 'Cómo instalar' }).click()
+    await expect(page.locator('.estado-instalacion')).toHaveText('Ahora la estás usando en el navegador, sin instalar.')
+    await expect(page.locator('.vista-instalar').getByRole('button', { name: 'Instalar', exact: true })).toHaveCount(0)
+  })
+
+  for (const como of ['display-mode: standalone', 'navigator.standalone'] as const) {
+    test(`instalada (${como}): no hay aviso de instalación y Ajustes lo dice`, async ({ page }) => {
+      await page.addInitScript((modo) => {
+        if (modo === 'navigator.standalone') {
+          Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true })
+        } else {
+          const original = window.matchMedia.bind(window)
+          window.matchMedia = (q: string) => {
+            if (q.replace(/\s/g, '') !== '(display-mode:standalone)') return original(q)
+            const falsa = {
+              matches: true,
+              media: q,
+              onchange: null,
+              addEventListener: () => undefined,
+              removeEventListener: () => undefined,
+              addListener: () => undefined,
+              removeListener: () => undefined,
+              dispatchEvent: () => false,
+            }
+            return falsa as unknown as MediaQueryList
+          }
+        }
+      }, como)
+      await page.goto('./')
+      await expect(page.locator('.vista-inicio')).toBeVisible()
+      await expect(aviso(page)).toHaveCount(0)
+      // El aviso de versión de prueba sigue (hasta terminar la protección de datos).
+      await expect(page.locator('.aviso-prueba')).toHaveText('Versión de prueba: aún no guardes datos reales')
+      await page.goto('#/ajustes')
+      await expect(page.locator('.bloque.instalacion')).toContainText('La estás usando como app instalada.')
+      await page.goto('#/instalar')
+      await expect(page.locator('.estado-instalacion')).toContainText('Ahora la estás usando como app instalada.')
+    })
+  }
+})
+
+test.describe('Manifest e iconos (lo que el navegador mira para dejar instalarla)', () => {
+  test('en español, se abre en su dirección y como app, con iconos de 192 y 512 px, uno maskable y apple-touch-icon', async ({ page }) => {
+    await page.goto('./')
+    const base = new URL('./', page.url()).href
+    const href = await page.locator('link[rel="manifest"]').getAttribute('href')
+    expect(href).not.toBeNull()
+    const urlManifest = new URL(href ?? '', page.url()).href
+    const respuesta = await page.request.get(urlManifest)
+    expect(respuesta.ok()).toBe(true)
+    const m = (await respuesta.json()) as {
+      lang: string
+      display: string
+      start_url: string
+      scope: string
+      icons: { src: string; sizes: string; purpose?: string }[]
+    }
+    expect(m.lang).toBe('es')
+    expect(m.display).toBe('standalone')
+    expect(new URL(m.start_url, urlManifest).href).toBe(base)
+    expect(new URL(m.scope, urlManifest).href).toBe(base)
+    expect(m.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']))
+    expect(m.icons.some((i) => (i.purpose ?? '').split(' ').includes('maskable'))).toBe(true)
+
+    // Cada icono existe, es PNG y mide lo que dice; el de Apple mide 180 px.
+    const hrefApple = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')
+    expect(hrefApple).not.toBeNull()
+    const urls = [...m.icons.map((i) => new URL(i.src, urlManifest).href), new URL(hrefApple ?? '', page.url()).href]
+    const medidas = await page.evaluate(
+      (lista) =>
+        Promise.all(
+          lista.map(async (u) => {
+            const r = await fetch(u)
+            const imagen = await createImageBitmap(await r.blob())
+            return `${r.headers.get('content-type')}|${imagen.width}x${imagen.height}`
+          }),
+        ),
+      urls,
+    )
+    expect(medidas).toEqual([...m.icons.map((i) => `image/png|${i.sizes}`), 'image/png|180x180'])
+  })
+})
+
+test.describe('Versión de prueba y «Cómo instalar»', () => {
+  test('el aviso «Versión de prueba» se ve en todas las pantallas', async ({ page }) => {
+    for (const ruta of ['./', '#/nueva', '#/borradores', '#/ajustes', '#/instalar']) {
+      await page.goto(ruta)
+      await expect(page.locator('.aviso-prueba')).toHaveText('Versión de prueba: aún no guardes datos reales')
+    }
+  })
+
+  test('«Cómo instalar» tiene los pasos de cada dispositivo y se llega desde Ajustes', async ({ page }) => {
+    await page.goto('#/ajustes')
+    await page.locator('.bloque.instalacion').getByRole('link', { name: 'Cómo instalar' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
+    const vista = page.locator('.vista-instalar')
+    await expect(vista.getByRole('heading', { level: 2 })).toHaveText([
+      'iPhone o iPad',
+      'Mac',
+      'Android',
+      'Windows y Linux',
+      'Después de instalar',
+      'Si ya guardaste datos en la pestaña',
+      'Qué puede borrar tus datos',
+    ])
+    await expect(vista).toContainText('Añadir a pantalla de inicio')
+    await expect(vista).toContainText('En iOS 26 o posterior, deja activado «Abrir como app web».')
+    await expect(vista).toContainText('Con macOS Sonoma o posterior, en Safari: menú Archivo → Añadir al Dock.')
+    await expect(vista).toContainText('En Chrome o Edge')
+    await expect(vista).toContainText('Ábrela una vez con internet y espera hasta ver «Lista para usar sin conexión».')
+  })
+})

@@ -28,19 +28,27 @@ test.describe('Criterio 9: seguridad', () => {
 })
 
 test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
-  test('la app no pide nada a otro origen', async ({ page, baseURL }) => {
+  test('la app no pide nada a otro origen (tampoco su service worker)', async ({ page, context, baseURL }) => {
     const origen = new URL(baseURL ?? 'http://localhost').origin
     const ajenas: string[] = []
-    page.on('request', (r) => {
+    const vistas = new Set<string>()
+    // En el contexto se ven también las peticiones del service worker (precarga incluida).
+    context.on('request', (r) => {
       const u = new URL(r.url())
+      vistas.add(u.pathname)
       if (u.protocol !== 'data:' && u.protocol !== 'blob:' && u.origin !== origen) ajenas.push(r.url())
     })
+    await page.goto('./')
+    await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
     await crearDocumentada(page)
     await page.locator('.tarjeta summary').click()
-    for (const ruta of ['#/', '#/borradores', '#/ajustes', '#/papelera', '#/nueva']) {
+    for (const ruta of ['#/', '#/borradores', '#/ajustes', '#/papelera', '#/nueva', '#/instalar']) {
       await page.goto(ruta)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     }
+    // Se vigiló de verdad: aparecen el service worker y lo que precarga.
+    expect([...vistas].some((p) => p.endsWith('/sw.js'))).toBe(true)
+    expect([...vistas].some((p) => p.endsWith('/icons/icon-512.png'))).toBe(true)
     expect(ajenas).toEqual([])
   })
 })
