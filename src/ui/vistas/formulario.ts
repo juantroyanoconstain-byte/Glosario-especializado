@@ -1099,6 +1099,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   return {
     titulo,
     esFormulario: true,
+    tieneCambios: () => modificado,
     el: h(
       'section',
       { class: 'vista-formulario' },

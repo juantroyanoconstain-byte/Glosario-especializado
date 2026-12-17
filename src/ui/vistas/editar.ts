@@ -54,6 +54,14 @@ function pantalla(titulo: string, f: Formulario): Vista {
       f.borrar ? h('button', { type: 'button', class: 'boton peligro', onclick: () => void f.borrar?.() }, 'Mandar a la papelera') : '',
     ),
   )
+  // Hay cambios sin guardar desde que se escribe o se marca algo.
+  let cambiado = false
+  form.addEventListener('input', () => {
+    cambiado = true
+  })
+  form.addEventListener('change', () => {
+    cambiado = true
+  })
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     for (const c of f.campos.values()) c.mostrarError(null)
@@ -61,6 +69,7 @@ function pantalla(titulo: string, f: Formulario): Vista {
     botonGuardar.disabled = true
     try {
       await f.guardar()
+      cambiado = false
       avisar('Cambios guardados.', 'exito')
       volver()
     } catch (err) {
@@ -76,7 +85,12 @@ function pantalla(titulo: string, f: Formulario): Vista {
       botonGuardar.disabled = false
     }
   })
-  return { titulo, esFormulario: true, el: h('section', { class: 'vista-editar' }, h('h1', { tabindex: '-1' }, titulo), form) }
+  return {
+    titulo,
+    esFormulario: true,
+    tieneCambios: () => cambiado,
+    el: h('section', { class: 'vista-editar' }, h('h1', { tabindex: '-1' }, titulo), form),
+  }
 }
 
 async function mandarAPapelera(repo: Repositorio, tabla: TablaEditable, id: Id, titulo: string, texto: string, despues: () => void) {

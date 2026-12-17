@@ -33,7 +33,8 @@ function politicaDeSeguridad(): Plugin {
 export default defineConfig({
   base: RUTA_BASE,
   define: {
-    __VERSION_APP__: JSON.stringify(paquete.version),
+    // VERSION_APP solo se usa en las pruebas (para construir dos versiones distintas de la app).
+    __VERSION_APP__: JSON.stringify(process.env.VERSION_APP ?? paquete.version),
   },
   build: {
     target: 'es2022',
@@ -43,8 +44,10 @@ export default defineConfig({
     VitePWA({
       strategies: 'generateSW',
       registerType: 'prompt',
+      // El registro lo hace la app (src/pwa/registro.ts) para no recargar nunca con un formulario a medias.
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      // Los iconos ya entran en la precarga por globPatterns: así no salen repetidos.
+      includeManifestIcons: false,
       manifest: {
         name: 'Glosario espiritual',
         short_name: 'Glosario',
@@ -66,6 +69,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // La primera vez, el service worker toma el control sin recargar (así se ve «Lista para usar sin conexión»).
+        // Las versiones nuevas NO se activan solas: esperan a «Actualizar».
+        clientsClaim: true,
       },
     }),
   ],

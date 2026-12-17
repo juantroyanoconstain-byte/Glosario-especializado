@@ -186,6 +186,11 @@ export class Repositorio {
     }
   }
 
+  /** Se resuelve cuando terminan las escrituras pendientes (antes de recargar la app, p. ej.). */
+  esperarEscrituras(): Promise<void> {
+    return this.#encolar(async () => undefined)
+  }
+
   /** Las escrituras van de una en una, cada una sobre el estado que dejó la anterior. */
   #encolar<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.#cola.then(fn, fn)
