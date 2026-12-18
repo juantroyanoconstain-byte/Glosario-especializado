@@ -19,6 +19,10 @@ export interface EstadoPwa {
    * El navegador permite instalarla desde aquí: ofreció el botón (aunque ya se haya usado) o es
    * Safari en iPhone o iPad (Compartir → Añadir a pantalla de inicio). Mientras lo permita, el
    * aviso de instalación no se puede plegar.
+   *
+   * Límite conocido (sin mirar el nombre del navegador no hay otra señal fiable): Safari en Mac
+   * («Añadir al Dock») y Firefox en Android sí permiten instalarla, pero aquí cuentan como que no
+   * (el aviso se puede plegar); y los navegadores dentro de otras apps de iPhone cuentan como que sí.
    */
   permiteInstalar: boolean
   /** Se acaba de instalar desde esta pestaña (evento appinstalled). */
