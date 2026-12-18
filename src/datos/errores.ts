@@ -1,6 +1,8 @@
 /**
- * Errores del almacenamiento del navegador, traducidos a mensajes claros.
+ * Errores del almacenamiento del navegador, traducidos a mensajes claros, y reintentos cuando se pierde
+ * la conexión con la base de datos.
  */
+import type Dexie from 'dexie'
 import { ErrorOperacion } from './operaciones'
 
 /** Nombres y mensajes del error y de los que envuelve (Dexie guarda el original en `inner`). */
@@ -47,11 +49,62 @@ export const MENSAJE_CONEXION_PERDIDA =
 export const MENSAJE_VERSION_NUEVA =
   'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo escrito en el formulario se conserva.'
 
+export const MENSAJE_CAMBIO_AJENO =
+  'Mientras se guardaba, los datos cambiaron en otra pestaña o ventana, así que no se guardó nada. Ya ves los datos al día: vuelve a intentarlo.'
+
 /** La conexión no se pudo recuperar ni reintentando: hay que recargar la app. */
 export class ErrorConexion extends ErrorOperacion {
   constructor(mensaje: string = MENSAJE_CONEXION_PERDIDA) {
     super(mensaje)
     this.name = 'ErrorConexion'
+  }
+}
+
+/** Otra pestaña o ventana guardó cambios que esta aún no había leído: no se guarda nada de esta. */
+export class ErrorCambioAjeno extends ErrorOperacion {
+  constructor() {
+    super(MENSAJE_CAMBIO_AJENO)
+    this.name = 'ErrorCambioAjeno'
+  }
+}
+
+/** ¿Es (o envuelve) un ErrorCambioAjeno? (Dexie puede envolver los errores lanzados dentro de una transacción). */
+export function esCambioAjeno(err: unknown): boolean {
+  return cadena(err).nombres.includes('ErrorCambioAjeno')
+}
+
+export function esperar(ms: number): Promise<void> {
+  return new Promise((resolver) => setTimeout(resolver, ms))
+}
+
+/** Cuántas veces se reintenta una operación si se perdió la conexión con la base de datos. */
+export const REINTENTOS = 2
+
+/**
+ * Hace una operación con una base de datos. Si se perdió la conexión (iPhone y iPad la cortan a veces al
+ * volver del segundo plano), la cierra para que Dexie la vuelva a abrir y lo reintenta. Si no se recupera,
+ * llama a `alAgotar` (para ofrecer «Recargar») y lanza ErrorConexion. `comprobar` se llama antes de cada
+ * intento y al fallar: puede lanzar un error para no seguir (p. ej., si otra pestaña actualizó la app).
+ */
+export async function conReintentos<T>(
+  bd: Dexie,
+  op: () => Promise<T>,
+  opciones: { comprobar?: () => void; alAgotar?: () => void } = {},
+): Promise<T> {
+  for (let intento = 0; ; intento++) {
+    opciones.comprobar?.()
+    try {
+      return await op()
+    } catch (err) {
+      opciones.comprobar?.()
+      if (!esConexionPerdida(err)) throw err
+      if (intento >= REINTENTOS) {
+        opciones.alAgotar?.()
+        throw new ErrorConexion()
+      }
+      bd.close({ disableAutoOpen: false })
+      await esperar(100 * (intento + 1))
+    }
   }
 }
 

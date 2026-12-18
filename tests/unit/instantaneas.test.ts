@@ -70,10 +70,13 @@ async function copiaDeOtro(nombreTermino: string): Promise<Copia> {
 }
 
 describe('almacén de instantáneas', () => {
-  it('guarda las 3 más recientes y lista de la más reciente a la más antigua', async () => {
+  it('guarda sin borrar nada; al podar quedan las 3 más recientes, de la más reciente a la más antigua', async () => {
     const a = almacen()
     const ids: string[] = []
     for (let i = 1; i <= 5; i++) ids.push((await a.guardar('importar', `n.º ${i}`, { datos: { terminos: [{ borradoEn: null }] } }, 1000 * i)).id)
+    // Guardar no borra ninguna: eso se hace solo cuando la operación que la necesitaba terminó bien.
+    expect((await a.listar()).map((x) => x.detalle)).toEqual(['n.º 5', 'n.º 4', 'n.º 3', 'n.º 2', 'n.º 1'])
+    await a.podar()
     const lista = await a.listar()
     expect(MAXIMO_INSTANTANEAS).toBe(3)
     expect(lista.map((x) => x.detalle)).toEqual(['n.º 5', 'n.º 4', 'n.º 3'])
@@ -91,27 +94,41 @@ describe('almacén de instantáneas', () => {
     expect((await a.listar())[0]!.detalle).toBe('segunda')
   })
 
-  it('si falta espacio, borra las anteriores y lo intenta otra vez', async () => {
+  it('si falta espacio, no borra ninguna de las anteriores para hacer sitio: avisa con un error claro y no guarda nada', async () => {
     const nombre = nombreNuevo('cuota')
     const a = almacen(nombre)
-    await a.guardar('importar', 'antigua', { x: 1 })
+    const antigua = await a.guardar('importar', 'antigua', { x: 1 })
     const tabla = tablaContenidos(nombre)
     const original = tabla.add.bind(tabla)
     let fallos = 1
     vi.spyOn(tabla, 'add').mockImplementation((...args: Parameters<typeof original>) =>
       fallos-- > 0 ? (Promise.reject(new DOMException('Sin espacio', 'QuotaExceededError')) as never) : original(...args),
     )
-    const nueva = await a.guardar('importar', 'nueva', { x: 2 })
-    expect((await a.listar()).map((x) => x.id)).toEqual([nueva.id])
+    await expect(a.guardar('importar', 'nueva', { x: 2 })).rejects.toMatchObject({
+      faltaEspacio: true,
+      message: expect.stringContaining('No queda espacio'),
+    })
+    expect((await a.listar()).map((x) => x.detalle)).toEqual(['antigua'])
+    expect(await a.contenido(antigua.id)).toEqual({ x: 1 })
   })
 
-  it('si sigue faltando espacio, avisa con un error claro y no guarda nada', async () => {
+  it('si sigue faltando espacio, sigue sin guardar nada y sin borrar las anteriores', async () => {
     const nombre = nombreNuevo('cuota')
     const a = almacen(nombre)
     await a.guardar('importar', 'antigua', { x: 1 })
     vi.spyOn(tablaContenidos(nombre), 'add').mockImplementation(() => Promise.reject(new DOMException('Sin espacio', 'QuotaExceededError')) as never)
-    await expect(a.guardar('importar', 'nueva', { x: 2 })).rejects.toMatchObject({ faltaEspacio: true, message: expect.stringContaining('No queda espacio') })
-    expect((await a.listar()).map((x) => x.detalle)).not.toContain('nueva')
+    for (let i = 0; i < 3; i++)
+      await expect(a.guardar('importar', 'nueva', { x: 2 })).rejects.toMatchObject({ faltaEspacio: true, message: expect.stringContaining('No queda espacio') })
+    expect((await a.listar()).map((x) => x.detalle)).toEqual(['antigua'])
+  })
+
+  it('descartar quita solo la indicada', async () => {
+    const a = almacen()
+    const uno = await a.guardar('importar', 'uno', { x: 1 })
+    const dos = await a.guardar('importar', 'dos', { x: 2 })
+    await a.descartar(dos.id)
+    expect((await a.listar()).map((x) => x.id)).toEqual([uno.id])
+    expect(await a.contenido(dos.id)).toBeUndefined()
   })
 })
 
@@ -151,6 +168,21 @@ describe('importar con instantánea y deshacer', () => {
     expect(sinFecha(repo)).not.toEqual(antes)
     await repo.deshacerUltimaImportacion()
     expect(sinFecha(repo)).toEqual(antes)
+  })
+
+  it('sabe si hubo cambios después de importar (para avisar antes de deshacer)', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    await repo.importar(await copiaDeOtro('término importado'), 'fusionar', 'otra.json')
+    const puntero = (await repo.ultimaImportacion())!
+    expect(puntero).toMatchObject({ modo: 'fusionar', archivo: 'otra.json' })
+    expect(repo.cambiosDespuesDe(puntero)).toBe(false)
+    // Anotar una copia no es un cambio de los datos.
+    await repo.anotarCopia()
+    expect(repo.cambiosDespuesDe(puntero)).toBe(false)
+    await new Promise((r) => setTimeout(r, 5))
+    await conDatos(repo, 'término escrito después')
+    expect(repo.cambiosDespuesDe(puntero)).toBe(true)
   })
 
   it('lo deshecho se conserva al reabrir', async () => {

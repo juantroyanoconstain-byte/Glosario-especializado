@@ -6,7 +6,7 @@ import Dexie from 'dexie'
 import type { Datos, Listas } from '../dominio/tipos'
 import { crearBaseDatos, FORMATO_DE_VERSION_BD, NOMBRE_BD, VERSIONES_BD, type BaseDatos, type VersionBD } from './bd'
 import { FORMATO, recuentosDe } from './copias'
-import type { AlmacenInstantaneas } from './instantaneas'
+import type { AlmacenInstantaneas, Instantanea } from './instantaneas'
 import { ErrorOperacion } from './operaciones'
 
 /** Abre la base tal como esté en el navegador (sin declarar versión: Dexie la lee de la base). */
@@ -31,19 +31,27 @@ export async function versionInstalada(nombre: string): Promise<number> {
   }
 }
 
-/** Todas las tablas de la base tal como están guardadas. */
-export async function volcar(nombre: string): Promise<Record<string, unknown[]>> {
+/**
+ * Todas las tablas de la base tal como están guardadas, con la versión de la estructura que tenían (leídas
+ * juntas: si otra pestaña la migra mientras tanto, la versión dice de cuál son los datos).
+ */
+export async function volcar(nombre: string): Promise<{ version: number; tablas: Record<string, unknown[]> }> {
   const bd = abrirSinVersion(nombre)
   try {
     await bd.open()
-    const salida: Record<string, unknown[]> = {}
+    const tablas: Record<string, unknown[]> = {}
     await bd.transaction('r', bd.tables, async () => {
-      for (const t of bd.tables) salida[t.name] = await t.toArray()
+      for (const t of bd.tables) tablas[t.name] = await t.toArray()
     })
-    return salida
+    return { version: Math.floor(bd.verno + 1e-9), tablas }
   } finally {
     bd.close()
   }
+}
+
+/** Versión de la estructura de la base que está abierta (Dexie guarda la versión multiplicada por 10). */
+export function versionAbierta(bd: Dexie): number {
+  return Math.floor((bd.backendDB()?.version ?? 0) / 10 + 1e-9)
 }
 
 /**
@@ -80,22 +88,55 @@ export const MENSAJE_DATOS_MAS_NUEVOS =
 /**
  * Abre la base de datos con la estructura actual. Si la guardada es de una versión anterior, primero guarda
  * una instantánea completa (si no se puede guardar, no migra y lanza el error). Si es de una versión más nueva
- * que esta app, no la abre.
+ * que esta app, no la abre. Lo comprueba en cada apertura, también cuando Dexie la vuelve a abrir solo (tras
+ * perderse la conexión): si para entonces otra ventana la actualizó, llama a `alVersionNueva` y no la abre.
  */
 export async function abrirBaseDatos(
   almacen: AlmacenInstantaneas,
   nombre: string = NOMBRE_BD,
   versiones: readonly VersionBD[] = VERSIONES_BD,
   ahora: () => Date = () => new Date(),
+  alVersionNueva: () => void = () => undefined,
 ): Promise<BaseDatos> {
   const ultima = versiones[versiones.length - 1]!.numero
   const instalada = await versionInstalada(nombre)
   if (instalada > ultima) throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
+  let instantanea: Instantanea | null = null
   if (instalada > 0 && instalada < ultima) {
-    const copia = copiaDesdeVolcado(await volcar(nombre), instalada, ahora())
-    await almacen.guardar('migrar', `Antes de actualizar la estructura de los datos (de la versión ${instalada} a la ${ultima})`, copia)
+    const volcado = await volcar(nombre)
+    // Otra pestaña pudo migrarla entre medias: manda la versión de los datos volcados.
+    if (volcado.version > ultima) throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
+    if (volcado.version > 0 && volcado.version < ultima) {
+      const copia = copiaDesdeVolcado(volcado.tablas, volcado.version, ahora())
+      instantanea = await almacen.guardar(
+        'migrar',
+        `Antes de actualizar la estructura de los datos (de la versión ${volcado.version} a la ${ultima})`,
+        copia,
+      )
+    }
   }
   const bd = crearBaseDatos(nombre, versiones)
-  await bd.open()
+  bd.on(
+    'ready',
+    () => {
+      if (versionAbierta(bd) <= ultima) return
+      alVersionNueva()
+      throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
+    },
+    true,
+  )
+  try {
+    await bd.open()
+  } catch (err) {
+    bd.close()
+    // Una migración que falla no cambia nada (va en una sola transacción): su instantánea sobra.
+    if (instantanea) {
+      const despues = await versionInstalada(nombre).catch(() => null)
+      if (despues !== null && despues < ultima) await almacen.descartar(instantanea.id).catch(() => undefined)
+    }
+    throw err
+  }
+  // Ya se migró (o no hacía falta): se borran las instantáneas que sobren.
+  await almacen.podar().catch(() => undefined)
   return bd
 }

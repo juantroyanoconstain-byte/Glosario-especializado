@@ -3,10 +3,14 @@
  * navegador, antes de importar una copia, de restaurar otra instantánea o de actualizar la estructura de los
  * datos (migrar). Se conservan las 3 más recientes. No sustituyen a las copias que descargas: si el navegador
  * borra sus datos, también las borra a ellas.
+ *
+ * Nunca se borra una instantánea para hacer sitio a otra: si la nueva no cabe, la operación no se hace. Las que
+ * sobran se borran (`podar`) solo cuando la operación que necesitaba la nueva ya terminó bien; si no terminó,
+ * la nueva se descarta (`descartar`) y las de antes siguen todas.
  */
 import Dexie, { type EntityTable } from 'dexie'
 import { TABLAS } from '../dominio/tipos'
-import { esFaltaDeEspacio, mensajeDeError } from './errores'
+import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
 import { ErrorOperacion } from './operaciones'
 
 export const MAXIMO_INSTANTANEAS = 3
@@ -91,73 +95,89 @@ export class ErrorInstantanea extends ErrorOperacion {
 
 export class AlmacenInstantaneas {
   #bd: BaseInstantaneas
+  /** Se llama si la conexión no se recupera ni reintentando (para ofrecer «Recargar»). */
+  alPerderConexion: (() => void) | null = null
 
   constructor(nombre: string) {
     this.#bd = crearBase(nombre)
   }
 
+  #con<T>(op: () => Promise<T>): Promise<T> {
+    return conReintentos(this.#bd, op, { alAgotar: () => this.alPerderConexion?.() })
+  }
+
   /**
-   * Guarda una instantánea y borra las que sobren (quedan las MAXIMO_INSTANTANEAS más recientes), todo junto.
-   * Si no hay espacio, borra las anteriores y lo intenta otra vez. Si aun así no se puede, lanza
-   * ErrorInstantanea y no cambia nada.
+   * Guarda una instantánea nueva, sin borrar ninguna de las de antes (de eso se encarga `podar`, cuando la
+   * operación que la necesitaba ya terminó bien). Si no cabe o no se puede guardar, lanza ErrorInstantanea y
+   * no cambia nada.
    */
   async guardar(motivo: MotivoInstantanea, detalle: string, copia: unknown, ahora: number = Date.now()): Promise<Instantanea> {
     const bd = this.#bd
-    const intentar = () =>
-      bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
-        // Siempre después de la última, aunque el reloj del dispositivo haya retrocedido.
-        const ultima = await bd.instantaneas.orderBy('creadaEn').last()
-        const instantanea: Instantanea = {
-          id: crypto.randomUUID(),
-          creadaEn: ultima && ultima.creadaEn >= ahora ? ultima.creadaEn + 1 : ahora,
-          motivo,
-          detalle,
-          versionApp: __VERSION_APP__,
-          resumen: resumenDe(copia),
-        }
-        await bd.instantaneas.add(instantanea)
-        await bd.contenidos.add({ id: instantanea.id, copia })
-        const sobran = (await bd.instantaneas.orderBy('creadaEn').reverse().offset(MAXIMO_INSTANTANEAS).primaryKeys()) as string[]
-        if (sobran.length > 0) {
-          await bd.instantaneas.bulkDelete(sobran)
-          await bd.contenidos.bulkDelete(sobran)
-        }
-        return instantanea
-      })
     try {
-      return await intentar()
+      return await this.#con(() =>
+        bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
+          // Siempre después de la última, aunque el reloj del dispositivo haya retrocedido.
+          const ultima = await bd.instantaneas.orderBy('creadaEn').last()
+          const instantanea: Instantanea = {
+            id: crypto.randomUUID(),
+            creadaEn: ultima && ultima.creadaEn >= ahora ? ultima.creadaEn + 1 : ahora,
+            motivo,
+            detalle,
+            versionApp: __VERSION_APP__,
+            resumen: resumenDe(copia),
+          }
+          await bd.instantaneas.add(instantanea)
+          await bd.contenidos.add({ id: instantanea.id, copia })
+          return instantanea
+        }),
+      )
     } catch (err) {
-      if (!esFaltaDeEspacio(err)) throw new ErrorInstantanea(`No se pudo guardar la instantánea de seguridad. ${mensajeDeError(err)}`, false)
-    }
-    // Falta espacio: se hace sitio borrando las instantáneas anteriores.
-    try {
-      await bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
-        await bd.instantaneas.clear()
-        await bd.contenidos.clear()
-      })
-      return await intentar()
-    } catch (err) {
+      const sinEspacio = esFaltaDeEspacio(err)
       throw new ErrorInstantanea(
-        esFaltaDeEspacio(err)
-          ? 'No queda espacio en este dispositivo para guardar la instantánea de seguridad.'
-          : `No se pudo guardar la instantánea de seguridad. ${mensajeDeError(err)}`,
-        esFaltaDeEspacio(err),
+        sinEspacio
+          ? 'No queda espacio en este dispositivo para guardar la instantánea de seguridad, así que no se cambió nada.'
+          : `No se pudo guardar la instantánea de seguridad, así que no se cambió nada. ${mensajeDeError(err)}`,
+        sinEspacio,
       )
     }
   }
 
+  /** Borra las que sobran: quedan las MAXIMO_INSTANTANEAS más recientes. */
+  async podar(): Promise<void> {
+    const bd = this.#bd
+    await this.#con(() =>
+      bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
+        const sobran = (await bd.instantaneas.orderBy('creadaEn').reverse().offset(MAXIMO_INSTANTANEAS).primaryKeys()) as string[]
+        if (sobran.length === 0) return
+        await bd.instantaneas.bulkDelete(sobran)
+        await bd.contenidos.bulkDelete(sobran)
+      }),
+    )
+  }
+
+  /** Borra una instantánea: la de una operación que al final no se hizo. */
+  async descartar(id: string): Promise<void> {
+    const bd = this.#bd
+    await this.#con(() =>
+      bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
+        await bd.instantaneas.delete(id)
+        await bd.contenidos.delete(id)
+      }),
+    )
+  }
+
   /** Las instantáneas guardadas, de la más reciente a la más antigua (sin su contenido). */
-  async listar(): Promise<Instantanea[]> {
-    return this.#bd.instantaneas.orderBy('creadaEn').reverse().toArray()
+  listar(): Promise<Instantanea[]> {
+    return this.#con(() => this.#bd.instantaneas.orderBy('creadaEn').reverse().toArray())
   }
 
   async existe(id: string): Promise<boolean> {
-    return (await this.#bd.instantaneas.get(id)) !== undefined
+    return (await this.#con(() => this.#bd.instantaneas.get(id))) !== undefined
   }
 
   /** El contenido de una instantánea (una copia, quizá de un formato antiguo), o undefined si ya no está. */
   async contenido(id: string): Promise<unknown> {
-    return (await this.#bd.contenidos.get(id))?.copia
+    return (await this.#con(() => this.#bd.contenidos.get(id)))?.copia
   }
 
   cerrar(): void {

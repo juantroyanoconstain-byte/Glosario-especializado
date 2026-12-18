@@ -6,7 +6,7 @@ import { NOMBRE_BD, type BaseDatos } from './bd'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, type Copia } from './copias'
 import { posiblesDuplicados } from './duplicados'
 import { insertarEjemplos, type InformeEjemplos } from './ejemplos'
-import { ErrorConexion, esConexionPerdida, MENSAJE_VERSION_NUEVA, mensajeDeError } from './errores'
+import { conReintentos, ErrorCambioAjeno, ErrorConexion, esCambioAjeno, MENSAJE_VERSION_NUEVA, mensajeDeError } from './errores'
 import {
   clonarEstado,
   diferencias,
@@ -41,6 +41,11 @@ export const AJUSTE = {
   ultimaCopia: 'ultimaCopia',
   /** La última importación que cambió algo, con la instantánea de antes (para «Deshacer la última importación»). */
   ultimaImportacion: 'ultimaImportacion',
+  /**
+   * Cuántas veces se han guardado cambios en este dispositivo. Cada pestaña recuerda la que leyó: si al guardar
+   * la de la base es otra, es que otra pestaña o ventana guardó antes, y no se guarda nada (para no pisar lo suyo).
+   */
+  revision: 'revision',
 } as const
 
 export type Origen = 'aqui' | 'otra-pestana'
@@ -58,7 +63,7 @@ export interface InformeImportacion extends InformeFusion {
 
 export interface UltimaImportacion {
   instantanea: string
-  /** Cuándo se importó (ms). */
+  /** Cuándo se importó (ms): es también el «último cambio» que dejó la importación. */
   cuando: number
   modo: 'fusionar' | 'reemplazar'
   /** Nombre del archivo importado (puede estar vacío). */
@@ -70,13 +75,12 @@ export interface InformeRestauracion {
   anadidos: number
   /** Registros vivos que desaparecen o van a la papelera. */
   borrados: number
+  /** Registros vivos que siguen, pero con otro contenido (p. ej., ediciones hechas después de importar). */
+  modificados: number
   avisos: string[]
   /** false si los datos ya eran iguales a los de la instantánea. */
   cambios: boolean
 }
-
-/** Cuántas veces se reintenta una operación si se perdió la conexión con la base de datos. */
-const REINTENTOS = 2
 
 function unionTextos(a: string[], b: string[]): string[] {
   const vistos = new Set(a.map(clave))
@@ -100,10 +104,6 @@ export function fusionarListas(local: Listas | null, entrante: Listas | null): L
   return { tiposAutor, tiposDocumento }
 }
 
-function esperar(ms: number): Promise<void> {
-  return new Promise((resolver) => setTimeout(resolver, ms))
-}
-
 /** ¿Tienen los dos estados exactamente los mismos registros y marcas (comparando valores)? */
 export function estadosIguales(a: Estado, b: Estado): boolean {
   for (const t of [...TABLAS, 'marcas'] as const) {
@@ -115,21 +115,27 @@ export function estadosIguales(a: Estado, b: Estado): boolean {
   return true
 }
 
-function vivosPorId(e: Estado): Set<Id> {
-  const ids = new Set<Id>()
-  for (const t of TABLAS) for (const r of e[t].values()) if (r.borradoEn === null) ids.add(r.id)
-  return ids
-}
-
-/** Cuántos registros vivos aparecen y desaparecen al pasar de `antes` a `despues`. */
-function balance(antes: Estado, despues: Estado): { anadidos: number; borrados: number } {
-  const a = vivosPorId(antes)
-  const d = vivosPorId(despues)
+/** Cuántos registros vivos aparecen, desaparecen o cambian al pasar de `antes` a `despues`. */
+function balance(antes: Estado, despues: Estado): { anadidos: number; borrados: number; modificados: number } {
   let anadidos = 0
   let borrados = 0
-  for (const id of d) if (!a.has(id)) anadidos++
-  for (const id of a) if (!d.has(id)) borrados++
-  return { anadidos, borrados }
+  let modificados = 0
+  for (const t of TABLAS) {
+    const a = antes[t] as Map<Id, Registro>
+    const d = despues[t] as Map<Id, Registro>
+    for (const [id, r] of d) {
+      if (r.borradoEn !== null) continue
+      const previo = a.get(id)
+      if (!previo || previo.borradoEn !== null) anadidos++
+      else if (!igual(previo, r)) modificados++
+    }
+    for (const [id, r] of a) {
+      if (r.borradoEn !== null) continue
+      const ahora = d.get(id)
+      if (!ahora || ahora.borradoEn !== null) borrados++
+    }
+  }
+  return { anadidos, borrados, modificados }
 }
 
 /**
@@ -160,33 +166,39 @@ export class Repositorio {
    */
   static async abrir(nombre: string = NOMBRE_BD): Promise<Repositorio> {
     const instantaneas = new AlmacenInstantaneas(nombreBaseInstantaneas(nombre))
+    let repo: Repositorio | null = null
     let bd: BaseDatos
     try {
-      bd = await abrirBaseDatos(instantaneas, nombre)
+      // Si al volver a abrirse (tras perderse la conexión) resulta que otra ventana la actualizó: hay que recargar.
+      bd = await abrirBaseDatos(instantaneas, nombre, undefined, undefined, () => {
+        if (repo) repo.#marcarIncidencia('version-nueva')
+      })
     } catch (err) {
       instantaneas.cerrar()
       throw err
     }
-    const repo = new Repositorio(bd, instantaneas)
+    repo = new Repositorio(bd, instantaneas)
+    const abierto = repo
+    instantaneas.alPerderConexion = () => abierto.#marcarIncidencia('conexion-perdida')
     // Otra pestaña abrió una versión más nueva de la app, que necesita actualizar la estructura de los datos:
     // esta deja de escribir (para no estropearlos) y pide recargar.
     bd.on('versionchange', () => {
       bd.close()
-      repo.#marcarIncidencia('version-nueva')
+      abierto.#marcarIncidencia('version-nueva')
     })
     try {
-      await repo.#leerTodo()
+      await abierto.#leerTodo()
     } catch (err) {
-      repo.cerrar()
+      abierto.cerrar()
       throw err
     }
     if (typeof BroadcastChannel !== 'undefined') {
-      repo.#canal = new BroadcastChannel(`glosario:${nombre}`)
-      repo.#canal.onmessage = () => {
-        void repo.recargar('otra-pestana').catch(() => undefined)
+      abierto.#canal = new BroadcastChannel(`glosario:${nombre}`)
+      abierto.#canal.onmessage = () => {
+        void abierto.recargar('otra-pestana').catch(() => undefined)
       }
     }
-    return repo
+    return abierto
   }
 
   /** Datos actuales (no modificarlos: usar los métodos del repositorio). */
@@ -255,27 +267,20 @@ export class Repositorio {
     }
   }
 
+  /** Si otra pestaña actualizó la estructura de los datos, esta no debe escribir ni leer: hay que recargar. */
+  #comprobarVigente(): void {
+    if (this.#obsoleta()) throw new ErrorConexion(MENSAJE_VERSION_NUEVA)
+  }
+
   /**
    * Hace una operación con la base de datos. Si la conexión se perdió (iPhone y iPad la cortan a veces al
-   * volver del segundo plano), la cierra para que se vuelva a abrir y lo reintenta. Si no se recupera,
-   * avisa para recargar.
+   * volver del segundo plano), la vuelve a abrir y lo reintenta. Si no se recupera, avisa para recargar.
    */
-  async #conReintentos<T>(op: () => Promise<T>): Promise<T> {
-    for (let intento = 0; ; intento++) {
-      if (this.#obsoleta()) throw new ErrorConexion(MENSAJE_VERSION_NUEVA)
-      try {
-        return await op()
-      } catch (err) {
-        if (this.#obsoleta()) throw new ErrorConexion(MENSAJE_VERSION_NUEVA)
-        if (!esConexionPerdida(err)) throw err
-        if (intento >= REINTENTOS) {
-          this.#marcarIncidencia('conexion-perdida')
-          throw new ErrorConexion()
-        }
-        this.#bd.close({ disableAutoOpen: false })
-        await esperar(100 * (intento + 1))
-      }
-    }
+  #conReintentos<T>(op: () => Promise<T>): Promise<T> {
+    return conReintentos(this.#bd, op, {
+      comprobar: () => this.#comprobarVigente(),
+      alAgotar: () => this.#marcarIncidencia('conexion-perdida'),
+    })
   }
 
   async #leerTodo(): Promise<void> {
@@ -328,14 +333,26 @@ export class Repositorio {
     return p
   }
 
-  /** Guarda en la base de datos lo que cambia de `nuevo` respecto al estado actual, y lo adopta. */
-  async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}): Promise<void> {
+  /** La revisión de los datos que leyó esta pestaña (ver AJUSTE.revision). */
+  #revision(): number {
+    const r = this.#ajustes.get(AJUSTE.revision)
+    return typeof r === 'number' ? r : 0
+  }
+
+  /**
+   * Guarda en la base de datos lo que cambia de `nuevo` respecto al estado actual, y lo adopta.
+   * Si otra pestaña o ventana guardó algo que esta aún no había leído, no guarda nada (para no pisarlo):
+   * vuelve a leer los datos, para que se vean al día, y lanza ErrorCambioAjeno.
+   */
+  async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = Date.now()): Promise<void> {
     const cambios = diferencias(this.#estado, nuevo)
     const hayDatos = hayCambios(cambios)
     if (!hayDatos && Object.keys(ajustes).length === 0) return
-    const ahora = Date.now()
-    const todosAjustes: Record<string, unknown> = { ...ajustes }
-    if (hayDatos) {
+    // Las listas de tipos (de autor y de documento) también van en la copia: cambiarlas cuenta como cambio.
+    const cambianListas = AJUSTE.listas in ajustes && !igual(ajustes[AJUSTE.listas] ?? null, this.listasPersonalizadas)
+    const leida = this.#revision()
+    const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1 }
+    if (hayDatos || cambianListas) {
       todosAjustes[AJUSTE.ultimoCambio] = ahora
       if (!this.#ajustes.has(AJUSTE.primerCambio)) todosAjustes[AJUSTE.primerCambio] = ahora
     }
@@ -355,6 +372,8 @@ export class Repositorio {
     try {
       await this.#conReintentos(() =>
         bd.transaction('rw', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], async () => {
+          const enLaBase = (await bd.ajustes.get(AJUSTE.revision))?.valor ?? 0
+          if (enLaBase !== leida) throw new ErrorCambioAjeno()
           for (const tabla of TABLAS) {
             const t = bd[tabla] as unknown as { bulkPut(x: Registro[]): Promise<unknown>; bulkDelete(x: Id[]): Promise<unknown> }
             const q = quitar.get(tabla)
@@ -371,6 +390,7 @@ export class Repositorio {
         }),
       )
     } catch (err) {
+      if (esCambioAjeno(err)) await this.#rechazarPorCambioAjeno()
       if (err instanceof ErrorOperacion) throw err
       throw new ErrorOperacion(mensajeDeError(err))
     }
@@ -382,6 +402,17 @@ export class Repositorio {
     this.#version++
     this.#avisar('aqui')
     this.#canal?.postMessage({ tipo: 'cambio' })
+  }
+
+  /** Otra pestaña o ventana guardó antes que esta: se leen sus datos (para no pisarlos) y se explica que no se guardó. */
+  async #rechazarPorCambioAjeno(): Promise<never> {
+    try {
+      await this.#leerTodo()
+    } catch (err) {
+      throw err instanceof ErrorOperacion ? err : new ErrorOperacion(mensajeDeError(err))
+    }
+    this.#avisar('otra-pestana')
+    throw new ErrorCambioAjeno()
   }
 
   /**
@@ -481,9 +512,26 @@ export class Repositorio {
       return await this.#instantaneas.guardar(motivo, detalle, this.exportar())
     } catch (err) {
       if (err instanceof ErrorInstantanea && err.faltaEspacio)
-        throw new ErrorOperacion(`${err.message} Libera espacio en el dispositivo (o descarga una copia) y vuelve a intentarlo.`)
+        throw new ErrorOperacion(`${err.message} Libera espacio en el dispositivo y vuelve a intentarlo.`)
       throw err
     }
+  }
+
+  /**
+   * Guarda `nuevo` después de haber guardado `instantanea` (la de los datos de antes). Si sale bien, borra las
+   * instantáneas que sobran (se conservan las 3 últimas). Si no se pudo guardar, los datos siguen como estaban
+   * y esa instantánea sobra: se quita, para que no desplace a otras más útiles. Se deja si no se sabe si se
+   * guardó (se perdió la conexión) o si, al releer los datos, resulta que sí se guardó.
+   */
+  async #confirmarTrasInstantanea(instantanea: Instantanea, nuevo: Estado, ajustes: Record<string, unknown>, ahora?: number): Promise<void> {
+    try {
+      await this.#confirmar(nuevo, ajustes, ahora)
+    } catch (err) {
+      const dudoso = err instanceof ErrorConexion || (err instanceof ErrorCambioAjeno && estadosIguales(this.#estado, nuevo))
+      if (!dudoso) await this.#instantaneas.descartar(instantanea.id).catch(() => undefined)
+      throw err
+    }
+    await this.#instantaneas.podar().catch(() => undefined)
   }
 
   /** Los datos pasan a ser exactamente los de la copia (más las reparaciones que necesite, si las necesita). */
@@ -502,6 +550,7 @@ export class Repositorio {
    */
   importar(copia: Copia, modo: 'fusionar' | 'reemplazar', archivo = ''): Promise<InformeImportacion> {
     return this.#encolar(async () => {
+      this.#comprobarVigente()
       let nuevo: Estado
       let ajustes: Record<string, unknown> = {}
       let informe: InformeFusion
@@ -521,7 +570,16 @@ export class Repositorio {
         nuevo = plan.nuevo
         ajustes = { [AJUSTE.listas]: plan.listas }
         cambios = plan.cambios
-        informe = { ...balance(this.#estado, nuevo), actualizados: 0, restaurados: 0, otros: 0, conservados: 0, avisos: plan.avisos }
+        const cuenta = balance(this.#estado, nuevo)
+        informe = {
+          anadidos: cuenta.anadidos,
+          actualizados: cuenta.modificados,
+          borrados: cuenta.borrados,
+          restaurados: 0,
+          otros: 0,
+          conservados: 0,
+          avisos: plan.avisos,
+        }
       }
       if (cambios) {
         const nombre = archivo ? `«${archivo}»` : 'una copia'
@@ -529,9 +587,11 @@ export class Repositorio {
           'importar',
           `Antes de importar ${nombre} (${modo === 'fusionar' ? 'Fusionar' : 'Reemplazar'})`,
         )
-        const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: instantanea.creadaEn, modo, archivo }
+        // `cuando` coincide con el «último cambio» que deja la importación: así se sabe si hubo cambios después.
+        const ahora = Math.max(Date.now(), instantanea.creadaEn)
+        const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: ahora, modo, archivo }
         ajustes = { ...ajustes, [AJUSTE.ultimaImportacion]: puntero }
-        await this.#confirmar(nuevo, ajustes)
+        await this.#confirmarTrasInstantanea(instantanea, nuevo, ajustes, ahora)
       }
       return { ...informe, modo, cambios, duplicados: posiblesDuplicados(nuevo).length }
     })
@@ -549,12 +609,18 @@ export class Repositorio {
     return (await this.#instantaneas.existe(puntero.instantanea)) ? puntero : null
   }
 
+  /** true si los datos cambiaron después de esa importación (deshacerla también quitaría esos cambios). */
+  cambiosDespuesDe(importacion: UltimaImportacion): boolean {
+    return (this.ajuste<number>(AJUSTE.ultimoCambio) ?? 0) > importacion.cuando
+  }
+
   /**
    * Vuelve a dejar los datos exactamente como estaban antes de la última importación. Antes guarda una
    * instantánea de lo actual (por si quieres volver a ello).
    */
   deshacerUltimaImportacion(): Promise<InformeRestauracion> {
     return this.#encolar(async () => {
+      this.#comprobarVigente()
       const puntero = this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)
       if (!puntero) throw new ErrorOperacion('No hay ninguna importación que deshacer.')
       const contenido = await this.#instantaneas.contenido(puntero.instantanea)
@@ -568,6 +634,7 @@ export class Repositorio {
   /** Deja los datos exactamente como estaban en la instantánea. Antes guarda una instantánea de lo actual. */
   restaurarInstantanea(id: string, detalle = 'Antes de restaurar una instantánea'): Promise<InformeRestauracion> {
     return this.#encolar(async () => {
+      this.#comprobarVigente()
       const contenido = await this.#instantaneas.contenido(id)
       if (contenido === undefined) throw new ErrorOperacion('Esa instantánea ya no está guardada.')
       return this.#restaurarDesde(contenido, detalle)
@@ -579,9 +646,13 @@ export class Repositorio {
     if (!lectura.ok) throw new ErrorOperacion(`La instantánea no se puede usar, así que no se cambió nada. ${lectura.error}`)
     const plan = this.#planReemplazo(lectura.copia)
     const ajustes: Record<string, unknown> = { [AJUSTE.listas]: plan.listas, [AJUSTE.ultimaImportacion]: null }
-    if (plan.cambios) await this.#instantaneaDeLoActual('restaurar', detalle)
     const cuenta = balance(this.#estado, plan.nuevo)
-    await this.#confirmar(plan.cambios ? plan.nuevo : this.#estado, ajustes)
+    if (plan.cambios) {
+      const instantanea = await this.#instantaneaDeLoActual('restaurar', detalle)
+      await this.#confirmarTrasInstantanea(instantanea, plan.nuevo, ajustes)
+    } else {
+      await this.#confirmar(this.#estado, ajustes)
+    }
     return { ...cuenta, avisos: plan.avisos, cambios: plan.cambios }
   }
 }
