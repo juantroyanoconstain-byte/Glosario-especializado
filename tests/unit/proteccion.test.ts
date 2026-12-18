@@ -45,6 +45,10 @@ describe('recordatorio de copia (cambios desde la última copia y 7 días)', () 
 
   it('una fecha de copia «en el futuro» (reloj adelantado) no lo esconde', () => {
     expect(caso({ ultimaCopia: T0 + 30 * DIA, ultimoCambio: T0 + 31 * DIA })).toBe(true)
+    // La copia se anotó con el reloj adelantado; luego se corrigió la hora y se siguió trabajando sin copia.
+    expect(caso({ ultimaCopia: T0 + 300 * DIA, ultimoCambio: T0 - DIA, primerCambio: T0 - 60 * DIA })).toBe(true)
+    // «Ahora no» sigue funcionando en ese caso.
+    expect(caso({ ultimaCopia: T0 + 300 * DIA, ultimoCambio: T0 - DIA, pospuestoHasta: T0 + POSPONER })).toBe(false)
   })
 
   it('«Ahora no» se recuerda en este navegador', () => {

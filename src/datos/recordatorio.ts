@@ -25,9 +25,12 @@ export interface DatosRecordatorio {
 
 export function tocaRecordarCopia(d: DatosRecordatorio): boolean {
   if (d.ultimoCambio === null) return false
+  if (d.pospuestoHasta !== null && d.ahora < d.pospuestoHasta && d.pospuestoHasta - d.ahora <= POSPONER) return false
+  // Una copia con fecha «en el futuro» no es fiable (el reloj estaba adelantado y luego se corrigió): no se
+  // puede saber si los cambios son de después, así que se recuerda hacer otra.
+  if (d.ultimaCopia !== null && d.ultimaCopia > d.ahora) return true
   // Sin cambios desde la última copia, no hace falta otra.
   if (d.ultimaCopia !== null && d.ultimoCambio <= d.ultimaCopia) return false
-  if (d.pospuestoHasta !== null && d.ahora < d.pospuestoHasta && d.pospuestoHasta - d.ahora <= POSPONER) return false
   const desde = d.ultimaCopia ?? d.primerCambio ?? d.ultimoCambio
   // Una fecha «en el futuro» (el reloj estaba adelantado y luego se corrigió) no esconde el recordatorio.
   if (desde > d.ahora) return true
