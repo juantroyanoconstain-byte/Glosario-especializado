@@ -467,6 +467,24 @@ describe('recordatorio de copia y deshacer', () => {
     expect(informe).toMatchObject({ anadidos: 0, borrados: 4, modificados: 1, avisos: [], cambios: true })
   })
 
+  it('un cambio en el mismo milisegundo que la importación (o con el reloj atrasado) cuenta como posterior', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const copia = await copiaDeOtro('término de otra copia')
+    const t = Date.now() + 60_000
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(t)
+    await repo.importar(copia, 'fusionar', 'otra.json')
+    const ultima = (await repo.ultimaImportacion())!
+    expect(repo.cambiosDespuesDe(ultima)).toBe(false)
+    await repo.guardar('terminos', null, { nombre: 'término ficticio nuevo', variantes: [] })
+    expect(repo.cambiosDespuesDe(ultima)).toBe(true)
+    // Con el reloj atrasado, un cambio nuevo también cuenta como posterior.
+    reloj.mockReturnValue(t - 3_600_000)
+    const antes = repo.ajuste<number>(AJUSTE.ultimoCambio)!
+    await repo.guardar('terminos', null, { nombre: 'otro término ficticio nuevo', variantes: [] })
+    expect(repo.ajuste<number>(AJUSTE.ultimoCambio)).toBeGreaterThan(antes)
+  })
+
   it('con los ejemplos (uno borrado definitivamente y otro en la papelera), reemplazar y deshacer deja todo igual, también al reabrir', async () => {
     const nombre = nombreNuevo('exacto')
     const repo = await abrir(nombre)

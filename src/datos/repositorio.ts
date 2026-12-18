@@ -333,6 +333,15 @@ export class Repositorio {
     return p
   }
 
+  /**
+   * La marca de tiempo del próximo cambio: la hora actual, pero siempre después del último cambio (aunque el
+   * reloj retroceda o dos cambios caigan en el mismo milisegundo). Así, «¿hubo cambios después de X?» no falla.
+   */
+  #marcaDeCambio(ahora: number = Date.now()): number {
+    const ultimo = this.#ajustes.get(AJUSTE.ultimoCambio)
+    return typeof ultimo === 'number' && ultimo >= ahora ? ultimo + 1 : ahora
+  }
+
   /** La revisión de los datos que leyó esta pestaña (ver AJUSTE.revision). */
   #revision(): number {
     const r = this.#ajustes.get(AJUSTE.revision)
@@ -344,7 +353,7 @@ export class Repositorio {
    * Si otra pestaña o ventana guardó algo que esta aún no había leído, no guarda nada (para no pisarlo):
    * vuelve a leer los datos, para que se vean al día, y lanza ErrorCambioAjeno.
    */
-  async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = Date.now()): Promise<void> {
+  async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = this.#marcaDeCambio()): Promise<void> {
     const cambios = diferencias(this.#estado, nuevo)
     const hayDatos = hayCambios(cambios)
     if (!hayDatos && Object.keys(ajustes).length === 0) return
@@ -588,7 +597,7 @@ export class Repositorio {
           `Antes de importar ${nombre} (${modo === 'fusionar' ? 'Fusionar' : 'Reemplazar'})`,
         )
         // `cuando` coincide con el «último cambio» que deja la importación: así se sabe si hubo cambios después.
-        const ahora = Math.max(Date.now(), instantanea.creadaEn)
+        const ahora = this.#marcaDeCambio(Math.max(Date.now(), instantanea.creadaEn))
         const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: ahora, modo, archivo }
         ajustes = { ...ajustes, [AJUSTE.ultimaImportacion]: puntero }
         await this.#confirmarTrasInstantanea(instantanea, nuevo, ajustes, ahora)
