@@ -4,9 +4,10 @@
  */
 import { clave } from '../dominio/normalizar'
 import type { Id, RegistroPorTabla } from '../dominio/tipos'
-import { clonarEstado, mapa, vivos, type Estado } from './estado'
+import { estaDocumentada } from '../dominio/validacion'
+import { clonarEstado, fuentesDe, mapa, vivos, type Estado } from './estado'
 import type { GrupoDuplicados } from './duplicados'
-import { ErrorOperacion, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
+import { ErrorOperacion, igual, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
 import type { Reloj } from './reloj'
 
 export type TablaUnible = GrupoDuplicados['tabla']
@@ -20,6 +21,10 @@ export interface InformeUnion {
   ediciones: number
   /** Cuántos fueron a la papelera. */
   aPapelera: number
+  /** Datos que el que se queda no tenía y recibió de los otros (p. ej., «fecha», «URL»). */
+  completados: string[]
+  /** Definiciones documentadas que dejarían de estarlo (no debería pasar nunca: si pasa, se avisa). */
+  desdocumentadas: number
 }
 
 const QUE: Record<TablaUnible, { uno: string; el: string }> = {
@@ -28,12 +33,65 @@ const QUE: Record<TablaUnible, { uno: string; el: string }> = {
   obras: { uno: 'obra', el: 'La obra' },
 }
 
+type Obra = RegistroPorTabla['obras']
+type Autor = RegistroPorTabla['autores']
+
+/** Rellena los datos vacíos de la obra que se queda con los de las otras (de la primera que los tenga). */
+function completarObra(queda: Obra, otras: Obra[]): { obra: Obra; completados: string[] } {
+  const o: Obra = { ...queda }
+  const completados: string[] = []
+  const tipo = otras.find((x) => x.tipoDocumento.trim())
+  if (!o.tipoDocumento.trim() && tipo) {
+    o.tipoDocumento = tipo.tipoDocumento
+    completados.push('tipo de documento')
+  }
+  const conFecha = otras.find((x) => x.fecha)
+  if (!o.fecha && conFecha) {
+    // La fecha llega con su nota (de dónde sale la datación), salvo que la que se queda ya tenga una nota.
+    o.fecha = conFecha.fecha
+    if (!o.notaFecha.trim()) o.notaFecha = conFecha.notaFecha
+    completados.push('fecha')
+  } else if (o.fecha && !o.notaFecha.trim()) {
+    const nota = otras.find((x) => x.notaFecha.trim() && igual(x.fecha, o.fecha))
+    if (nota) {
+      o.notaFecha = nota.notaFecha
+      completados.push('nota sobre la fecha')
+    }
+  }
+  const idioma = otras.find((x) => x.idiomaOriginal.trim())
+  if (!o.idiomaOriginal.trim() && idioma) {
+    o.idiomaOriginal = idioma.idiomaOriginal
+    completados.push('idioma original')
+  }
+  const conUrl = otras.find((x) => x.url)
+  if (!o.url && conUrl) {
+    o.url = conUrl.url
+    completados.push('URL')
+  }
+  const promulgada = otras.find((x) => x.promulgadoPorId)
+  if (!o.promulgadoPorId && promulgada) {
+    o.promulgadoPorId = promulgada.promulgadoPorId
+    completados.push('promulgado por')
+  }
+  return { obra: o, completados }
+}
+
+/** Rellena las fechas (texto libre) del autor que se queda si no tiene. Los tipos se suman aparte. */
+function completarAutor(queda: Autor, otros: Autor[]): { autor: Autor; completados: string[] } {
+  const conFechas = otros.find((x) => x.notaFechas.trim())
+  if (queda.notaFechas.trim() || !conFechas) return { autor: queda, completados: [] }
+  return { autor: { ...queda, notaFechas: conFechas.notaFechas }, completados: ['fechas'] }
+}
+
 /**
- * - Términos: las definiciones vivas de los otros pasan al que se queda (si ya tiene una «preferida» para la
+ * - Términos: las definiciones de los otros pasan al que se queda (si ya tiene una «preferida» para la
  *   misma acepción, la que llega deja de serlo) y sus variantes se añaden a las suyas.
- * - Autores: las obras vivas de los otros (como autor o «promulgado por») pasan al que se queda, y sus tipos
- *   se añaden a los suyos.
- * - Obras: las definiciones y ediciones vivas de las otras pasan a la que se queda.
+ * - Autores: las obras de los otros (como autor o «promulgado por») pasan al que se queda, sus tipos se
+ *   añaden a los suyos y, si no tiene fechas, recibe las de otro.
+ * - Obras: las definiciones y ediciones de las otras pasan a la que se queda, que recibe los datos que le
+ *   falten (tipo de documento, fecha, URL…). Una definición que mostraba la URL o la fecha de su obra
+ *   las conserva como suyas si las de la obra que queda son otras: así su fuente sigue siendo la misma.
+ * También pasan las cosas de la papelera (para que, al restaurarlas, no vuelva el duplicado).
  * Nada más del que se queda cambia. No modifica `e`.
  */
 export function unir(
@@ -52,13 +110,18 @@ export function unir(
   }
   const esOtro = new Set(otros)
   let nuevo = clonarEstado(e)
-  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0 }
+  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0, completados: [], desdocumentadas: 0 }
 
   if (tabla === 'terminos') {
     const conPreferida = new Set<string>()
     for (const d of vivos(nuevo, 'definiciones')) if (d.terminoId === conservarId && d.preferida) conPreferida.add(clave(d.acepcion))
-    for (const d of vivos(nuevo, 'definiciones')) {
+    for (const d of [...nuevo.definiciones.values()]) {
       if (!esOtro.has(d.terminoId)) continue
+      if (d.borradoEn !== null) {
+        // En la papelera: al restaurarla, la app ya resuelve si choca con otra «preferida».
+        nuevo.definiciones.set(d.id, { ...d, terminoId: conservarId, actualizadoEn: reloj(d.actualizadoEn + 1) })
+        continue
+      }
       const k = clave(d.acepcion)
       const preferida = d.preferida && !conPreferida.has(k)
       if (preferida) conPreferida.add(k)
@@ -75,7 +138,7 @@ export function unir(
   }
 
   if (tabla === 'autores') {
-    for (const o of vivos(nuevo, 'obras')) {
+    for (const o of [...nuevo.obras.values()]) {
       const autor = o.autorId !== null && esOtro.has(o.autorId)
       const promulgador = o.promulgadoPorId !== null && esOtro.has(o.promulgadoPorId)
       if (!autor && !promulgador) continue
@@ -85,49 +148,116 @@ export function unir(
         promulgadoPorId: promulgador ? conservarId : o.promulgadoPorId,
         actualizadoEn: reloj(o.actualizadoEn + 1),
       })
-      informe.obras++
+      if (o.borradoEn === null) informe.obras++
     }
     const a = nuevo.autores.get(conservarId)!
-    const tipos = limpiarAutor({ ...a, tipos: [...a.tipos, ...otros.flatMap((id) => nuevo.autores.get(id)!.tipos)] }).tipos
-    if (tipos.length !== a.tipos.length) nuevo.autores.set(a.id, { ...a, tipos, actualizadoEn: reloj(a.actualizadoEn + 1) })
+    const demas = otros.map((id) => nuevo.autores.get(id)!)
+    const tipos = limpiarAutor({ ...a, tipos: [...a.tipos, ...demas.flatMap((x) => x.tipos)] }).tipos
+    const { autor, completados } = completarAutor({ ...a, tipos }, demas)
+    informe.completados = completados
+    if (!igual(autor, a)) nuevo.autores.set(a.id, { ...autor, actualizadoEn: reloj(a.actualizadoEn + 1) })
   }
 
   if (tabla === 'obras') {
-    for (const d of vivos(nuevo, 'definiciones')) {
+    const original = nuevo.obras.get(conservarId)!
+    const { obra: queda, completados } = completarObra(
+      original,
+      otros.map((id) => nuevo.obras.get(id)!),
+    )
+    informe.completados = completados
+    if (!igual(queda, original)) nuevo.obras.set(queda.id, { ...queda, actualizadoEn: reloj(original.actualizadoEn + 1) })
+    for (const d of [...nuevo.definiciones.values()]) {
       if (d.obraId === null || !esOtro.has(d.obraId)) continue
-      nuevo.definiciones.set(d.id, { ...d, obraId: conservarId, actualizadoEn: reloj(d.actualizadoEn + 1) })
-      informe.definiciones++
+      const de = e.obras.get(d.obraId)!
+      const movida = { ...d, obraId: conservarId, actualizadoEn: reloj(d.actualizadoEn + 1) }
+      // Que siga mostrando la misma fuente: la URL y la fecha que tomaba de su obra pasan a ser suyas si cambian.
+      const urlEdicion = d.edicionId ? (nuevo.ediciones.get(d.edicionId)?.url ?? '') : ''
+      if (!d.url && !urlEdicion && de.url && de.url !== queda.url) movida.url = de.url
+      if (!d.fecha && de.fecha && !igual(de.fecha, queda.fecha)) movida.fecha = de.fecha
+      nuevo.definiciones.set(d.id, movida)
+      if (d.borradoEn === null) informe.definiciones++
     }
-    for (const x of vivos(nuevo, 'ediciones')) {
+    for (const x of [...nuevo.ediciones.values()]) {
       if (!esOtro.has(x.obraId)) continue
       nuevo.ediciones.set(x.id, { ...x, obraId: conservarId, actualizadoEn: reloj(x.actualizadoEn + 1) })
-      informe.ediciones++
+      if (x.borradoEn === null) informe.ediciones++
     }
   }
 
-  // Ya no cuelga nada vivo de los otros: van a la papelera solos (sin arrastrar nada).
+  // Ya no cuelga nada de los otros: van a la papelera solos (sin arrastrar nada).
   for (const id of otros) {
     nuevo = mandarAPapelera(nuevo, tabla, id, reloj).nuevo
     informe.aPapelera++
   }
+
+  // Red de seguridad: ninguna definición documentada debería dejar de estarlo (y si pasa, se dice).
+  const antes = fuentesDe(e)
+  const despues = fuentesDe(nuevo)
+  for (const d of vivos(e, 'definiciones')) {
+    const ahora = nuevo.definiciones.get(d.id)
+    if (estaDocumentada(d, antes) && (!ahora || !estaDocumentada(ahora, despues))) informe.desdocumentadas++
+  }
   return { nuevo, informe }
 }
 
-/** El que se propone conservar en un grupo: el que más cosas tiene; en empate, el más antiguo. */
-export function propuestaConservar(e: Estado, grupo: GrupoDuplicados): Id {
-  const uso = (id: Id): number => {
-    switch (grupo.tabla) {
-      case 'terminos':
-        return vivos(e, 'definiciones').filter((d) => d.terminoId === id).length
-      case 'autores':
-        return vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id).length
-      case 'obras':
-        return vivos(e, 'definiciones').filter((d) => d.obraId === id).length
+/** Cuántos datos opcionales tiene rellenos (para proponer conservar el más completo). */
+function rellenos(e: Estado, tabla: TablaUnible, id: Id): number {
+  switch (tabla) {
+    case 'terminos':
+      return e.terminos.get(id)!.variantes.length
+    case 'autores': {
+      const a = e.autores.get(id)!
+      return a.tipos.length + (a.notaFechas.trim() ? 1 : 0)
+    }
+    case 'obras': {
+      const o = e.obras.get(id)!
+      return [o.tipoDocumento.trim(), o.fecha, o.notaFecha.trim(), o.idiomaOriginal.trim(), o.url, o.promulgadoPorId].filter(Boolean).length
     }
   }
+}
+
+/**
+ * El que se propone conservar en un grupo: el que tiene más definiciones documentadas; si empatan, el que
+ * tiene más datos rellenos; después, el que más cosas tiene; y si aún empatan, el más antiguo.
+ */
+export function propuestaConservar(e: Estado, grupo: GrupoDuplicados): Id {
+  const f = fuentesDe(e)
+  const definicionesDe = (id: Id) => {
+    switch (grupo.tabla) {
+      case 'terminos':
+        return vivos(e, 'definiciones').filter((d) => d.terminoId === id)
+      case 'obras':
+        return vivos(e, 'definiciones').filter((d) => d.obraId === id)
+      case 'autores': {
+        const obras = new Set(obrasDe(e, id).map((o) => o.id))
+        return vivos(e, 'definiciones').filter((d) => d.obraId !== null && obras.has(d.obraId))
+      }
+    }
+  }
+  const puntos = (id: Id): number[] => {
+    const definiciones = definicionesDe(id)
+    const uso = grupo.tabla === 'autores' ? obrasDe(e, id).length : definiciones.length
+    const creado = mapa(e, grupo.tabla).get(id)!.creadoEn
+    return [definiciones.filter((d) => estaDocumentada(d, f)).length, rellenos(e, grupo.tabla, id), uso, -creado]
+  }
+  const mejorQue = (a: number[], b: number[]): boolean => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! > b[i]!
+    return false
+  }
   let mejor = grupo.ids[0]!
-  for (const id of grupo.ids.slice(1)) if (uso(id) > uso(mejor)) mejor = id
+  let suyos = puntos(mejor)
+  for (const id of grupo.ids.slice(1)) {
+    const p = puntos(id)
+    if (mejorQue(p, suyos)) {
+      mejor = id
+      suyos = p
+    }
+  }
   return mejor
+}
+
+function obrasDe(e: Estado, autorId: Id) {
+  return vivos(e, 'obras').filter((o) => o.autorId === autorId || o.promulgadoPorId === autorId)
 }
 
 export type RegistroUnible = RegistroPorTabla[TablaUnible]

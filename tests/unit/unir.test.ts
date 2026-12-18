@@ -4,10 +4,11 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { posiblesDuplicados } from '../../src/datos/duplicados'
-import { estadoVacio, vivos } from '../../src/datos/estado'
+import { estadoVacio, fuentesDe, vivos } from '../../src/datos/estado'
 import { ErrorOperacion, guardarAutorEn, guardarDefinicionEn, guardarEdicionEn, guardarObraEn, guardarTerminoEn, mandarAPapelera, restaurar } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
 import { propuestaConservar, unir } from '../../src/datos/unir'
+import { estaDocumentada } from '../../src/dominio/validacion'
 import { definicionVacia, obraFicticia, relojDePrueba } from './ayudas'
 
 function base() {
@@ -35,7 +36,7 @@ describe('unir términos', () => {
     expect(posiblesDuplicados(e)).toEqual([{ tabla: 'terminos', nombre: 'término ficticio', ids: [a.id, b.id] }])
 
     const { nuevo, informe } = unir(e, 'terminos', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1 })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0 })
     expect(nuevo.definiciones.get(d2.id)!.terminoId).toBe(a.id)
     expect(nuevo.definiciones.get(d2.id)!.actualizadoEn).toBeGreaterThan(d2.actualizadoEn)
     expect(nuevo.definiciones.get(d1.id)).toBe(e.definiciones.get(d1.id))
@@ -62,18 +63,25 @@ describe('unir términos', () => {
     expect(nuevo.definiciones.get(pbOtra.id)!.preferida).toBe(true)
   })
 
-  it('las definiciones que ya estaban en la papelera no se mueven, y restaurarlas sigue funcionando', () => {
+  it('las definiciones de la papelera también pasan al que se queda: al restaurarlas no vuelve el duplicado', () => {
     const { e, reloj, def } = base()
     const a = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
     const b = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
     def(b.id)
-    const enPapelera = def(b.id, { cita: 'Cita inventada en la papelera.' })
+    const enPapelera = def(b.id, { cita: 'Cita inventada en la papelera.', preferida: true })
+    def(a.id, { cita: 'Cita inventada preferida.', preferida: true })
     const conPapelera = mandarAPapelera(e, 'definiciones', enPapelera.id, reloj).nuevo
+    const borradaEn = conPapelera.definiciones.get(enPapelera.id)!.borradoEn
     const { nuevo, informe } = unir(conPapelera, 'terminos', a.id, [b.id], reloj)
+    // Solo cuentan las vivas; la de la papelera sigue en la papelera, pero ya cuelga del que se queda.
     expect(informe.definiciones).toBe(1)
-    expect(nuevo.definiciones.get(enPapelera.id)!.terminoId).toBe(b.id)
-    const { nuevo: restaurado } = restaurar(nuevo, 'definiciones', enPapelera.id, reloj)
-    expect(restaurado.definiciones.get(enPapelera.id)!.borradoEn).toBeNull()
+    expect(nuevo.definiciones.get(enPapelera.id)).toMatchObject({ terminoId: a.id, borradoEn: borradaEn })
+    expect(nuevo.definiciones.get(enPapelera.id)!.actualizadoEn).toBeGreaterThan(conPapelera.definiciones.get(enPapelera.id)!.actualizadoEn)
+    const { nuevo: restaurado, avisos } = restaurar(nuevo, 'definiciones', enPapelera.id, reloj)
+    expect(restaurado.definiciones.get(enPapelera.id)).toMatchObject({ borradoEn: null, terminoId: a.id, preferida: false })
+    expect(avisos).toEqual([])
+    expect(restaurado.terminos.get(b.id)!.borradoEn).not.toBeNull()
+    expect(posiblesDuplicados(restaurado)).toEqual([])
   })
 })
 
@@ -85,11 +93,27 @@ describe('unir autores', () => {
     const o1 = guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada Uno' }), reloj)
     const o2 = guardarObraEn(e, null, obraFicticia(null, { titulo: 'Obra Inventada Dos', promulgadoPorId: b.id }), reloj)
     const { nuevo, informe } = unir(e, 'autores', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1 })
+    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0 })
     expect(nuevo.obras.get(o1.id)!.autorId).toBe(a.id)
     expect(nuevo.obras.get(o2.id)!.promulgadoPorId).toBe(a.id)
     expect(nuevo.autores.get(a.id)).toMatchObject({ tipos: ['Santo/a', 'Papa'], notaFechas: 'nota a' })
     expect(nuevo.autores.get(b.id)!.borradoEn).not.toBeNull()
+  })
+
+  it('si el que se queda no tiene fechas, recibe las del otro; las obras de la papelera también pasan', () => {
+    const { e, reloj } = base()
+    const a = guardarAutorEn(e, null, { nombre: 'Autora Ficticia', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const b = guardarAutorEn(e, null, { nombre: 'autora ficticia', clase: 'persona', tipos: [], notaFechas: 'fechas ficticias' }, reloj)
+    const enPapelera = guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada en la Papelera' }), reloj)
+    const conPapelera = mandarAPapelera(e, 'obras', enPapelera.id, reloj).nuevo
+    const { nuevo, informe } = unir(conPapelera, 'autores', a.id, [b.id], reloj)
+    expect(informe).toMatchObject({ obras: 0, completados: ['fechas'], desdocumentadas: 0 })
+    expect(nuevo.autores.get(a.id)!.notaFechas).toBe('fechas ficticias')
+    expect(nuevo.obras.get(enPapelera.id)).toMatchObject({ autorId: a.id })
+    expect(nuevo.obras.get(enPapelera.id)!.borradoEn).not.toBeNull()
+    const { nuevo: restaurado } = restaurar(nuevo, 'obras', enPapelera.id, reloj)
+    expect(restaurado.autores.get(b.id)!.borradoEn).not.toBeNull()
+    expect(posiblesDuplicados(restaurado)).toEqual([])
   })
 })
 
@@ -112,11 +136,138 @@ describe('unir obras', () => {
     )
     expect(posiblesDuplicados(e).map((g) => g.tabla)).toEqual(['obras'])
     const { nuevo, informe } = unir(e, 'obras', obra.id, [otra.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1 })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1, completados: [], desdocumentadas: 0 })
     expect(nuevo.definiciones.get(d.id)).toMatchObject({ obraId: obra.id, edicionId: ed.id })
     expect(nuevo.ediciones.get(ed.id)!.obraId).toBe(obra.id)
     expect(nuevo.ediciones.get(ed.id)!.borradoEn).toBeNull()
     expect(nuevo.obras.get(otra.id)!.borradoEn).not.toBeNull()
+  })
+
+  it('la obra que queda recibe los datos que le faltan: ninguna definición documentada deja de estarlo', () => {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const promulgador = guardarAutorEn(e, null, { nombre: 'Promulgador Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    // La obra completa (tipo, fecha con su nota, idioma, URL y «promulgado por»)…
+    const completa = guardarObraEn(
+      e,
+      null,
+      obraFicticia(autor.id, { titulo: 'Tratado Inventado', promulgadoPorId: promulgador.id, notaFecha: 'Nota ficticia', idiomaOriginal: 'latín' }),
+      reloj,
+    )
+    // …y su duplicado, creado deprisa desde el formulario (solo el título y el autor).
+    const rapida = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: 'tratado inventado', tipoDocumento: '', fecha: null, url: '' }), reloj)
+    const documentada = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId: completa.id, cita: 'Cita inventada uno.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' },
+      reloj,
+    )
+    for (const cita of ['Borrador inventado uno.', 'Borrador inventado dos.'])
+      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: rapida.id, cita, localizacion: 'cap. 2' }, reloj)
+    expect(estaDocumentada(e.definiciones.get(documentada.id)!, fuentesDe(e))).toBe(true)
+
+    // Se propone conservar la que tiene la definición documentada, aunque la otra tenga más borradores.
+    const [grupo] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo!)).toBe(completa.id)
+
+    // Aunque se elija conservar la rápida, recibe todo lo que le faltaba.
+    const { nuevo, informe } = unir(e, 'obras', rapida.id, [completa.id], reloj)
+    expect(informe).toEqual({
+      definiciones: 1,
+      obras: 0,
+      ediciones: 0,
+      aPapelera: 1,
+      completados: ['tipo de documento', 'fecha', 'idioma original', 'URL', 'promulgado por'],
+      desdocumentadas: 0,
+    })
+    const queda = nuevo.obras.get(rapida.id)!
+    const deCompleta = e.obras.get(completa.id)!
+    expect(queda).toMatchObject({
+      titulo: 'tratado inventado',
+      tipoDocumento: deCompleta.tipoDocumento,
+      fecha: deCompleta.fecha,
+      notaFecha: 'Nota ficticia',
+      idiomaOriginal: 'latín',
+      url: deCompleta.url,
+      promulgadoPorId: promulgador.id,
+    })
+    expect(queda.actualizadoEn).toBeGreaterThan(rapida.actualizadoEn)
+    expect(estaDocumentada(nuevo.definiciones.get(documentada.id)!, fuentesDe(nuevo))).toBe(true)
+  })
+
+  it('una definición que usaba la URL y la fecha de su obra las conserva si la obra que queda tiene otras', () => {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const queda = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://uno.example/tratado', fecha: { precision: 'anio', anio: 1900 } }), reloj)
+    const otra = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://dos.example/tratado', fecha: { precision: 'anio', anio: 1901 } }), reloj)
+    const d = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId: otra.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' },
+      reloj,
+    )
+    const conUrlPropia = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId: otra.id, cita: 'Otra cita inventada.', localizacion: 'cap. 2', fechaConsulta: '2026-01-01', url: 'https://tres.example/cita' },
+      reloj,
+    )
+    const { nuevo, informe } = unir(e, 'obras', queda.id, [otra.id], reloj)
+    expect(informe).toMatchObject({ definiciones: 2, completados: [], desdocumentadas: 0 })
+    expect(nuevo.obras.get(queda.id)).toMatchObject({ url: 'https://uno.example/tratado', fecha: { precision: 'anio', anio: 1900 } })
+    expect(nuevo.definiciones.get(d.id)).toMatchObject({ obraId: queda.id, url: 'https://dos.example/tratado', fecha: { precision: 'anio', anio: 1901 } })
+    // La que ya tenía URL propia la conserva tal cual.
+    expect(nuevo.definiciones.get(conUrlPropia.id)).toMatchObject({ url: 'https://tres.example/cita', fecha: { precision: 'anio', anio: 1901 } })
+  })
+
+  it('las definiciones y ediciones de la papelera también pasan: al restaurar, la definición conserva su edición', () => {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const queda = guardarObraEn(e, null, obraFicticia(autor.id, { url: '' }), reloj)
+    const otra = guardarObraEn(e, null, obraFicticia(autor.id, { url: '' }), reloj)
+    const edicion = guardarEdicionEn(
+      e,
+      null,
+      { obraId: otra.id, titulo: 'Edición Ficticia', traductor: '', editorial: 'Editorial Inventada', lugar: '', anio: '2000', detalles: '', url: '' },
+      reloj,
+    )
+    const edicionBorrada = guardarEdicionEn(
+      e,
+      null,
+      { obraId: otra.id, titulo: 'Edición Ficticia Borrada', traductor: '', editorial: 'Editorial Inventada', lugar: '', anio: '2001', detalles: '', url: '' },
+      reloj,
+    )
+    // Documentada gracias a la edición (editorial, año y página), sin URL.
+    const def = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId: otra.id, edicionId: edicion.id, cita: 'Cita inventada.', localizacion: 'cap. 1', pagina: '12' },
+      reloj,
+    )
+    expect(estaDocumentada(e.definiciones.get(def.id)!, fuentesDe(e))).toBe(true)
+    let conPapelera = mandarAPapelera(e, 'definiciones', def.id, reloj).nuevo
+    conPapelera = mandarAPapelera(conPapelera, 'ediciones', edicionBorrada.id, reloj).nuevo
+
+    const { nuevo, informe } = unir(conPapelera, 'obras', queda.id, [otra.id], reloj)
+    expect(informe).toMatchObject({ definiciones: 0, ediciones: 1, desdocumentadas: 0 })
+    expect(nuevo.ediciones.get(edicion.id)!.obraId).toBe(queda.id)
+    expect(nuevo.ediciones.get(edicionBorrada.id)).toMatchObject({ obraId: queda.id })
+    expect(nuevo.ediciones.get(edicionBorrada.id)!.borradoEn).not.toBeNull()
+    expect(nuevo.definiciones.get(def.id)!.obraId).toBe(queda.id)
+
+    const { nuevo: restaurado, avisos } = restaurar(nuevo, 'definiciones', def.id, reloj)
+    const d = restaurado.definiciones.get(def.id)!
+    expect(d).toMatchObject({ borradoEn: null, obraId: queda.id, edicionId: edicion.id })
+    expect(avisos).toEqual([])
+    expect(restaurado.obras.get(otra.id)!.borradoEn).not.toBeNull()
+    expect(posiblesDuplicados(restaurado)).toEqual([])
+    expect(estaDocumentada(d, fuentesDe(restaurado))).toBe(true)
   })
 })
 
@@ -139,6 +290,22 @@ describe('unir: comprobaciones', () => {
     expect(propuestaConservar(e, grupo!)).toBe(a.id)
     def(b.id)
     expect(propuestaConservar(e, grupo!)).toBe(b.id)
+  })
+
+  it('propone conservar antes el que tiene más definiciones documentadas que el que tiene más borradores', () => {
+    const { e, reloj, def } = base()
+    const a = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const b = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    def(a.id)
+    def(b.id, { localizacion: '' })
+    def(b.id, { localizacion: '', cita: 'Otra cita inventada.' })
+    const [grupo] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo!)).toBe(a.id)
+    // En empate de documentadas, el más completo (con variantes).
+    const c = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: ['variante ficticia'] }, reloj)
+    def(c.id)
+    const [grupo2] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo2!)).toBe(c.id)
   })
 })
 
