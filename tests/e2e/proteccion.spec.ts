@@ -132,6 +132,21 @@ test.describe('Posibles duplicados: «Unir»', () => {
     // Hay una propuesta marcada, y cada candidato dice lo que tiene.
     await expect(grupo.getByRole('radio', { checked: true })).toHaveCount(1)
     await expect(grupo.locator('.ayuda').first()).toContainText('1 definición')
+    // Aunque se llamen igual y se crearan a la vez, se distinguen por lo que contienen.
+    const contenidoDe = async (nombre: string) =>
+      (await b.getByRole('group', { name: nombre }).locator('.contenido-candidato').allInnerTexts()).sort()
+    expect(await contenidoDe(`Término: «${FICTICIA.termino}». ¿Cuál se queda?`)).toEqual([
+      `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo A.»`,
+      `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo B.»`,
+    ])
+    expect(await contenidoDe(`Obra: «${FICTICIA.obra}». ¿Cuál se queda?`)).toEqual([
+      `«${FICTICIA.termino}»: «Cita inventada en el dispositivo A.»`,
+      `«${FICTICIA.termino}»: «Cita inventada en el dispositivo B.»`,
+    ])
+    expect(await contenidoDe(`Autor: «${FICTICIA.autor}». ¿Cuál se queda?`)).toEqual([`«${FICTICIA.obra}», ${FICTICIA.anio}`, `«${FICTICIA.obra}», ${FICTICIA.anio}`])
+    await expect(b.getByRole('group', { name: `Obra: «${FICTICIA.obra}». ¿Cuál se queda?` }).locator('.ayuda p').first()).toContainText(
+      `${FICTICIA.tipoDocumento} · ${FICTICIA.anio} · 1 definición · 0 ediciones`,
+    )
     await opciones.nth(1).check()
     await grupo.getByRole('button', { name: `Unir «${FICTICIA.termino}» (términos)` }).click()
     const dialogo = b.getByRole('dialog')

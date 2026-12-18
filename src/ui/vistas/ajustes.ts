@@ -1,4 +1,5 @@
-import { TABLAS, type Id } from '../../dominio/tipos'
+import { fechaCorta } from '../../dominio/fechas'
+import { TABLAS, type Definicion, type Id } from '../../dominio/tipos'
 import { leerCopia, type Copia } from '../../datos/copias'
 import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados'
 import { recuentos, vivos } from '../../datos/estado'
@@ -43,6 +44,20 @@ function resumenCopia(c: Copia): HTMLElement {
 
 function listaAvisos(avisos: string[]): HTMLElement[] {
   return avisos.length ? [h('p', null, h('strong', null, 'Avisos:')), h('ul', null, avisos.map((a) => h('li', null, a)))] : []
+}
+
+/** El comienzo de un texto, para reconocerlo (sin cortar palabras). */
+function extracto(texto: string, maximo = 60): string {
+  const limpio = texto.replace(/\s+/g, ' ').trim()
+  if (limpio.length <= maximo) return limpio
+  const corte = limpio.slice(0, maximo)
+  const espacio = corte.lastIndexOf(' ')
+  return `${(espacio > maximo / 2 ? corte.slice(0, espacio) : corte).replace(/[\s,.;:]+$/u, '')}…`
+}
+
+/** Como mucho `maximo` líneas: si hay más, la última dice cuántas faltan. */
+function recortarLista(lineas: string[], maximo = 3): string[] {
+  return lineas.length > maximo ? [...lineas.slice(0, maximo - 1), `y ${lineas.length - (maximo - 1)} más`] : lineas
 }
 
 const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
@@ -451,15 +466,52 @@ export function vistaAjustes(ctx: Contexto): Vista {
         const a = e.autores.get(id)
         if (!a) return ''
         const n = vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id).length
-        return [plural(n, 'obra', 'obras'), a.notaFechas, `añadido el ${fechaHora(a.creadoEn)}`].filter(Boolean).join(' · ')
+        return [plural(n, 'obra', 'obras'), a.tipos.join(', '), a.notaFechas, `añadido el ${fechaHora(a.creadoEn)}`].filter(Boolean).join(' · ')
       }
       case 'obras': {
         const o = e.obras.get(id)
         if (!o) return ''
         const n = vivos(e, 'definiciones').filter((d) => d.obraId === id).length
         const m = vivos(e, 'ediciones').filter((x) => x.obraId === id).length
-        return [plural(n, 'definición', 'definiciones'), plural(m, 'edición', 'ediciones'), `añadida el ${fechaHora(o.creadoEn)}`].join(' · ')
+        return [
+          o.tipoDocumento,
+          fechaCorta(o.fecha),
+          plural(n, 'definición', 'definiciones'),
+          plural(m, 'edición', 'ediciones'),
+          `añadida el ${fechaHora(o.creadoEn)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
       }
+    }
+  }
+
+  /** De quién y de dónde es una definición, y cómo empieza su cita. */
+  const resumenDefinicion = (d: Definicion, conTermino: boolean): string => {
+    const e = repo.estado
+    const obra = d.obraId ? e.obras.get(d.obraId) : undefined
+    const autor = obra?.autorId ? e.autores.get(obra.autorId) : undefined
+    const termino = conTermino ? e.terminos.get(d.terminoId)?.nombre : undefined
+    const origen = conTermino ? (termino ? `«${termino}»` : '') : [autor?.nombre, obra ? `«${obra.titulo}»` : ''].filter(Boolean).join(', ')
+    const cita = d.cita.trim() ? `«${extracto(d.cita)}»` : 'sin cita'
+    return origen ? `${origen}: ${cita}` : cita
+  }
+
+  /** Lo que contiene cada candidato, para reconocerlo aunque tengan el mismo nombre y la misma fecha. */
+  const contenidoCandidato = (tabla: TablaUnible, id: Id): string[] => {
+    const e = repo.estado
+    const porFecha = <T extends { creadoEn: number }>(lista: T[]) => [...lista].sort((x, y) => x.creadoEn - y.creadoEn)
+    switch (tabla) {
+      case 'terminos':
+        return recortarLista(porFecha(vivos(e, 'definiciones').filter((d) => d.terminoId === id)).map((d) => resumenDefinicion(d, false)))
+      case 'autores':
+        return recortarLista(
+          porFecha(vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id)).map((o) =>
+            [`«${o.titulo}»`, fechaCorta(o.fecha), o.autorId === id ? '' : 'la promulgó'].filter(Boolean).join(', '),
+          ),
+        )
+      case 'obras':
+        return recortarLista(porFecha(vivos(e, 'definiciones').filter((d) => d.obraId === id)).map((d) => resumenDefinicion(d, true)))
     }
   }
 
@@ -513,6 +565,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       g.ids.map((id) => {
         const idOpcion = idUnico('candidato')
         const idDetalle = idUnico('candidato-detalle')
+        const contenido = contenidoCandidato(g.tabla, id)
         return h(
           'div',
           { class: 'opcion' },
@@ -530,7 +583,12 @@ export function vistaAjustes(ctx: Contexto): Vista {
             }),
             `«${nombreDe(g.tabla, id)}»`,
           ),
-          h('p', { class: 'ayuda', id: idDetalle }, detalleCandidato(g.tabla, id)),
+          h(
+            'div',
+            { class: 'ayuda', id: idDetalle },
+            h('p', null, detalleCandidato(g.tabla, id)),
+            contenido.length ? h('ul', { class: 'contenido-candidato' }, contenido.map((c) => h('li', null, c))) : null,
+          ),
         )
       }),
       h(
@@ -548,7 +606,9 @@ export function vistaAjustes(ctx: Contexto): Vista {
 
   const pintarDuplicados = () => {
     const grupos = posiblesDuplicados(repo.estado)
-    const firma = JSON.stringify(grupos.map((g) => [g.tabla, g.nombre, g.ids.map((id) => [id, nombreDe(g.tabla, id), detalleCandidato(g.tabla, id)])]))
+    const firma = JSON.stringify(
+      grupos.map((g) => [g.tabla, g.nombre, g.ids.map((id) => [id, nombreDe(g.tabla, id), detalleCandidato(g.tabla, id), contenidoCandidato(g.tabla, id)])]),
+    )
     if (firma === firmaDuplicados) return
     firmaDuplicados = firma
     pintarSinPerderFoco(zonaDuplicados, () =>

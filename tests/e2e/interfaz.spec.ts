@@ -16,3 +16,24 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
   })
 })
+
+test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
+  test.use({ viewport: { width: 1280, height: 700 } })
+
+  test('la cabecera no tapa lo que recibe el foco (p. ej., un título al que la app lleva)', async ({ page }) => {
+    await page.goto('#/ajustes')
+    const titulo = page.getByRole('heading', { level: 2, name: 'Copias de seguridad' })
+    await expect(titulo).toBeVisible()
+    const cabecera = (await page.locator('.cabecera').boundingBox())!
+    const bordeCabecera = cabecera.y + cabecera.height
+    // El título queda justo debajo del borde de arriba, es decir, detrás de la cabecera.
+    await titulo.evaluate((el) => {
+      ;(el as HTMLElement).tabIndex = -1
+      window.scrollBy(0, el.getBoundingClientRect().top - 10)
+    })
+    expect((await titulo.boundingBox())!.y).toBeLessThan(bordeCabecera)
+    await titulo.evaluate((el) => (el as HTMLElement).focus())
+    await expect(titulo).toBeFocused()
+    await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeCabecera)
+  })
+})

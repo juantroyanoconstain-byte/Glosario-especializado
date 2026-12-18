@@ -199,6 +199,11 @@ main:focus {
     position: sticky;
     top: 0;
   }
+
+  /* Con la cabecera fija, lo que recibe el foco o la app enseña queda por debajo de ella, no tapado. */
+  html {
+    scroll-padding-top: 7rem;
+  }
 }
 
 /* --- Botones ----------------------------------------------------------- */
@@ -292,6 +297,13 @@ button.boton {
   border-bottom: 1px solid var(--borde);
   padding-bottom: 0.25rem;
   scroll-margin-top: 7rem;
+}
+
+@media (min-width: 40rem) {
+  /* Ahí ya deja el hueco de la cabecera fija el scroll-padding-top de html. */
+  .grupo-letra h2 {
+    scroll-margin-top: 0;
+  }
 }
 
 .lista-terminos {
@@ -1246,4 +1258,13 @@ body:has(.acciones-formulario) .avisos {
 
 .grupo-duplicados .opcion .ayuda {
   margin-top: -0.6rem;
+}
+
+.grupo-duplicados .ayuda p {
+  margin: 0;
+}
+
+.contenido-candidato {
+  margin: 0.15rem 0 0.35rem;
+  padding-left: 1.1rem;
 }
