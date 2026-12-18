@@ -51,13 +51,46 @@ test.describe('Si el navegador no deja usar un service worker', () => {
 })
 
 test.describe('Criterio 6: sin conexión', () => {
-  test('antes de prepararla dice «Ábrela una vez con internet…» y después «Lista para usar sin conexión»', async ({ browser }) => {
+  test('sin service worker que la controle (bloqueado), dice «Ábrela una vez con internet…»', async ({ browser }) => {
     // Sin service worker (como un navegador que aún no la preparó): nunca dice «Lista».
     const contexto = await browser.newContext({ serviceWorkers: 'block' })
     const page = await contexto.newPage()
     await page.goto('./')
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Ábrela una vez con internet para prepararla')
     await contexto.close()
+  })
+
+  test('mientras se prepara dice «Ábrela una vez con internet…»; solo al terminar la precarga, «Lista para usar sin conexión»', async ({ page, context }) => {
+    // Se retiene un archivo de la precarga: el service worker se queda instalándose hasta soltarlo.
+    let soltar = () => {}
+    const retenida = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    let pedidaPorElServiceWorker = false
+    await context.route(
+      (url) => url.pathname.endsWith('/icons/icon-512.png'),
+      async (route) => {
+        if (route.request().serviceWorker()) pedidaPorElServiceWorker = true
+        await retenida
+        await route.continue()
+      },
+    )
+    await page.goto('./')
+    await expect.poll(() => pedidaPorElServiceWorker).toBe(true)
+    const instalandose = () =>
+      page.evaluate(async () => {
+        const registro = await navigator.serviceWorker.getRegistration()
+        return { instalandose: Boolean(registro?.installing), controlada: navigator.serviceWorker.controller !== null }
+      })
+    await expect.poll(instalandose).toEqual({ instalandose: true, controlada: false })
+    // Pasa un rato con la precarga sin terminar: no promete nada.
+    await page.waitForTimeout(800)
+    await expect(page.locator('.estado-sin-conexion')).toHaveText('Ábrela una vez con internet para prepararla')
+    expect(await instalandose()).toEqual({ instalandose: true, controlada: false })
+
+    soltar()
+    await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
   })
 
   test('sin red: responde el service worker; se crea, edita, busca, elige por autor y exporta; todo persiste', async ({ page, context }) => {
