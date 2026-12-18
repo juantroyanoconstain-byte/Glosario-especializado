@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const texto = readFileSync(new URL('../../.github/workflows/publicar.yml', import.meta.url), 'utf8')
+// Se normalizan los saltos de línea (en Windows, Git puede descargarlo con CRLF).
+const texto = readFileSync(new URL('../../.github/workflows/publicar.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const lineas = texto.split('\n')
 
 /** Las líneas de un trabajo (desde «  nombre:» hasta el siguiente trabajo). */
@@ -30,14 +31,30 @@ function pasos(nombre: string): string[] {
 
 const cabecera = texto.slice(0, texto.indexOf('\njobs:'))
 
+/** Las claves de primer nivel dentro de un bloque de la cabecera (p. ej. los eventos de «on:»). */
+function clavesDe(bloque: string): string[] {
+  const inicio = lineas.indexOf(`${bloque}:`)
+  expect(inicio, `falta «${bloque}:»`).toBeGreaterThan(-1)
+  const claves: string[] = []
+  for (const l of lineas.slice(inicio + 1)) {
+    if (/^\S/.test(l)) break
+    const m = /^ {2}([\w-]+):/.exec(l)
+    if (m?.[1]) claves.push(m[1])
+  }
+  return claves
+}
+
 describe('publicación automática', () => {
   it('se ejecuta en cada envío y en cada pull request, con permisos mínimos', () => {
-    expect(cabecera).toMatch(/^on:\n {2}push:\n {2}pull_request:/m)
-    expect(cabecera).toMatch(/^permissions:\n {2}contents: read$/m)
+    expect(clavesDe('on')).toEqual(expect.arrayContaining(['push', 'pull_request']))
+    expect(clavesDe('permissions')).toEqual(['contents'])
+    expect(cabecera).toMatch(/^ {2}contents: read$/m)
   })
 
-  it('un envío nuevo a la misma rama cancela la ejecución anterior (gana el último commit)', () => {
-    expect(cabecera).toMatch(/^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: true$/m)
+  it('una ejecución por rama a la vez; en main no se cancela la que está en marcha (podría ser la del último commit)', () => {
+    expect(cabecera).toMatch(
+      /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}$/m,
+    )
   })
 
   it('las pruebas ejecutan la verificación completa', () => {
@@ -56,10 +73,15 @@ describe('publicación automática', () => {
 
   it('no publica un commit que ya no es el último de main', () => {
     const lista = pasos('publicar')
-    const comprobacion = lista.findIndex((p) => p.includes('git ls-remote origin refs/heads/main') && p.includes('$GITHUB_SHA'))
+    const comprobacion = lista.findIndex((p) => p.includes('git ls-remote --exit-code origin refs/heads/main') && p.includes('$GITHUB_SHA'))
     expect(comprobacion).toBeGreaterThan(-1)
-    const id = /id: (\S+)/.exec(lista[comprobacion] ?? '')?.[1]
+    const paso = lista[comprobacion] ?? ''
+    const id = /id: (\S+)/.exec(paso)?.[1]
     expect(id).toBeTruthy()
+    // Escribe exactamente el valor que comparan los pasos siguientes, y falla si no puede consultar main.
+    expect(paso).toContain('echo "publicar=si" >> "$GITHUB_OUTPUT"')
+    expect(paso).toContain('shell: bash')
+    expect(paso).toContain('exit 1')
     const despues = lista.slice(comprobacion + 1)
     expect(despues.some((p) => p.includes('actions/deploy-pages@'))).toBe(true)
     for (const paso of despues) expect(paso).toContain(`if: steps.${id}.outputs.publicar == 'si'`)

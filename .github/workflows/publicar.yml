@@ -16,11 +16,13 @@ on:
 permissions:
   contents: read
 
-# Un envío nuevo a la misma rama cancela la ejecución anterior, pruebas incluidas: en `main` gana
-# siempre el último commit, aunque sus pruebas terminen antes que las del anterior.
+# Una ejecución por rama a la vez. En `main` no se cancela la que está en marcha (podría ser la del
+# último commit): van una detrás de otra, una pendiente más nueva sustituye a la anterior y el paso
+# «Comprobar que es el último commit de main» evita publicar una versión vieja encima de una nueva.
+# En las demás ramas y en los pull requests, un envío nuevo cancela la ejecución anterior.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   pruebas:
@@ -61,10 +63,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Si mientras tanto llegó otro commit a main (o se relanza una ejecución antigua), no se publica:
       # se publicará el más reciente.
+      # Si no se puede consultar main, el paso falla (en rojo, para relanzarlo): nunca se salta en silencio.
       - name: Comprobar que es el último commit de main
         id: ultimo
+        shell: bash
         run: |
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+          ultimo="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ -z "$ultimo" ]; then
+            echo "::error::No se pudo consultar el último commit de main."
+            exit 1
+          fi
+          if [ "$ultimo" = "$GITHUB_SHA" ]; then
             echo "publicar=si" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::Este commit ya no es el último de main: no se publica (se publicará el más reciente)."
