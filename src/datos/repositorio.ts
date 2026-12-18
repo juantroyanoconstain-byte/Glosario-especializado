@@ -46,6 +46,11 @@ export const AJUSTE = {
    * la de la base es otra, es que otra pestaña o ventana guardó antes, y no se guarda nada (para no pisar lo suyo).
    */
   revision: 'revision',
+  /**
+   * Identificador de la última operación guardada. Si la conexión se corta justo después de guardar, al
+   * reintentar se reconoce que esa misma operación ya se guardó (y no se toma por un cambio de otra pestaña).
+   */
+  operacion: 'operacion',
 } as const
 
 export type Origen = 'aqui' | 'otra-pestana'
@@ -360,7 +365,8 @@ export class Repositorio {
     // Las listas de tipos (de autor y de documento) también van en la copia: cambiarlas cuenta como cambio.
     const cambianListas = AJUSTE.listas in ajustes && !igual(ajustes[AJUSTE.listas] ?? null, this.listasPersonalizadas)
     const leida = this.#revision()
-    const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1 }
+    const operacion = crypto.randomUUID()
+    const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1, [AJUSTE.operacion]: operacion }
     if (hayDatos || cambianListas) {
       todosAjustes[AJUSTE.ultimoCambio] = ahora
       if (!this.#ajustes.has(AJUSTE.primerCambio)) todosAjustes[AJUSTE.primerCambio] = ahora
@@ -382,7 +388,11 @@ export class Repositorio {
       await this.#conReintentos(() =>
         bd.transaction('rw', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], async () => {
           const enLaBase = (await bd.ajustes.get(AJUSTE.revision))?.valor ?? 0
-          if (enLaBase !== leida) throw new ErrorCambioAjeno()
+          if (enLaBase !== leida) {
+            // Un intento anterior de esta misma operación sí se guardó (la conexión se cortó justo después): ya está.
+            if (enLaBase === leida + 1 && (await bd.ajustes.get(AJUSTE.operacion))?.valor === operacion) return
+            throw new ErrorCambioAjeno()
+          }
           for (const tabla of TABLAS) {
             const t = bd[tabla] as unknown as { bulkPut(x: Registro[]): Promise<unknown>; bulkDelete(x: Id[]): Promise<unknown> }
             const q = quitar.get(tabla)

@@ -113,13 +113,17 @@ export class AlmacenInstantaneas {
    */
   async guardar(motivo: MotivoInstantanea, detalle: string, copia: unknown, ahora: number = Date.now()): Promise<Instantanea> {
     const bd = this.#bd
+    // El mismo identificador en cada intento: si la conexión se cortó justo después de guardarla, no se repite.
+    const id = crypto.randomUUID()
     try {
       return await this.#con(() =>
         bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
+          const yaGuardada = await bd.instantaneas.get(id)
+          if (yaGuardada) return yaGuardada
           // Siempre después de la última, aunque el reloj del dispositivo haya retrocedido.
           const ultima = await bd.instantaneas.orderBy('creadaEn').last()
           const instantanea: Instantanea = {
-            id: crypto.randomUUID(),
+            id,
             creadaEn: ultima && ultima.creadaEn >= ahora ? ultima.creadaEn + 1 : ahora,
             motivo,
             detalle,

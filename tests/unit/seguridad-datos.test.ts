@@ -298,6 +298,63 @@ describe('cortes de conexión en la base de las instantáneas', () => {
   })
 })
 
+/** `transaction` de esa conexión: las primeras `cortes` veces guarda de verdad y después «se corta la conexión». */
+function cortarTrasGuardar(bd: Dexie, cortes: number) {
+  const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+  let quedan = cortes
+  return vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) =>
+    Promise.resolve(original(...args)).then((r) => {
+      if (quedan-- > 0) throw corte()
+      return r
+    })) as never)
+}
+
+describe('si la conexión se corta justo después de guardar', () => {
+  it('la instantánea no se guarda dos veces (no ocupa el sitio de otra)', async () => {
+    const nombre = nombreNuevo('corte-tras-instantanea')
+    const repo = await abrir(nombre)
+    await conDatos(repo)
+    await repo.importar(await copiaDeOtro('uno'), 'fusionar', 'uno.json')
+    await repo.importar(await copiaDeOtro('dos'), 'fusionar', 'dos.json')
+    const antes = await repo.instantaneas()
+    expect(antes).toHaveLength(2)
+
+    const espia = cortarTrasGuardar(conexion(nombreBaseInstantaneas(nombre)), 1)
+    await repo.importar(await copiaDeOtro('tres'), 'fusionar', 'tres.json')
+    expect(espia.mock.calls.length).toBeGreaterThanOrEqual(2)
+    const despues = await repo.instantaneas()
+    // Una sola nueva: las dos de antes siguen y ninguna está repetida.
+    expect(despues).toHaveLength(3)
+    expect(despues.map((i) => i.detalle)).toEqual([
+      'Antes de importar «tres.json» (Fusionar)',
+      'Antes de importar «dos.json» (Fusionar)',
+      'Antes de importar «uno.json» (Fusionar)',
+    ])
+    expect(repo.incidencia).toBeNull()
+    expect((await repo.ultimaImportacion())?.instantanea).toBe(despues[0]!.id)
+  })
+
+  it('un cambio que sí se guardó no se toma por uno de otra pestaña: no da error y no se repite', async () => {
+    const nombre = nombreNuevo('corte-tras-guardar')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'primero')
+    const avisos: string[] = []
+    repo.suscribir((origen) => avisos.push(origen))
+    const espia = cortarTrasGuardar(conexion(nombre), 1)
+    await conDatos(repo, 'segundo')
+    expect(espia.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(repo.incidencia).toBeNull()
+    expect(avisos).not.toContain('otra-pestana')
+    const nombres = [...repo.estado.terminos.values()].map((t) => t.nombre).sort()
+    expect(nombres).toEqual(['primero', 'segundo'])
+
+    // Lo guardado está en la base (al reabrir) y se puede seguir guardando sin conflictos.
+    await conDatos(repo, 'tercero')
+    const otra = await abrir(nombre)
+    expect([...otra.estado.terminos.values()].map((t) => t.nombre).sort()).toEqual(['primero', 'segundo', 'tercero'])
+  })
+})
+
 describe('migraciones', () => {
   it('una migración que falla no deja instantáneas «migrar» ni desplaza la de antes de importar', async () => {
     const V2_ROTA: VersionBD[] = [
