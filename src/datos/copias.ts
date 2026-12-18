@@ -297,13 +297,21 @@ export type Lectura =
  * (no se importa nada a medias).
  */
 export function leerCopia(textoArchivo: string): Lectura {
+  let doc: unknown
   try {
-    let doc: unknown
-    try {
-      doc = JSON.parse(textoArchivo.replace(/^\uFEFF/, ''))
-    } catch {
-      throw new ErrorCopia('El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.')
-    }
+    doc = JSON.parse(textoArchivo.replace(/^\uFEFF/, ''))
+  } catch {
+    return { ok: false, error: 'El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.' }
+  }
+  return leerCopiaObjeto(doc)
+}
+
+/**
+ * Igual que `leerCopia`, pero con la copia ya convertida en objeto (p. ej., una instantánea guardada
+ * en el navegador): misma validación y mismas migraciones de formatos antiguos.
+ */
+export function leerCopiaObjeto(doc: unknown): Lectura {
+  try {
     let o = objeto(doc, 'El archivo')
     if (o['formato'] !== FORMATO) throw new ErrorCopia('Este archivo no es una copia del glosario.')
     const version = o['schemaVersion']
