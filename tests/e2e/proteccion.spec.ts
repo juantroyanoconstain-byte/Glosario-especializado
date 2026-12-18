@@ -1,0 +1,373 @@
+/**
+ * Fase 4, protección de datos: instantáneas («Deshacer la última importación» y «Restaurar»), «Unir»
+ * duplicados, recordatorio de copia, «Enviar o guardar en Archivos», protección del almacenamiento y
+ * «Recargar» cuando otra pestaña actualiza la estructura de los datos. Los datos son ficticios.
+ */
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import {
+  borrarDefinicionDe,
+  campo,
+  crearDocumentada,
+  descargarCopia,
+  elegirCopia,
+  FICTICIA,
+  guardar,
+  importarFusionando,
+  rellenarDefinicion,
+  sinFecha,
+} from './ayudas'
+
+async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
+  const ca = await browser.newContext()
+  const cb = await browser.newContext()
+  return {
+    a: await ca.newPage(),
+    b: await cb.newPage(),
+    cerrar: async () => {
+      await ca.close()
+      await cb.close()
+    },
+  }
+}
+
+const terminosDeInicio = async (page: Page) => {
+  await page.goto('#/')
+  return page.locator('.lista-terminos a')
+}
+
+test.describe('Criterio 7: importar con «Reemplazar» y deshacer', () => {
+  test('deshacer deja todo exactamente como estaba (también la papelera)', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a, { termino: 'solo en la copia' })
+    const { texto: copia } = await descargarCopia(a)
+
+    await crearDocumentada(b, { termino: 'solo en este dispositivo' })
+    await crearDocumentada(b, { termino: 'en la papelera de este dispositivo', obra: 'Segundo Tratado Inventado', cita: 'Otra cita inventada.' })
+    await borrarDefinicionDe(b, 'en-la-papelera-de-este-dispositivo')
+    const { texto: antes } = await descargarCopia(b)
+
+    await elegirCopia(b, copia, 'copia-de-a.json')
+    await b.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    const confirmacion = b.getByRole('dialog')
+    await expect(confirmacion).toContainText('Antes, la app guarda sola una instantánea de lo actual')
+    await confirmacion.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await expect(b.locator('.informe')).toContainText('Datos reemplazados')
+    await expect(b.locator('.informe')).toContainText('«Deshacer la última importación»')
+    await expect(await terminosDeInicio(b)).toHaveText(['solo en la copia'])
+
+    await b.goto('#/ajustes')
+    await expect(b.locator('.zona-deshacer')).toContainText('Última importación: «copia-de-a.json», con «Reemplazar»')
+    await expect(b.locator('.instantaneas li')).toHaveCount(1)
+    await expect(b.locator('.instantaneas li').first()).toContainText('Antes de importar «copia-de-a.json» (Reemplazar)')
+    await b.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    const dialogo = b.getByRole('dialog')
+    await expect(dialogo).toContainText('Tus datos volverán a estar exactamente como antes de importar «copia-de-a.json».')
+    // No hubo cambios después de importar: no hace falta avisar de nada más.
+    await expect(dialogo).not.toContainText('Ojo:')
+    await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
+    await expect(b.locator('.avisos')).toContainText('Importación deshecha.')
+    await expect(b.locator('.resultado-instantaneas .informe')).toContainText('Listo: tus datos vuelven a estar como antes de importar')
+    await expect(b.locator('.zona-deshacer')).toContainText('No hay ninguna importación que deshacer.')
+
+    const { texto: despues } = await descargarCopia(b)
+    expect(sinFecha(despues)).toEqual(sinFecha(antes))
+    await expect(await terminosDeInicio(b)).toHaveText(['solo en este dispositivo'])
+    await b.goto('#/papelera')
+    await expect(b.locator('.lista-papelera')).toContainText('en la papelera de este dispositivo')
+    await cerrar()
+  })
+
+  test('«Restaurar» una instantánea vuelve a ella; si hubo cambios tras importar, deshacer lo advierte', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a, { termino: 'de la copia' })
+    const { texto: copia } = await descargarCopia(a)
+    await crearDocumentada(b, { termino: 'de este dispositivo' })
+    await importarFusionando(b, copia)
+    await expect(await terminosDeInicio(b)).toHaveText(['de este dispositivo', 'de la copia'])
+
+    // Un cambio después de importar: deshacer lo advierte (y se puede cancelar).
+    await crearDocumentada(b, { termino: 'escrito después de importar', obra: 'Segundo Tratado Inventado', cita: 'Cita inventada posterior.' })
+    await b.goto('#/ajustes')
+    await b.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await expect(b.getByRole('dialog')).toContainText('Ojo: después de importar hiciste otros cambios')
+    await b.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+    await expect(b.getByRole('dialog')).toHaveCount(0)
+    await expect(await terminosDeInicio(b)).toHaveText(['de este dispositivo', 'de la copia', 'escrito después de importar'])
+
+    // Restaurar la instantánea de antes de importar.
+    await b.goto('#/ajustes')
+    const instantanea = b.locator('.instantaneas li', { hasText: 'Antes de importar «glosario-prueba.json» (Fusionar)' })
+    await expect(instantanea).toContainText('Contiene 1 término, 1 definición')
+    await instantanea.getByRole('button', { name: /^Restaurar la instantánea del / }).click()
+    const dialogo = b.getByRole('dialog')
+    await expect(dialogo).toContainText('Tus datos volverán a estar exactamente como en esa instantánea')
+    await dialogo.getByRole('button', { name: 'Restaurar la instantánea' }).click()
+    await expect(b.locator('.avisos')).toContainText('Instantánea restaurada.')
+    await expect(b.locator('.resultado-instantaneas .informe')).toContainText('Listo: tus datos vuelven a estar como en la instantánea')
+    await expect(await terminosDeInicio(b)).toHaveText(['de este dispositivo'])
+
+    // Antes de restaurar se guardó cómo estaba: se puede volver a ello.
+    await b.goto('#/ajustes')
+    const deAntes = b.locator('.instantaneas li', { hasText: 'Antes de restaurar la instantánea del' })
+    await expect(deAntes).toContainText('Contiene 3 términos')
+    await deAntes.getByRole('button', { name: /^Restaurar la instantánea del / }).click()
+    await b.getByRole('dialog').getByRole('button', { name: 'Restaurar la instantánea' }).click()
+    await expect(b.locator('.avisos')).toContainText('Instantánea restaurada.')
+    await expect(await terminosDeInicio(b)).toHaveText(['de este dispositivo', 'de la copia', 'escrito después de importar'])
+    await cerrar()
+  })
+})
+
+test.describe('Posibles duplicados: «Unir»', () => {
+  test('deja uno, le pasa las definiciones del otro y manda el otro a la papelera', async ({ browser }) => {
+    const { a, b, cerrar } = await dosDispositivos(browser)
+    await crearDocumentada(a, { cita: 'Cita inventada en el dispositivo A.' })
+    await crearDocumentada(b, { cita: 'Cita inventada en el dispositivo B.' })
+    await importarFusionando(b, (await descargarCopia(a)).texto)
+
+    await b.goto('#/ajustes')
+    const grupo = b.getByRole('group', { name: `Término: «${FICTICIA.termino}». ¿Cuál se queda?` })
+    const opciones = grupo.getByRole('radio')
+    await expect(opciones).toHaveCount(2)
+    // Hay una propuesta marcada, y cada candidato dice lo que tiene.
+    await expect(grupo.getByRole('radio', { checked: true })).toHaveCount(1)
+    await expect(grupo.locator('.ayuda').first()).toContainText('1 definición')
+    await opciones.nth(1).check()
+    await grupo.getByRole('button', { name: `Unir «${FICTICIA.termino}» (términos)` }).click()
+    const dialogo = b.getByRole('dialog')
+    await expect(dialogo).toContainText('recibe las definiciones y las variantes del otro; el otro va a la papelera.')
+    await dialogo.getByRole('button', { name: 'Unir' }).click()
+    await expect(b.locator('.avisos')).toContainText(`Unidos: «${FICTICIA.termino}» recibió 1 definición; 1 término fue a la papelera.`)
+    await expect(b.getByRole('group', { name: /^Término: / })).toHaveCount(0)
+
+    const enlaces = (await terminosDeInicio(b)).filter({ hasText: FICTICIA.termino })
+    await expect(enlaces).toHaveCount(1)
+    await enlaces.click()
+    // El orden de las tarjetas no importa aquí: solo que estén las dos.
+    const citas = b.locator('.tarjeta blockquote.cita')
+    await expect(citas).toHaveCount(2)
+    expect((await citas.allInnerTexts()).sort()).toEqual(['«Cita inventada en el dispositivo A.»', '«Cita inventada en el dispositivo B.»'])
+    await b.goto('#/papelera')
+    await expect(b.locator('.lista-papelera')).toContainText(FICTICIA.termino)
+    await cerrar()
+  })
+})
+
+test.describe('Recordatorio de copia', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('sale si hubo cambios sin copiar y pasaron 7 días; «Ahora no» lo pospone un día; una copia lo quita', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-02T10:00:00Z') })
+    await crearDocumentada(page)
+    const recordatorio = page.locator('.aviso-recordatorio')
+    await expect(recordatorio).toHaveCount(0)
+
+    await page.clock.setSystemTime(new Date('2026-03-08T10:00:00Z'))
+    await page.goto('#/borradores')
+    await expect(recordatorio).toHaveCount(0)
+
+    await page.clock.setSystemTime(new Date('2026-03-09T10:30:00Z'))
+    await page.goto('#/')
+    await expect(recordatorio).toContainText('Haz una copia de tus datos. Todavía no has hecho ninguna copia de lo que has guardado.')
+    await recordatorio.getByRole('button', { name: 'Ahora no' }).click()
+    await expect(recordatorio).toHaveCount(0)
+
+    await page.clock.setSystemTime(new Date('2026-03-10T10:00:00Z'))
+    await page.goto('#/borradores')
+    await expect(recordatorio).toHaveCount(0)
+
+    await page.clock.setSystemTime(new Date('2026-03-10T11:00:00Z'))
+    await page.goto('#/')
+    await expect(recordatorio).toBeVisible()
+    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Descargar copia' }).click()])
+    expect(descarga.suggestedFilename()).toBe('glosario-2026-03-10.json')
+    await expect(recordatorio).toHaveCount(0)
+    // El foco no se pierde al desaparecer el aviso.
+    await expect(page.locator('#contenido h1')).toBeFocused()
+
+    // Un cambio nuevo no lo saca hasta que pasen 7 días desde la copia.
+    await crearDocumentada(page, { termino: 'otro término de prueba', obra: 'Segundo Tratado Inventado' })
+    await expect(recordatorio).toHaveCount(0)
+    await page.clock.setSystemTime(new Date('2026-03-17T10:00:00Z'))
+    await page.goto('#/')
+    await expect(recordatorio).toHaveCount(0)
+    await page.clock.setSystemTime(new Date('2026-03-17T11:30:00Z'))
+    // A otra pantalla (ir a la misma no vuelve a pintar nada).
+    await page.goto('#/borradores')
+    await expect(recordatorio).toContainText('Tu última copia es del 10-03-2026 a las 11:00 y desde entonces hay cambios.')
+  })
+})
+
+/** Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela o falla. */
+async function simularCompartir(page: Page, opciones: { aceptaJson: boolean }): Promise<void> {
+  await page.addInitScript(({ aceptaJson }) => {
+    const w = window as unknown as {
+      compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[]
+      respuestaShare: 'ok' | 'cancelar' | 'fallar'
+    }
+    w.compartidos = []
+    w.respuestaShare = 'ok'
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (d?: ShareData) => Boolean(d?.files?.length) && d!.files!.every((f) => f.type === 'text/plain' || (aceptaJson && f.type === 'application/json')),
+    })
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (d: ShareData) => {
+        // share() debe llamarse en el mismo toque, sin esperas (si no, Safari lo rechaza).
+        const dentroDelClic = window.event?.type === 'click'
+        const f = d.files![0]!
+        w.compartidos.push({ nombre: f.name, tipo: f.type, texto: await f.text(), dentroDelClic })
+        if (w.respuestaShare === 'cancelar') throw new DOMException('Cancelado', 'AbortError')
+        if (w.respuestaShare === 'fallar') throw new DOMException('No permitido', 'NotAllowedError')
+      },
+    })
+  }, opciones)
+}
+
+const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar') =>
+  page.evaluate((x) => ((window as unknown as { respuestaShare: string }).respuestaShare = x), r)
+const compartidos = (page: Page) =>
+  page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)
+
+test.describe('Enviar o guardar en Archivos (Web Share)', () => {
+  test('solo cuenta como copia si el envío termina bien; cancelar no la anota', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    const enviar = page.getByRole('button', { name: 'Enviar o guardar en Archivos' })
+    await expect(enviar).toBeVisible()
+    await expect(page.locator('.botones-copia')).toContainText('En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos»')
+
+    await respuestaShare(page, 'cancelar')
+    await enviar.click()
+    await expect.poll(async () => (await compartidos(page)).length).toBe(1)
+    await expect(page.locator('.ultima-copia')).toHaveText('Aún no has hecho ninguna copia de tus datos.')
+
+    await respuestaShare(page, 'fallar')
+    await enviar.click()
+    await expect(page.locator('.avisos')).toContainText('No se pudo enviar la copia. Prueba con «Descargar copia».')
+    await expect(page.locator('.ultima-copia')).toHaveText('Aún no has hecho ninguna copia de tus datos.')
+
+    await respuestaShare(page, 'ok')
+    await enviar.click()
+    await expect(page.locator('.avisos')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza/)
+    await expect(page.locator('.ultima-copia')).toContainText('Última copia:')
+
+    const envios = await compartidos(page)
+    expect(envios).toHaveLength(3)
+    for (const e of envios) {
+      expect(e.dentroDelClic).toBe(true)
+      expect(e.tipo).toBe('application/json')
+      expect(e.nombre).toMatch(/^glosario-\d{4}-\d{2}-\d{2}\.json$/)
+    }
+    const copia = JSON.parse(envios[2]!.texto)
+    expect(copia).toMatchObject({ formato: 'glosario-espiritual', recuentos: { definiciones: 1 } })
+  })
+
+  test('si el navegador no acepta .json, envía la copia como .txt (con los datos de ese momento, y se puede importar)', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: false })
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    // Un cambio con Ajustes abierto: el archivo preparado se rehace con los datos de ahora.
+    await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
+    await expect(page.locator('.avisos')).toContainText('Ejemplos cargados')
+    await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect(page.locator('.avisos')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.txt\./)
+    const [envio] = await compartidos(page)
+    expect(envio!.tipo).toBe('text/plain')
+    expect(envio!.dentroDelClic).toBe(true)
+    expect(JSON.parse(envio!.texto).recuentos.definiciones).toBe(5)
+
+    await elegirCopia(page, envio!.texto, envio!.nombre)
+    await expect(page.locator('.resumen-copia')).toContainText('5 definiciones')
+  })
+
+  test('si el navegador no permite enviar archivos, solo se ofrece «Descargar copia»', async ({ page }) => {
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    await expect(page.getByRole('button', { name: 'Descargar copia' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Enviar o guardar en Archivos' })).toHaveCount(0)
+  })
+})
+
+/** Simula `navigator.storage`: persisted/persist (con la respuesta que se elija) y estimate. */
+async function simularAlmacenamiento(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { llamadasPersist: number; aceptarPersist: boolean }
+    w.llamadasPersist = 0
+    w.aceptarPersist = false
+    let persistido = false
+    const s = navigator.storage
+    Object.defineProperty(s, 'persisted', { configurable: true, value: async () => persistido })
+    Object.defineProperty(s, 'persist', {
+      configurable: true,
+      value: async () => {
+        w.llamadasPersist++
+        persistido = w.aceptarPersist
+        return persistido
+      },
+    })
+    Object.defineProperty(s, 'estimate', { configurable: true, value: async () => ({ usage: 1_234_567, quota: 2_000_000_000 }) })
+  })
+}
+
+const llamadasPersist = (page: Page) => page.evaluate(() => (window as unknown as { llamadasPersist: number }).llamadasPersist)
+
+test.describe('Protección de los datos', () => {
+  test('pide la protección tras el primer guardado y Ajustes muestra la respuesta y el espacio usado, sin prometer nada', async ({ page }) => {
+    await simularAlmacenamiento(page)
+    await page.goto('#/ajustes')
+    const zona = page.locator('.zona-proteccion')
+    await expect(zona).toContainText('El navegador no se ha comprometido a conservar los datos')
+    await expect(zona).toContainText('Espacio usado por la app y tus datos: unos 1,2 MB.')
+    await expect(zona).toContainText('podría usar hasta unos 2 GB, pero no lo garantiza')
+    expect(await llamadasPersist(page)).toBe(0)
+
+    await crearDocumentada(page)
+    await expect.poll(() => llamadasPersist(page)).toBe(1)
+    // Solo tras el primer guardado de la sesión.
+    await crearDocumentada(page, { termino: 'otro término de prueba', obra: 'Segundo Tratado Inventado' })
+    expect(await llamadasPersist(page)).toBe(1)
+
+    await page.goto('#/ajustes')
+    await page.evaluate(() => ((window as unknown as { aceptarPersist: boolean }).aceptarPersist = true))
+    await page.getByRole('button', { name: 'Pedir al navegador que los conserve' }).click()
+    await expect(page.locator('.avisos')).toContainText('El navegador ha aceptado conservar los datos.')
+    await expect(zona).toContainText('El navegador ha aceptado conservar los datos de esta app')
+    await expect(zona).toContainText('sigue haciendo copias')
+    await expect(page.getByRole('button', { name: 'Pedir al navegador que los conserve' })).toHaveCount(0)
+  })
+})
+
+test.describe('Otra pestaña actualiza la estructura de los datos', () => {
+  test('avisa con «Recargar», no guarda nada y lo escrito se recupera al recargar', async ({ page }) => {
+    const cita = 'Cita inventada que no debe perderse.'
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito antes de recargar', cita })
+    // Otra pestaña pide una versión más nueva de la base de datos (y la cancela, para no cambiar nada de verdad).
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolver) => {
+          const peticion = indexedDB.open('glosario-espiritual', 99_990)
+          peticion.onupgradeneeded = () => peticion.transaction?.abort()
+          peticion.onerror = () => resolver()
+          peticion.onsuccess = () => {
+            peticion.result.close()
+            resolver()
+          }
+        }),
+    )
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo escrito en el formulario se conserva.')
+    await guardar(page)
+    await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
+    await expect(page).toHaveURL(/#\/nueva$/)
+
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue(cita)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\//)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+  })
+})

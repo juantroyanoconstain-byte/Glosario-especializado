@@ -377,6 +377,18 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     window.clearTimeout(temporizador)
     temporizador = window.setTimeout(() => guardarBorradorLocal(claveBorrador, s), 300)
   }
+  // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar),
+  // lo escrito se guarda en el acto, sin esperar.
+  const guardarYa = () => {
+    if (!modificado) return
+    window.clearTimeout(temporizador)
+    guardarBorradorLocal(claveBorrador, s)
+  }
+  const alOcultar = () => {
+    if (document.visibilityState === 'hidden') guardarYa()
+  }
+  window.addEventListener('pagehide', guardarYa)
+  document.addEventListener('visibilitychange', alOcultar)
 
   const listas = repo.listas
   const idListaTerminos = idUnico('lista-terminos')
@@ -1109,6 +1121,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       form,
     ),
     destruir: () => {
+      window.removeEventListener('pagehide', guardarYa)
+      document.removeEventListener('visibilitychange', alOcultar)
       window.clearTimeout(temporizador)
       if (modificado) guardarBorradorLocal(claveBorrador, s)
     },

@@ -1068,7 +1068,9 @@ body:has(.acciones-formulario) .avisos {
 }
 
 .avisos-fijos:empty,
+.zona-incidencia:empty,
 .zona-actualizacion:empty,
+.zona-recordatorio:empty,
 .zona-instalar:empty {
   display: none;
 }
@@ -1103,6 +1105,24 @@ body:has(.acciones-formulario) .avisos {
 
 .aviso-instalar {
   border-color: var(--atencion);
+}
+
+.aviso-incidencia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  border-color: var(--error);
+  background: var(--error-suave);
+  font-weight: 600;
+}
+
+.aviso-recordatorio {
+  border-color: var(--acento);
+}
+
+.aviso-recordatorio .acciones {
+  margin: 0.4rem 0;
 }
 
 .aviso-instalar .acciones {
@@ -1175,4 +1195,55 @@ body:has(.acciones-formulario) .avisos {
 
 .vista-instalar .pasos li {
   margin: 0.25rem 0;
+}
+
+/* --- Ajustes: protección, instantáneas y duplicados ------------------- */
+
+.botones-copia .acciones {
+  margin-bottom: 0.35rem;
+}
+
+.estado-proteccion:focus,
+.zona-deshacer p:focus,
+.zona-instantaneas :focus:not(button),
+.zona-duplicados p:focus {
+  outline: none;
+}
+
+.instantaneas {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.instantaneas li {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0.4rem 0.85rem 0.6rem;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.instantaneas li p {
+  margin: 0.3rem 0;
+}
+
+.grupo-duplicados {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0.5rem 0.85rem 0.25rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.grupo-duplicados legend {
+  font-weight: 700;
+  padding: 0 0.35rem;
+}
+
+.grupo-duplicados .opcion .ayuda {
+  margin-top: -0.6rem;
 }

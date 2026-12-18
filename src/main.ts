@@ -1,5 +1,6 @@
 import './ui/estilos.css'
-import { Repositorio } from './datos/repositorio'
+import { pedirPersistencia } from './datos/proteccion'
+import { AJUSTE, Repositorio } from './datos/repositorio'
 import { escucharInstalacion } from './pwa/instalacion'
 import { registrarServiceWorker } from './pwa/registro'
 import { montarApp } from './ui/app'
@@ -17,6 +18,19 @@ window.addEventListener('unhandledrejection', (ev) => {
 // El navegador puede ofrecer la instalación muy pronto: se escucha antes de nada.
 escucharInstalacion()
 
+/**
+ * Tras el primer guardado de datos (en cada sesión), pide al navegador que no los borre por su cuenta.
+ * Si ya lo aceptó, no se vuelve a pedir. Ajustes muestra lo que contestó.
+ */
+function pedirProteccionTrasGuardar(repo: Repositorio): void {
+  const inicial = repo.ajuste<number>(AJUSTE.ultimoCambio)
+  const dejar = repo.suscribir((origen) => {
+    if (origen !== 'aqui' || repo.ajuste<number>(AJUSTE.ultimoCambio) === inicial) return
+    dejar()
+    void pedirPersistencia()
+  })
+}
+
 /** Registra el service worker cuando la página terminó de cargar (para no retrasar la primera pantalla). */
 function alTerminarDeCargar(fn: () => void): void {
   if (document.readyState === 'complete') fn()
@@ -29,6 +43,7 @@ async function iniciar(): Promise<void> {
   try {
     const repo = await Repositorio.abrir()
     const app = montarApp(raiz, repo)
+    pedirProteccionTrasGuardar(repo)
     if (import.meta.env.PROD) {
       alTerminarDeCargar(() => {
         void registrarServiceWorker({
