@@ -82,8 +82,13 @@ export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> =
 /** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
   await page.goto('#/ajustes')
+  // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
+  await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
   const ruta = await descarga.path()
+  // La app solo da este mensaje después de guardar la fecha de la copia: así, recargar justo
+  // después no la pierde (en GitHub, más lento, a veces se recargaba antes de guardarla).
+  await expect(page.locator('.avisos .aviso-exito')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
   return { texto: await readFile(ruta, 'utf8'), descarga }
 }
 
