@@ -171,8 +171,8 @@ test.describe('Aviso de instalación', () => {
       await page.goto('./')
       await expect(page.locator('.vista-inicio')).toBeVisible()
       await expect(aviso(page)).toHaveCount(0)
-      // El aviso de versión de prueba sigue (hasta terminar la protección de datos).
-      await expect(page.locator('.aviso-prueba')).toHaveText('Versión de prueba: aún no guardes datos reales')
+      // Ya no hay aviso de versión de prueba (la protección de datos está terminada).
+      await expect(page.locator('.aviso-prueba')).toHaveCount(0)
       await page.goto('#/ajustes')
       await expect(page.locator('.bloque.instalacion')).toContainText('La estás usando como app instalada.')
       await page.goto('#/instalar')
@@ -224,10 +224,14 @@ test.describe('Manifest e iconos (lo que el navegador mira para dejar instalarla
 })
 
 test.describe('Versión de prueba y «Cómo instalar»', () => {
-  test('el aviso «Versión de prueba» se ve en todas las pantallas', async ({ page }) => {
+  test('el aviso «Versión de prueba» ya no sale en ninguna pantalla', async ({ page }) => {
     for (const ruta of ['./', '#/nueva', '#/borradores', '#/ajustes', '#/instalar']) {
       await page.goto(ruta)
-      await expect(page.locator('.aviso-prueba')).toHaveText('Versión de prueba: aún no guardes datos reales')
+      // Primero, que la pantalla esté pintada; después, que el aviso no esté.
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.locator('.aviso-prueba')).toHaveCount(0)
+      await expect(page.getByText('Versión de prueba')).toHaveCount(0)
+      await expect(page.getByText('aún no guardes datos reales')).toHaveCount(0)
     }
   })
 
