@@ -386,3 +386,70 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
   })
 })
+
+/**
+ * Prepara el corte de iPhone y iPad al volver del segundo plano. Se instala antes de abrir la app,
+ * porque la biblioteca de la base de datos guarda la función `transaction` al abrir la conexión.
+ */
+async function prepararCorte(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { intentos: number; fallosPendientes: number }
+    const original = IDBDatabase.prototype.transaction
+    w.intentos = 0
+    w.fallosPendientes = 0
+    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>) {
+      w.intentos++
+      if (w.fallosPendientes > 0) {
+        w.fallosPendientes--
+        throw new DOMException('Connection to Indexed Database server lost. Refresh the page to try again', 'UnknownError')
+      }
+      return original.apply(this, args)
+    } as IDBDatabase['transaction']
+  })
+}
+
+/** Desde ahora, las siguientes `fallos` transacciones fallan con «Connection to Indexed Database server lost». */
+const cortarConexion = (page: Page, fallos: number) =>
+  page.evaluate((n) => {
+    const w = window as unknown as { intentos: number; fallosPendientes: number }
+    w.intentos = 0
+    w.fallosPendientes = n
+  }, fallos)
+
+const intentos = (page: Page) => page.evaluate(() => (window as unknown as { intentos: number }).intentos)
+
+test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al volver del segundo plano)', () => {
+  test('si se recupera al reintentar, guarda sin que se note', async ({ page }) => {
+    const cita = 'Cita inventada guardada tras un corte breve.'
+    await prepararCorte(page)
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'guardado tras un corte', cita })
+    await cortarConexion(page, 1)
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\//)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+    expect(await intentos(page)).toBeGreaterThan(1)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+  })
+
+  test('si no se recupera, no guarda, ofrece «Recargar» y lo escrito sigue ahí al recargar', async ({ page }) => {
+    const cita = 'Cita inventada escrita antes de perder la conexión.'
+    await prepararCorte(page)
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito sin conexión con la base', cita })
+    await cortarConexion(page, 1000)
+    await guardar(page)
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo escrito en el formulario se conserva.')
+    await expect(page.locator('.avisos')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    // Lo intentó más de una vez antes de rendirse, y no salió del formulario.
+    expect(await intentos(page)).toBeGreaterThan(1)
+    await expect(page).toHaveURL(/#\/nueva$/)
+
+    // Al recargar, la página nueva ya no tiene el corte: lo escrito sigue y se guarda bien.
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue(cita)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\//)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+  })
+})
