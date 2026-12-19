@@ -12,6 +12,8 @@ const REFERENCIAS = [
 const [BENITO = '', TOMAS = '', CATECISMO = '', JUAN_PABLO = ''] = REFERENCIAS
 
 const referencias = (page: Page) => page.locator('.tarjeta .referencia')
+/** Las marcas «★ Preferida» de las tarjetas: como mucho una por término y acepción. */
+const marcasPreferida = (page: Page) => page.locator('.tarjeta').getByText('★ Preferida', { exact: true })
 
 /** Despliega una sección plegada del formulario (p. ej. «Más datos»), como haría una persona. */
 async function abrirSeccion(page: Page, seccion: string): Promise<void> {
@@ -94,12 +96,14 @@ test.describe('Criterio 2: orden', () => {
     await abrirObediencia(page)
     // El orden elegido se recuerda mientras sigo en el mismo término.
     await expect(page.getByLabel('Orden')).toHaveValue('inverso')
-    // También en orden inverso, la preferida sigue primera y con su marca.
+    // También en orden inverso, la preferida sigue primera y con su marca, y es la única que la lleva.
     await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(marcasPreferida(page)).toHaveCount(1)
     await expect(referencias(page)).toHaveText([CATECISMO, JUAN_PABLO, TOMAS, BENITO])
     await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
     await expect(referencias(page)).toHaveText([CATECISMO, BENITO, TOMAS, JUAN_PABLO])
     await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(marcasPreferida(page)).toHaveCount(1)
   })
 })
 
