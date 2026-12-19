@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { campo, cargarEjemplos, crearDocumentada, FICTICIA, guardar, rellenarDefinicion } from './ayudas'
+
+/**
+ * Lo que la política de seguridad bloquea antes de pedirlo (un `fetch` o un `sendBeacon` a otro sitio) no llega a
+ * verse como petición: se anota aparte, con el evento «securitypolicyviolation» de cada documento que cargue `page`.
+ */
+async function vigilarBloqueos(page: Page): Promise<string[]> {
+  const bloqueos: string[] = []
+  await page.exposeFunction('anotarBloqueo', (texto: string) => bloqueos.push(texto))
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (e) =>
+      (window as unknown as { anotarBloqueo: (texto: string) => void }).anotarBloqueo(`${e.violatedDirective} ${e.blockedURI}`),
+    ),
+  )
+  return bloqueos
+}
 
 test.describe('Criterio 9: seguridad', () => {
   test('una cita con <b>&</b> se ve tal cual (como texto, no como código)', async ({ page }) => {
@@ -38,6 +53,7 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
       vistas.add(u.pathname)
       if (u.protocol !== 'data:' && u.protocol !== 'blob:' && u.origin !== origen) ajenas.push(r.url())
     })
+    const bloqueos = await vigilarBloqueos(page)
     await page.goto('./')
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
     await crearDocumentada(page)
@@ -50,6 +66,9 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     expect([...vistas].some((p) => p.endsWith('/sw.js'))).toBe(true)
     expect([...vistas].some((p) => p.endsWith('/icons/icon-512.png'))).toBe(true)
     expect(ajenas).toEqual([])
+    // Lo que la página tenga aún en cola (como el aviso de un bloqueo) llega antes de mirar.
+    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 0)))
+    expect(bloqueos).toEqual([])
   })
 
   test('tampoco con los ejemplos, que enlazan a otros sitios: la ficha con sus fuentes completas y la página de un autor', async ({
@@ -66,6 +85,7 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
       vistas.add(u.pathname)
       if (u.protocol !== 'data:' && u.protocol !== 'blob:' && u.origin !== origen) ajenas.push(r.url())
     })
+    const bloqueos = await vigilarBloqueos(page)
     await page.goto('./')
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
     await cargarEjemplos(page)
@@ -100,5 +120,8 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     expect([...vistas].some((p) => p.endsWith('/sw.js'))).toBe(true)
     expect([...vistas].some((p) => p.endsWith('/icons/icon-512.png'))).toBe(true)
     expect(ajenas).toEqual([])
+    // Lo que la página tenga aún en cola (como el aviso de un bloqueo) llega antes de mirar.
+    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 0)))
+    expect(bloqueos).toEqual([])
   })
 })
