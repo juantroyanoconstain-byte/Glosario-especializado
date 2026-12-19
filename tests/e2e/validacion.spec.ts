@@ -541,9 +541,10 @@ test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obliga
       await expect(junto.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true')
       await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
       await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
-      // Arriba, el resumen: no se guardó, y solo falta ese dato.
+      // Arriba, el resumen: no se guardó, y solo falta ese dato (como borrador sí se guardaría: lo aconseja).
       await expect(page.locator('.resumen-errores h2')).toHaveText(NO_SE_GUARDO)
       await expect(page.locator('.resumen-errores li')).toHaveText([v.mensaje])
+      await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
       // Sigue en el formulario.
       await expect(page).toHaveURL(/#\/definicion\//)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
