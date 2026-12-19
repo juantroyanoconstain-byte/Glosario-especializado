@@ -248,6 +248,13 @@ test.describe('Criterio 5: búsqueda', () => {
     const texto = copiaSintetica(5000)
     await page.goto('#/')
     await importarFusionando(page, texto)
+    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («Tus datos», en Ajustes).
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '500 términos',
+      '5000 definiciones documentadas y 0 en borrador',
+      '100 autores y organizaciones',
+      '300 obras y 0 ediciones',
+    ])
 
     // Tiempo de arranque hasta ver la A–Z (con los datos ya guardados).
     await page.goto('#/')
