@@ -1,15 +1,28 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
- * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo; volver a guardar lo recuperado no repite
- * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; y los tipos nuevos que
- * se escriben en «Editar…» entran en su lista. Los datos son ficticios.
+ * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
+ * definitivamente (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite nada (ni sustituye lo
+ * que se guardó en otra pestaña) y guarda también lo corregido después; y los tipos nuevos que se escriben en
+ * «Editar…» entran en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, crearDocumentada, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
-import { copiaParaEditar } from './sinteticos'
+import {
+  campo,
+  crearDocumentada,
+  elegirCopia,
+  FICTICIA,
+  guardar,
+  importarFusionando,
+  rellenarDefinicion,
+  simularVersionNueva,
+  SLUG,
+  vaciarPapelera,
+} from './ayudas'
+import { copiaConTerminos, copiaParaEditar } from './sinteticos'
 
 const RECUPERADO = 'Se recuperó lo que estabas escribiendo la última vez.'
 const EDITAR_TERMINO = '#/editar/terminos/prueba-termino-editar'
+const EDITAR_EDICION_2 = '#/editar/ediciones/prueba-edicion-2'
 const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
 const variantes = (page: Page) => page.getByLabel('Variantes (una por línea)')
 const nombreTermino = (page: Page) => page.getByLabel('Término')
@@ -345,7 +358,6 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
   })
 
   test('si lo que se editaba está en la papelera, no se resucita: lo escrito se conserva y vuelve al restaurarlo', async ({ page }) => {
-    const EDITAR_EDICION_2 = '#/editar/ediciones/prueba-edicion-2'
     await importarFusionando(page, copiaParaEditar())
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
@@ -366,6 +378,56 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByLabel('Lugar', { exact: true })).toHaveValue('Lugar Ficticio')
     await expect(page.getByLabel('Editorial', { exact: true })).toHaveValue('Otra Editorial Inventada')
+  })
+
+  test('si lo que se editaba se borró definitivamente, no se promete la papelera: se dice, y lo escrito se descarta', async ({ page }) => {
+    const anotado = () => page.evaluate((k) => localStorage.getItem(k), 'glosario-espiritual:formulario:ediciones:prueba-edicion-2')
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, EDITAR_EDICION_2, 'Editar edición')
+    await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
+    // Sin guardar, se manda a la papelera su obra (y con ella esta edición) y se vacía la papelera.
+    await abrir(page, '#/editar/obras/prueba-obra-2', 'Editar obra')
+    expect(await anotado()).not.toBeNull()
+    await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.locator('.avisos')).toContainText('Enviado a la papelera.')
+    await vaciarPapelera(page)
+
+    await abrir(page, EDITAR_EDICION_2, 'No encontrado')
+    await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
+    await expect(page.getByText('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')).toBeVisible()
+    await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
+    expect(await anotado()).toBeNull()
+    // Ya no queda nada de lo que avisar.
+    await page.reload()
+    await expect(titulo(page)).toHaveText('No encontrado')
+    await expect(page.getByText('lo que estabas escribiendo')).toHaveCount(0)
+  })
+
+  test('si ya no está entre los datos (al importar con «Reemplazar»), no se promete la papelera: lo escrito vuelve si vuelve', async ({ page }) => {
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, EDITAR_EDICION_2, 'Editar edición')
+    await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
+    // Sin guardar, se importa con «Reemplazar» una copia que no la tiene.
+    await elegirCopia(page, copiaConTerminos(['término de otra copia ficticio']), 'otra-copia.json')
+    await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await expect(page.locator('.informe')).toContainText('Datos reemplazados')
+
+    await abrir(page, EDITAR_EDICION_2, 'No encontrado')
+    await expect(
+      page.getByText('Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'),
+    ).toBeVisible()
+    await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
+
+    // Al deshacer la importación vuelve, y con ella lo escrito.
+    await page.goto('#/ajustes')
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Deshacer la importación' }).click()
+    await expect(page.locator('.avisos')).toContainText('Importación deshecha.')
+    await abrir(page, EDITAR_EDICION_2, 'Editar edición')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByLabel('Lugar', { exact: true })).toHaveValue('Lugar Ficticio')
   })
 
   test('«Descartar lo recuperado» vuelve a lo guardado, y lo descartado no vuelve', async ({ page }) => {
