@@ -150,6 +150,53 @@ export function copiaParaEditar(): string {
   return copia({ terminos: [termino], autores, obras, ediciones, definiciones: [definicion], marcas: [] })
 }
 
+/**
+ * Dos obras duplicadas (mismo título y autor): una con URL y una definición que la usa; otra sin URL, con una
+ * definición citada de una edición impresa (documentada, sin URL).
+ */
+export function copiaConObrasDuplicadas(): string {
+  const tiempo = crearMarcaTiempo()
+  const autor: Autor = { id: 'prueba-autor', nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Teólogo/a'], notaFechas: '', ...tiempo() }
+  const obra = (id: string, url: string): Obra => ({
+    id,
+    titulo: 'Tratado Inventado de Pruebas',
+    autorId: autor.id,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url,
+    ...tiempo(),
+  })
+  const conUrl = obra('prueba-obra-con-url', 'https://ejemplo.invalid/tratado')
+  const sinUrl = obra('prueba-obra-sin-url', '')
+  const impresa: Edicion = {
+    id: 'prueba-edicion-impresa',
+    obraId: sinUrl.id,
+    titulo: '',
+    traductor: '',
+    editorial: 'Editorial Inventada',
+    lugar: '',
+    anio: '1950',
+    detalles: '',
+    url: '',
+    ...tiempo(),
+  }
+  const termino: Termino = { id: 'prueba-termino-obras', nombre: 'término de obras duplicadas ficticio', variantes: [], ...tiempo() }
+  const definiciones: Definicion[] = [
+    { ...definicionBase('prueba-definicion-con-url', termino.id, conUrl.id, 'Cita inventada en línea.', 'cap. 1'), ...tiempo() },
+    {
+      ...definicionBase('prueba-definicion-impresa', termino.id, sinUrl.id, 'Cita inventada impresa.', 'cap. 2'),
+      edicionId: impresa.id,
+      pagina: '12',
+      fechaConsulta: '',
+      ...tiempo(),
+    },
+  ]
+  return copia({ terminos: [termino], autores: [autor], obras: [conUrl, sinUrl], ediciones: [impresa], definiciones, marcas: [] })
+}
+
 /** Muchas definiciones sintéticas para medir la búsqueda (criterio 5). */
 export function copiaSintetica(nDefiniciones: number): string {
   const r = azar(20261217)

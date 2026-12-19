@@ -24,6 +24,7 @@ import {
   sinFecha,
   terminarShare,
 } from './ayudas'
+import { copiaConObrasDuplicadas } from './sinteticos'
 
 async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
   const ca = await browser.newContext()
@@ -173,6 +174,41 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await b.goto('#/papelera')
     await expect(b.locator('.lista-papelera')).toContainText(FICTICIA.termino)
     await cerrar()
+  })
+
+  test('no deja conservar la obra con URL si recibiría definiciones sin URL: lo explica en el grupo, sin abrir el diálogo', async ({ page }) => {
+    await importarFusionando(page, copiaConObrasDuplicadas())
+    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    // Cada obra dice si tiene URL; se propone la que no tiene.
+    const conUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (con URL)' })
+    const sinUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (sin URL)' })
+    await expect(sinUrl).toBeChecked()
+    await conUrl.check()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await expect(grupo.getByRole('alert')).toHaveText(
+      'No se unió nada. No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+    )
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // No es un aviso que se cierre solo: está en el grupo hasta que se elige otra.
+    await expect(page.locator('.avisos')).not.toContainText('No se puede conservar')
+    await sinUrl.check()
+    await expect(grupo.getByRole('alert')).toHaveCount(0)
+    // Con la que no tiene URL sí se puede: se pide confirmación.
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await expect(page.getByRole('dialog')).toContainText('No recibe la URL de la otra obra: 1 definición no tiene URL')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {
+    await importarFusionando(page, copiaConObrasDuplicadas())
+    await page.goto('#/termino/termino-de-obras-duplicadas-ficticio')
+    await page.locator('.tarjeta', { hasText: 'Cita inventada impresa.' }).getByRole('button', { name: 'Borrar' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await page.goto('#/ajustes')
+    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    await expect(grupo.locator('.ayuda p').nth(1)).toContainText('Tratado · 1900 · 0 definiciones y 1 en la papelera · 1 edición')
   })
 })
 

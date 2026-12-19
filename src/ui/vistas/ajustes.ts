@@ -2,7 +2,7 @@ import { fechaCorta } from '../../dominio/fechas'
 import { TABLAS, type Definicion, type Id } from '../../dominio/tipos'
 import { leerCopia, type Copia } from '../../datos/copias'
 import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados'
-import { recuentos, vivos } from '../../datos/estado'
+import { enPapelera as enPapeleraDe, recuentos, vivos } from '../../datos/estado'
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
 import { consultarProteccion, pedirPersistencia, suscribirProteccion, tamanoLegible, type EstadoProteccion } from '../../datos/proteccion'
 import { hayCambiosSinCopiar } from '../../datos/recordatorio'
@@ -451,6 +451,13 @@ export function vistaAjustes(ctx: Contexto): Vista {
     return repo.estado[tabla].get(id)?.nombre ?? ''
   }
 
+  /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen URL (de eso depende cuál se puede conservar). */
+  const etiquetaCandidato = (tabla: TablaUnible, id: Id): string => {
+    const nombre = `«${nombreDe(tabla, id)}»`
+    if (tabla !== 'obras') return nombre
+    return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con URL' : 'sin URL'})`
+  }
+
   /** Lo que distingue a cada candidato: lo que tiene y cuándo se añadió. */
   const detalleCandidato = (tabla: TablaUnible, id: Id): string => {
     const e = repo.estado
@@ -473,11 +480,13 @@ export function vistaAjustes(ctx: Contexto): Vista {
         const o = e.obras.get(id)
         if (!o) return ''
         const n = vivos(e, 'definiciones').filter((d) => d.obraId === id).length
+        // También las de la papelera: cuentan al unir (al restaurarlas, vuelven a esta obra).
+        const enPapelera = enPapeleraDe(e, 'definiciones').filter((d) => d.obraId === id).length
         const m = vivos(e, 'ediciones').filter((x) => x.obraId === id).length
         return [
           o.tipoDocumento,
           fechaCorta(o.fecha),
-          plural(n, 'definición', 'definiciones'),
+          `${plural(n, 'definición', 'definiciones')}${enPapelera ? ` y ${enPapelera} en la papelera` : ''}`,
           plural(m, 'edición', 'ediciones'),
           `añadida el ${fechaHora(o.creadoEn)}`,
         ]
@@ -516,18 +525,20 @@ export function vistaAjustes(ctx: Contexto): Vista {
     }
   }
 
-  const unirGrupo = async (g: GrupoDuplicados, grupo: HTMLElement, claveGrupo: string) => {
+  const unirGrupo = async (g: GrupoDuplicados, grupo: HTMLElement, claveGrupo: string, rechazo: HTMLElement) => {
     const elegido = grupo.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value
     if (!elegido || !g.ids.includes(elegido)) return
     const otros = g.ids.filter((id) => id !== elegido)
     const nombre = nombreDe(g.tabla, elegido)
+    vaciarYPoner(rechazo)
     // Ensayo (sin guardar nada) para decir antes qué datos recibe y avisar si algo dejara de estar documentado.
-    // Si así no se puede unir (p. ej., una obra con URL recibiría definiciones sin URL), se explica sin preguntar.
+    // Si así no se puede unir (p. ej., una obra con URL recibiría definiciones sin URL), se explica sin preguntar,
+    // dentro del grupo y sin que se cierre solo (dice a cuál cambiar).
     let ensayo: InformeUnion
     try {
       ensayo = unir(repo.estado, g.tabla, elegido, otros, crearReloj()).informe
     } catch (err) {
-      avisar(`No se unió nada. ${mensajeDe(err)}`, 'error')
+      vaciarYPoner(rechazo, h('p', { class: 'error', role: 'alert' }, `No se unió nada. ${mensajeDe(err)}`))
       return
     }
     const completados = textoCompletados(ensayo.completados, 'recibe')
@@ -562,6 +573,8 @@ export function vistaAjustes(ctx: Contexto): Vista {
     const previo = elegidos.get(claveGrupo)
     const conservar = previo && g.ids.includes(previo) ? previo : propuestaConservar(repo.estado, g)
     const nombreRadios = idUnico('duplicado')
+    // Aquí sale por qué no se puede unir así (se quita al elegir otro).
+    const rechazo = h('div', { class: 'rechazo-union' })
     const grupo = h(
       'fieldset',
       { class: 'grupo-duplicados' },
@@ -583,9 +596,12 @@ export function vistaAjustes(ctx: Contexto): Vista {
               value: id,
               checked: id === conservar,
               'aria-describedby': idDetalle,
-              onchange: () => elegidos.set(claveGrupo, id),
+              onchange: () => {
+                elegidos.set(claveGrupo, id)
+                vaciarYPoner(rechazo)
+              },
             }),
-            `«${nombreDe(g.tabla, id)}»`,
+            etiquetaCandidato(g.tabla, id),
           ),
           h(
             'div',
@@ -600,10 +616,11 @@ export function vistaAjustes(ctx: Contexto): Vista {
         { class: 'acciones' },
         h(
           'button',
-          { type: 'button', class: 'boton', 'aria-label': `Unir «${g.nombre}» (${TIPO[g.tabla]})`, onclick: () => void unirGrupo(g, grupo, claveGrupo) },
+          { type: 'button', class: 'boton', 'aria-label': `Unir «${g.nombre}» (${TIPO[g.tabla]})`, onclick: () => void unirGrupo(g, grupo, claveGrupo, rechazo) },
           'Unir',
         ),
       ),
+      rechazo,
     )
     return grupo
   }
@@ -611,7 +628,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
   const pintarDuplicados = () => {
     const grupos = posiblesDuplicados(repo.estado)
     const firma = JSON.stringify(
-      grupos.map((g) => [g.tabla, g.nombre, g.ids.map((id) => [id, nombreDe(g.tabla, id), detalleCandidato(g.tabla, id), contenidoCandidato(g.tabla, id)])]),
+      grupos.map((g) => [g.tabla, g.nombre, g.ids.map((id) => [id, etiquetaCandidato(g.tabla, id), detalleCandidato(g.tabla, id), contenidoCandidato(g.tabla, id)])]),
     )
     if (firma === firmaDuplicados) return
     firmaDuplicados = firma
