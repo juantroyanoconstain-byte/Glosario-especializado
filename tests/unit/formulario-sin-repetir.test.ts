@@ -1,9 +1,9 @@
 /**
  * «Añadir definición»: si se guarda, pero la respuesta se pierde (se corta la conexión justo después, como en iPhone
- * y iPad), al recargar y volver a guardar lo recuperado no se repite nada: ni la definición, ni la obra ni la
- * edición nuevas. El formulario les da su identificador al abrirse y lo anota con lo escrito; al recuperarlo, solo
- * conserva los que ya se usaron al guardar (así, otra pestaña que recupere lo anotado antes de guardarse no sustituye
- * lo de esta). Todos los datos son ficticios.
+ * y iPad), al recargar y volver a guardar lo recuperado no se repite nada: ni la definición, ni la obra, su autor ni
+ * la edición nuevas; y lo que se corrigió en ellas después también se guarda. El formulario les da su identificador
+ * al abrirse y lo anota con lo escrito; al recuperarlo, solo conserva los que ya se usaron al guardar (así, otra
+ * pestaña que recupere lo anotado antes de guardarse no sustituye lo de esta). Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { estadoVacio } from '../../src/datos/estado'
@@ -11,7 +11,8 @@ import { ErrorConexion, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO } from '..
 import { ErrorOperacion, guardarTerminoEn } from '../../src/datos/operaciones'
 import { crearReloj } from '../../src/datos/reloj'
 import type { Repositorio } from '../../src/datos/repositorio'
-import { aplicarFormulario, formularioRecuperado, formularioVacio, yaGuardado, type EstadoFormulario } from '../../src/ui/vistas/formulario'
+import { estadoFechaVacio } from '../../src/ui/componentes/campos'
+import { aplicarFormulario, formularioRecuperado, formularioVacio, resolverObra, yaGuardado, type EstadoFormulario } from '../../src/ui/vistas/formulario'
 import { abrir, conexion, cortarTrasGuardar, guardarYQuedarseSinConexion, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
@@ -232,7 +233,7 @@ describe('formularioRecuperado: los identificadores anotados solo se conservan s
     expect(citas).toEqual([CITA, 'Otra cita inventada.'].sort())
     expect(cuantas(repo)).toEqual(UNA_DE_CADA)
     // No comparten nada de lo nuevo: cada una lo guardó con sus identificadores.
-    for (const k of ['definicion', 'obra', 'edicion'] as const) expect(segunda.ids[k]).not.toBe(primera.ids[k])
+    for (const k of ['definicion', 'obra', 'edicion', 'autor', 'promulgador'] as const) expect(segunda.ids[k]).not.toBe(primera.ids[k])
     expect(repo.estado.definiciones.get(otra.ids.definicion)?.cita).toBe('Otra cita inventada.')
   })
 
@@ -246,6 +247,7 @@ describe('formularioRecuperado: los identificadores anotados solo se conservan s
     expect(r.ids.definicion).toBe(s.ids.definicion)
     expect(r.ids.obra).not.toBe(s.ids.obra)
     expect(r.ids.edicion).not.toBe(s.ids.edicion)
+    expect(r.ids.autor).not.toBe(s.ids.autor)
     expect(repo.estado.definiciones.get(s.ids.definicion)?.obraId).toBe(existente.obraId)
     await repo.mandarAPapelera('definiciones', s.ids.definicion)
     expect(recuperado(s, repo).ids.definicion).toBe(s.ids.definicion)
@@ -260,13 +262,121 @@ describe('formularioRecuperado: los identificadores anotados solo se conservan s
     const { ids: _sinIds, ...anterior } = comoJson(s) as EstadoFormulario
     const sinIds = formularioRecuperado(anterior, repo.estado)!
     expect(sinIds.cita).toBe(CITA)
-    for (const k of ['definicion', 'obra', 'edicion'] as const) expect(sinIds.ids[k]).toMatch(/^[0-9a-f-]{36}$/)
+    for (const k of ['definicion', 'obra', 'edicion', 'autor', 'promulgador'] as const) expect(sinIds.ids[k]).toMatch(/^[0-9a-f-]{36}$/)
     expect(sinIds.ids.definicion).not.toBe(s.ids.definicion)
     const danados = formularioRecuperado({ ...(comoJson(s) as object), ids: { definicion: '../otra', obra: 7 } }, repo.estado)!
     expect(danados.ids.definicion).not.toBe('../otra')
     expect(danados.ids.edicion).not.toBe(s.ids.edicion)
     expect(formularioRecuperado({ ...(comoJson(s) as object), v: 2 }, repo.estado)).toBeNull()
     expect(formularioRecuperado('roto', repo.estado)).toBeNull()
+  })
+})
+
+describe('lo nuevo que ya se guardó sigue siendo lo nuevo de este formulario: lo corregido después también se guarda', () => {
+  /** Se guarda, se corta la conexión justo después y, antes de «Recargar», se corrige algo en el formulario. */
+  async function corregidoTrasElCorte(base: string, s: EstadoFormulario, corregir: (s: EstadoFormulario) => void) {
+    const nombre = nombreNuevo(base)
+    const repo = await abrir(nombre)
+    guardarYQuedarseSinConexion(conexion(nombre))
+    await expect(guardarFormulario(repo, s)).rejects.toThrow(MENSAJE_CONEXION_PERDIDA)
+    corregir(s)
+    const tras = await recargar(repo, nombre)
+    return { tras, r: recuperado(s, tras) }
+  }
+
+  it('el autor (con una errata) y el tipo de documento de la obra nueva: no se da por guardado y, al guardar, la obra los tiene', async () => {
+    const s = { ...escrito(), autor: 'Autor Fictico Sin Repetir' }
+    const { tras, r } = await corregidoTrasElCorte('corregido-autor-y-tipo', s, (x) => {
+      x.autor = 'Autor Ficticio Sin Repetir'
+      x.tipoDocumento = 'Encíclica'
+    })
+    const obra = () => tras.estado.obras.get(s.ids.obra)!
+    const autor = () => tras.estado.autores.get(obra().autorId!)!
+    // Lo guardado es lo de antes de corregir; lo recuperado no está guardado tal cual.
+    expect([autor().nombre, obra().tipoDocumento]).toEqual(['Autor Fictico Sin Repetir', 'Tratado'])
+    for (const k of ['definicion', 'obra', 'edicion', 'autor'] as const) expect(r.ids[k]).toBe(s.ids[k])
+    expect(yaGuardado(tras.estado, r, null)).toBeNull()
+    await guardarFormulario(tras, r)
+    expect([autor().nombre, obra().tipoDocumento]).toEqual(['Autor Ficticio Sin Repetir', 'Encíclica'])
+    // Se corrige el mismo autor: no queda otro con la errata.
+    expect(obra().autorId).toBe(s.ids.autor)
+    expect([...tras.estado.autores.values()].map((a) => a.nombre)).toEqual(['Autor Ficticio Sin Repetir'])
+    expect(cuantas(tras)).toEqual(UNA_DE_CADA)
+    expect(yaGuardado(tras.estado, recuperado(r, tras), null)?.id).toBe(s.ids.definicion)
+  })
+
+  it('cualquier otro dato de la obra nueva, la clase y los tipos de su autor, o quien la promulgó: ninguno se da por guardado sin estarlo', async () => {
+    const correcciones: [string, (x: EstadoFormulario) => void][] = [
+      ['la fecha', (x) => (x.fechaObra = { ...estadoFechaVacio(), precision: 'anio', anio: '1901' })],
+      ['la nota de la fecha', (x) => (x.notaFechaObra = 'según una datación ficticia')],
+      ['el idioma', (x) => (x.idiomaObra = 'latín')],
+      ['el enlace', (x) => (x.urlObra = 'https://ejemplo.invalid/corregido')],
+      ['quien la promulgó', (x) => (x.promulgadoPor = 'Promulgador Ficticio Corregido')],
+      ['la clase del autor', (x) => (x.autorClase = 'organizacion')],
+      ['los tipos del autor', (x) => (x.autorTipos = ['Teólogo/a'])],
+    ]
+    for (const [que, corregir] of correcciones) {
+      const s = { ...escrito(), promulgadoPor: 'Promulgador Fictico' }
+      const { tras, r } = await corregidoTrasElCorte('corregido-otro-dato', s, corregir)
+      expect(yaGuardado(tras.estado, r, null), que).toBeNull()
+    }
+    // Todo junto: se guarda en la misma obra, el mismo autor y el mismo promulgador.
+    const s = { ...escrito(), promulgadoPor: 'Promulgador Fictico' }
+    const { tras, r } = await corregidoTrasElCorte('corregido-todo', s, (x) => correcciones.forEach(([, corregir]) => corregir(x)))
+    await guardarFormulario(tras, r)
+    expect(tras.estado.obras.get(s.ids.obra)).toMatchObject({
+      fecha: { precision: 'anio', anio: 1901 },
+      notaFecha: 'según una datación ficticia',
+      idiomaOriginal: 'latín',
+      url: 'https://ejemplo.invalid/corregido',
+      autorId: s.ids.autor,
+      promulgadoPorId: s.ids.promulgador,
+    })
+    expect(tras.estado.autores.get(s.ids.autor)).toMatchObject({ clase: 'organizacion', tipos: ['Teólogo/a'] })
+    expect(tras.estado.autores.get(s.ids.promulgador)?.nombre).toBe('Promulgador Ficticio Corregido')
+    expect(tras.estado.autores.size).toBe(2)
+    expect(cuantas(tras)).toEqual(UNA_DE_CADA)
+  })
+
+  it('sin recargar: si se corrige la obra nueva después de guardarla sin enterarse, al volver a guardar se corrige', async () => {
+    const nombre = nombreNuevo('corregido-sin-recargar')
+    const repo = await abrir(nombre)
+    const s = escrito()
+    cortarTrasGuardar(conexion(nombre), 3)
+    await expect(guardarFormulario(repo, s)).rejects.toThrow(/Recargar/)
+    vi.restoreAllMocks()
+    s.tipoDocumento = 'Encíclica'
+    // El primer intento solo pone al día la pestaña (ver MENSAJE_YA_GUARDADO); el siguiente guarda.
+    await expect(guardarFormulario(repo, s)).rejects.toThrow(MENSAJE_YA_GUARDADO)
+    await guardarFormulario(repo, s)
+    expect(repo.estado.obras.get(s.ids.obra)?.tipoDocumento).toBe('Encíclica')
+    expect(cuantas(repo)).toEqual(UNA_DE_CADA)
+  })
+
+  it('si entretanto se registró otra obra con el mismo título, no se toma esa sin más: se pregunta', async () => {
+    const s = escrito()
+    const { tras, r } = await corregidoTrasElCorte('otra-con-el-mismo-titulo', s, () => {})
+    // En otra pestaña, otra definición con otra obra del mismo título («Es otra obra con el mismo título»).
+    const otra = await guardarFormulario(tras, { ...escrito(), obraElegida: 'nueva', autor: 'Otro Autor Ficticio', cita: 'Otra cita inventada.', edicion: '' })
+    expect(otra.obraId).not.toBe(s.ids.obra)
+    // La de este formulario no sale entre las registradas: es «Ninguna: es otra obra».
+    expect(resolverObra(tras.estado, r)).toEqual({ tipo: 'varias', obras: [tras.estado.obras.get(otra.obraId!)] })
+    expect(yaGuardado(tras.estado, r, null)).toBeNull()
+    await expect(guardarFormulario(tras, r)).rejects.toThrow('Hay varias obras con ese título')
+    // Con «Ninguna: es otra obra», sigue en la suya; con la otra, pasa a esa.
+    expect(resolverObra(tras.estado, { ...r, obraElegida: 'nueva' })).toEqual({ tipo: 'nueva', hayParecidas: true })
+    expect(yaGuardado(tras.estado, { ...r, obraElegida: 'nueva' }, null)?.id).toBe(s.ids.definicion)
+    const def = await guardarFormulario(tras, { ...r, obraElegida: otra.obraId!, edicion: '' })
+    expect(def.obraId).toBe(otra.obraId)
+  })
+
+  it('si la obra nueva no se llegó a guardar con este formulario, la registrada con ese título es la que se usa', async () => {
+    const repo = await abrir(nombreNuevo('obra-de-otro'))
+    const otra = await guardarFormulario(repo, { ...escrito(), cita: 'Otra cita inventada.', edicion: '' })
+    const s = recuperado({ ...escrito(), tipoDocumento: 'Encíclica', edicion: '' }, repo)
+    const def = await guardarFormulario(repo, s)
+    expect(def.obraId).toBe(otra.obraId)
+    expect(repo.estado.obras.get(otra.obraId!)?.tipoDocumento).toBe('Tratado')
   })
 })
 

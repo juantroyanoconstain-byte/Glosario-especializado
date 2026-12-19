@@ -1,11 +1,11 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
  * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo; volver a guardar lo recuperado no repite
- * nada (ni sustituye lo que se guardó en otra pestaña); y los tipos nuevos que se escriben en «Editar…» entran en su
- * lista. Los datos son ficticios.
+ * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; y los tipos nuevos que
+ * se escriben en «Editar…» entran en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
+import { campo, crearDocumentada, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
 import { copiaParaEditar } from './sinteticos'
 
 const RECUPERADO = 'Se recuperó lo que estabas escribiendo la última vez.'
@@ -45,12 +45,18 @@ async function salirYVolver(page: Page, ruta: string): Promise<void> {
 
 const CLAVE_NUEVA = 'glosario-espiritual:formulario:nueva'
 
+/** Abre en «Añadir definición» la sección plegable «Dónde consultarla» (allí se elige la edición). */
+async function abrirConsulta(page: Page): Promise<void> {
+  await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
+}
+
 /**
  * Guarda una definición documentada, pero el formulario no llega a borrar lo anotado, como si la respuesta se hubiera
- * perdido justo después de guardar (p. ej., al cortarse la conexión en iPhone). Después se recarga.
+ * perdido justo después de guardar (p. ej., al cortarse la conexión en iPhone). Después se recarga. `rellenar` escribe
+ * la definición (por omisión, la ficticia de siempre), y `slug` es el de su término.
  */
-async function guardarSinEnterarse(page: Page): Promise<void> {
-  await rellenarDefinicion(page, FICTICIA)
+async function guardarSinEnterarse(page: Page, rellenar = () => rellenarDefinicion(page, FICTICIA), slug = SLUG): Promise<void> {
+  await rellenar()
   await page.evaluate((clave) => {
     const quitar = Storage.prototype.removeItem
     Storage.prototype.removeItem = function (k: string) {
@@ -58,7 +64,7 @@ async function guardarSinEnterarse(page: Page): Promise<void> {
     }
   }, CLAVE_NUEVA)
   await guardar(page)
-  await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+  await expect(page).toHaveURL(new RegExp(`#/termino/${slug}$`))
   await expect(page.locator('.tarjeta')).toHaveCount(1)
   await page.reload()
   await expect(page.locator('.tarjeta')).toHaveCount(1)
@@ -98,6 +104,71 @@ test.describe('«Añadir definición»', () => {
     await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(page.locator('.tarjeta')).toContainText('cap. 2')
+  })
+
+  test('si después de guardar sin enterarse se corrigió la obra nueva, no se da por guardado: se recupera y se guarda en ella', async ({ page }) => {
+    await guardarSinEnterarse(page)
+    // Antes de recargar se corrigieron el autor y el tipo de documento de la obra nueva (lo anotado lo tiene).
+    const ids = await page.evaluate((clave) => {
+      const o = JSON.parse(localStorage.getItem(clave) ?? '{}') as Record<string, unknown>
+      localStorage.setItem(clave, JSON.stringify({ ...o, autor: 'Autor Ficticio Corregido', tipoDocumento: 'Encíclica' }))
+      return o['ids'] as { obra: string }
+    }, CLAVE_NUEVA)
+    await page.goto('#/nueva')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByText('no hace falta volver a guardarlo')).toHaveCount(0)
+    await expect(page.getByText('Ojo: esta definición ya se había guardado antes.')).toBeVisible()
+    await expect(page.getByText(`La obra nueva «${FICTICIA.obra}» ya se había guardado: al guardar, queda con los datos que ves aquí.`)).toBeVisible()
+    await expect(page.getByText('El autor nuevo «Autor Ficticio Corregido» ya se había guardado: al guardar, queda como lo ves aquí.')).toBeVisible()
+    await expect(campo(page, 'autor').getByRole('combobox')).toHaveValue('Autor Ficticio Corregido')
+    await expect(campo(page, 'tipoDocumento').getByRole('combobox')).toHaveValue('Encíclica')
+    expect(await page.evaluate((clave) => localStorage.getItem(clave), CLAVE_NUEVA)).not.toBeNull()
+
+    await guardar(page)
+    await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    // La misma obra, con lo corregido; y el mismo autor, corregido (no queda otro con el nombre de antes).
+    await abrir(page, `#/editar/obras/${ids.obra}`, 'Editar obra')
+    await expect(page.getByLabel('Autor (persona u organización)')).toHaveValue('Autor Ficticio Corregido')
+    await expect(page.getByLabel('Tipo de documento')).toHaveValue('Encíclica')
+    await expect(page.locator('datalist option[value="Autor Ficticio"]')).toHaveCount(0)
+  })
+
+  test('si la edición nueva ya se había guardado (de una obra registrada), no sale como otra registrada: se corrige ella', async ({ page }) => {
+    await crearDocumentada(page)
+    const termino = 'término con edición ficticio'
+    await guardarSinEnterarse(
+      page,
+      async () => {
+        await rellenarDefinicion(page, { termino, obra: FICTICIA.obra, cita: 'Otra cita inventada.', localizacion: 'cap. 3', url: FICTICIA.url })
+        await page.getByRole('radio', { name: 'Añadir la edición que usé' }).check()
+        await campo(page, 'edicionNueva').getByLabel('Editorial', { exact: true }).fill('Editorial Ficticia')
+      },
+      'termino-con-edicion-ficticio',
+    )
+    // Antes de recargar se corrigió la editorial (lo anotado lo tiene).
+    await page.evaluate((clave) => {
+      const o = JSON.parse(localStorage.getItem(clave) ?? '{}') as Record<string, Record<string, unknown>>
+      localStorage.setItem(clave, JSON.stringify({ ...o, edicionNueva: { ...o['edicionNueva'], editorial: 'Editorial Ficticia Corregida' } }))
+    }, CLAVE_NUEVA)
+    await page.goto('#/nueva')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await abrirConsulta(page)
+    // Es la nueva de este formulario: ni sale entre las registradas ni se ofrece «otra».
+    await expect(page.getByRole('radio', { name: 'Añadir la edición que usé' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: /Editorial Ficticia/ })).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: 'Otra edición (nueva)' })).toHaveCount(0)
+    await expect(campo(page, 'edicionNueva').getByLabel('Editorial', { exact: true })).toHaveValue('Editorial Ficticia Corregida')
+
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\/termino-con-edicion-ficticio$/)
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    // La obra sigue con una sola edición: la misma, corregida.
+    await page.goto('#/nueva')
+    await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
+    await abrirConsulta(page)
+    await expect(campo(page, 'edicion').getByRole('radio')).toHaveCount(3)
+    await expect(page.getByRole('radio', { name: 'Editorial Ficticia Corregida', exact: true })).toBeVisible()
   })
 
   test('en dos pestañas: si una recupera lo que se escribe en la otra, cada una guarda su definición (ninguna sustituye a la otra)', async ({ page }) => {

@@ -11,12 +11,13 @@ import {
   type EstadoVerificacion,
   type Id,
   type Obra,
+  type RegistroPorTabla,
   type Tabla,
   type Termino,
 } from '../../dominio/tipos'
 import { faltantes, type Problema } from '../../dominio/validacion'
 import { idValido } from '../../datos/copias'
-import { clonarEstado, diferencias, fuentesDe, hayCambios, vivos, type Estado } from '../../datos/estado'
+import { clonarEstado, diferencias, fuentesDe, hayCambios, mapa, vivos, type Estado } from '../../datos/estado'
 import {
   ErrorOperacion,
   ErrorValidacion,
@@ -27,6 +28,7 @@ import {
   guardarTerminoEn,
   nuevoId,
   type Destino,
+  type EntradaAutor,
 } from '../../datos/operaciones'
 import { crearReloj, type Reloj } from '../../datos/reloj'
 import { avisar, confirmar } from '../avisos'
@@ -66,17 +68,27 @@ interface IdsNuevos {
   definicion: Id
   obra: Id
   edicion: Id
+  /** El autor de la obra nueva y quien la promulgó, si también son nuevos. */
+  autor: Id
+  promulgador: Id
 }
 
 /** La tabla de lo que lleva cada identificador de IdsNuevos. */
-const TABLA_DE: Record<keyof IdsNuevos, Tabla> = { definicion: 'definiciones', obra: 'obras', edicion: 'ediciones' }
+const TABLA_DE: Record<keyof IdsNuevos, Tabla> = {
+  definicion: 'definiciones',
+  obra: 'obras',
+  edicion: 'ediciones',
+  autor: 'autores',
+  promulgador: 'autores',
+}
 
 export interface EstadoFormulario {
   v: 1
   /**
-   * Para lo nuevo que se guarde desde este formulario (la definición; la obra y la edición, si son nuevas): se dan al
-   * abrirlo y se anotan con lo escrito. Así, si se vuelve a guardar lo mismo (p. ej., tras recargar porque se cortó
-   * la conexión justo después de guardar), se cambia lo que ya se había guardado en vez de repetirlo. Al recuperar lo
+   * Para lo nuevo que se guarde desde este formulario (la definición; la obra, su autor, quien la promulgó y la
+   * edición, si son nuevos): se dan al abrirlo y se anotan con lo escrito. Así, si se vuelve a guardar (p. ej., tras
+   * recargar porque se cortó la conexión justo después de guardar), se cambia lo que ya se había guardado, con lo que
+   * haya escrito, en vez de repetirlo; y lo nuevo ya guardado no se toma por otra cosa «ya registrada». Al recuperar lo
    * anotado, solo se conservan los que ya se usaron al guardar (ver formularioRecuperado).
    */
   ids: IdsNuevos
@@ -117,7 +129,7 @@ export interface EstadoFormulario {
 export function formularioVacio(): EstadoFormulario {
   return {
     v: 1,
-    ids: { definicion: nuevoId(), obra: nuevoId(), edicion: nuevoId() },
+    ids: { definicion: nuevoId(), obra: nuevoId(), edicion: nuevoId(), autor: nuevoId(), promulgador: nuevoId() },
     termino: '',
     acepcion: '',
     obra: '',
@@ -210,14 +222,21 @@ function terminoPorNombre(e: Estado, nombre: string): Termino | undefined {
   return k ? vivos(e, 'terminos').find((t) => clave(t.nombre) === k) : undefined
 }
 
-function autorPorNombre(e: Estado, nombre: string): Autor | undefined {
+/** Un autor ya registrado con ese nombre, sin contar el que tenga el identificador `salvo`. */
+function autorPorNombre(e: Estado, nombre: string, salvo?: Id): Autor | undefined {
   const k = clave(nombre)
-  return k ? vivos(e, 'autores').find((a) => clave(a.nombre) === k) : undefined
+  return k ? vivos(e, 'autores').find((a) => a.id !== salvo && clave(a.nombre) === k) : undefined
 }
 
 function obrasPorTitulo(e: Estado, titulo: string): Obra[] {
   const k = clave(titulo)
   return k ? vivos(e, 'obras').filter((o) => clave(o.titulo) === k) : []
+}
+
+/** Lo nuevo de este formulario (ver EstadoFormulario.ids) que ya se guardó, si sigue en los datos (fuera de la papelera). */
+function yaGuardadoDe<T extends Tabla>(e: Estado, tabla: T, id: Id): RegistroPorTabla[T] | undefined {
+  const r = mapa(e, tabla).get(id)
+  return r && r.borradoEn === null ? r : undefined
 }
 
 type ResolucionObra =
@@ -226,14 +245,22 @@ type ResolucionObra =
   | { tipo: 'varias'; obras: Obra[] }
   | { tipo: 'nueva'; hayParecidas: boolean }
 
+/**
+ * Qué obra es la del título escrito. La obra nueva de este formulario, si ya se guardó (p. ej., se cortó la conexión
+ * justo después), no es otra «ya registrada» con ese título: sigue siendo la nueva, y al guardar se le guarda lo que
+ * haya escrito en sus datos (también lo que se corrigió después). Si entretanto se registró otra con el mismo título,
+ * no se toma esa sin más: se pregunta («Ninguna: es otra obra» es la nueva de este formulario).
+ */
 export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {
   if (!limpiar(s.obra)) return { tipo: 'vacia' }
-  const candidatas = obrasPorTitulo(e, s.obra)
+  const todas = obrasPorTitulo(e, s.obra)
+  const candidatas = todas.filter((o) => o.id !== s.ids.obra)
+  const propiaGuardada = candidatas.length < todas.length
   if (s.obraElegida === 'nueva') return { tipo: 'nueva', hayParecidas: candidatas.length > 0 }
   const elegida = candidatas.find((o) => o.id === s.obraElegida)
   if (elegida) return { tipo: 'existente', obra: elegida, hayOtras: candidatas.length > 1 }
-  if (candidatas.length === 1) return { tipo: 'existente', obra: candidatas[0]!, hayOtras: false }
-  if (candidatas.length > 1) return { tipo: 'varias', obras: candidatas }
+  if (candidatas.length === 1 && !propiaGuardada) return { tipo: 'existente', obra: candidatas[0]!, hayOtras: false }
+  if (candidatas.length > 0) return { tipo: 'varias', obras: candidatas }
   return { tipo: 'nueva', hayParecidas: false }
 }
 
@@ -242,6 +269,17 @@ function conCampo(err: unknown, mapa: Record<string, string>): never {
     throw new ErrorValidacion(err.problemas.map((p) => ({ ...p, campo: (mapa[p.campo] ?? p.campo) as Problema['campo'] })))
   }
   throw err
+}
+
+/**
+ * El autor (o quien la promulgó) de la obra nueva: uno ya registrado con ese nombre o, si no lo hay, el nuevo de este
+ * formulario, con el identificador `id` (ver EstadoFormulario.ids). Si ese ya se guardó antes, no cuenta como «ya
+ * registrado»: se le guarda lo escrito (también el nombre, si se corrigió). `resto`: sus demás datos, según cómo esté
+ * guardado (`previo`, si ya lo está).
+ */
+function autorDeLaObra(e: Estado, reloj: Reloj, id: Id, nombre: string, resto: (previo: Autor | undefined) => Omit<EntradaAutor, 'nombre'>): Id {
+  const registrado = autorPorNombre(e, nombre, id)
+  return registrado ? registrado.id : guardarAutorEn(e, { nuevo: id }, { nombre, ...resto(e.autores.get(id)) }, reloj).id
 }
 
 /**
@@ -269,22 +307,20 @@ export function aplicarFormulario(
   else if (r.tipo === 'nueva') {
     const fechaObra = fechaDeEstado(s.fechaObra)
     if (fechaObra.error) throw new ErrorValidacion([{ campo: 'fechaObra', mensaje: fechaObra.error }])
-    let autorId: Id | null = null
     const nombreAutor = limpiar(s.autor)
-    if (nombreAutor) {
-      autorId = (
-        autorPorNombre(e, nombreAutor) ??
-        guardarAutorEn(e, null, { nombre: nombreAutor, clase: s.autorClase, tipos: s.autorTipos, notaFechas: '' }, reloj)
-      ).id
-    }
-    let promulgadoPorId: Id | null = null
+    // Del autor nuevo, lo que se marcó en el formulario; su nota de fechas no está en él (se deja como esté).
+    const autorId = nombreAutor
+      ? autorDeLaObra(e, reloj, s.ids.autor, nombreAutor, (previo) => ({ clase: s.autorClase, tipos: s.autorTipos, notaFechas: previo?.notaFechas ?? '' }))
+      : null
     const nombrePromulgador = limpiar(s.promulgadoPor)
-    if (nombrePromulgador) {
-      promulgadoPorId = (
-        autorPorNombre(e, nombrePromulgador) ??
-        guardarAutorEn(e, null, { nombre: nombrePromulgador, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-      ).id
-    }
+    // De quien la promulgó, el formulario solo tiene el nombre: lo demás se deja como esté.
+    const promulgadoPorId = nombrePromulgador
+      ? autorDeLaObra(e, reloj, s.ids.promulgador, nombrePromulgador, (previo) => ({
+          clase: previo?.clase ?? 'persona',
+          tipos: previo?.tipos ?? [],
+          notaFechas: previo?.notaFechas ?? '',
+        }))
+      : null
     try {
       obraId = guardarObraEn(
         e,
@@ -462,8 +498,11 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     let firmaAutor: string | null = null
     // Solo se vuelve a pintar si cambia lo que hay que mostrar (sin autor, autor registrado o autor nuevo).
     const pintar = () => {
-      const a = autorPorNombre(repo.estado, s.autor)
-      textoAutorNuevo.textContent = `Se creará el autor nuevo «${limpiar(s.autor)}».`
+      // El autor nuevo de este formulario, si ya se guardó, no es otro «registrado»: se sigue editando aquí.
+      const a = autorPorNombre(repo.estado, s.autor, s.ids.autor)
+      textoAutorNuevo.textContent = yaGuardadoDe(repo.estado, 'autores', s.ids.autor)
+        ? `El autor nuevo «${limpiar(s.autor)}» ya se había guardado: al guardar, queda como lo ves aquí.`
+        : `Se creará el autor nuevo «${limpiar(s.autor)}».`
       const firma = !limpiar(s.autor) ? 'vacio' : a ? `e:${a.id}` : 'nuevo'
       if (firma === firmaAutor) return
       firmaAutor = firma
@@ -537,7 +576,9 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   // los campos de la obra nueva no se tocan (así no se pierde el foco ni lo escrito).
   const pintarObra = () => {
     const r = resolverObra(repo.estado, s)
-    textoObraNueva.textContent = `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`
+    textoObraNueva.textContent = yaGuardadoDe(repo.estado, 'obras', s.ids.obra)
+      ? `La obra nueva «${limpiar(s.obra)}» ya se había guardado: al guardar, queda con los datos que ves aquí.`
+      : `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`
     const firma =
       r.tipo === 'existente'
         ? `e:${r.obra.id}:${r.hayOtras}`
@@ -789,8 +830,9 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Primero indica la obra.'))
       return
     }
+    // La edición nueva de este formulario, si ya se guardó, no sale entre las registradas: es la «nueva».
     const ediciones =
-      r.tipo === 'existente' ? vivos(repo.estado, 'ediciones').filter((x) => x.obraId === r.obra.id) : []
+      r.tipo === 'existente' ? vivos(repo.estado, 'ediciones').filter((x) => x.obraId === r.obra.id && x.id !== s.ids.edicion) : []
     if (s.edicion && s.edicion !== 'nueva' && !ediciones.some((x) => x.id === s.edicion)) s.edicion = ''
     const radios = grupoRadios({
       leyenda: 'Edición o traducción que usaste',
