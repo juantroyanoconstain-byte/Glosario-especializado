@@ -9,6 +9,7 @@ import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd
 import { leerCopiaObjeto, textoCopia, type Copia } from '../../src/datos/copias'
 import { AlmacenInstantaneas, MAXIMO_INSTANTANEAS, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { LISTAS_POR_DEFECTO } from '../../src/dominio/tipos'
 import { AJUSTE, estadosIguales, Repositorio } from '../../src/datos/repositorio'
 import { estadoDesdeDatos } from '../../src/datos/estado'
 import { definicionVacia, obraFicticia } from './ayudas'
@@ -185,6 +186,16 @@ describe('importar con instantánea y deshacer', () => {
     expect(repo.cambiosDespuesDe(puntero)).toBe(true)
   })
 
+  it('justo después de importar no hay «cambios después», aunque el reloj avance a cada consulta', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const copia = await copiaDeOtro('término de la copia')
+    let t = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => ++t)
+    await repo.importar(copia, 'fusionar', 'otra.json')
+    expect(repo.cambiosDespuesDe((await repo.ultimaImportacion())!)).toBe(false)
+  })
+
   it('lo deshecho se conserva al reabrir', async () => {
     const nombre = nombreNuevo('reabrir')
     const repo = await abrir(nombre)
@@ -244,8 +255,9 @@ describe('importar con instantánea y deshacer', () => {
     expect(sinFecha(repo)).toEqual(segundo)
   })
 
-  it('solo se conservan 3: si la instantánea de la última importación ya no está, no se ofrece deshacerla', async () => {
-    const repo = await abrir()
+  it('solo se conservan 3; si la instantánea de la última importación ya no está, no se ofrece deshacerla', async () => {
+    const nombre = nombreNuevo('sin-instantanea')
+    const repo = await abrir(nombre)
     await conDatos(repo)
     await repo.importar(await copiaDeOtro('uno'), 'fusionar', 'uno.json')
     expect(await repo.ultimaImportacion()).not.toBeNull()
@@ -255,7 +267,51 @@ describe('importar con instantánea y deshacer', () => {
       'Antes de importar «tres.json» (Fusionar)',
       'Antes de importar «dos.json» (Fusionar)',
     ])
-    expect((await repo.ultimaImportacion())?.archivo).toBe('cuatro.json')
+    const puntero = (await repo.ultimaImportacion())!
+    expect(puntero.archivo).toBe('cuatro.json')
+    // Si desaparece (p. ej., la borra el navegador), ya no se ofrece, y deshacer no cambia nada.
+    await almacen(nombreBaseInstantaneas(nombre)).descartar(puntero.instantanea)
+    expect(await repo.ultimaImportacion()).toBeNull()
+    const antes = sinFecha(repo)
+    await expect(repo.deshacerUltimaImportacion()).rejects.toThrow(/Ya no está la instantánea/)
+    expect(sinFecha(repo)).toEqual(antes)
+  })
+
+  it('restaurar una instantánea igual a lo actual no cambia nada: ni guarda otra, ni quita «Deshacer la última importación»', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const copia = await copiaDeOtro('término de la copia')
+    await repo.importar(copia, 'reemplazar', 'x.json')
+    await repo.deshacerUltimaImportacion()
+    await repo.importar(copia, 'reemplazar', 'x.json')
+    // La de antes de deshacer tiene lo mismo que hay ahora (lo de la copia).
+    const lista = await repo.instantaneas()
+    const igualALoActual = lista.find((i) => i.detalle.startsWith('Antes de deshacer'))!
+    const puntero = await repo.ultimaImportacion()
+    expect(puntero).toMatchObject({ archivo: 'x.json' })
+    const revision = repo.revision
+    const informe = await repo.restaurarInstantanea(igualALoActual.id)
+    expect(informe.cambios).toBe(false)
+    expect(await repo.instantaneas()).toEqual(lista)
+    expect(await repo.ultimaImportacion()).toEqual(puntero)
+    expect(repo.revision).toBe(revision) // no se guardó nada
+  })
+
+  it('deshacer cuando ya estaba todo como antes de importar: no guarda otra instantánea y la importación queda deshecha', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const listas = { tiposAutor: [...LISTAS_POR_DEFECTO.tiposAutor, 'Tipo ficticio uno'], tiposDocumento: [...LISTAS_POR_DEFECTO.tiposDocumento] }
+    await repo.guardarListas(listas)
+    // Una copia con los mismos datos y un tipo de autor más: importarla solo añade ese tipo.
+    const conOtroTipo = { ...repo.exportar(), listas: { ...listas, tiposAutor: [...listas.tiposAutor, 'Tipo ficticio dos'] } }
+    const importado = await repo.importar(conOtroTipo, 'fusionar', 'tipos.json')
+    expect(importado.cambios).toBe(true)
+    await repo.guardarListas(listas) // se quita a mano el tipo añadido
+    const lista = await repo.instantaneas()
+    const informe = await repo.deshacerUltimaImportacion()
+    expect(informe.cambios).toBe(false)
+    expect(await repo.ultimaImportacion()).toBeNull()
+    expect(await repo.instantaneas()).toEqual(lista)
   })
 
   it('si la instantánea está dañada, no se cambia nada', async () => {

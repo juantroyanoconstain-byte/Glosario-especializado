@@ -865,7 +865,7 @@ export class Repositorio {
       if (contenido === undefined)
         throw new ErrorOperacion('Ya no está la instantánea de antes de esa importación (solo se guardan las 3 últimas): no se puede deshacer.')
       const nombre = puntero.archivo ? `«${puntero.archivo}»` : 'la copia'
-      return this.#restaurarDesde(contenido, `Antes de deshacer la importación de ${nombre}`)
+      return this.#restaurarDesde(contenido, `Antes de deshacer la importación de ${nombre}`, true)
     })
   }
 
@@ -879,17 +879,21 @@ export class Repositorio {
     })
   }
 
-  async #restaurarDesde(contenido: unknown, detalle: string): Promise<InformeRestauracion> {
+  /**
+   * Deja los datos exactamente como en `contenido` (una instantánea), guardando antes una de lo actual. Después ya
+   * no se ofrece «Deshacer la última importación». Si ya estaban así, no se guarda nada; al deshacer, solo se da la
+   * importación por deshecha.
+   */
+  async #restaurarDesde(contenido: unknown, detalle: string, deshaciendo = false): Promise<InformeRestauracion> {
     const lectura = leerCopiaObjeto(contenido)
     if (!lectura.ok) throw new ErrorOperacion(`La instantánea no se puede usar, así que no se cambió nada. ${lectura.error}`)
     const plan = this.#planReemplazo(lectura.copia)
-    const ajustes: Record<string, unknown> = { [AJUSTE.listas]: plan.listas, [AJUSTE.ultimaImportacion]: null }
     const cuenta = balance(this.#estado, plan.nuevo)
     if (plan.cambios) {
       const instantanea = await this.#instantaneaDeLoActual('restaurar', detalle)
-      await this.#confirmarTrasInstantanea(instantanea, plan.nuevo, ajustes)
-    } else {
-      await this.#confirmar(this.#estado, ajustes)
+      await this.#confirmarTrasInstantanea(instantanea, plan.nuevo, { [AJUSTE.listas]: plan.listas, [AJUSTE.ultimaImportacion]: null })
+    } else if (deshaciendo) {
+      await this.#confirmar(this.#estado, { [AJUSTE.ultimaImportacion]: null })
     }
     return { ...cuenta, avisos: plan.avisos, cambios: plan.cambios }
   }
