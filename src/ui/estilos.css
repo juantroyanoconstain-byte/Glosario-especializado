@@ -1010,6 +1010,18 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   background: rgb(0 0 0 / 0.45);
 }
 
+/* Mensajes breves dentro de un diálogo abierto (los de la página quedarían detrás del fondo, sin responder). */
+.avisos-dialogo {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+/* Vacía no ocupa sitio, pero no se oculta: así el lector de pantalla la tiene en cuenta y anuncia lo que llegue. */
+.avisos-dialogo:empty {
+  margin: 0;
+}
+
 .dialogo h2 {
   margin-top: 0.25rem;
 }

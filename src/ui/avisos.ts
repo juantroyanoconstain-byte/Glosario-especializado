@@ -8,10 +8,33 @@ export function montarAvisos(contenedor: HTMLElement): void {
   contenedor.appendChild(region)
 }
 
+/**
+ * Zona de mensajes breves de un diálogo. Mientras hay un diálogo abierto, lo que queda fuera no responde, apenas
+ * se ve y no se lee: los mensajes van dentro de él. Se pone (vacía) al abrirlo, para que se anuncie lo que llegue.
+ */
+export function zonaAvisosDialogo(): HTMLElement {
+  return h('div', { class: 'avisos-dialogo', role: 'status', 'aria-live': 'polite' })
+}
+
+/** Dónde va un mensaje: dentro del diálogo abierto (el de encima), si lo hay; si no, en la zona de la página. */
+function zonaDeAvisos(): HTMLElement | null {
+  if (typeof document === 'undefined') return region
+  const abiertos = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
+  const dialogo = abiertos[abiertos.length - 1]
+  if (!dialogo) return region
+  let zona = dialogo.querySelector<HTMLElement>('.avisos-dialogo')
+  if (!zona) {
+    zona = zonaAvisosDialogo()
+    dialogo.appendChild(zona)
+  }
+  return zona
+}
+
 export type TipoAviso = 'info' | 'exito' | 'error'
 
 export function avisar(texto: string, tipo: TipoAviso = 'info', duracion = tipo === 'error' ? 12000 : 6000): void {
-  if (!region) {
+  const zona = zonaDeAvisos()
+  if (!zona) {
     console.log(texto)
     return
   }
@@ -22,14 +45,15 @@ export function avisar(texto: string, tipo: TipoAviso = 'info', duracion = tipo 
     h('p', null, texto),
     h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar aviso', onclick: cerrar }, '×'),
   )
-  region.appendChild(aviso)
+  zona.appendChild(aviso)
   // Como máximo dos avisos a la vista: el más antiguo se va.
-  while (region.children.length > 2) region.firstElementChild?.remove()
+  while (zona.children.length > 2) zona.firstElementChild?.remove()
   window.setTimeout(cerrar, duracion)
   // Si arriba hay un aviso de que no se puede guardar (hay que recargar), el error viene casi seguro de ahí: se
   // lleva allí el foco, y con él la pantalla, porque ese aviso dice qué hacer y tiene sus botones. Los errores
-  // solo salen tras algo que hace la persona, así que el foco no salta mientras escribe.
-  if (tipo === 'error') document.querySelector<HTMLElement>('.aviso-incidencia')?.focus()
+  // solo salen tras algo que hace la persona, así que el foco no salta mientras escribe. (Con un diálogo abierto,
+  // el foco se queda en él.)
+  if (tipo === 'error' && zona === region) document.querySelector<HTMLElement>('.aviso-incidencia')?.focus()
 }
 
 /** Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones). */
@@ -64,6 +88,7 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
     dialogo.append(
       h('h2', { id: idTitulo }, op.titulo),
       op.texto ? h('div', { class: 'dialogo-texto' }, op.texto) : '',
+      zonaAvisosDialogo(),
       h(
         'div',
         { class: 'acciones' },
