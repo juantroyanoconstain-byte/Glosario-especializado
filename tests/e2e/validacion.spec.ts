@@ -162,6 +162,11 @@ test.describe('Criterio 1: validación', () => {
     await guardarComoBorrador(page)
     await expect(page).toHaveURL(/#\/nueva$/)
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toBeVisible()
+    await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
+    // El resumen es el del intento como borrador, no el que dejó «Guardar».
+    await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
+    // Y no se guardó nada, ni siquiera como borrador.
+    await noSeGuardo(page, FICTICIA.termino)
   })
 
   test('lo escrito se conserva si se sale del formulario sin guardar', async ({ page }) => {
