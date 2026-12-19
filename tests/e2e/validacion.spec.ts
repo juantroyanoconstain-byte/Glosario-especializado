@@ -346,6 +346,19 @@ const CASOS: CasoFaltante[] = [
     campo: (page) => campoDeLaEdicion(page, 'Año de la edición'),
     cuadro: cuadroDeTexto,
   },
+  // Si le faltan los dos, el error va junto al primero («Editorial»), no de vuelta bajo las opciones de la edición.
+  {
+    falta: 'con una edición nueva sin editorial ni año (y sin URL)',
+    junto: 'Editorial',
+    rellenar: async (page) => {
+      await rellenarDefinicion(page, { ...FICTICIA, url: '' })
+      await edicionNueva(page, { traductor: EDICION.traductor })
+      await escribirPagina(page, PAGINA)
+    },
+    mensaje: FALTA.edicion,
+    campo: (page) => campoDeLaEdicion(page, 'Editorial'),
+    cuadro: cuadroDeTexto,
+  },
   {
     falta: 'sin página (con edición y sin URL)',
     junto: 'Página',
