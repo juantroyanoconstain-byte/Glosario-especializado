@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, crearDocumentada, FICTICIA, guardar, guardarComoBorrador, rellenarDefinicion, type DatosFormulario } from './ayudas'
+import { campo, crearDocumentada, FICTICIA, guardar, guardarComoBorrador, rellenarDefinicion, SLUG, type DatosFormulario } from './ayudas'
 
 /** El título del resumen de errores cuando, al pulsar «Guardar», faltan datos. */
 const NO_SE_GUARDO = 'No se guardó: faltan datos para que esté documentada'
@@ -15,6 +15,7 @@ const FALTA = {
   autor: 'Falta el autor (persona u organización).',
   tipoDocumento: 'Falta el tipo de documento de la obra.',
   cita: 'Falta la cita literal.',
+  localizacion: 'Falta la localización exacta (número, capítulo, cuestión y artículo, canon, página…).',
   fecha: 'Falta la fecha del texto (en la definición o en su obra). Si no se sabe, márcala como «desconocida».',
   consulta:
     'Falta dónde consultarla: una URL que lleve al texto citado (con fecha de consulta) o una edición identificada (editorial y año) con la página.',
@@ -77,6 +78,42 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('término solo en borrador')
     await expect(page.locator('.tarjeta')).toHaveCount(0)
     await expect(page.getByText('aún no tiene definiciones documentadas')).toBeVisible()
+  })
+
+  test('con una definición documentada y otra en borrador, la ficha muestra solo la documentada y avisa del borrador', async ({ page }) => {
+    await crearDocumentada(page)
+    // Otra del mismo término y de la misma obra (ya registrada), sin localización: como borrador.
+    const otraCita = 'Otra cita inventada para las pruebas, aún sin localización.'
+    await rellenarDefinicion(page, { termino: FICTICIA.termino, obra: FICTICIA.obra, cita: otraCita, url: FICTICIA.url })
+    await guardarComoBorrador(page)
+    await expect(page).toHaveURL(/#\/borradores$/)
+
+    // La ficha: una sola tarjeta, la documentada, y el aviso de que hay un borrador.
+    await page.goto(`#/termino/${SLUG}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(FICTICIA.termino)
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
+    await expect(page.getByText(otraCita)).toHaveCount(0)
+    await expect(page.locator('.selector-autor .chip').first()).toHaveText('Todas (1)')
+    const aviso = page.locator('.vista-termino > p.nota')
+    await expect(aviso).toHaveText('Hay 1 borrador de este término sin completar: ver Borradores.')
+
+    // Desde el aviso, «Borradores» lista la otra, con lo que le falta.
+    await aviso.getByRole('link', { name: 'ver Borradores' }).click()
+    await expect(page).toHaveURL(/#\/borradores$/)
+    const borrador = page.locator('.item-borrador')
+    await expect(borrador).toHaveCount(1)
+    await expect(borrador).toContainText(FICTICIA.termino)
+    await expect(borrador.locator('.cita-breve')).toHaveText(`«${otraCita}»`)
+    await expect(borrador.locator('.faltan li')).toHaveText([FALTA.localizacion])
+    // El término sí tiene una documentada: no se avisa de que no tenga ninguna.
+    await expect(borrador.locator('.etiqueta.sin-documentar')).toHaveCount(0)
+
+    // El término sí sale en la A–Z, con su definición documentada (el borrador no cuenta).
+    await page.goto('#/')
+    const enLaAZ = page.locator('.lista-terminos li', { hasText: FICTICIA.termino })
+    await expect(enLaAZ).toHaveCount(1)
+    await expect(enLaAZ).toHaveText(`${FICTICIA.termino} 1 definición`)
   })
 
   test('una definición documentada sale en la ficha y en la A–Z', async ({ page }) => {
