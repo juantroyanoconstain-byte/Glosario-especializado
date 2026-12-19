@@ -73,6 +73,25 @@ export function esCambioAjeno(err: unknown): boolean {
   return cadena(err).nombres.includes('ErrorCambioAjeno')
 }
 
+export const MENSAJE_DATOS_DESAPARECIDOS =
+  'No se guardó: los datos de este navegador se han borrado o sustituido fuera de esta pestaña (por ejemplo, al borrar los datos del sitio). Lo que ves sigue aquí: descarga una copia ahora, antes de recargar.'
+
+/**
+ * Los datos guardados en el navegador ya no son los que leyó esta pestaña: la base se borró (y quizá se creó
+ * otra vacía). Lo que la pestaña tiene en memoria puede ser lo único que queda: no se escribe ni se relee.
+ */
+export class ErrorDatosDesaparecidos extends ErrorOperacion {
+  constructor() {
+    super(MENSAJE_DATOS_DESAPARECIDOS)
+    this.name = 'ErrorDatosDesaparecidos'
+  }
+}
+
+/** ¿Es (o envuelve) un ErrorDatosDesaparecidos? */
+export function esDatosDesaparecidos(err: unknown): boolean {
+  return cadena(err).nombres.includes('ErrorDatosDesaparecidos')
+}
+
 /** La copia ya hecha no lleva cambios guardados mientras se hacía: no se anota como «última copia». */
 export class ErrorCopiaIncompleta extends ErrorOperacion {
   constructor() {

@@ -1,9 +1,11 @@
 /**
  * Fase 4, protección de datos: instantáneas («Deshacer la última importación» y «Restaurar»), «Unir»
- * duplicados, recordatorio de copia, «Enviar o guardar en Archivos», protección del almacenamiento y
- * «Recargar» cuando otra pestaña actualiza la estructura de los datos. Los datos son ficticios.
+ * duplicados, recordatorio de copia, «Enviar o guardar en Archivos», protección del almacenamiento,
+ * «Recargar» cuando otra pestaña actualiza la estructura de los datos y qué pasa si se borran los datos del
+ * sitio con la app abierta. Los datos son ficticios.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import {
   borrarDefinicionDe,
   campo,
@@ -384,6 +386,47 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
     await guardar(page)
     await expect(page).toHaveURL(/#\/termino\//)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+  })
+})
+
+test.describe('Se borran los datos del sitio con la app abierta', () => {
+  test('lo dice, no guarda nada, «Descargar copia» lleva lo que se veía y, tras recargar, esa copia lo recupera', async ({ page }) => {
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    // Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+
+    const cita = 'Cita inventada escrita después de borrar los datos.'
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita })
+    await guardar(page)
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido fuera de esta pestaña')
+    await expect(page.locator('.avisos')).toContainText('No se guardó: los datos de este navegador se han borrado o sustituido')
+    await expect(page).toHaveURL(/#\/nueva$/)
+
+    // La copia se hace con lo que la pestaña aún tiene en memoria.
+    const [descarga] = await Promise.all([page.waitForEvent('download'), aviso.getByRole('button', { name: 'Descargar copia' }).click()])
+    const copia = await readFile(await descarga.path(), 'utf8')
+    expect(copia).toContain('guardado antes de borrar')
+    await expect(page.locator('.avisos .aviso-exito')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
+
+    // Al recargar, la app sale vacía (los datos se borraron de verdad); lo escrito en el formulario sigue.
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue(cita)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+    await expect(await terminosDeInicio(page)).toHaveCount(0)
+
+    // Esa copia, importada con «Reemplazar», lo devuelve todo; y lo escrito ya se puede guardar.
+    await elegirCopia(page, copia, descarga.suggestedFilename())
+    await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await expect(page.locator('.informe')).toContainText('Datos reemplazados')
+    await expect(await terminosDeInicio(page)).toHaveText(['guardado antes de borrar'])
+    await page.goto('#/nueva')
+    await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue(cita)
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\//)
+    await expect(await terminosDeInicio(page)).toHaveText(['escrito después de borrar', 'guardado antes de borrar'])
   })
 })
 

@@ -11,7 +11,9 @@ import {
   ErrorCambioAjeno,
   ErrorConexion,
   ErrorCopiaIncompleta,
+  ErrorDatosDesaparecidos,
   esCambioAjeno,
+  esDatosDesaparecidos,
   MENSAJE_VERSION_NUEVA,
   mensajeDeError,
 } from './errores'
@@ -65,6 +67,11 @@ export const AJUSTE = {
    */
   operacion: 'operacion',
   /**
+   * Identificador de esta base de datos, que no cambia nunca. Si el navegador la borra con la app abierta (y se
+   * crea otra vacía), la pestaña lo nota y no sustituye lo que tiene en memoria por la base vacía.
+   */
+  idBase: 'idBase',
+  /**
    * Las últimas instantáneas cuya operación (importar o restaurar) se hizo: se anotan en la misma transacción.
    * Hasta que una consta aquí, no cuenta ni se ve (ver instantaneas.ts).
    */
@@ -76,8 +83,14 @@ const MAXIMO_HECHAS = 10
 
 export type Origen = 'aqui' | 'otra-pestana'
 
-/** Problemas con el almacenamiento que obligan a recargar la app. */
-export type Incidencia = 'conexion-perdida' | 'version-nueva'
+/**
+ * Problemas con el almacenamiento que obligan a recargar la app. Con «datos-desaparecidos», antes de recargar
+ * hay que descargar una copia: lo que la pestaña tiene en memoria puede ser lo único que queda.
+ */
+export type Incidencia = 'conexion-perdida' | 'version-nueva' | 'datos-desaparecidos'
+
+/** Cuál manda si hay más de una: con «versión nueva» no sirve de nada reintentar; perder datos es peor que perder la conexión. */
+const GRAVEDAD: Record<Incidencia, number> = { 'conexion-perdida': 1, 'datos-desaparecidos': 2, 'version-nueva': 3 }
 
 export interface InformeImportacion extends InformeFusion {
   modo: 'fusionar' | 'reemplazar'
@@ -214,16 +227,18 @@ export class Repositorio {
     instantaneas.alPerderConexion = () => abierto.#marcarIncidencia('conexion-perdida')
     // Otra pestaña abrió una versión más nueva de la app, que necesita actualizar la estructura de los datos:
     // esta deja de escribir (para no estropearlos) y pide recargar.
-    bd.on('versionchange', () => {
+    // (Si es que alguien borra la base, el aviso es otro: lo que hay en memoria puede ser lo único que queda.)
+    bd.on('versionchange', (ev: IDBVersionChangeEvent) => {
       bd.close()
-      abierto.#marcarIncidencia('version-nueva')
+      abierto.#marcarIncidencia(ev.newVersion === null ? 'datos-desaparecidos' : 'version-nueva')
     })
     try {
-      await abierto.#leerTodo()
+      await abierto.#leerTodo(true)
     } catch (err) {
       abierto.cerrar()
       throw err
     }
+    await abierto.#asegurarIdBase()
     // Se borran las instantáneas que sobren (p. ej., tras migrar o tras perderse la conexión a mitad de una operación).
     await instantaneas.podar(abierto.#hechas()).catch(() => undefined)
     if (typeof BroadcastChannel !== 'undefined') {
@@ -283,14 +298,13 @@ export class Repositorio {
     this.#instantaneas.cerrar()
   }
 
-  /** Otra pestaña actualizó la estructura de los datos: esta ya no debe escribir. */
+  /** Otra pestaña actualizó la estructura de los datos, o la base desapareció: esta ya no debe escribir. */
   #obsoleta(): boolean {
-    return this.#incidencia === 'version-nueva'
+    return this.#incidencia === 'version-nueva' || this.#incidencia === 'datos-desaparecidos'
   }
 
   #marcarIncidencia(i: Incidencia): void {
-    // «Versión nueva» manda: con ella no sirve de nada reintentar.
-    if (this.#incidencia === 'version-nueva') return
+    if (this.#incidencia !== null && GRAVEDAD[this.#incidencia] >= GRAVEDAD[i]) return
     this.#incidencia = i
     for (const fn of this.#oyentesIncidencias) {
       try {
@@ -301,8 +315,9 @@ export class Repositorio {
     }
   }
 
-  /** Si otra pestaña actualizó la estructura de los datos, esta no debe escribir ni leer: hay que recargar. */
+  /** Si otra pestaña actualizó la estructura de los datos (o la base desapareció), esta no debe escribir ni leer. */
   #comprobarVigente(): void {
+    if (this.#incidencia === 'datos-desaparecidos') throw new ErrorDatosDesaparecidos()
     if (this.#obsoleta()) throw new ErrorConexion(MENSAJE_VERSION_NUEVA)
   }
 
@@ -317,7 +332,11 @@ export class Repositorio {
     })
   }
 
-  async #leerTodo(): Promise<void> {
+  /**
+   * Lee todos los datos. Si no es la primera lectura y la base ya no es la que se leyó (se borró y quizá se creó
+   * otra), no sustituye lo que hay en memoria: marca la incidencia y lanza ErrorDatosDesaparecidos.
+   */
+  async #leerTodo(primera = false): Promise<void> {
     const bd = this.#bd
     const [terminos, autores, obras, ediciones, definiciones, marcas, ajustes] = await this.#conReintentos(() =>
       bd.transaction('r', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], () =>
@@ -332,14 +351,36 @@ export class Repositorio {
         ]),
       ),
     )
+    const leidos = new Map(ajustes.map((a) => [a.clave, a.valor]))
+    if (!primera && this.#esOtraBase(leidos.get(AJUSTE.idBase), leidos.get(AJUSTE.revision))) {
+      this.#marcarIncidencia('datos-desaparecidos')
+      throw new ErrorDatosDesaparecidos()
+    }
     this.#estado = estadoDesdeDatos({ terminos, autores, obras, ediciones, definiciones, marcas })
-    this.#ajustes = new Map(ajustes.map((a) => [a.clave, a.valor]))
+    this.#ajustes = leidos
     this.#version++
+  }
+
+  /**
+   * ¿Es otra base de datos que la que leyó esta pestaña? Lo es si tiene otro identificador (o ninguno, si la
+   * leída lo tenía) o si su revisión es menor (las revisiones solo suben).
+   */
+  #esOtraBase(idEnLaBase: unknown, revisionEnLaBase: unknown): boolean {
+    const nuestro = this.#ajustes.get(AJUSTE.idBase)
+    if (nuestro !== undefined && idEnLaBase !== nuestro) return true
+    return (typeof revisionEnLaBase === 'number' ? revisionEnLaBase : 0) < this.#revision()
+  }
+
+  /** Al abrir: si la base aún no tiene identificador (ver AJUSTE.idBase), se lo pone. Si no se puede, no pasa nada. */
+  async #asegurarIdBase(): Promise<void> {
+    if (this.#ajustes.has(AJUSTE.idBase)) return
+    await this.#encolar(() => this.#confirmar(this.#estado, { [AJUSTE.idBase]: crypto.randomUUID() })).catch(() => undefined)
   }
 
   /** Vuelve a leer todo de la base de datos (p. ej., porque otra pestaña cambió algo). */
   recargar(origen: Origen = 'aqui'): Promise<void> {
     return this.#encolar(async () => {
+      this.#comprobarVigente()
       await this.#leerTodo()
       this.#avisar(origen)
     })
@@ -400,6 +441,8 @@ export class Repositorio {
    * Guarda en la base de datos lo que cambia de `nuevo` respecto al estado actual, y lo adopta.
    * Si otra pestaña o ventana guardó algo que esta aún no había leído, no guarda nada (para no pisarlo):
    * vuelve a leer los datos, para que se vean al día, y lanza ErrorCambioAjeno.
+   * Si la base ya no es la que leyó esta pestaña (el navegador la borró), no guarda nada ni la vuelve a leer:
+   * lo que hay en memoria puede ser lo único que queda (ErrorDatosDesaparecidos).
    */
   async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = this.#marcaDeCambio()): Promise<void> {
     const cambios = diferencias(this.#estado, nuevo)
@@ -410,6 +453,7 @@ export class Repositorio {
     const leida = this.#revision()
     const operacion = crypto.randomUUID()
     const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1, [AJUSTE.operacion]: operacion }
+    if (!this.#ajustes.has(AJUSTE.idBase) && todosAjustes[AJUSTE.idBase] === undefined) todosAjustes[AJUSTE.idBase] = crypto.randomUUID()
     if (hayDatos || cambianListas) {
       todosAjustes[AJUSTE.ultimoCambio] = ahora
       if (!this.#ajustes.has(AJUSTE.primerCambio)) todosAjustes[AJUSTE.primerCambio] = ahora
@@ -431,6 +475,7 @@ export class Repositorio {
       await this.#conReintentos(() =>
         bd.transaction('rw', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], async () => {
           const enLaBase = (await bd.ajustes.get(AJUSTE.revision))?.valor ?? 0
+          if (this.#esOtraBase((await bd.ajustes.get(AJUSTE.idBase))?.valor, enLaBase)) throw new ErrorDatosDesaparecidos()
           if (enLaBase !== leida) {
             // Un intento anterior de esta misma operación sí se guardó (la conexión se cortó justo después): ya está.
             if (enLaBase === leida + 1 && (await bd.ajustes.get(AJUSTE.operacion))?.valor === operacion) return
@@ -452,6 +497,10 @@ export class Repositorio {
         }),
       )
     } catch (err) {
+      if (esDatosDesaparecidos(err)) {
+        this.#marcarIncidencia('datos-desaparecidos')
+        throw new ErrorDatosDesaparecidos()
+      }
       if (esCambioAjeno(err)) await this.#rechazarPorCambioAjeno()
       if (err instanceof ErrorOperacion) throw err
       throw new ErrorOperacion(mensajeDeError(err))

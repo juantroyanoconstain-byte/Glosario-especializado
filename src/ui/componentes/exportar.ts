@@ -39,6 +39,11 @@ const RECORDATORIO_CONFIANZA = 'Guárdala en un lugar de confianza (no va cifrad
  * los datos con que se hizo el archivo.
  */
 async function anotarYAvisar(repo: Repositorio, cuando: number, revision: number, hecho: string): Promise<void> {
+  // Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota.
+  if (repo.incidencia === 'datos-desaparecidos') {
+    avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
+    return
+  }
   try {
     await repo.anotarCopia(cuando, revision)
     avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')

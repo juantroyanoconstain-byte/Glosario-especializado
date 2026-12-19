@@ -1,7 +1,8 @@
 /**
  * Avisos que se ven en todas las pantallas, entre la cabecera y el contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
- * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito);
+ * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
+ *   del navegador desaparecieron, antes «Descargar copia» de lo que aún se ve;
  * - «Hay una versión nueva — Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
@@ -18,9 +19,13 @@ import { avisar } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
-import { botonesCopia, type BotonesCopia } from './exportar'
+import { botonesCopia, descargarCopia, type BotonesCopia } from './exportar'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
+
+/** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
+export const AVISO_DATOS_DESAPARECIDOS =
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta pestaña (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta pestaña: descarga una copia ahora y guárdala. Después recarga, y si la app sale vacía, importa esa copia con «Reemplazar».'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
@@ -92,15 +97,28 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
   // --- Problemas con el almacenamiento: hay que recargar ---
   const pintarIncidencia = (i: Incidencia | null) => {
     if (!i) return
+    // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
+    const recargar = (clase: string) => h('button', { type: 'button', class: clase, onclick: () => location.reload() }, 'Recargar')
     vaciarYPoner(
       zonaIncidencia,
-      h(
-        'div',
-        { class: 'aviso-fijo aviso-incidencia', role: 'alert' },
-        h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA),
-        // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
-        h('button', { type: 'button', class: 'boton primario', onclick: () => location.reload() }, 'Recargar'),
-      ),
+      i === 'datos-desaparecidos'
+        ? h(
+            'div',
+            { class: 'aviso-fijo aviso-incidencia', role: 'alert' },
+            h('p', null, AVISO_DATOS_DESAPARECIDOS),
+            h(
+              'div',
+              { class: 'acciones' },
+              h('button', { type: 'button', class: 'boton primario', onclick: () => void descargarCopia(repo) }, 'Descargar copia'),
+              recargar('boton'),
+            ),
+          )
+        : h(
+            'div',
+            { class: 'aviso-fijo aviso-incidencia', role: 'alert' },
+            h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA),
+            recargar('boton primario'),
+          ),
     )
   }
   repo.suscribirIncidencias(pintarIncidencia)
