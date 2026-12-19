@@ -1,10 +1,10 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
  * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
- * definitivamente (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite nada (ni sustituye lo
- * que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se deshace lo que se cambió por
- * otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); y los tipos nuevos que se escriben en
- * «Editar…» entran en su lista. Los datos son ficticios.
+ * definitivamente y ya no puede volver (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite
+ * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se
+ * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); y los
+ * tipos nuevos que se escriben en «Editar…» entran en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -407,6 +407,10 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
   })
 })
 
+/** Lo que se dice de lo escrito si se borró definitivamente y hay una importación que deshacer. */
+const BORRADA_AL_IMPORTAR =
+  'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
+
 /** Lo que tiene anotado en este dispositivo la pantalla «Editar…» de esa ruta (null si nada). */
 const anotadoEn = (page: Page, ruta: string) =>
   page.evaluate((k) => localStorage.getItem(k), `glosario-espiritual:formulario:${ruta.replace(/^#\/editar\/([^/]+)\//, '$1:')}`)
@@ -577,28 +581,56 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.getByLabel('Editorial', { exact: true })).toHaveValue('Otra Editorial Inventada')
   })
 
-  test('si lo que se editaba se borró definitivamente, no se promete la papelera: se dice, y lo escrito se descarta', async ({ page }) => {
-    const anotado = () => page.evaluate((k) => localStorage.getItem(k), 'glosario-espiritual:formulario:ediciones:prueba-edicion-2')
+  test('si lo que se editaba se borró definitivamente, no se promete la papelera; si hay una importación que deshacer, lo escrito se conserva por si llegó así', async ({ page }) => {
     await importarFusionando(page, copiaParaEditar())
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
     // Sin guardar, se manda a la papelera su obra (y con ella esta edición) y se vacía la papelera.
     await abrir(page, '#/editar/obras/prueba-obra-2', 'Editar obra')
-    expect(await anotado()).not.toBeNull()
+    expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.avisos')).toContainText('Enviado a la papelera.')
     await vaciarPapelera(page)
 
+    // Los datos llegaron al importar, y esa importación se puede deshacer: no se da por perdido, por si se borró en
+    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver notaDeLoAnotado).
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
-    await expect(page.getByText('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')).toBeVisible()
+    await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
     await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
-    expect(await anotado()).toBeNull()
-    // Ya no queda nada de lo que avisar.
-    await page.reload()
-    await expect(titulo(page)).toHaveText('No encontrado')
-    await expect(page.getByText('lo que estabas escribiendo')).toHaveCount(0)
+    await expect(page.getByText('ya no se puede recuperar')).toHaveCount(0)
+    expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
+  })
+
+  test('si se borró definitivamente en otro dispositivo y llegó así al importar, lo escrito se conserva y vuelve al deshacer la importación', async ({ page }) => {
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, EDITAR_EDICION_2, 'Editar edición')
+    await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
+    await abrir(page, '#/ajustes', 'Ajustes')
+    expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
+
+    // Sin guardar, se importa una copia de otro dispositivo en el que esa edición se mandó a la papelera y se vació la
+    // papelera (queda su marca de borrado).
+    const copia = JSON.parse(copiaParaEditar()) as { recuentos: Record<string, number>; datos: { ediciones: { id: string }[]; marcas: unknown[] } }
+    copia.datos.ediciones = copia.datos.ediciones.filter((x) => x.id !== 'prueba-edicion-2')
+    const cuando = Date.UTC(2030, 0, 1)
+    copia.datos.marcas = [{ id: 'prueba-edicion-2', tabla: 'ediciones', borradoEn: cuando, actualizadoEn: cuando }]
+    copia.recuentos = { ...copia.recuentos, ediciones: 1, marcas: 1 }
+    await importarFusionando(page, JSON.stringify(copia))
+
+    await abrir(page, EDITAR_EDICION_2, 'No encontrado')
+    await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
+    await expect(page.getByText('ya no se puede recuperar')).toHaveCount(0)
+
+    // Al deshacer la importación vuelve, y con ella lo escrito.
+    await page.goto('#/ajustes')
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Deshacer la importación' }).click()
+    await expect(page.locator('.avisos')).toContainText('Importación deshecha.')
+    await abrir(page, EDITAR_EDICION_2, 'Editar edición')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByLabel('Lugar', { exact: true })).toHaveValue('Lugar Ficticio')
   })
 
   test('si ya no está entre los datos (al importar con «Reemplazar»), no se promete la papelera: lo escrito vuelve si vuelve', async ({ page }) => {

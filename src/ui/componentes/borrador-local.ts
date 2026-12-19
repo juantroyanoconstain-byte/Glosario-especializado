@@ -5,6 +5,8 @@
  * segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un aviso;
  * se borra al guardar bien, al cancelar o al descartarlo.
  */
+import type { Id, Tabla } from '../../dominio/tipos'
+import { mapa, type Estado } from '../../datos/estado'
 import { igual } from '../../datos/operaciones'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
@@ -92,11 +94,35 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
       alSalir()
       // Lo que llegue después no vuelve a anotar nada (lo escrito ya está anotado): p. ej., el «change» que el
       // navegador da al campo que tenía el foco cuando se quita la pantalla. Si no, lo anotaría otra vez al poco,
-      // aunque entretanto se hubiera descartado (ver noEncontrado en editar.ts).
+      // aunque entretanto se hubiera descartado (ver notaDeLoAnotado).
       window.clearTimeout(temporizador)
       fuera = true
     },
   }
+}
+
+/**
+ * Lo que se dice de lo escrito sin guardar (anotado con la clave `clave`) donde ya no se puede editar lo que se
+ * editaba (el registro `id` de `tabla`: ya no está entre los datos `e` o está en la papelera); '' si no queda nada
+ * anotado. No se promete lo que no puede ser. Si está en la papelera, se conserva: vuelve al restaurarlo. Si se borró
+ * definitivamente (al vaciar la papelera, aquí o donde se hizo una copia importada) y hay una importación que se
+ * puede deshacer (`hayImportacion`), se conserva, por si llegó así al importar: vuelve al deshacerla. Si no la hay,
+ * se descarta. Si no está entre los datos por otra cosa (p. ej., al importar con «Reemplazar» una copia que no lo
+ * tiene), se conserva por si vuelve.
+ */
+export function notaDeLoAnotado(e: Estado, tabla: Tabla, id: Id, clave: string, hayImportacion: boolean): string {
+  if (leerBorradorLocal(clave) === null) return ''
+  if (mapa(e, tabla).has(id)) {
+    return 'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'
+  }
+  if (e.marcas.get(id)?.tabla === tabla) {
+    if (hayImportacion) {
+      return 'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
+    }
+    borrarBorradorLocal(clave)
+    return 'Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.'
+  }
+  return 'Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
 }
 
 /**

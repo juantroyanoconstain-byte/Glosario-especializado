@@ -1,9 +1,11 @@
 /**
  * Pantallas «Editar…»: lo escrito que se recupera (tras recargar o volver) se junta con lo que hay guardado ahora,
- * campo a campo, sin deshacer lo que cambió mientras tanto. Todos los datos son ficticios.
+ * campo a campo, sin deshacer lo que cambió mientras tanto; y, si ya no se puede editar lo que se editaba, qué se
+ * dice de lo escrito (y si se conserva). Todos los datos son ficticios.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { combinar, llevarBorradorLocal, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
+import { estadoVacio, type Estado } from '../../src/datos/estado'
+import { combinar, llevarBorradorLocal, notaDeLoAnotado, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
 
 /** El almacenamiento del navegador (Node no lo tiene): lo justo, en memoria. */
 function almacenEnMemoria(): Storage {
@@ -152,5 +154,61 @@ describe('llevarBorradorLocal: al salir de la pantalla, lo escrito se anota y ya
     b.cambio()
     window.dispatchEvent(new Event('pagehide'))
     expect(anotado()).toBe(JSON.stringify({ escrito: 'después ficticio' }))
+  })
+})
+
+describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito sin guardar', () => {
+  const ID = 'prueba-termino'
+  const T = Date.UTC(2026, 0, 1)
+  const nota = (e: Estado, hayImportacion = false) => notaDeLoAnotado(e, 'terminos', ID, CLAVE, hayImportacion)
+  /** Unos datos en los que el término está en la papelera. */
+  function enLaPapelera(): Estado {
+    const e = estadoVacio()
+    e.terminos.set(ID, { id: ID, nombre: 'término ficticio', variantes: [], creadoEn: T, actualizadoEn: T + 1, borradoEn: T + 1 })
+    return e
+  }
+  /** Unos datos en los que el término se borró definitivamente (al vaciar la papelera): solo queda su marca. */
+  function conSuMarca(tabla: 'terminos' | 'obras' = 'terminos'): Estado {
+    const e = estadoVacio()
+    e.marcas.set(ID, { id: ID, tabla, borradoEn: T + 1, actualizadoEn: T + 1 })
+    return e
+  }
+
+  it('sin nada anotado, no hay nada que decir', () => {
+    expect(nota(enLaPapelera())).toBe('')
+    expect(nota(conSuMarca())).toBe('')
+  })
+
+  it('si está en la papelera, se conserva: vuelve al restaurarlo', () => {
+    anotar({ nombre: 'escrito ficticio' })
+    expect(nota(enLaPapelera(), true)).toBe(
+      'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».',
+    )
+    expect(anotado()).not.toBeNull()
+  })
+
+  it('si se borró definitivamente y no hay importación que deshacer, ya no puede volver: se dice y se descarta', () => {
+    anotar({ nombre: 'escrito ficticio' })
+    expect(nota(conSuMarca())).toBe('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')
+    expect(anotado()).toBeNull()
+  })
+
+  it('si se borró definitivamente y hay una importación que deshacer, se conserva por si llegó así al importar', () => {
+    anotar({ nombre: 'escrito ficticio' })
+    const texto = nota(conSuMarca(), true)
+    expect(texto).toBe(
+      'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».',
+    )
+    expect(texto).not.toContain('ya no se puede recuperar')
+    expect(anotado()).not.toBeNull()
+  })
+
+  it('si no está entre los datos por otra cosa (la marca es de otra tabla o no hay), se conserva por si vuelve', () => {
+    const porSiVuelve =
+      'Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
+    anotar({ nombre: 'escrito ficticio' })
+    expect(nota(estadoVacio())).toBe(porSiVuelve)
+    expect(nota(conSuMarca('obras'))).toBe(porSiVuelve)
+    expect(anotado()).not.toBeNull()
   })
 })
