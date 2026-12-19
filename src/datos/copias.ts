@@ -95,6 +95,11 @@ class ErrorCopia extends Error {}
 
 const ID = /^[0-9A-Za-z][0-9A-Za-z_-]{0,99}$/
 
+/** ¿Sirve como identificador de un registro (también en las copias)? */
+export function idValido(x: unknown): x is Id {
+  return typeof x === 'string' && ID.test(x)
+}
+
 type Obj = Record<string, unknown>
 
 function esObjeto(x: unknown): x is Obj {
@@ -127,7 +132,7 @@ function numero(o: Obj, k: string, donde: string): number {
 }
 
 function identificador(v: unknown, donde: string, campo = 'id'): Id {
-  if (typeof v !== 'string' || !ID.test(v)) throw new ErrorCopia(`${donde}: el identificador «${campo}» no es válido.`)
+  if (!idValido(v)) throw new ErrorCopia(`${donde}: el identificador «${campo}» no es válido.`)
   return v
 }
 

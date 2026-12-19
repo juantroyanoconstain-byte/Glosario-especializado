@@ -14,7 +14,8 @@ import {
   type Termino,
 } from '../../dominio/tipos'
 import { faltantes, type Problema } from '../../dominio/validacion'
-import { fuentesDe, vivos, type Estado } from '../../datos/estado'
+import { idValido } from '../../datos/copias'
+import { clonarEstado, diferencias, fuentesDe, hayCambios, vivos, type Estado } from '../../datos/estado'
 import {
   ErrorOperacion,
   ErrorValidacion,
@@ -23,10 +24,12 @@ import {
   guardarEdicionEn,
   guardarObraEn,
   guardarTerminoEn,
+  nuevoId,
+  type Destino,
 } from '../../datos/operaciones'
-import type { Reloj } from '../../datos/reloj'
+import { crearReloj, type Reloj } from '../../datos/reloj'
 import { avisar, confirmar } from '../avisos'
-import { avisoRecuperado, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
+import { avisoRecuperado, borrarBorradorLocal, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
 import {
   campoFecha,
   campoTexto,
@@ -40,7 +43,7 @@ import {
 } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
-import { enlace, ir } from '../rutas'
+import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
 
 // ---------------------------------------------------------------------------
@@ -57,8 +60,21 @@ interface EdicionNueva {
   url: string
 }
 
+/** Identificadores de lo nuevo que se guarde desde el formulario (ver EstadoFormulario.ids). */
+interface IdsNuevos {
+  definicion: Id
+  obra: Id
+  edicion: Id
+}
+
 export interface EstadoFormulario {
   v: 1
+  /**
+   * Para lo nuevo que se guarde desde este formulario (la definición; la obra y la edición, si son nuevas): se dan al
+   * abrirlo y se anotan con lo escrito. Así, si se vuelve a guardar lo mismo (p. ej., tras recargar porque se cortó
+   * la conexión justo después de guardar), se cambia lo que ya se había guardado en vez de repetirlo.
+   */
+  ids: IdsNuevos
   termino: string
   acepcion: string
   obra: string
@@ -96,6 +112,7 @@ export interface EstadoFormulario {
 export function formularioVacio(): EstadoFormulario {
   return {
     v: 1,
+    ids: { definicion: nuevoId(), obra: nuevoId(), edicion: nuevoId() },
     termino: '',
     acepcion: '',
     obra: '',
@@ -161,7 +178,16 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
 function leerBorradorFormulario(claveB: string): EstadoFormulario | null {
   const o = leerBorradorLocal(claveB)
   if (typeof o !== 'object' || o === null || (o as Partial<EstadoFormulario>).v !== 1) return null
-  return { ...formularioVacio(), ...(o as Partial<EstadoFormulario>) } as EstadoFormulario
+  const vacio = formularioVacio()
+  const s = { ...vacio, ...(o as Partial<EstadoFormulario>) } as EstadoFormulario
+  // Si no los trae (lo anotó una versión anterior de la app) o no sirven, identificadores nuevos.
+  const ids = (typeof s.ids === 'object' && s.ids !== null ? s.ids : {}) as Partial<Record<keyof IdsNuevos, unknown>>
+  s.ids = {
+    definicion: idValido(ids.definicion) ? ids.definicion : vacio.ids.definicion,
+    obra: idValido(ids.obra) ? ids.obra : vacio.ids.obra,
+    edicion: idValido(ids.edicion) ? ids.edicion : vacio.ids.edicion,
+  }
+  return s
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +277,7 @@ export function aplicarFormulario(
     try {
       obraId = guardarObraEn(
         e,
-        null,
+        { nuevo: s.ids.obra },
         {
           titulo: s.obra,
           autorId,
@@ -272,8 +298,11 @@ export function aplicarFormulario(
   let edicionId: Id | null = null
   if (obraId) {
     if (s.edicion === 'nueva') {
+      // Con su identificador, salvo que ya se guardara antes con otra obra: entonces es otra edición.
+      const previa = e.ediciones.get(s.ids.edicion)
+      const destino: Destino = previa && previa.obraId !== obraId ? null : { nuevo: s.ids.edicion }
       try {
-        edicionId = guardarEdicionEn(e, null, { obraId, ...s.edicionNueva }, reloj).id
+        edicionId = guardarEdicionEn(e, destino, { obraId, ...s.edicionNueva }, reloj).id
       } catch (err) {
         conCampo(err, { edicion: 'edicionNueva' })
       }
@@ -285,7 +314,7 @@ export function aplicarFormulario(
 
   const def = guardarDefinicionEn(
     e,
-    idDefinicion,
+    idDefinicion ?? { nuevo: s.ids.definicion },
     {
       terminoId: termino.id,
       acepcion: s.acepcion,
@@ -316,6 +345,23 @@ export function aplicarFormulario(
   return def
 }
 
+/**
+ * La definición que guardaría el formulario, si ya está guardada tal cual: se guardó, pero el formulario no llegó a
+ * enterarse (p. ej., se cortó la conexión justo después y se recargó). Se comprueba guardándolo en una copia de los
+ * datos: si no cambia nada, ya estaba. Si no, null.
+ */
+export function yaGuardado(e: Estado, s: EstadoFormulario, idDefinicion: Id | null): Definicion | null {
+  const def = e.definiciones.get(idDefinicion ?? s.ids.definicion)
+  if (!def || def.borradoEn !== null) return null
+  const copia = clonarEstado(e)
+  try {
+    aplicarFormulario(copia, crearReloj(), s, idDefinicion, 'borrador')
+  } catch {
+    return null
+  }
+  return hayCambios(diferencias(e, copia)) ? null : def
+}
+
 // ---------------------------------------------------------------------------
 // Pantalla
 // ---------------------------------------------------------------------------
@@ -339,7 +385,11 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
   if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
-  const recuperado = leerBorradorFormulario(claveBorrador)
+  const leido = leerBorradorFormulario(claveBorrador)
+  // Si lo anotado ya está guardado tal cual (se guardó, pero el formulario no llegó a enterarse), sobra.
+  const yaEstaba = leido ? yaGuardado(repo.estado, leido, idDefinicion) : null
+  if (yaEstaba) borrarBorradorLocal(claveBorrador)
+  const recuperado = yaEstaba ? null : leido
   const s: EstadoFormulario = recuperado ?? inicial
   // Lo escrito se anota en este dispositivo mientras se edita (ver borrador-local.ts).
   const borrador = llevarBorradorLocal(claveBorrador, () => s, recuperado !== null)
@@ -838,9 +888,30 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     )
 
   const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
+  const dondeEsta = (def: Definicion): { ruta: Ruta; documentada: boolean } => {
+    const termino = repo.estado.terminos.get(def.terminoId)
+    const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
+    return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
+  }
+  // Lo recuperado en «Añadir definición» que ya se había guardado antes (y no está igual): se cambia esa misma.
+  const guardadaAntes = !existente && recuperado ? repo.estado.definiciones.get(recuperado.ids.definicion) : undefined
   const aviso = recuperado
-    ? avisoRecuperado(borrador, existente ? 'Se volverá a la versión guardada.' : 'Se borrará lo recuperado y el formulario volverá a empezar.')
-    : ''
+    ? avisoRecuperado(
+        borrador,
+        existente ? 'Se volverá a la versión guardada.' : 'Se borrará lo recuperado y el formulario volverá a empezar.',
+        guardadaAntes && guardadaAntes.borradoEn === null
+          ? h('p', null, 'Ojo: esta definición ya se había guardado antes. Al guardar, se cambia esa misma por lo que ves aquí (no se añade otra).')
+          : '',
+      )
+    : yaEstaba && !existente
+      ? h(
+          'div',
+          { class: 'nota' },
+          h('p', null, 'Lo que estabas escribiendo la última vez ya se había guardado: no hace falta volver a guardarlo.'),
+          h('p', null, h('a', { href: enlace(dondeEsta(yaEstaba).ruta) }, 'Ver la definición')),
+        )
+      : ''
 
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
   const botonBorrador = h('button', { type: 'button', class: 'boton' }, 'Guardar como borrador')
@@ -997,15 +1068,10 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     try {
       const def = await repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, idDefinicion, modo))
       borrador.borrar()
-      const termino = repo.estado.terminos.get(def.terminoId)
-      const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
-      if (documentada && termino) {
-        avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
-        ir({ vista: 'termino', slug: slugDe(termino, repo) })
-      } else {
-        avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
-        ir({ vista: 'borradores' })
-      }
+      const { ruta, documentada } = dondeEsta(def)
+      if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
+      else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
+      ir(ruta)
     } catch (err) {
       if (err instanceof ErrorValidacion) mostrarErrores(err.problemas, modo === 'documentada')
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')

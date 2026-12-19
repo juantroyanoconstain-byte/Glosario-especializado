@@ -93,6 +93,23 @@ export function cortarTrasGuardar(bd: Dexie, cortes: number) {
 }
 
 /**
+ * La primera escritura ('rw') de esa conexión se guarda de verdad, pero «se corta la conexión» justo después y ya
+ * no vuelve hasta recargar: las escrituras siguientes (los reintentos) fallan sin llegar a la base.
+ */
+export function guardarYQuedarseSinConexion(bd: Dexie) {
+  const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+  let primera = true
+  return vi.spyOn(bd, 'transaction').mockImplementation(((modo: unknown, ...resto: unknown[]) => {
+    if (modo !== 'rw') return original(modo, ...resto)
+    if (!primera) return Promise.reject(corte())
+    primera = false
+    return Promise.resolve(original(modo, ...resto)).then(() => {
+      throw corte()
+    })
+  }) as never)
+}
+
+/**
  * La primera escritura ('rw') de esa conexión se guarda de verdad, pero «se corta la conexión» justo después
  * (como en iPhone al volver del segundo plano). Antes del reintento pasa `mientras` (p. ej., en otra pestaña).
  * Los reintentos van normales.

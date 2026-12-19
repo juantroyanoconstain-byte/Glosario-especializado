@@ -3,7 +3,7 @@
  * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, importarFusionando, rellenarDefinicion, simularVersionNueva } from './ayudas'
+import { campo, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
 import { copiaParaEditar } from './sinteticos'
 
 const RECUPERADO = 'Se recuperó lo que estabas escribiendo la última vez.'
@@ -36,7 +36,63 @@ async function salirYVolver(page: Page, ruta: string): Promise<void> {
   await page.goto(ruta)
 }
 
+const CLAVE_NUEVA = 'glosario-espiritual:formulario:nueva'
+
+/**
+ * Guarda una definición documentada, pero el formulario no llega a borrar lo anotado, como si la respuesta se hubiera
+ * perdido justo después de guardar (p. ej., al cortarse la conexión en iPhone). Después se recarga.
+ */
+async function guardarSinEnterarse(page: Page): Promise<void> {
+  await rellenarDefinicion(page, FICTICIA)
+  await page.evaluate((clave) => {
+    const quitar = Storage.prototype.removeItem
+    Storage.prototype.removeItem = function (k: string) {
+      if (k !== clave) quitar.call(this, k)
+    }
+  }, CLAVE_NUEVA)
+  await guardar(page)
+  await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+  await expect(page.locator('.tarjeta')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('.tarjeta')).toHaveCount(1)
+  expect(await page.evaluate((clave) => localStorage.getItem(clave), CLAVE_NUEVA)).not.toBeNull()
+}
+
 test.describe('«Añadir definición»', () => {
+  test('si lo anotado ya se había guardado, no se ofrece otra vez: se dice y se enlaza (sin repetirla)', async ({ page }) => {
+    await guardarSinEnterarse(page)
+    await page.goto('#/nueva')
+    await expect(titulo(page)).toHaveText('Añadir definición')
+    await expect(page.getByText('Lo que estabas escribiendo la última vez ya se había guardado: no hace falta volver a guardarlo.')).toBeVisible()
+    await expect(page.getByText(RECUPERADO)).toHaveCount(0)
+    await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue('')
+    await page.getByRole('link', { name: 'Ver la definición' }).click()
+    await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    // Ya no queda nada anotado: al volver, el formulario está vacío y sin avisos.
+    await page.reload()
+    await page.goto('#/nueva')
+    await expect(titulo(page)).toHaveText('Añadir definición')
+    await expect(page.locator('.nota')).toHaveCount(0)
+  })
+
+  test('si se siguió escribiendo después de guardar sin enterarse, al guardar se cambia esa misma (no se repite)', async ({ page }) => {
+    await guardarSinEnterarse(page)
+    // Lo anotado tiene un cambio posterior (se siguió escribiendo antes de recargar).
+    await page.evaluate((clave) => {
+      const o = JSON.parse(localStorage.getItem(clave) ?? '{}') as Record<string, unknown>
+      localStorage.setItem(clave, JSON.stringify({ ...o, localizacion: 'cap. 2' }))
+    }, CLAVE_NUEVA)
+    await page.goto('#/nueva')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByText('Ojo: esta definición ya se había guardado antes. Al guardar, se cambia esa misma por lo que ves aquí (no se añade otra).')).toBeVisible()
+    await expect(campo(page, 'localizacion').getByRole('textbox')).toHaveValue('cap. 2')
+    await guardar(page)
+    await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await expect(page.locator('.tarjeta')).toContainText('cap. 2')
+  })
+
   test('«Descartar lo recuperado» vacía el formulario, y lo descartado no vuelve', async ({ page }) => {
     await rellenarDefinicion(page, { termino: 'término a medio escribir ficticio', cita: 'Cita ficticia a medias.' })
     await salirYVolver(page, '#/nueva')

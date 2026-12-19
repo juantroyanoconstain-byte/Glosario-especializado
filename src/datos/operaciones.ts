@@ -173,15 +173,58 @@ export function registroEditable<T extends Tabla>(e: Estado, tabla: T, id: Id): 
   return previo
 }
 
-/** Crea (id = null) o modifica un registro dentro de `e`. No toca nada si no hay cambios. */
-function escribir<T extends Tabla>(e: Estado, tabla: T, id: Id | null, campos: Campos<T>, reloj: Reloj): RegistroPorTabla[T] {
+/**
+ * Dónde se escribe: `null`, un registro nuevo; un identificador, ese registro (que tiene que existir); o
+ * `{ nuevo: id }`, un registro nuevo con un identificador dado de antemano (el formulario lo da al abrirse y lo
+ * anota en su borrador local). Si ese ya existe, es que ya se había guardado (p. ej., se cortó la conexión justo
+ * después y no llegó la respuesta): se modifica ese mismo, en vez de crear otro igual.
+ */
+export type Destino = Id | null | { nuevo: Id }
+
+/** El identificador del registro al que va `destino`, si ya lo tiene. */
+function idDe(destino: Destino): Id | null {
+  return destino === null || typeof destino === 'string' ? destino : destino.nuevo
+}
+
+/** Cómo nombrar lo nuevo que se vuelve a guardar (y el pronombre para «restaurarlo»). */
+const LO_NUEVO: Record<Tabla, [string, 'lo' | 'la']> = {
+  terminos: ['El término nuevo', 'lo'],
+  autores: ['El autor nuevo', 'lo'],
+  obras: ['La obra nueva', 'la'],
+  ediciones: ['La edición nueva', 'la'],
+  definiciones: ['Esta definición', 'la'],
+}
+
+/**
+ * Con qué identificador se crea el registro, o null si se modifica uno que ya existe. Lo nuevo que ya se había
+ * guardado y después se mandó a la papelera no se resucita ni se repite: se explica qué hacer. Si se borró
+ * definitivamente (al vaciar la papelera), su identificador ya no se usa: se crea con uno nuevo.
+ */
+function idParaCrear(e: Estado, tabla: Tabla, destino: Destino): Id | null {
+  if (destino === null) return nuevoId()
+  if (typeof destino === 'string') return null
+  const previo = e[tabla].get(destino.nuevo)
+  if (previo && previo.borradoEn !== null) {
+    const [quien, lo] = LO_NUEVO[tabla]
+    throw new ErrorOperacion(
+      `${quien} ya se había guardado, pero después se mandó a la papelera, así que no se ha vuelto a guardar. Si ${lo} quieres, restáura${lo} desde la papelera y vuelve a pulsar «Guardar».`,
+    )
+  }
+  if (previo) return null
+  return e.marcas.has(destino.nuevo) ? nuevoId() : destino.nuevo
+}
+
+/** Crea o modifica un registro dentro de `e` (ver Destino). No toca nada si no hay cambios. */
+function escribir<T extends Tabla>(e: Estado, tabla: T, destino: Destino, campos: Campos<T>, reloj: Reloj): RegistroPorTabla[T] {
   const m = mapa(e, tabla)
-  if (id === null) {
+  const nuevo = idParaCrear(e, tabla, destino)
+  if (nuevo !== null) {
     const ahora = reloj()
-    const r = { id: nuevoId(), creadoEn: ahora, actualizadoEn: ahora, borradoEn: null, ...campos } as RegistroPorTabla[T]
+    const r = { id: nuevo, creadoEn: ahora, actualizadoEn: ahora, borradoEn: null, ...campos } as RegistroPorTabla[T]
     m.set(r.id, r)
     return r
   }
+  const id = idDe(destino)!
   const previo = registroEditable(e, tabla, id)
   if (sinCambios(previo, campos)) return previo
   const r = { ...previo, ...campos, actualizadoEn: reloj(previo.actualizadoEn + 1) } as RegistroPorTabla[T]
@@ -207,41 +250,42 @@ function validar(problemas: Problema[]): void {
   if (problemas.length > 0) throw new ErrorValidacion(problemas)
 }
 
-export function guardarTerminoEn(e: Estado, id: Id | null, entrada: EntradaTermino, reloj: Reloj): RegistroPorTabla['terminos'] {
+export function guardarTerminoEn(e: Estado, destino: Destino, entrada: EntradaTermino, reloj: Reloj): RegistroPorTabla['terminos'] {
   const campos = limpiarTermino(entrada)
   validar(erroresTermino(campos))
-  return escribir(e, 'terminos', id, campos, reloj)
+  return escribir(e, 'terminos', destino, campos, reloj)
 }
 
-export function guardarAutorEn(e: Estado, id: Id | null, entrada: EntradaAutor, reloj: Reloj): RegistroPorTabla['autores'] {
+export function guardarAutorEn(e: Estado, destino: Destino, entrada: EntradaAutor, reloj: Reloj): RegistroPorTabla['autores'] {
   const campos = limpiarAutor(entrada)
   validar(erroresAutor(campos))
-  return escribir(e, 'autores', id, campos, reloj)
+  return escribir(e, 'autores', destino, campos, reloj)
 }
 
-export function guardarObraEn(e: Estado, id: Id | null, entrada: EntradaObra, reloj: Reloj): RegistroPorTabla['obras'] {
+export function guardarObraEn(e: Estado, destino: Destino, entrada: EntradaObra, reloj: Reloj): RegistroPorTabla['obras'] {
   const campos = limpiarObra(entrada)
   validar(erroresObra(campos))
   if (campos.autorId) exigirVivo(e, 'autores', campos.autorId)
   if (campos.promulgadoPorId) exigirVivo(e, 'autores', campos.promulgadoPorId)
-  return escribir(e, 'obras', id, campos, reloj)
+  return escribir(e, 'obras', destino, campos, reloj)
 }
 
-export function guardarEdicionEn(e: Estado, id: Id | null, entrada: EntradaEdicion, reloj: Reloj): RegistroPorTabla['ediciones'] {
+export function guardarEdicionEn(e: Estado, destino: Destino, entrada: EntradaEdicion, reloj: Reloj): RegistroPorTabla['ediciones'] {
   const campos = limpiarEdicion(entrada)
   validar(erroresEdicion(campos))
   exigirVivo(e, 'obras', campos.obraId)
+  const id = idDe(destino)
   if (id !== null) {
     const previa = e.ediciones.get(id)
     if (previa && previa.obraId !== campos.obraId && usada(e, 'ediciones', id).length > 0)
       throw new ErrorOperacion('Esta edición la usan definiciones de su obra: no se puede pasar a otra obra.')
   }
-  return escribir(e, 'ediciones', id, campos, reloj)
+  return escribir(e, 'ediciones', destino, campos, reloj)
 }
 
 export function guardarDefinicionEn(
   e: Estado,
-  id: Id | null,
+  destino: Destino,
   entrada: EntradaDefinicion,
   reloj: Reloj,
 ): RegistroPorTabla['definiciones'] {
@@ -255,7 +299,7 @@ export function guardarDefinicionEn(
     if (e.ediciones.get(campos.edicionId)?.obraId !== campos.obraId)
       throw new ErrorValidacion([{ campo: 'edicion', mensaje: 'La edición tiene que ser de la obra elegida.' }])
   }
-  const registro = escribir(e, 'definiciones', id, campos, reloj)
+  const registro = escribir(e, 'definiciones', destino, campos, reloj)
   if (registro.preferida) {
     const k = clave(registro.acepcion)
     for (const d of vivos(e, 'definiciones')) {
