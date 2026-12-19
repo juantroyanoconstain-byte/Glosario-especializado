@@ -128,6 +128,19 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
   })
 
+  test('sin fecha del texto, pero marcada «Desconocida (a propósito)», sí se guarda como documentada', async ({ page }) => {
+    // Como la fila «sin fecha del texto» de más abajo, pero con la fecha de la obra marcada desconocida a propósito.
+    await rellenarDefinicion(page, { ...FICTICIA, anio: '' })
+    await campo(page, 'fechaObra').getByLabel('Precisión').selectOption({ label: 'Desconocida (a propósito)' })
+    await guardar(page)
+    await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    // Sin ningún año que no se haya escrito: la referencia dice que la fecha es desconocida.
+    await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (fecha desconocida)`)
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
+  })
+
   test('una definición «tomada de» no se puede marcar como verificada', async ({ page }) => {
     await rellenarDefinicion(page, { ...FICTICIA, tomadaDe: 'Libro Ficticio de Citas, p. 7' })
     await page.locator('details[data-seccion="verificacion"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
