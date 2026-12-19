@@ -1220,7 +1220,8 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
 
 .estado-sin-conexion {
   display: flex;
-  align-items: center;
+  /* El punto, a la altura de la primera línea aunque el texto ocupe dos (p. ej., en el teléfono). */
+  align-items: flex-start;
   gap: 0.5rem;
   margin: 0.25rem 0 0.75rem;
   color: var(--suave);
@@ -1231,6 +1232,9 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   flex: none;
   width: 0.7rem;
   height: 0.7rem;
+  /* Centrado en la primera línea: (alto de línea − alto del punto) / 2. La primera, para navegadores sin «lh». */
+  margin-top: 0.39rem;
+  margin-top: calc((1lh - 0.7rem) / 2);
   border-radius: 50%;
   border: 2px solid var(--atencion);
 }
