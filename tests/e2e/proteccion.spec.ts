@@ -408,7 +408,8 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     expect(copia).toContain('guardado antes de borrar')
     await expect(page.locator('.avisos .aviso-exito')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
 
-    // Al recargar, la app sale vacía (los datos se borraron de verdad); lo escrito en el formulario sigue.
+    // Ya hay copia de lo que se ve: «Recargar» recarga sin preguntar. La app sale vacía (los datos se borraron de
+    // verdad); lo escrito en el formulario sigue.
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue(cita)
     await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
@@ -448,6 +449,37 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     const [envio] = await compartidos(page)
     expect(envio!.dentroDelClic).toBe(true)
     expect(envio!.texto).toContain('guardado antes de borrar')
+  })
+
+  test('«Recargar» pregunta antes si aún no se ha hecho una copia de lo que se ve, y deja hacerla en el mismo diálogo', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    // Una copia de antes de que desaparecieran los datos no cuenta: el aviso pide hacerla ahora.
+    await descargarCopia(page)
+    const aviso = await borrarDatosDelSitio(page)
+    await page.evaluate(() => ((window as unknown as { sinRecargar: boolean }).sinRecargar = true))
+    const sinRecargar = () => page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)
+
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
+    await expect(dialogo).toContainText('Si recargas sin guardar antes una copia, lo que ves se perderá')
+    await expect(dialogo.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar', 'Cancelar'])
+    await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialogo).toHaveCount(0)
+    expect(await sinRecargar()).toBe(true)
+    await expect(aviso).toBeVisible()
+
+    // Otra vez: la copia se envía desde el propio diálogo (el mensaje sale en él) y después se recarga.
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    await dialogo.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect(dialogo.locator('.aviso-exito')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\./)
+    const [envio] = await compartidos(page)
+    expect(envio!.texto).toContain('guardado antes de borrar')
+    expect(await sinRecargar()).toBe(true)
+    await Promise.all([page.waitForEvent('load'), dialogo.getByRole('button', { name: 'Recargar' }).click()])
+    expect(await sinRecargar()).toBe(false)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
   })
 })
 

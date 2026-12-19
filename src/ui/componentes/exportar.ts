@@ -35,12 +35,28 @@ export function descargar(texto: string, nombre: string, tipo = 'application/jso
 const RECORDATORIO_CONFIANZA = 'Guárdala en un lugar de confianza (no va cifrada).'
 
 /**
+ * Si los datos del navegador desaparecieron, una copia ya no se puede anotar en ellos: se recuerda aquí, solo en
+ * memoria (hasta recargar), el último cambio de los datos que llevaba la última copia hecha así.
+ */
+const copiasSinDatosGuardados = new WeakMap<Repositorio, number>()
+
+/**
+ * ¿Se ha hecho ya, después de que desaparecieran los datos del navegador, una copia con todo lo que se ve? (Se
+ * descargó o se envió bien.) Mientras no, recargar perdería lo que se ve.
+ */
+export function hayCopiaDeLoQueSeVe(repo: Repositorio): boolean {
+  return copiasSinDatosGuardados.get(repo) === repo.ultimoCambio
+}
+
+/**
  * Anota la copia ya hecha y lo dice; si no se puede anotar, explica qué pasa con esa copia. `marca` es el último
  * cambio de los datos con que se hizo el archivo (`repo.ultimoCambio`).
  */
 async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, hecho: string): Promise<void> {
-  // Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota.
+  // Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota
+  // en ellos, solo se recuerda en memoria.
   if (repo.incidencia === 'datos-desaparecidos') {
+    copiasSinDatosGuardados.set(repo, marca)
     avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
     return
   }

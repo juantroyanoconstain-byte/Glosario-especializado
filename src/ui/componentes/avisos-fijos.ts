@@ -3,7 +3,7 @@
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
  *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
- *   si el navegador lo permite, «Enviar o guardar en Archivos»);
+ *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho;
  * - «Hay una versión nueva — Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
@@ -16,11 +16,11 @@ import { avisoDesplegado, guardarPlegado, leerPlegado } from '../../pwa/aviso-in
 import { estadoPwa, suscribirPwa, type EstadoPwa } from '../../pwa/estado'
 import { instalar } from '../../pwa/instalacion'
 import { pedirActualizacion } from '../../pwa/registro'
-import { avisar } from '../avisos'
+import { avisar, confirmar } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
-import { botonesCopia, type BotonesCopia } from './exportar'
+import { botonesCopia, hayCopiaDeLoQueSeVe, type BotonesCopia } from './exportar'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
@@ -74,6 +74,28 @@ export interface AvisosFijos {
   refrescar(): void
 }
 
+/**
+ * «Recargar» cuando los datos del navegador desaparecieron: lo que se ve puede ser lo único que queda. Si desde
+ * entonces no se ha descargado ni enviado una copia de todo ello, pregunta antes y deja hacerla en el mismo diálogo.
+ */
+async function recargarConDatosBorrados(repo: Repositorio): Promise<void> {
+  if (!hayCopiaDeLoQueSeVe(repo)) {
+    const ok = await confirmar({
+      titulo: '¿Recargar sin guardar una copia?',
+      texto: h(
+        'div',
+        null,
+        h('p', null, 'Si recargas sin guardar antes una copia, lo que ves se perderá: ya no está guardado en este navegador. Puedes hacerla aquí mismo:'),
+        botonesCopia(repo, { ayuda: true }).el,
+      ),
+      aceptar: 'Recargar',
+      peligro: true,
+    })
+    if (!ok) return
+  }
+  location.reload()
+}
+
 /** Si el foco estaba en una zona que se vacía, pasa al título de la pantalla para no perderse. */
 function vaciarSinPerderFoco(zona: HTMLElement): void {
   const teniaFoco = zona.contains(document.activeElement)
@@ -102,7 +124,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       return
     }
     // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
-    const recargar = (clase: string) => h('button', { type: 'button', class: clase, onclick: () => location.reload() }, 'Recargar')
+    const recargar = (clase: string, alPulsar = () => location.reload()) => h('button', { type: 'button', class: clase, onclick: alPulsar }, 'Recargar')
     // Puede recibir el foco: si algo falla por esto, el aviso de error lo lleva aquí (ver avisar()).
     const atributos = { class: 'aviso-fijo aviso-incidencia', role: 'alert', tabindex: '-1', 'data-foco': '' }
     pintarSinPerderFoco(zonaIncidencia, () =>
@@ -116,7 +138,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
               // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
               botonesCopia(repo, { ayuda: true }).el,
-              h('div', { class: 'acciones' }, recargar('boton')),
+              h('div', { class: 'acciones' }, recargar('boton', () => void recargarConDatosBorrados(repo))),
             )
           : h('div', atributos, h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA), recargar('boton primario')),
       ),
