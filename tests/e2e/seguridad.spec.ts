@@ -28,6 +28,9 @@ test.describe('Criterio 9: seguridad', () => {
     await rellenarDefinicion(page, { ...FICTICIA, url: 'javascript:alert(1)' })
     await guardar(page)
     await expect(campo(page, 'url').locator('.error-campo')).toHaveText('La URL debe empezar por http:// o https://.')
+    // No es que falte un dato: el resumen no lo dice, ni aconseja «Guardar como borrador» (también se rechazaría).
+    await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
+    await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
     await expect(page).toHaveURL(/#\/nueva$/)
     await page.goto('#/')
     await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0)

@@ -3,6 +3,10 @@ import { campo, crearDocumentada, FICTICIA, guardar, guardarComoBorrador, rellen
 
 /** El título del resumen de errores cuando, al pulsar «Guardar», faltan datos. */
 const NO_SE_GUARDO = 'No se guardó: faltan datos para que esté documentada'
+/** Lo que el resumen aconseja entonces: como borrador, sí se guardaría. */
+const CONSEJO_BORRADOR = 'Si aún no los tienes, usa «Guardar como borrador»: quedará en Borradores, sin salir en la ficha.'
+/** El título cuando lo que impide guardar impide también guardarla como borrador (p. ej., sin término). */
+const REVISA = 'No se guardó: revisa estos datos'
 
 /**
  * Los mensajes exactos de lo que falta (los de faltantes, en src/dominio/validacion.ts). El del término es otro: sin
@@ -52,6 +56,8 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
     await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
     await expect(page.locator('.resumen-errores')).toContainText('faltan datos para que esté documentada')
+    // Como lo que falta es un dato, aconseja guardarla como borrador.
+    await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
     await expect(page).toHaveURL(/#\/nueva$/)
     // Nada se guardó.
     await page.goto('#/')
@@ -157,17 +163,23 @@ test.describe('Criterio 1: validación', () => {
     await campo(page, 'cotejadaCon').getByRole('textbox').fill('Edición ficticia')
     await guardar(page)
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
+    // No es que falten datos: el resumen no lo dice, ni aconseja «Guardar como borrador», que también se rechaza.
+    await expect(page.locator('.resumen-errores h2')).toHaveText(REVISA)
+    await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
+    await expect(page.locator('.resumen-errores')).toBeFocused()
     await expect(page).toHaveURL(/#\/nueva$/)
-    // Como borrador tampoco: es un error que impide guardar.
+    // Como borrador tampoco: es un error que impide guardar. El foco pasa antes al botón y vuelve al resumen cuando el
+    // intento como borrador termina y enseña sus errores: así, lo que se mira después es seguro de ese intento y no lo
+    // que dejó «Guardar» (el texto del resumen es el mismo).
+    const botonBorrador = page.getByRole('button', { name: 'Guardar como borrador' })
+    await botonBorrador.focus()
+    await expect(botonBorrador).toBeFocused()
     await guardarComoBorrador(page)
+    await expect(page.locator('.resumen-errores')).toBeFocused()
     await expect(page).toHaveURL(/#\/nueva$/)
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toBeVisible()
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
-    // El resumen es el del intento como borrador, no el que dejó «Guardar».
-    await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
-    // Ese resumen sale cuando el intento como borrador ya terminó. Por eso se mira aquí otra vez el error junto a «Tomada
-    // de»: así es seguro el de ese intento (justo después del clic aún podía verse el que dejó «Guardar»).
-    await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
+    await expect(page.locator('.resumen-errores h2')).toHaveText(REVISA)
     // Y no se guardó nada, ni siquiera como borrador.
     await noSeGuardo(page, FICTICIA.termino)
   })
@@ -274,6 +286,11 @@ interface CasoFaltante {
   cuadro: (campo: Locator) => Locator
   /** El término de la definición (si no, el de FICTICIA). */
   termino?: string
+  /**
+   * Si tampoco se puede guardar como borrador (sin término): el resumen no dice que falten datos para que esté
+   * documentada (dice REVISA) ni aconseja «Guardar como borrador».
+   */
+  niComoBorrador?: boolean
   /** Los borradores que ya había: los que se guardaron para registrar la obra. */
   previos?: number
 }
@@ -287,6 +304,7 @@ const CASOS: CasoFaltante[] = [
     campo: (page) => campo(page, 'termino'),
     cuadro: cuadroDeTexto,
     termino: '',
+    niComoBorrador: true,
   },
   {
     falta: 'sin obra',
@@ -473,9 +491,12 @@ test.describe('Criterio 1: si falta un dato obligatorio, no se guarda nada y el 
       // Ni un mensaje de error más en la página, tampoco donde no se marca aria-invalid (el recuadro de la edición
       // nueva tiene su propio mensaje de error).
       await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
-      // Arriba, el resumen: no se guardó, y solo falta ese dato.
-      await expect(page.locator('.resumen-errores h2')).toHaveText(NO_SE_GUARDO)
+      // Arriba, el resumen: no se guardó, y solo falta ese dato. Si como borrador sí se guardaría, lo aconseja; sin
+      // término no se puede, y no lo aconseja.
+      await expect(page.locator('.resumen-errores h2')).toHaveText(c.niComoBorrador ? REVISA : NO_SE_GUARDO)
       await expect(page.locator('.resumen-errores li')).toHaveText([c.mensaje])
+      if (c.niComoBorrador) await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
+      else await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
       await expect(page).toHaveURL(/#\/nueva$/)
       await noSeGuardo(page, c.termino ?? FICTICIA.termino, c.previos)
     })
