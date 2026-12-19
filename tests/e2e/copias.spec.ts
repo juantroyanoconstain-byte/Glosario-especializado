@@ -63,6 +63,9 @@ async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
 
 const AVISO_REPARACION = 'Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'
 
+/** El mensaje breve si la fusión termina fuera de Ajustes: dice dónde se verá el informe y hasta cuándo. */
+const TERMINADA_FUERA = 'Copia fusionada con tus datos. Verás el informe al volver a Ajustes, si la app no se cierra ni se recarga antes.'
+
 /** Una copia con un término ficticio y sus propios identificadores (no choca con las de copiaConTerminos). */
 function copiaAparte(nombre: string, prefijo: string): string {
   return copiaConTerminos([nombre]).replaceAll('prueba-', `${prefijo}-`)
@@ -231,15 +234,15 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).not.toHaveAttribute('aria-busy', 'true')
     await expect(page.locator('input[type="file"]')).toBeEnabled()
     await expect(page.locator('.avisos')).toContainText('Copia fusionada con tus datos.')
-    await expect(page.locator('.avisos')).not.toContainText('El informe está en Ajustes')
+    await expect(page.locator('.avisos')).not.toContainText('Verás el informe')
   })
 
   test('si termina mientras se está en otra pantalla, lo dice y su informe espera en Ajustes', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await page.goto('#/')
     await soltarBase(page)
-    // El mensaje breve dice dónde está el informe…
-    await expect(page.locator('.avisos .aviso-exito p')).toHaveText('Copia fusionada con tus datos. El informe está en Ajustes.')
+    // El mensaje breve dice dónde se verá el informe (y hasta cuándo: solo está en la memoria de la página)…
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
     // …y allí está, con su aviso de reparación.
     await page.goto('#/ajustes')
     const zona = page.locator('.zona-importacion')
@@ -250,6 +253,18 @@ test.describe('Criterio 7 (parte): copias', () => {
     await page.goto('#/')
     await page.goto('#/ajustes')
     await expect(zona).toBeEmpty()
+  })
+
+  test('si se recarga antes de volver a Ajustes, el informe ya no está (el mensaje lo advertía), pero la importación sí', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await soltarBase(page)
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
+    await page.reload()
+    await page.goto('#/ajustes')
+    // Se puede deshacer, pero su informe solo estaba en la memoria de la página.
+    await expect(page.locator('.zona-deshacer')).toContainText('Última importación: «obra-en-papelera.json», con «Fusionar»')
+    await expect(page.locator('.zona-importacion')).toBeEmpty()
   })
 
   test('si falla mientras se está en otra pantalla, no pasa en silencio: lo dice, y en Ajustes se ve por qué', async ({ page }) => {

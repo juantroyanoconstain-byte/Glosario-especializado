@@ -118,7 +118,10 @@ type ResultadoImportacion = { informe: InformeImportacion } | { error: string }
 interface Importaciones {
   /** La copia que se está importando, si hay una importación en curso. */
   enCurso: CopiaElegida | null
-  /** El resultado de la última, si terminó sin ninguna pantalla de Ajustes abierta: se ve al volver. */
+  /**
+   * El resultado de la última, si terminó sin ninguna pantalla de Ajustes abierta: se ve al volver. Solo está en la
+   * memoria de la página: si antes se recarga o se cierra la app, ya no está (el mensaje breve del final lo dice).
+   */
   sinVer: ResultadoImportacion | null
   /** Enseña el resultado en la pantalla de Ajustes abierta (null si no hay ninguna). */
   pantalla: ((r: ResultadoImportacion) => void) | null
@@ -144,8 +147,9 @@ function importacionesDe(repo: Repositorio): Importaciones {
 
 /**
  * El mensaje breve del final de una importación. Con Ajustes abierto, un error sale allí, en su sitio. Si no, se dice
- * cómo fue (un error, tampoco en silencio) y dónde está el informe. Ese error llega mientras se hace otra cosa (quizá
- * escribir en un formulario): no se lleva el foco.
+ * cómo fue (un error, tampoco en silencio) y dónde se verá el informe: al volver a Ajustes, si antes no se recarga ni
+ * se cierra la app (solo está en la memoria de la página; ver `sinVer`). Ese error llega mientras se hace otra cosa
+ * (quizá escribir en un formulario): no se lleva el foco.
  */
 function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void {
   if ('error' in r) {
@@ -157,7 +161,7 @@ function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void
     return
   }
   const hecho = r.informe.modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.'
-  avisar(enAjustes ? hecho : `${hecho} El informe está en Ajustes.`, 'exito')
+  avisar(enAjustes ? hecho : `${hecho} Verás el informe al volver a Ajustes, si la app no se cierra ni se recarga antes.`, 'exito')
 }
 
 /** Empieza a importar, fuera de la pantalla (ver `importaciones`). */
