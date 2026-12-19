@@ -175,12 +175,16 @@ export async function vaciarPapelera(page: Page): Promise<void> {
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()
 }
 
-/** Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela o falla. */
+/**
+ * Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela, falla o se queda
+ * esperando (el menú de compartir sigue abierto) hasta que la prueba llama a terminarShare.
+ */
 export async function simularCompartir(page: Page, opciones: { aceptaJson: boolean }): Promise<void> {
   await page.addInitScript(({ aceptaJson }) => {
     const w = window as unknown as {
       compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[]
-      respuestaShare: 'ok' | 'cancelar' | 'fallar'
+      respuestaShare: 'ok' | 'cancelar' | 'fallar' | 'esperar'
+      terminarShare?: () => void
     }
     w.compartidos = []
     w.respuestaShare = 'ok'
@@ -195,6 +199,7 @@ export async function simularCompartir(page: Page, opciones: { aceptaJson: boole
         const dentroDelClic = window.event?.type === 'click'
         const f = d.files![0]!
         w.compartidos.push({ nombre: f.name, tipo: f.type, texto: await f.text(), dentroDelClic })
+        if (w.respuestaShare === 'esperar') await new Promise<void>((terminar) => (w.terminarShare = terminar))
         if (w.respuestaShare === 'cancelar') throw new DOMException('Cancelado', 'AbortError')
         if (w.respuestaShare === 'fallar') throw new DOMException('No permitido', 'NotAllowedError')
       },
@@ -203,8 +208,11 @@ export async function simularCompartir(page: Page, opciones: { aceptaJson: boole
 }
 
 /** Lo que hará el próximo `share` simulado (ver simularCompartir). */
-export const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar') =>
+export const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar' | 'esperar') =>
   page.evaluate((x) => ((window as unknown as { respuestaShare: string }).respuestaShare = x), r)
+
+/** Termina bien el `share` simulado que estaba esperando (como si se eligiera «Guardar en Archivos»). */
+export const terminarShare = (page: Page) => page.evaluate(() => (window as unknown as { terminarShare: () => void }).terminarShare())
 
 /** Los archivos que recibió el `share` simulado, con su texto y si se llamó dentro del toque. */
 export const compartidos = (page: Page) =>

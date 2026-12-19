@@ -22,6 +22,7 @@ import {
   simularCompartir,
   simularVersionNueva,
   sinFecha,
+  terminarShare,
 } from './ayudas'
 
 async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
@@ -253,6 +254,42 @@ test.describe('Enviar o guardar en Archivos (Web Share)', () => {
     }
     const copia = JSON.parse(envios[2]!.texto)
     expect(copia).toMatchObject({ formato: 'glosario-espiritual', recuentos: { definiciones: 1 } })
+  })
+
+  test('si con el menú de compartir abierto se guarda un cambio (aquí, en otra pestaña), la copia no cuenta como hecha', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    await expect(page.locator('.ultima-copia')).toHaveText('Aún no has hecho ninguna copia de tus datos.')
+    await respuestaShare(page, 'esperar')
+    await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect.poll(async () => (await compartidos(page)).length).toBe(1)
+
+    // Con el menú abierto, se guarda un término en otra pestaña, y esta se pone al día (también el archivo que
+    // tenía preparado para la próxima vez).
+    const otra = await page.context().newPage()
+    await crearDocumentada(otra, { termino: 'cambio durante el envío', obra: 'Segundo Tratado Inventado' })
+    await expect(page.locator('.recuentos')).toContainText('2 términos')
+    await otra.close()
+
+    // Se termina el envío: el archivo no lleva ese cambio, así que no cuenta como copia.
+    await terminarShare(page)
+    await expect(page.locator('.avisos .aviso-error')).toContainText(
+      /^Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\. Pero mientras se hacía se guardaron cambios \(aquí o en otra pestaña o ventana\) que no van en esta copia: haz otra\./,
+    )
+    await expect(page.locator('.ultima-copia')).toHaveText('Aún no has hecho ninguna copia de tus datos.')
+    const [envio] = await compartidos(page)
+    expect(envio!.texto).not.toContain('cambio durante el envío')
+    expect(JSON.parse(envio!.texto).recuentos.definiciones).toBe(1)
+
+    // Otra copia, ya con el cambio, sí cuenta.
+    await respuestaShare(page, 'ok')
+    await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect(page.locator('.avisos .aviso-exito')).toContainText('Copia enviada o guardada')
+    await expect(page.locator('.ultima-copia')).toContainText('Última copia:')
+    await expect(page.locator('.ultima-copia')).toContainText('No hay cambios desde entonces.')
+    const segundo = (await compartidos(page))[1]!
+    expect(segundo.texto).toContain('cambio durante el envío')
   })
 
   test('si el navegador no acepta .json, envía la copia como .txt (con los datos de ese momento, y se puede importar)', async ({ page }) => {
