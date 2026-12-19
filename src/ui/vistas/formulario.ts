@@ -11,6 +11,7 @@ import {
   type EstadoVerificacion,
   type Id,
   type Obra,
+  type Tabla,
   type Termino,
 } from '../../dominio/tipos'
 import { faltantes, type Problema } from '../../dominio/validacion'
@@ -67,12 +68,16 @@ interface IdsNuevos {
   edicion: Id
 }
 
+/** La tabla de lo que lleva cada identificador de IdsNuevos. */
+const TABLA_DE: Record<keyof IdsNuevos, Tabla> = { definicion: 'definiciones', obra: 'obras', edicion: 'ediciones' }
+
 export interface EstadoFormulario {
   v: 1
   /**
    * Para lo nuevo que se guarde desde este formulario (la definición; la obra y la edición, si son nuevas): se dan al
    * abrirlo y se anotan con lo escrito. Así, si se vuelve a guardar lo mismo (p. ej., tras recargar porque se cortó
-   * la conexión justo después de guardar), se cambia lo que ya se había guardado en vez de repetirlo.
+   * la conexión justo después de guardar), se cambia lo que ya se había guardado en vez de repetirlo. Al recuperar lo
+   * anotado, solo se conservan los que ya se usaron al guardar (ver formularioRecuperado).
    */
   ids: IdsNuevos
   termino: string
@@ -174,19 +179,25 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
   }
 }
 
-/** El borrador local de este formulario (ver borrador-local.ts), si lo hay y tiene la forma esperada. */
-function leerBorradorFormulario(claveB: string): EstadoFormulario | null {
-  const o = leerBorradorLocal(claveB)
-  if (typeof o !== 'object' || o === null || (o as Partial<EstadoFormulario>).v !== 1) return null
+/**
+ * Lo anotado en el borrador local de este formulario (ver borrador-local.ts), si tiene la forma esperada, para seguir
+ * con ello sobre los datos `e`. De sus identificadores (ver EstadoFormulario.ids) se conserva cada uno solo si ya se
+ * guardó algo con él (está en los datos, aunque sea en la papelera, o se borró definitivamente): el guardado sí llegó,
+ * aunque el formulario no se enterara, y volver a guardar cambia eso mismo. Si no, se dan otros: lo anotado es de
+ * este dispositivo, no de esta pestaña, y puede seguir abierto en otra pestaña o ventana; cada una guarda lo suyo, sin
+ * cambiar lo que guarde la otra. (Tampoco sirven si no los trae, porque lo anotó una versión anterior de la app.)
+ */
+export function formularioRecuperado(leido: unknown, e: Estado): EstadoFormulario | null {
+  if (typeof leido !== 'object' || leido === null || (leido as Partial<EstadoFormulario>).v !== 1) return null
   const vacio = formularioVacio()
-  const s = { ...vacio, ...(o as Partial<EstadoFormulario>) } as EstadoFormulario
-  // Si no los trae (lo anotó una versión anterior de la app) o no sirven, identificadores nuevos.
-  const ids = (typeof s.ids === 'object' && s.ids !== null ? s.ids : {}) as Partial<Record<keyof IdsNuevos, unknown>>
-  s.ids = {
-    definicion: idValido(ids.definicion) ? ids.definicion : vacio.ids.definicion,
-    obra: idValido(ids.obra) ? ids.obra : vacio.ids.obra,
-    edicion: idValido(ids.edicion) ? ids.edicion : vacio.ids.edicion,
+  const s = { ...vacio, ...(leido as Partial<EstadoFormulario>) } as EstadoFormulario
+  const anotados = (typeof s.ids === 'object' && s.ids !== null ? s.ids : {}) as Partial<Record<keyof IdsNuevos, unknown>>
+  const ids = vacio.ids
+  for (const k of Object.keys(ids) as (keyof IdsNuevos)[]) {
+    const id = anotados[k]
+    if (idValido(id) && (e[TABLA_DE[k]].has(id) || e.marcas.has(id))) ids[k] = id
   }
+  s.ids = ids
   return s
 }
 
@@ -385,7 +396,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
   if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
-  const leido = leerBorradorFormulario(claveBorrador)
+  const leido = formularioRecuperado(leerBorradorLocal(claveBorrador), repo.estado)
   // Si lo anotado ya está guardado tal cual (se guardó, pero el formulario no llegó a enterarse), sobra.
   const yaEstaba = leido ? yaGuardado(repo.estado, leido, idDefinicion) : null
   if (yaEstaba) borrarBorradorLocal(claveBorrador)

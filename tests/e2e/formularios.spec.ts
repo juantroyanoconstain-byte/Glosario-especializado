@@ -1,7 +1,8 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
  * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo; volver a guardar lo recuperado no repite
- * nada; y los tipos nuevos que se escriben en «Editar…» entran en su lista. Los datos son ficticios.
+ * nada (ni sustituye lo que se guardó en otra pestaña); y los tipos nuevos que se escriben en «Editar…» entran en su
+ * lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { campo, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
@@ -97,6 +98,31 @@ test.describe('«Añadir definición»', () => {
     await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(page.locator('.tarjeta')).toContainText('cap. 2')
+  })
+
+  test('en dos pestañas: si una recupera lo que se escribe en la otra, cada una guarda su definición (ninguna sustituye a la otra)', async ({ page }) => {
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'término escrito primero ficticio', cita: 'Cita inventada escrita primero.' })
+    await expect.poll(() => page.evaluate((clave) => localStorage.getItem(clave), CLAVE_NUEVA)).not.toBeNull()
+
+    // Otra pestaña abre «Añadir» y recupera lo de la primera (el borrador es del dispositivo); lo cambia por otra
+    // definición y la guarda.
+    const otra = await otraPestana(page)
+    await abrir(otra, '#/nueva', 'Añadir definición')
+    await expect(otra.getByText(RECUPERADO)).toBeVisible()
+    await expect(campo(otra, 'cita').getByRole('textbox')).toHaveValue('Cita inventada escrita primero.')
+    await campo(otra, 'termino').getByRole('combobox').fill('término escrito después ficticio')
+    await campo(otra, 'cita').getByRole('textbox').fill('Cita inventada escrita después.')
+    await guardar(otra)
+    await expect(otra).toHaveURL(/#\/termino\/termino-escrito-despues-ficticio$/)
+    await expect(otra.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada escrita después.»')
+
+    // La primera, ya al día, guarda la suya: quedan las dos.
+    await expect(page.locator('.avisos')).toContainText('Los datos cambiaron en otra pestaña o ventana.')
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\/termino-escrito-primero-ficticio$/)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada escrita primero.»')
+    await page.goto('#/termino/termino-escrito-despues-ficticio')
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada escrita después.»')
   })
 
   test('«Descartar lo recuperado» vacía el formulario, y lo descartado no vuelve', async ({ page }) => {
