@@ -154,6 +154,11 @@ async function escribirPagina(page: Page, pagina: string): Promise<void> {
   await campo(page, 'pagina').getByRole('textbox').fill(pagina)
 }
 
+/** Un campo de la edición nueva (con su etiqueta, su cuadro y su mensaje de error), por su etiqueta. */
+function campoDeLaEdicion(page: Page, etiqueta: string): Locator {
+  return campo(page, 'edicionNueva').locator('.campo', { has: page.getByLabel(etiqueta, { exact: true }) })
+}
+
 /**
  * Registra una obra (y, si se indica, una edición suya) guardando como borrador una definición de otro término. De
  * la obra, lo que no se indique queda vacío.
@@ -272,6 +277,30 @@ const CASOS: CasoFaltante[] = [
     },
     mensaje: FALTA.fechaConsulta,
     campo: (page) => campo(page, 'fechaConsulta'),
+    cuadro: cuadroDeTexto,
+  },
+  {
+    falta: 'con una edición nueva sin editorial (y sin URL)',
+    junto: 'Editorial',
+    rellenar: async (page) => {
+      await rellenarDefinicion(page, { ...FICTICIA, url: '' })
+      await edicionNueva(page, { traductor: EDICION.traductor, anio: EDICION.anio })
+      await escribirPagina(page, PAGINA)
+    },
+    mensaje: FALTA.edicion,
+    campo: (page) => campoDeLaEdicion(page, 'Editorial'),
+    cuadro: cuadroDeTexto,
+  },
+  {
+    falta: 'con una edición nueva sin año (y sin URL)',
+    junto: 'Año de la edición',
+    rellenar: async (page) => {
+      await rellenarDefinicion(page, { ...FICTICIA, url: '' })
+      await edicionNueva(page, { editorial: EDICION.editorial })
+      await escribirPagina(page, PAGINA)
+    },
+    mensaje: FALTA.edicion,
+    campo: (page) => campoDeLaEdicion(page, 'Año de la edición'),
     cuadro: cuadroDeTexto,
   },
   {

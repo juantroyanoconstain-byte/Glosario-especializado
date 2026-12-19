@@ -1184,6 +1184,11 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       let destino = p.campo as string
       if (r.tipo === 'nueva' && p.campo === 'fecha') destino = 'fechaObra'
       if (r.tipo === 'existente' && (p.campo === 'autor' || p.campo === 'tipoDocumento')) destino = 'obra'
+      // A la edición nueva le falta la editorial o el año: el error va junto al primero de los dos que esté vacío.
+      if (p.campo === 'edicion' && s.edicion === 'nueva') {
+        if (!limpiar(s.edicionNueva.editorial)) destino = 'edicion-editorial'
+        else if (!limpiar(s.edicionNueva.anio)) destino = 'edicion-anio'
+      }
       const c = campos.get(destino) ?? campos.get(ENFOQUE[p.campo] ?? '') ?? campos.get('obra')
       c?.mostrarError(p.mensaje)
       c?.envoltorio.closest('details')?.setAttribute('open', '')
