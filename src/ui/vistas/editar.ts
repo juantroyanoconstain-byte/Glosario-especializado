@@ -22,15 +22,6 @@ function autorPorNombre(e: Estado, nombre: string) {
   return k ? vivos(e, 'autores').find((a) => clave(a.nombre) === k) : undefined
 }
 
-/** Añade a las listas editables los tipos nuevos que se hayan escrito. */
-async function anadirALista(repo: Repositorio, lista: 'tiposAutor' | 'tiposDocumento', valores: string[]): Promise<void> {
-  const actual = repo.listas
-  const conocidos = new Set(actual[lista].map(clave))
-  const nuevos = valores.map(limpiar).filter((v) => v && !conocidos.has(clave(v)))
-  if (nuevos.length === 0) return
-  await repo.guardarListas({ ...actual, [lista]: [...actual[lista], ...nuevos] })
-}
-
 interface Formulario {
   campos: Map<string, Campo>
   guardar: () => Promise<void>
@@ -192,8 +183,8 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
     contenido: [campos.get('nombre')!.envoltorio, campos.get('clase')!.envoltorio, tipos, campos.get('otroTipo')!.envoltorio, campos.get('notaFechas')!.envoltorio],
     guardar: async () => {
       const tiposFinal = limpiar(s.otroTipo) ? [...s.tipos, s.otroTipo] : s.tipos
-      await repo.guardar('autores', id, { nombre: s.nombre, clase: s.clase, tipos: tiposFinal, notaFechas: s.notaFechas })
-      if (limpiar(s.otroTipo)) await anadirALista(repo, 'tiposAutor', [s.otroTipo])
+      // El tipo nuevo se añade a la lista en la misma operación (con la lista al día, por si cambió en otra pestaña).
+      await repo.guardar('autores', id, { nombre: s.nombre, clase: s.clase, tipos: tiposFinal, notaFechas: s.notaFechas }, { tiposAutor: [s.otroTipo] })
     },
     borrar: () => mandarAPapelera(repo, 'autores', id, '¿Mandar este autor a la papelera?', `Se mandará «${a.nombre}» a la papelera.`, () => ir({ vista: 'inicio' })),
   })
@@ -280,8 +271,8 @@ function editarObra(repo: Repositorio, id: Id): Vista {
           },
           reloj,
         )
-      })
-      if (limpiar(s.tipoDocumento)) await anadirALista(repo, 'tiposDocumento', [s.tipoDocumento])
+        // El tipo de documento se añade a la lista en la misma operación.
+      }, { tiposDocumento: [s.tipoDocumento] })
     },
     borrar: () => mandarAPapelera(repo, 'obras', id, '¿Mandar esta obra a la papelera?', `Se mandará «${o.titulo}» a la papelera (con sus ediciones sin usar).`, () => ir({ vista: 'inicio' })),
   })

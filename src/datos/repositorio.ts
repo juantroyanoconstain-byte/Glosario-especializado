@@ -1,4 +1,4 @@
-import { clave } from '../dominio/normalizar'
+import { clave, limpiar } from '../dominio/normalizar'
 import { LISTAS_POR_DEFECTO, TABLAS, type Id, type Listas, type Registro, type RegistroPorTabla, type Tabla } from '../dominio/tipos'
 import type { Fuentes } from '../dominio/validacion'
 import { abrirBaseDatos } from './apertura'
@@ -85,6 +85,12 @@ export interface InformeRestauracion {
   avisos: string[]
   /** false si los datos ya eran iguales a los de la instantánea. */
   cambios: boolean
+}
+
+/** Tipos que añadir a las listas editables (los que ya están no se repiten). */
+export interface TiposNuevos {
+  tiposAutor?: string[]
+  tiposDocumento?: string[]
 }
 
 function unionTextos(a: string[], b: string[]): string[] {
@@ -438,21 +444,42 @@ export class Repositorio {
    * Cambio libre y atómico: `fn` recibe una copia del estado para modificarla (con las funciones `...En`
    * de operaciones) y todo se guarda junto. Si `fn` lanza un error, no se guarda nada.
    */
-  modificar<R>(fn: (borrador: Estado, reloj: Reloj) => R): Promise<R> {
+  modificar<R>(fn: (borrador: Estado, reloj: Reloj) => R, anadir: TiposNuevos = {}): Promise<R> {
     return this.#encolar(async () => {
       const borrador = clonarEstado(this.#estado)
       const resultado = fn(borrador, this.#reloj)
-      await this.#confirmar(borrador)
+      await this.#confirmar(borrador, this.#listasConTipos(anadir))
       return resultado
     })
   }
 
-  guardar<T extends Tabla>(tabla: T, id: Id | null, entrada: Campos<T>): Promise<RegistroPorTabla[T]> {
+  /** Crea (id = null) o modifica un registro. Con `anadir`, a la vez añade esos tipos nuevos a las listas. */
+  guardar<T extends Tabla>(tabla: T, id: Id | null, entrada: Campos<T>, anadir: TiposNuevos = {}): Promise<RegistroPorTabla[T]> {
     return this.#encolar(async () => {
       const { nuevo, registro } = guardar(this.#estado, tabla, id, entrada, this.#reloj)
-      await this.#confirmar(nuevo)
+      await this.#confirmar(nuevo, this.#listasConTipos(anadir))
       return registro
     })
+  }
+
+  /**
+   * Los ajustes que añaden a las listas de tipos los que aún no están (sin repetir, sin distinguir mayúsculas ni
+   * tildes). Se calcula dentro de la cola, con las listas al día: así no se pierde un tipo añadido en otra pestaña.
+   */
+  #listasConTipos(anadir: TiposNuevos): Record<string, unknown> {
+    const actual = this.listas
+    let nuevas: Listas | null = null
+    for (const lista of ['tiposAutor', 'tiposDocumento'] as const) {
+      const conocidos = new Set(actual[lista].map(clave))
+      const extra: string[] = []
+      for (const v of (anadir[lista] ?? []).map(limpiar)) {
+        if (!v || conocidos.has(clave(v))) continue
+        conocidos.add(clave(v))
+        extra.push(v)
+      }
+      if (extra.length) nuevas = { ...(nuevas ?? actual), [lista]: [...actual[lista], ...extra] }
+    }
+    return nuevas ? { [AJUSTE.listas]: nuevas } : {}
   }
 
   mandarAPapelera(tabla: Tabla, id: Id): Promise<{ arrastrados: number }> {
