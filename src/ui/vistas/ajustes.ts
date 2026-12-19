@@ -82,6 +82,13 @@ function focoLibre(zona: HTMLElement): boolean {
   return !(foco instanceof HTMLElement) || zona.contains(foco) || foco.tabIndex < 0
 }
 
+/** Si ya hay tantas instantáneas como se guardan, al guardar otra (antes de deshacer o restaurar) se va la más antigua. */
+function avisoUltimasInstantaneas(total: number): HTMLElement | null {
+  return total >= MAXIMO_INSTANTANEAS
+    ? h('p', { class: 'ayuda' }, `Solo se guardan las ${MAXIMO_INSTANTANEAS} últimas: al guardar la nueva, la más antigua dejará de estar.`)
+    : null
+}
+
 function informeImportacion(inf: InformeImportacion): HTMLElement {
   return h(
     'div',
@@ -298,7 +305,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
   let turnoInstantaneas = 0
   let firmaInstantaneas = ''
 
-  const deshacer = async (ultima: UltimaImportacion) => {
+  const deshacer = async (ultima: UltimaImportacion, total: number) => {
     const nombre = ultima.archivo ? `«${ultima.archivo}»` : 'la copia'
     const ok = await confirmar({
       titulo: '¿Deshacer la última importación?',
@@ -310,6 +317,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
           ? h('p', null, h('strong', null, 'Ojo:'), ' después de importar hiciste otros cambios, y también se desharán (aunque quedan en la instantánea que se guarda antes).')
           : null,
         h('p', null, 'Antes se guarda una instantánea de cómo están ahora, por si quieres volver a ello.'),
+        avisoUltimasInstantaneas(total),
       ),
       aceptar: 'Deshacer la importación',
       peligro: true,
@@ -338,9 +346,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
           null,
           'Tus datos volverán a estar exactamente como en esa instantánea: se deshará lo que hayas cambiado después. Antes se guarda una instantánea de cómo están ahora, por si quieres volver a ello.',
         ),
-        total >= MAXIMO_INSTANTANEAS
-          ? h('p', { class: 'ayuda' }, `Solo se guardan las ${MAXIMO_INSTANTANEAS} últimas: al guardar la nueva, la más antigua dejará de estar.`)
-          : null,
+        avisoUltimasInstantaneas(total),
       ),
       aceptar: 'Restaurar la instantánea',
       peligro: true,
@@ -386,7 +392,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
               h(
                 'div',
                 { class: 'acciones' },
-                h('button', { type: 'button', class: 'boton', onclick: () => void deshacer(ultima) }, 'Deshacer la última importación'),
+                h('button', { type: 'button', class: 'boton', onclick: () => void deshacer(ultima, lista.length) }, 'Deshacer la última importación'),
               ),
             ]
           : h('p', { class: 'ayuda', tabindex: '-1', 'data-foco': '' }, 'No hay ninguna importación que deshacer.'),

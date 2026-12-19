@@ -125,6 +125,27 @@ test.describe('Criterio 7: importar con «Reemplazar» y deshacer', () => {
     await expect(await terminosDeInicio(b)).toHaveText(['de este dispositivo', 'de la copia', 'escrito después de importar'])
     await cerrar()
   })
+
+  test('con 3 instantáneas guardadas, deshacer avisa de que la más antigua dejará de estar (como «Restaurar»)', async ({ page }) => {
+    const AVISO = 'Solo se guardan las 3 últimas: al guardar la nueva, la más antigua dejará de estar.'
+    const abrirDeshacer = async (instantaneas: number) => {
+      await expect(page.locator('.instantaneas li')).toHaveCount(instantaneas)
+      await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+      return page.getByRole('dialog')
+    }
+    await importarFusionando(page, copiaConTerminos(['primero ficticio']))
+    await importarFusionando(page, copiaConTerminos(['primero ficticio', 'segundo ficticio']))
+    let dialogo = await abrirDeshacer(2)
+    await expect(dialogo).toContainText('Tus datos volverán a estar exactamente como antes de importar «glosario-prueba.json».')
+    await expect(dialogo).not.toContainText(AVISO)
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+
+    await importarFusionando(page, copiaConTerminos(['primero ficticio', 'segundo ficticio', 'tercero ficticio']))
+    dialogo = await abrirDeshacer(3)
+    await expect(dialogo).toContainText(AVISO)
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(page.locator('.instantaneas li')).toHaveCount(3)
+  })
 })
 
 test.describe('Posibles duplicados: «Unir»', () => {
