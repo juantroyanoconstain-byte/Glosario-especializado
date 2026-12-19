@@ -32,10 +32,17 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     await crearDocumentada(a)
     await importarFusionando(b, await copiaDe(a))
     await borrarDefinicionDe(a, SLUG)
+    // La copia de A con el borrado, hecha antes de que A reciba la edición de B: al final se fusiona en B.
+    const copiaA = await copiaDe(a)
     await editarCitaDe(b, SLUG, 'Cita corregida en B.')
     await importarFusionando(a, await copiaDe(b))
     await a.goto(`#/termino/${SLUG}`)
     await expect(a.locator('.tarjeta blockquote.cita')).toHaveText('«Cita corregida en B.»')
+    // Al revés también: B recibe el borrado de A, que es anterior a su edición, y la conserva. No gana la copia que
+    // llega, sino el cambio más reciente.
+    await importarFusionando(b, copiaA)
+    await b.goto(`#/termino/${SLUG}`)
+    await expect(b.locator('.tarjeta blockquote.cita')).toHaveText('«Cita corregida en B.»')
     await cerrar()
   })
 
@@ -44,12 +51,24 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     await crearDocumentada(a)
     await importarFusionando(b, await copiaDe(a))
     await editarCitaDe(a, SLUG, 'Cita corregida en A.')
+    // La copia de A con la edición, hecha antes de que A reciba el borrado de B: al final se fusiona en B.
+    const copiaA = await copiaDe(a)
     await borrarDefinicionDe(b, SLUG)
     await importarFusionando(a, await copiaDe(b))
     await a.goto(`#/termino/${SLUG}`)
+    // Primero, que ya se ve la ficha (si no, «ninguna tarjeta» se cumpliría con la pantalla anterior aún puesta).
+    await expect(a.getByText('Este término aún no tiene definiciones documentadas.')).toBeVisible()
     await expect(a.locator('.tarjeta')).toHaveCount(0)
     await a.goto('#/papelera')
     await expect(a.locator('.lista-papelera')).toContainText(FICTICIA.termino)
+    // Al revés también: B recibe la edición de A, que es anterior a su borrado, y la definición sigue borrada. No gana
+    // la copia que llega, sino el cambio más reciente.
+    await importarFusionando(b, copiaA)
+    await b.goto(`#/termino/${SLUG}`)
+    await expect(b.getByText('Este término aún no tiene definiciones documentadas.')).toBeVisible()
+    await expect(b.locator('.tarjeta')).toHaveCount(0)
+    await b.goto('#/papelera')
+    await expect(b.locator('.lista-papelera')).toContainText(FICTICIA.termino)
     await cerrar()
   })
 
