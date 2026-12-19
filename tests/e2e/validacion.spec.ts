@@ -527,8 +527,8 @@ test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obliga
       await expect(page).toHaveURL(/#\/definicion\//)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
 
-      // Se sale sin guardar: como hay algo escrito, pregunta antes de descartarlo. (Hay dos «Cancelar»: el de la barra
-      // de botones y el del final del formulario; se pulsa el de la barra.)
+      // Se sale sin guardar: como hay algo escrito, pregunta antes de descartarlo. (El formulario lleva dos «Cancelar»,
+      // el de la barra de botones y el del final, pero en cada tamaño de pantalla se ve uno solo: se pulsa ese.)
       await page.getByRole('button', { name: 'Cancelar', exact: true }).first().click()
       await page.getByRole('dialog').getByRole('button', { name: 'Descartar' }).click()
       // La ficha sigue mostrando la definición como estaba (también al recargar: no se guardó nada).

@@ -864,8 +864,9 @@ input.corto {
   }
 }
 
+/* En las anchas, solo el de la barra. Con .formulario delante, para que gane a button.boton (que lo pone en inline-flex). */
 @media (min-width: 40rem) {
-  .cancelar-al-final {
+  .formulario .cancelar-al-final {
     display: none;
   }
 }
