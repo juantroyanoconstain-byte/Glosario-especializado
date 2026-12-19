@@ -23,6 +23,9 @@ export function indicadorSinConexion(): { el: HTMLElement; destruir: () => void 
 }
 
 export function vistaInstalar(_ctx: Contexto): Vista {
+  // Interruptor de emergencia (DESACTIVAR_SIN_CONEXION en vite.config.ts): esta versión no se prepara para usarla sin
+  // conexión, así que esta pantalla no lo promete. Es de la build: vale ya desde que se abre la app aquí mismo.
+  const sinConexionDesactivada = __SIN_CONEXION_DESACTIVADA__
   const indicador = indicadorSinConexion()
   const zonaEstado = h('div', { class: 'estado-instalacion' })
   let ultimoEstado = ''
@@ -60,7 +63,9 @@ export function vistaInstalar(_ctx: Contexto): Vista {
       h(
         'p',
         null,
-        'Instalada, la app se abre desde su icono como cualquier otra, funciona sin internet y el navegador cuida mejor tus datos.',
+        sinConexionDesactivada
+          ? 'Instalada, la app se abre desde su icono como cualquier otra y el navegador cuida mejor tus datos.'
+          : 'Instalada, la app se abre desde su icono como cualquier otra, funciona sin internet y el navegador cuida mejor tus datos.',
       ),
       zonaEstado,
       indicador.el,
@@ -106,13 +111,21 @@ export function vistaInstalar(_ctx: Contexto): Vista {
       ),
 
       h('h2', null, 'Después de instalar'),
-      h(
-        'p',
-        null,
-        'Ábrela una vez con internet y espera hasta ver ',
-        h('strong', null, '«Lista para usar sin conexión»'),
-        '. A partir de ahí funciona sin internet.',
-      ),
+      sinConexionDesactivada
+        ? h(
+            'p',
+            null,
+            'Por ahora necesita internet: el uso sin conexión está desactivado temporalmente. Cuando vuelva, ábrela una vez con internet y espera hasta ver ',
+            h('strong', null, '«Lista para usar sin conexión»'),
+            '.',
+          )
+        : h(
+            'p',
+            null,
+            'Ábrela una vez con internet y espera hasta ver ',
+            h('strong', null, '«Lista para usar sin conexión»'),
+            '. A partir de ahí funciona sin internet.',
+          ),
 
       h('h2', null, 'Si ya guardaste datos en la pestaña'),
       h(

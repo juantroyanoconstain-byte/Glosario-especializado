@@ -365,6 +365,17 @@ async function comprobarSinBucle(page: Page, vigilancia: Vigilancia, desde: Set<
   expect(vigilancia.nuevos(desde), 'service workers registrados').toEqual([])
 }
 
+/**
+ * «Cómo instalar», con el interruptor encendido: no promete que funcione sin internet ni dice que se espere a ver
+ * «Lista para usar sin conexión», que no va a salir. Su indicador dice que por ahora necesita internet.
+ */
+async function comprobarInstalarSinPromesas(page: Page): Promise<void> {
+  const vista = page.locator('.vista-instalar')
+  await expect(vista.locator('.estado-sin-conexion')).toHaveText(DESACTIVADO)
+  await expect(vista).toContainText('Por ahora necesita internet: el uso sin conexión está desactivado temporalmente.')
+  await expect(vista).not.toContainText('funciona sin internet')
+}
+
 test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXION)', () => {
   test('quita el service worker y la caché sin bucle y sin tocar los datos; al apagarlo (versión B), todo vuelve', async ({ page }) => {
     test.slow()
@@ -468,6 +479,9 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     expect(await versionQueSeVe(page)).toBe(VERSION_C)
     // También en Ajustes.
     await expect(page.locator('.estado-sin-conexion')).toHaveText(DESACTIVADO)
+    // Y en «Cómo instalar», que tampoco promete lo contrario.
+    await page.goto('#/instalar')
+    await comprobarInstalarSinPromesas(page)
     await page.goto('#/')
     await comprobarSinBucle(page, vigilancia, new Set())
     expect(await controlador(page)).toBeNull()
@@ -475,6 +489,10 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     await page.reload()
     await expect(page.locator('.estado-sin-conexion')).toHaveText(DESACTIVADO)
     await comprobarSinBucle(page, vigilancia, new Set())
+    // Abriéndola directamente en «Cómo instalar», igual.
+    await page.goto('#/instalar')
+    await page.reload()
+    await comprobarInstalarSinPromesas(page)
   })
 
   test('si C se abre saltándose el service worker (recarga forzada), la app quita el de esta app y no el de otro sitio', async ({ page }) => {
