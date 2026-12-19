@@ -5,10 +5,11 @@
  * segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un aviso;
  * se borra al guardar bien, al cancelar o al descartarlo.
  */
+import { igual } from '../../datos/operaciones'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
 
-/** Una clave por formulario: «nueva» o el identificador de la definición que se edita. */
+/** Una clave por formulario: «nueva», el identificador de la definición que se edita, o «tabla:identificador» en «Editar…». */
 const PREFIJO = 'glosario-espiritual:formulario:'
 
 /** Lo anotado con esa clave (sin comprobar su forma), o null si no hay nada o no se puede leer. */
@@ -116,4 +117,74 @@ export function avisoRecuperado(borrador: BorradorLocal, alDescartar: string, ..
       'Descartar lo recuperado',
     ),
   )
+}
+
+// ---------------------------------------------------------------------------
+// Pantallas «Editar…»: lo recuperado se junta con lo que hay guardado ahora
+// ---------------------------------------------------------------------------
+
+/** Los valores de un formulario «Editar…», campo a campo. */
+export type Valores = Record<string, unknown>
+
+/**
+ * Junta lo escrito con lo que hay guardado ahora, campo a campo: lo que se cambió en el formulario (respecto a
+ * `base`, cómo estaba guardado al empezar a escribir) queda como se escribió; lo demás, como está guardado ahora.
+ * Así no se deshace en silencio lo que cambió mientras tanto en otra pestaña o ventana (o al importar o unir).
+ */
+export function combinar<V extends Valores>(base: V, escrito: V, guardado: V): V {
+  const salida: Valores = { ...guardado }
+  for (const k of Object.keys(guardado)) if (!igual(escrito[k], base[k])) salida[k] = escrito[k]
+  return salida as V
+}
+
+const esObjeto = (x: unknown): x is Valores => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * De lo leído, solo los campos que tiene `modelo` y con el mismo tipo de valor (las listas, solo de textos); lo que
+ * falte o no encaje, como en `modelo`. Lo anotado lo escribe la app, pero el almacenamiento es del navegador.
+ */
+function conLaFormaDe<V extends Valores>(leido: Valores, modelo: V): V {
+  const salida: Valores = { ...modelo }
+  for (const [k, v] of Object.entries(modelo)) {
+    const x = leido[k]
+    if (Array.isArray(v)) {
+      if (Array.isArray(x)) salida[k] = x.filter((t): t is string => typeof t === 'string')
+    } else if (esObjeto(v)) {
+      if (esObjeto(x)) salida[k] = conLaFormaDe(x, v)
+    } else if (typeof x === typeof v && (x === null) === (v === null)) salida[k] = x
+  }
+  return salida as V
+}
+
+export interface Recuperacion<V extends Valores> {
+  /** Lo que muestra el formulario: lo recuperado (junto con lo guardado ahora) o, si no hay nada, lo guardado. */
+  escrito: V
+  /** Cómo está guardado ahora: con esto se compara lo que se cambia a partir de aquí. */
+  base: V
+  /** null si no se recuperó nada; si no, si lo guardado cambió después de empezar a escribir lo recuperado. */
+  recuperado: { cambiadoDespues: boolean } | null
+}
+
+/**
+ * Lo que mostrar al abrir una pantalla «Editar…» cuyo registro tiene ahora los valores `guardado`. Si hay borrador,
+ * se junta con lo guardado (ver combinar). Si con eso no cambia nada (p. ej., lo escrito ya se había guardado), el
+ * borrador sobra: se borra y no se avisa de nada.
+ */
+export function recuperarEdicion<V extends Valores>(clave: string, guardado: V): Recuperacion<V> {
+  const sinBorrador: Recuperacion<V> = { escrito: structuredClone(guardado), base: guardado, recuperado: null }
+  const leido = leerBorradorLocal(clave)
+  if (!esObjeto(leido) || leido['v'] !== 1 || !esObjeto(leido['base']) || !esObjeto(leido['escrito'])) return sinBorrador
+  const base = conLaFormaDe(leido['base'], guardado)
+  const escrito = combinar(base, conLaFormaDe(leido['escrito'], guardado), guardado)
+  if (igual(escrito, guardado)) {
+    borrarBorradorLocal(clave)
+    return sinBorrador
+  }
+  // Una copia: lo que se escriba después en el formulario no toca lo guardado (con lo que se compara).
+  return { escrito: structuredClone(escrito), base: guardado, recuperado: { cambiadoDespues: !igual(base, guardado) } }
+}
+
+/** Lo que se anota en el borrador de una pantalla «Editar…» (ver recuperarEdicion). */
+export function borradorDeEdicion(base: Valores, escrito: Valores): unknown {
+  return { v: 1, base, escrito }
 }

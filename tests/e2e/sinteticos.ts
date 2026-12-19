@@ -3,7 +3,7 @@
  * «Autor Sintético n», «Obra Sintética n», dominios .invalid. Nunca se usan como contenido real.
  */
 import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../../src/datos/copias'
-import type { Autor, Datos, Definicion, Obra, Termino } from '../../src/dominio/tipos'
+import type { Autor, Datos, Definicion, Edicion, Obra, Termino } from '../../src/dominio/tipos'
 
 const T0 = Date.UTC(2026, 0, 1)
 
@@ -101,6 +101,53 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
   })
   sinDefiniciones.forEach((nombre, i) => terminos.push({ id: `prueba-termino-solo-${i}`, nombre, variantes: [], ...tiempo() }))
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
+}
+
+/**
+ * Para las pantallas «Editar…», con identificadores fijos (se abren directamente): un término con una definición
+ * documentada, dos autores con una obra cada uno y una edición de cada obra (la de la segunda, sin usar).
+ */
+export function copiaParaEditar(): string {
+  const tiempo = crearMarcaTiempo()
+  const autores: Autor[] = [1, 2].map((n) => ({
+    id: `prueba-autor-${n}`,
+    nombre: `Autor Ficticio ${n}`,
+    clase: 'persona',
+    tipos: ['Teólogo/a'],
+    notaFechas: '',
+    ...tiempo(),
+  }))
+  const obras: Obra[] = [1, 2].map((n) => ({
+    id: `prueba-obra-${n}`,
+    titulo: `Tratado Inventado ${n}`,
+    autorId: `prueba-autor-${n}`,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 + n },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: `https://ejemplo.invalid/tratado-${n}`,
+    ...tiempo(),
+  }))
+  const ediciones: Edicion[] = [1, 2].map((n) => ({
+    id: `prueba-edicion-${n}`,
+    obraId: `prueba-obra-${n}`,
+    titulo: '',
+    traductor: n === 1 ? 'Traductor Ficticio' : '',
+    editorial: n === 1 ? 'Editorial Inventada' : 'Otra Editorial Inventada',
+    lugar: '',
+    anio: String(1950 + n),
+    detalles: '',
+    url: '',
+    ...tiempo(),
+  }))
+  const termino: Termino = { id: 'prueba-termino-editar', nombre: 'término para editar ficticio', variantes: [], ...tiempo() }
+  const definicion: Definicion = {
+    ...definicionBase('prueba-definicion-editar', termino.id, 'prueba-obra-1', 'Cita inventada para las pruebas.', 'cap. 1'),
+    edicionId: 'prueba-edicion-1',
+    ...tiempo(),
+  }
+  return copia({ terminos: [termino], autores, obras, ediciones, definiciones: [definicion], marcas: [] })
 }
 
 /** Muchas definiciones sintéticas para medir la búsqueda (criterio 5). */

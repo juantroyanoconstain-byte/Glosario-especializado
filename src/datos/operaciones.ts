@@ -165,6 +165,14 @@ function sinCambios<T extends Tabla>(previo: RegistroPorTabla[T], campos: Campos
   return Object.keys(c).every((k) => igual(p[k], c[k]))
 }
 
+/** El registro que se va a modificar. Si ya no existe o está en la papelera, no se modifica (ni se resucita). */
+export function registroEditable<T extends Tabla>(e: Estado, tabla: T, id: Id): RegistroPorTabla[T] {
+  const previo = mapa(e, tabla).get(id)
+  if (!previo) throw new ErrorOperacion('No se encontró lo que intentas modificar: quizá se borró en otra pestaña.')
+  if (previo.borradoEn !== null) throw new ErrorOperacion('Está en la papelera: restáuralo antes de modificarlo.')
+  return previo
+}
+
 /** Crea (id = null) o modifica un registro dentro de `e`. No toca nada si no hay cambios. */
 function escribir<T extends Tabla>(e: Estado, tabla: T, id: Id | null, campos: Campos<T>, reloj: Reloj): RegistroPorTabla[T] {
   const m = mapa(e, tabla)
@@ -174,9 +182,7 @@ function escribir<T extends Tabla>(e: Estado, tabla: T, id: Id | null, campos: C
     m.set(r.id, r)
     return r
   }
-  const previo = m.get(id)
-  if (!previo) throw new ErrorOperacion('No se encontró lo que intentas modificar: quizá se borró en otra pestaña.')
-  if (previo.borradoEn !== null) throw new ErrorOperacion('Está en la papelera: restáuralo antes de modificarlo.')
+  const previo = registroEditable(e, tabla, id)
   if (sinCambios(previo, campos)) return previo
   const r = { ...previo, ...campos, actualizadoEn: reloj(previo.actualizadoEn + 1) } as RegistroPorTabla[T]
   m.set(id, r)

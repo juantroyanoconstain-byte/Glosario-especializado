@@ -61,8 +61,8 @@ const variantes = (page: Page) => page.getByLabel('Variantes (una por línea)')
 const ESPERANDO_FORMULARIO = 'Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.'
 
 /**
- * Los dos tipos de formulario: «Añadir definición» (guarda un borrador en el navegador) y los de
- * edición (no lo guardan: una recarga perdería lo escrito).
+ * Los dos tipos de formulario: «Añadir definición» y los de edición. Los dos anotan lo escrito en el
+ * navegador (al recargar, se recupera), pero con uno a medias la app tampoco se recarga sola.
  */
 const FORMULARIOS = [
   {
