@@ -114,24 +114,42 @@ export function esperar(ms: number): Promise<void> {
 /** Cuántas veces se reintenta una operación si se perdió la conexión con la base de datos. */
 export const REINTENTOS = 2
 
+/** ¿Es el error de que otra pestaña o ventana actualizó la app (el que da el repositorio para no seguir)? */
+function esVersionNueva(err: unknown): boolean {
+  return err instanceof ErrorConexion && err.message === MENSAJE_VERSION_NUEVA
+}
+
 /**
  * Hace una operación con una base de datos. Si se perdió la conexión (iPhone y iPad la cortan a veces al
  * volver del segundo plano), la cierra para que Dexie la vuelva a abrir y lo reintenta. Si no se recupera,
  * llama a `alAgotar` (para ofrecer «Recargar») y lanza ErrorConexion. `comprobar` se llama antes de cada
- * intento y al fallar: puede lanzar un error para no seguir (p. ej., si otra pestaña actualizó la app).
+ * intento y al fallar: puede lanzar un error para no seguir (p. ej., si otra pestaña actualizó la app). Pero si un
+ * intento ya falló por la conexión, puede que sí llegara a guardarse (se cortó justo después): entonces, en vez del
+ * error de la versión nueva (que da a entender que no se guardó nada), se lanza ErrorConexion, que no lo asegura.
  */
 export async function conReintentos<T>(
   bd: Dexie,
   op: () => Promise<T>,
   opciones: { comprobar?: () => void; alAgotar?: () => void } = {},
 ): Promise<T> {
+  let enDuda = false
+  const comprobar = () => {
+    try {
+      opciones.comprobar?.()
+    } catch (err) {
+      throw enDuda && esVersionNueva(err) ? new ErrorConexion() : err
+    }
+  }
   for (let intento = 0; ; intento++) {
-    opciones.comprobar?.()
+    comprobar()
     try {
       return await op()
     } catch (err) {
-      opciones.comprobar?.()
-      if (!esConexionPerdida(err)) throw err
+      const perdida = esConexionPerdida(err)
+      // Si se cortó la conexión, no se sabe si este intento llegó a guardarse.
+      if (perdida) enDuda = true
+      comprobar()
+      if (!perdida) throw err
       if (intento >= REINTENTOS) {
         opciones.alAgotar?.()
         throw new ErrorConexion()

@@ -27,6 +27,12 @@ describe('Un error dentro del aviso de arriba (el que pide recargar)', () => {
     const otro = 'No se pudo enviar la copia. Prueba con «Descargar copia».'
     expect(errorDentroDelAviso('datos-desaparecidos', otro)).toBe(otro)
     expect(errorDentroDelAviso('datos-desaparecidos', MENSAJE_VERSION_NUEVA)).toBe(MENSAJE_VERSION_NUEVA)
-    expect(errorDentroDelAviso('version-nueva', MENSAJE_CONEXION_PERDIDA)).toBe(MENSAJE_CONEXION_PERDIDA)
+  })
+
+  it('el de la conexión perdida, en cualquier aviso, solo dice que no se sabe si se llegó a guardar', () => {
+    // Puede que sí se guardara (p. ej., si se cortó justo después y otra pestaña abrió una versión nueva): «No se
+    // guardó.» sería falso. Lo demás que dice (recargar) ya lo pide el aviso.
+    expect(errorDentroDelAviso('version-nueva', MENSAJE_CONEXION_PERDIDA)).toBe('No se sabe si se llegó a guardar.')
+    expect(errorDentroDelAviso('datos-desaparecidos', MENSAJE_CONEXION_PERDIDA)).toBe('No se sabe si se llegó a guardar.')
   })
 })

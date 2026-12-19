@@ -10,7 +10,7 @@ import { abrirBaseDatos, versionInstalada } from '../../src/datos/apertura'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { leerCopiaObjeto, textoCopia, type Copia } from '../../src/datos/copias'
 import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
-import { MENSAJE_CAMBIO_AJENO, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
+import { MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import { AJUSTE, Repositorio, type Incidencia } from '../../src/datos/repositorio'
@@ -193,7 +193,10 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
       return original(...args)
     }) as never)
 
-    await expect(repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_VERSION_NUEVA)
+    // Tras el corte no se sabe si el primer intento llegó a guardarse (aquí no, pero también se corta justo después de
+    // guardar): el error es el de la conexión perdida, que no asegura que no se guardara. El aviso sigue siendo el de
+    // la versión nueva.
+    await expect(repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_CONEXION_PERDIDA)
     await abierta
     abiertos.push({ cerrar: () => nueva!.close() })
     expect(repo.incidencia).toBe('version-nueva')

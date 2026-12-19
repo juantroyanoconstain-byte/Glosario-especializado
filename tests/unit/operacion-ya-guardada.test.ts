@@ -6,7 +6,8 @@
  * Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MENSAJE_CAMBIO_AJENO, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
+import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
+import { ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { guardarDefinicionEn, type EntradaDefinicion } from '../../src/datos/operaciones'
 import { AJUSTE, type Repositorio, type UltimaImportacion } from '../../src/datos/repositorio'
@@ -28,6 +29,9 @@ import {
 } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
+
+/** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
+const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
 
 /** La definición que se añade con el formulario (todo ficticio). */
 const nuevaDefinicion = (terminoId: string, obraId: string): EntradaDefinicion => ({
@@ -287,5 +291,27 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     expect(a.ajuste<string[]>(AJUSTE.instantaneasHechas)).toContain(puntero.instantanea)
     // La otra pestaña guardó después de importar: deshacer también lo quitaría, así que se avisa («Ojo»).
     expect(a.cambiosDespuesDe(puntero)).toBe(true)
+  })
+})
+
+describe('corte justo después de guardar y, mientras, otra pestaña abre una versión más nueva de la app', () => {
+  it('sí se guardó: el error no es el de «La app se actualizó…» (da a entender que no), sino el de la conexión perdida', async () => {
+    const nombre = nombreNuevo('ya-y-version-nueva')
+    const repo = await abrir(nombre)
+    // La otra pestaña abre la versión nueva justo después de que se guarde y antes de reintentar.
+    const nueva = crearBaseDatos(nombre, CON_V2)
+    anotarAbierto({ cerrar: () => nueva.close() })
+    cortarTrasGuardarYMientras(conexion(nombre), () => nueva.open())
+    const error = await repo.guardar('terminos', null, { nombre: 'término que sí se guardó ficticio', variantes: [] }).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(repo.incidencia).toBe('version-nueva')
+    // Ya está en la base (en la versión 2)…
+    const terminos = (await nueva.table('terminos').toArray()) as { nombre: string }[]
+    expect(terminos.map((t) => t.nombre)).toEqual(['término que sí se guardó ficticio'])
+    // …así que no se sabe si se guardó (la conexión se perdió justo entonces), y eso es lo que se dice.
+    expect(error).toBeInstanceOf(ErrorConexion)
+    expect((error as Error).message).toBe(MENSAJE_CONEXION_PERDIDA)
   })
 })

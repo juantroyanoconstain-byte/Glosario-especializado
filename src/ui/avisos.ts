@@ -45,9 +45,13 @@ const ERROR_DE_CADA_INCIDENCIA: Record<Incidencia, { mensaje: string; dentro: st
 
 /**
  * Cómo se dice un error dentro del aviso de arriba: si es justo lo que ese aviso ya explica, solo lo que pasó con lo
- * que se intentaba («No se guardó.»), sin repetir el resto; si es otro, tal cual.
+ * que se intentaba («No se guardó.»), sin repetir el resto; si es otro, tal cual. El de la conexión perdida, en
+ * cualquiera de ellos: no se sabe si se llegó a guardar (también con otro aviso, puede que sí se guardara: ver
+ * conReintentos), y lo demás que dice (recargar) ya lo pide el aviso.
  */
 export function errorDentroDelAviso(incidencia: Incidencia, texto: string): string {
+  const conexion = ERROR_DE_CADA_INCIDENCIA['conexion-perdida']
+  if (texto === conexion.mensaje) return conexion.dentro
   const e = ERROR_DE_CADA_INCIDENCIA[incidencia]
   return texto === e.mensaje ? e.dentro : texto
 }

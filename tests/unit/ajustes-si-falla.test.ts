@@ -4,6 +4,7 @@
  * se guardara: se dice que no se sabe y qué hacer. Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { ErrorCambioAjeno, ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
 import { AlmacenInstantaneas } from '../../src/datos/instantaneas'
 import { guardarTerminoEn } from '../../src/datos/operaciones'
@@ -11,10 +12,12 @@ import type { Repositorio } from '../../src/datos/repositorio'
 import { textoSiFalla } from '../../src/ui/textos-ajustes'
 import {
   abrir,
+  anotarAbierto,
   conDatos,
   conexion,
   copiaDeOtro,
   cortarTrasGuardar,
+  cortarTrasGuardarYMientras,
   escriturasFallan,
   guardarYQuedarseSinConexion,
   limpiarTrasPrueba,
@@ -25,6 +28,9 @@ import {
 } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
+
+/** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
+const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
 
 /** Como al pulsar «Recargar»: la conexión vuelve y se abre otra vez la misma base. */
 async function recargar(repo: Repositorio, nombre: string): Promise<Repositorio> {
@@ -103,6 +109,25 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
     )
     const tras = await recargar(repo, nombre)
     expect(tras.estado.terminos.get(b.id)?.borradoEn).not.toBeNull()
+  })
+
+  it('importar, si además mientras tanto otra pestaña abrió una versión nueva de la app: sí se importó; se dice que no se sabe', async () => {
+    const nombre = nombreNuevo('si-falla-importar-version-nueva')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término original ficticio')
+    const copia = await copiaDeOtro('término de la copia ficticio')
+    // La otra pestaña abre la versión nueva justo después de que se guarde lo importado y antes de reintentar.
+    const nueva = crearBaseDatos(nombre, CON_V2)
+    anotarAbierto({ cerrar: () => nueva.close() })
+    cortarTrasGuardarYMientras(conexion(nombre), () => nueva.open())
+    const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
+    expect(repo.incidencia).toBe('version-nueva')
+    // «No se importó nada. La app se actualizó…» habría sido falso: sí se importó (ya está en la base, en la versión 2).
+    expect(textoSiFalla('importar', error)).toBe(
+      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+    )
+    const terminos = (await nueva.table('terminos').toArray()) as { nombre: string }[]
+    expect(terminos.map((t) => t.nombre).sort()).toEqual(['término de la copia ficticio', 'término original ficticio'])
   })
 
   it('si sin recargar se vuelve a importar y lo de antes sí se había guardado, se dice tal cual, sin «No se importó nada» delante', async () => {
