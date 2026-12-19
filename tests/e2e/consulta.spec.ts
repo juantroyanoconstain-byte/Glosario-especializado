@@ -270,6 +270,8 @@ test.describe('Criterio 5: búsqueda', () => {
       const entrada = document.querySelector<HTMLInputElement>('.entrada-busqueda')
       const estado = document.querySelector('.estado-busqueda')
       if (!entrada || !estado) throw new Error('No está el buscador')
+      // Cuándo empiezan las búsquedas: para saber, al final, si el índice de búsqueda se construyó antes o durante ellas.
+      const inicio = performance.now()
       const medidas: number[] = []
       const textos: string[] = []
       for (const consulta of lista) {
@@ -284,24 +286,42 @@ test.describe('Criterio 5: búsqueda', () => {
         entrada.value = consulta
         entrada.dispatchEvent(new Event('input', { bubbles: true }))
         await listo
-        // Espera a que los resultados se pinten.
-        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        // Espera a que los resultados se pinten: requestAnimationFrame se ejecuta justo antes de pintar, y un
+        // setTimeout 0 pedido desde él, después.
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(null), 0)))
         medidas.push(performance.now() - t0)
         textos.push(estado.textContent ?? '')
       }
-      return { medidas, textos }
+      return { inicio, medidas, textos }
     }, consultas)
     const { medidas: tiempos, textos } = resultado
     // Todas las búsquedas encontraron algo (no se mide una búsqueda vacía).
     for (const t of textos) expect(t).toMatch(/^\d+ resultados? para «/)
 
+    // Cuánto tardó en construirse el índice de búsqueda: src/ui/busqueda.ts lo mide al construirlo (después de ver la
+    // A–Z, cuando el navegador queda libre, o en la primera búsqueda). Se lee después de las 20 búsquedas, para no
+    // cambiar lo medido, y lo que tardó solo se anota (sin umbral).
+    const construcciones = await page.evaluate(() =>
+      performance.getEntriesByName('glosario:indice', 'measure').map((m) => ({ inicio: m.startTime, duracion: m.duration })),
+    )
+    const construccion = construcciones[0]
+    const textoIndice = construccion
+      ? `construir el índice de búsqueda: ${Math.round(construccion.duracion)} ms, ${
+          construccion.inicio < resultado.inicio
+            ? 'en segundo plano tras ver la A–Z (antes de las búsquedas)'
+            : 'durante las búsquedas (cuenta en su tiempo)'
+        }`
+      : 'no se midió cuánto tarda en construirse el índice de búsqueda'
+
     const ordenados = [...tiempos].sort((a, b) => a - b)
     const mediana = ((ordenados[9] ?? 0) + (ordenados[10] ?? 0)) / 2
-    const resumen = `arranque hasta ver la A–Z: ${Math.round(Number(arranque))} ms; mediana de 20 búsquedas: ${Math.round(mediana)} ms (mín. ${Math.round(ordenados[0] ?? 0)}, máx. ${Math.round(ordenados[19] ?? 0)}; incluye la espera de ${80} ms tras la última tecla)`
+    const resumen = `arranque hasta ver la A–Z: ${Math.round(Number(arranque))} ms; mediana de 20 búsquedas: ${Math.round(mediana)} ms (mín. ${Math.round(ordenados[0] ?? 0)}, máx. ${Math.round(ordenados[19] ?? 0)}; incluye la espera de ${80} ms tras la última tecla); ${textoIndice}`
     test.info().annotations.push({ type: 'rendimiento', description: resumen })
     console.log(`Rendimiento con 5.000 definiciones — ${resumen}`)
     expect(tiempos).toHaveLength(20)
     expect(mediana).toBeLessThan(300)
+    // La medida está, y es una sola: cada construcción borra la anterior.
+    expect(construcciones, 'medidas de la construcción del índice de búsqueda').toHaveLength(1)
 
     // Lo medido eran de verdad las 5.000 definiciones: tras recargar, la app las leyó de la base, y «Tus datos» cuenta
     // lo mismo que justo después de importar (si se hubieran guardado menos, la A–Z seguiría teniendo 500 términos).

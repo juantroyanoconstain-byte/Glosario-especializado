@@ -157,4 +157,26 @@ describe('Buscar en los datos de la app', () => {
     await repo.cargarEjemplos()
     expect(buscar(repo, 'obediencia').terminos.total).toBe(1)
   })
+
+  it('lo que tarda en construirse el índice se mide solo al construirlo, y queda una sola medida', async () => {
+    // La medida que anota la prueba de rendimiento con 5.000 definiciones (tests/e2e/consulta.spec.ts).
+    const inicios = () => performance.getEntriesByName('glosario:indice', 'measure').map((m) => m.startTime)
+    performance.clearMeasures('glosario:indice')
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    buscar(repo, 'obediencia')
+    const primera = inicios()
+    expect(primera).toHaveLength(1)
+    // Con los mismos datos, el índice sale de la caché: no se vuelve a medir.
+    buscar(repo, 'aquino')
+    expect(inicios()).toEqual(primera)
+    // Al cambiar los datos se construye otra vez: la medida nueva sustituye a la anterior, no se le suma.
+    await repo.modificar((e, reloj) => {
+      guardarTerminoEn(e, null, { nombre: 'humildad', variantes: [] }, reloj)
+    })
+    buscar(repo, 'humildad')
+    const segunda = inicios()
+    expect(segunda).toHaveLength(1)
+    expect(segunda[0]).toBeGreaterThan(primera[0] ?? Number.POSITIVE_INFINITY)
+  })
 })

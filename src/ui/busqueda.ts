@@ -72,8 +72,13 @@ let cache: { repo: Repositorio; version: number; buscador: Buscador } | null = n
 /** El buscador de los datos actuales (se reconstruye solo cuando cambian los datos). */
 export function buscadorDe(repo: Repositorio): Buscador {
   if (cache && cache.repo === repo && cache.version === repo.version) return cache.buscador
+  const t0 = performance.now()
   const buscador = crearBuscador(documentosDe(repo))
   cache = { repo, version: repo.version, buscador }
+  // Cuánto tardó en construirse el índice, con la API de rendimiento del navegador: lo anota la prueba de rendimiento
+  // con 5.000 definiciones (tests/e2e/consulta.spec.ts). Solo se guarda la última medida, para que no se acumulen.
+  performance.clearMeasures('glosario:indice')
+  performance.measure('glosario:indice', { start: t0 })
   return buscador
 }
 
