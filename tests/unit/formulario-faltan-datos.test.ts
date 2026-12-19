@@ -66,6 +66,28 @@ describe('«Guardar»: lo que falta para que esté documentada, aparte de lo que
     { caso: 'un enlace javascript:', cambios: { url: 'javascript:alert(1)' }, campo: 'url' },
     { caso: 'una fecha de consulta que no es una fecha', cambios: { fechaConsulta: 'ayer' }, campo: 'fechaConsulta' },
     { caso: 'sin término', cambios: { termino: '' }, campo: 'termino' },
+    // Los demás que impiden guardar, también como borrador: una fecha no válida (la propia o la de la obra nueva), un
+    // dato no válido de la obra o de la edición nuevas, o «Verificada» sin decir con qué se cotejó.
+    { caso: 'una fecha propia no válida (el año 0)', cambios: { fechaPropia: { ...estadoFechaVacio(), precision: 'anio', anio: '0' } }, campo: 'fechaPropia' },
+    {
+      caso: 'una fecha de la obra nueva no válida (un intervalo al revés)',
+      cambios: { fechaObra: { ...estadoFechaVacio(), precision: 'intervalo', anio: '1900', anioFin: '1800' } },
+      campo: 'fechaObra',
+    },
+    { caso: 'un enlace javascript: en la obra nueva', cambios: { urlObra: 'javascript:alert(1)' }, campo: 'urlObra' },
+    { caso: 'una edición nueva sin título, traductor ni editorial', cambios: { edicion: 'nueva' }, campo: 'edicionNueva' },
+    {
+      caso: 'un enlace javascript: en la edición nueva',
+      cambios: {
+        edicion: 'nueva',
+        edicionNueva: { ...formularioVacio().edicionNueva, editorial: 'Editorial Ficticia de los Errores', anio: '1950', url: 'javascript:alert(1)' },
+      },
+      campo: 'urlEdicion',
+    },
+    { caso: '«Verificada» sin «Cotejada con»', cambios: { estado: 'verificada', fechaVerificacion: '2026-12-01' }, campo: 'cotejadaCon' },
+    // Si además falta un dato, manda el error que impide guardar: no se dice que solo falten datos ni se aconseja el
+    // borrador, que también se rechazaría. Lo que falta sale al corregir ese error y volver a pulsar «Guardar».
+    { caso: 'un enlace javascript: y, además, sin localización', cambios: { url: 'javascript:alert(1)', localizacion: '' }, campo: 'url' },
   ]
   for (const { caso, cambios, campo } of QUE_IMPIDE) {
     it(`con ${caso}, es un error que impide guardar: no es FaltanParaDocumentada, y como borrador tampoco se guarda`, async () => {
@@ -80,4 +102,21 @@ describe('«Guardar»: lo que falta para que esté documentada, aparte de lo que
       expect(repo.estado.definiciones.size).toBe(0)
     })
   }
+
+  it('con «Hay varias obras con ese título», es un error que impide guardar: no es FaltanParaDocumentada, y como borrador tampoco se guarda', async () => {
+    const repo = await abrir()
+    // Dos obras distintas con el mismo título («Ninguna: es otra obra»), cada una con su autor (todo ficticio).
+    for (const autor of ['Autor Ficticio Uno', 'Autor Ficticio Dos']) {
+      expect(await rechazo(repo, escrito({ termino: 'término auxiliar ficticio', autor, obraElegida: 'nueva' }), 'borrador')).toBeNull()
+    }
+    expect([...repo.estado.obras.values()].filter((o) => o.titulo === escrito().obra)).toHaveLength(2)
+    for (const modo of ['documentada', 'borrador'] as const) {
+      const err = await rechazo(repo, escrito(), modo)
+      expect(err, modo).toBeInstanceOf(ErrorValidacion)
+      expect(err, modo).not.toBeInstanceOf(FaltanParaDocumentada)
+      expect((err as ErrorValidacion).problemas, modo).toEqual([{ campo: 'obra', mensaje: 'Hay varias obras con ese título: elige cuál es.' }])
+    }
+    // Solo están las dos del término auxiliar.
+    expect(repo.estado.definiciones.size).toBe(2)
+  })
 })
