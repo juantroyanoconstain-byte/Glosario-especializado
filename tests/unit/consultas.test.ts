@@ -37,8 +37,10 @@ interface Creadas {
 
 /**
  * Abre un repositorio nuevo y crea en él esas definiciones, documentadas y del mismo término, en el orden dado (que
- * no es el esperado). Sus identificadores van al revés del orden de creación: así, ordenarlas por identificador (el
- * orden en que llegan de la base al recargar) tampoco da el orden esperado.
+ * no es el esperado). Sus identificadores, los títulos de sus obras y sus citas empiezan por un número que va al revés
+ * del orden de creación (01 es la última creada): así, ordenarlas por identificador (el orden en que llegan de la base
+ * al recargar), por título o por cita las deja al revés de como se crearon. Si el título o la cita empezaran por la
+ * etiqueta, ordenarlas por ellos daría el orden alfabético de las etiquetas, que en alguna prueba es el esperado.
  */
 async function crear(lista: DePrueba[]): Promise<Creadas> {
   const repo = await abrir()
@@ -50,8 +52,9 @@ async function crear(lista: DePrueba[]): Promise<Creadas> {
       const nombre = p.autor ?? 'Autor Ficticio'
       const autor = autores.get(nombre) ?? guardarAutorEn(e, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
       autores.set(nombre, autor)
-      const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Obra Inventada (${p.etiqueta})`, fecha: p.obra }), reloj)
-      const id = `prueba-orden-${String(lista.length - i).padStart(2, '0')}`
+      const n = String(lista.length - i).padStart(2, '0')
+      const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Obra Inventada ${n} (${p.etiqueta})`, fecha: p.obra }), reloj)
+      const id = `prueba-orden-${n}`
       etiquetaDe.set(id, p.etiqueta)
       guardarDefinicionEn(
         e,
@@ -59,7 +62,7 @@ async function crear(lista: DePrueba[]): Promise<Creadas> {
         {
           ...definicionVacia(termino.id),
           obraId: obra.id,
-          cita: `Texto de prueba, no es una cita real (${p.etiqueta}).`,
+          cita: `Texto de prueba, no es una cita real (${n}: ${p.etiqueta}).`,
           localizacion: 'cap. 1',
           fecha: p.propia ?? null,
           fechaConsulta: '2026-01-01',
@@ -181,6 +184,7 @@ describe('Orden de las definiciones de un término (criterio 2)', () => {
     await repo.guardar('definiciones', id, { ...campos, miNota: 'Nota inventada: se editó después de crear las demás.' })
     expect(definicion('Nube, creada antes').actualizadoEn).toBeGreaterThan(definicion('Nube, creada después').actualizadoEn)
 
+    // Ni los títulos de las obras ni las citas siguen este orden (ver crear): solo lo explican el autor y cuándo se creó.
     const esperado = ['Nube, creada antes', 'Nube, creada después', 'Ñandú', 'Ocaso']
     expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
     // Da igual el orden en que lleguen (aquí, al revés de como se crearon).
