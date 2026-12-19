@@ -3,7 +3,7 @@
  * campo a campo, sin deshacer lo que cambió mientras tanto. Todos los datos son ficticios.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { combinar, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
+import { combinar, llevarBorradorLocal, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
 
 /** El almacenamiento del navegador (Node no lo tiene): lo justo, en memoria. */
 function almacenEnMemoria(): Storage {
@@ -110,5 +110,47 @@ describe('recuperarEdicion', () => {
     const r = recuperarEdicion(CLAVE, { titulo: 'Tratado ficticio, 2.ª ed.', fecha })
     expect(r.escrito).toEqual({ titulo: 'Tratado ficticio, 2.ª ed.', fecha: { ...fecha, anio: '1901' } })
     expect(r.recuperado).toEqual({ cambiadoDespues: true })
+  })
+})
+
+describe('llevarBorradorLocal: al salir de la pantalla, lo escrito se anota y ya no se vuelve a anotar', () => {
+  // Lo justo de la página (Node no la tiene): sus eventos y sus temporizadores, estos simulados.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    const pagina = Object.assign(new EventTarget(), {
+      setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
+      clearTimeout: (t: number) => clearTimeout(t),
+    })
+    vi.stubGlobal('window', pagina)
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('lo que llegue después de salir (p. ej., el «change» del campo que tenía el foco) no lo vuelve a anotar', () => {
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito: 'algo escrito ficticio' }))
+    b.cambio()
+    b.destruir()
+    expect(anotado()).toBe(JSON.stringify({ escrito: 'algo escrito ficticio' }))
+    // Luego se descarta lo anotado (p. ej., lo que se editaba se borró definitivamente): no debe volver.
+    localStorage.removeItem(PREFIJO + CLAVE)
+    b.cambio()
+    vi.advanceTimersByTime(1000)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(anotado()).toBeNull()
+  })
+
+  it('mientras sigue la pantalla, sí se anota: al poco de cambiar algo y, en el acto, al cerrar la app', () => {
+    let escrito = 'primero ficticio'
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito }))
+    b.cambio()
+    expect(anotado()).toBeNull()
+    vi.advanceTimersByTime(300)
+    expect(anotado()).toBe(JSON.stringify({ escrito: 'primero ficticio' }))
+    escrito = 'después ficticio'
+    b.cambio()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(anotado()).toBe(JSON.stringify({ escrito: 'después ficticio' }))
   })
 })

@@ -47,7 +47,7 @@ export interface BorradorLocal {
   anotarYa(): void
   /** Ya no hace falta (se guardó bien, se canceló o se descartó): se borra, y nada lo vuelve a anotar. */
   borrar(): void
-  /** Al salir de la pantalla: deja de escuchar y, si hay algo sin guardar, lo anota. */
+  /** Al salir de la pantalla: deja de escuchar y, si hay algo sin guardar, lo anota. Después ya no anota nada. */
   destruir(): void
 }
 
@@ -58,6 +58,7 @@ export interface BorradorLocal {
 export function llevarBorradorLocal(clave: string, contenido: () => unknown, modificado = false): BorradorLocal {
   let pendiente = modificado
   let temporizador = 0
+  let fuera = false
   const anotarYa = () => {
     window.clearTimeout(temporizador)
     guardarBorradorLocal(clave, contenido())
@@ -74,6 +75,7 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
   return {
     modificado: () => pendiente,
     cambio: () => {
+      if (fuera) return
       pendiente = true
       window.clearTimeout(temporizador)
       temporizador = window.setTimeout(anotarYa, 300)
@@ -88,6 +90,11 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
       window.removeEventListener('pagehide', alSalir)
       document.removeEventListener('visibilitychange', alOcultar)
       alSalir()
+      // Lo que llegue después no vuelve a anotar nada (lo escrito ya está anotado): p. ej., el «change» que el
+      // navegador da al campo que tenía el foco cuando se quita la pantalla. Si no, lo anotaría otra vez al poco,
+      // aunque entretanto se hubiera descartado (ver noEncontrado en editar.ts).
+      window.clearTimeout(temporizador)
+      fuera = true
     },
   }
 }
