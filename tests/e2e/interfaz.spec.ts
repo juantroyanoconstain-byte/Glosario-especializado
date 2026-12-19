@@ -185,6 +185,31 @@ test.describe('Avisos breves', () => {
     await page.clock.runFor(12_000)
     await expect(aviso).toHaveCount(0)
   })
+
+  test('si salen a la vez, uno corto se va antes que uno largo', async ({ page }) => {
+    await page.clock.install()
+    await crearDocumentada(page)
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'otro término ficticio', obra: 'Segundo Tratado Inventado' })
+    // Desde aquí, el reloj de la página solo avanza cuando lo dice la prueba: los dos salen en el mismo instante.
+    await page.clock.pauseAt(Date.now() + 60 * 60_000)
+    await guardar(page)
+    const corto = page.locator('.avisos .aviso-exito', { hasText: 'Definición guardada.' })
+    await expect(corto).toBeVisible()
+    await page.goto('#/ajustes')
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    const largo = page.locator('.avisos .aviso-exito', { hasText: 'Copia descargada' })
+    await expect(largo).toBeVisible()
+    await expect(corto).toBeVisible()
+    // El ratón, lejos de los mensajes.
+    await page.mouse.move(0, 0)
+
+    // «Definición guardada.» (20 caracteres) se ve 6 s; «Copia descargada: …» (94), más de 10 s.
+    await page.clock.runFor(7000)
+    await expect(corto).toHaveCount(0)
+    await expect(largo).toBeVisible()
+    await page.clock.runFor(4000)
+    await expect(largo).toHaveCount(0)
+  })
 })
 
 test.describe('Diálogos', () => {
