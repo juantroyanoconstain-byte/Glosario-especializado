@@ -11,7 +11,7 @@
  */
 import { hoyISO } from '../../dominio/fechas'
 import { nombreArchivo, textoCopia } from '../../datos/copias'
-import { ErrorCambioAjeno, ErrorCopiaIncompleta, mensajeDeError } from '../../datos/errores'
+import { ErrorCambioAjeno, ErrorCopiaIncompleta, esDatosDesaparecidos, mensajeDeError } from '../../datos/errores'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar } from '../avisos'
 import { h, vaciarYPoner } from '../h'
@@ -49,22 +49,31 @@ export function hayCopiaDeLoQueSeVe(repo: Repositorio): boolean {
 }
 
 /**
+ * Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota en
+ * ellos, solo se recuerda en memoria.
+ */
+function recordarCopiaSinDatos(repo: Repositorio, marca: number, hecho: string): void {
+  copiasSinDatosGuardados.set(repo, marca)
+  avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
+}
+
+/**
  * Anota la copia ya hecha y lo dice; si no se puede anotar, explica qué pasa con esa copia. `marca` es el último
  * cambio de los datos con que se hizo el archivo (`repo.ultimoCambio`).
  */
 async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, hecho: string): Promise<void> {
-  // Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota
-  // en ellos, solo se recuerda en memoria.
   if (repo.incidencia === 'datos-desaparecidos') {
-    copiasSinDatosGuardados.set(repo, marca)
-    avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
+    recordarCopiaSinDatos(repo, marca, hecho)
     return
   }
   try {
     await repo.anotarCopia(cuando, marca)
     avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
   } catch (err) {
-    if (err instanceof ErrorCambioAjeno || err instanceof ErrorCopiaIncompleta)
+    // Es al ir a anotarla cuando se descubre que los datos desaparecieron: la copia ya está hecha y lleva lo que se
+    // ve (que en ese estado ya no cambia), así que cuenta igual que si se hubiera sabido antes.
+    if (esDatosDesaparecidos(err)) recordarCopiaSinDatos(repo, marca, hecho)
+    else if (err instanceof ErrorCambioAjeno || err instanceof ErrorCopiaIncompleta)
       avisar(`${hecho} Pero mientras se hacía se guardaron cambios (aquí o en otra pestaña o ventana) que no van en esta copia: haz otra.`, 'error')
     else avisar(`${hecho} ${RECORDATORIO_CONFIANZA} No se pudo anotar la fecha de la copia: ${mensajeDeError(err)}`, 'error')
   }

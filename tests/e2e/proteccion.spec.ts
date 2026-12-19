@@ -607,6 +607,43 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await expect(dialogo).toHaveCount(0)
     expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(true)
   })
+
+  for (const forma of ['Descargar copia', 'Enviar o guardar en Archivos'] as const) {
+    test(`si es la copia («${forma}») lo que descubre que se borraron, cuenta como copia de lo que se ve`, async ({ page }) => {
+      await simularCompartir(page, { aceptaJson: true })
+      await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+      await page.goto('#/ajustes')
+      await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
+      // Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta: aún no lo ha notado.
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+      await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+
+      // La copia lleva lo que se ve; al ir a anotar su fecha, la app descubre que los datos se borraron.
+      const boton = page.locator('#contenido').getByRole('button', { name: forma })
+      if (forma === 'Descargar copia') {
+        const [descarga] = await Promise.all([page.waitForEvent('download'), boton.click()])
+        expect(await readFile(await descarga.path(), 'utf8')).toContain('guardado antes de borrar')
+      } else {
+        await boton.click()
+        await expect.poll(async () => (await compartidos(page)).length).toBe(1)
+        expect((await compartidos(page))[0]!.texto).toContain('guardado antes de borrar')
+      }
+      const aviso = page.locator('.aviso-incidencia')
+      await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+
+      // Esa copia ya está hecha y lo lleva todo: se dice como cualquier otra, sin pedir que se haga…
+      await expect(page.locator('.avisos .aviso-exito p')).toHaveText(
+        /^Copia (descargada|enviada o guardada): glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\.$/,
+      )
+      await expect(page.locator('.aviso-error')).toHaveCount(0)
+      // …y «Recargar» recarga sin preguntar.
+      await page.evaluate(() => ((window as unknown as { sinRecargar: boolean }).sinRecargar = true))
+      await Promise.all([page.waitForEvent('load'), aviso.getByRole('button', { name: 'Recargar' }).click()])
+      expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(false)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
 })
 
 /**
