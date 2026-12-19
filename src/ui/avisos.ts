@@ -85,16 +85,13 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
       dialogo.remove()
       resolver(valor)
     }
+    const aceptar = h('button', { type: 'button', class: op.peligro ? 'boton peligro' : 'boton primario', onclick: () => terminar(true) }, op.aceptar)
+    const cancelar = h('button', { type: 'button', class: 'boton', onclick: () => terminar(false) }, op.cancelar ?? 'Cancelar')
     dialogo.append(
       h('h2', { id: idTitulo }, op.titulo),
       op.texto ? h('div', { class: 'dialogo-texto' }, op.texto) : '',
       zonaAvisosDialogo(),
-      h(
-        'div',
-        { class: 'acciones' },
-        h('button', { type: 'button', class: op.peligro ? 'boton peligro' : 'boton primario', onclick: () => terminar(true) }, op.aceptar),
-        h('button', { type: 'button', class: 'boton', onclick: () => terminar(false) }, op.cancelar ?? 'Cancelar'),
-      ),
+      h('div', { class: 'acciones' }, aceptar, cancelar),
     )
     dialogo.addEventListener('cancel', (ev) => {
       ev.preventDefault()
@@ -102,9 +99,8 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
     })
     document.body.appendChild(dialogo)
     dialogo.showModal()
-    // El foco empieza en «Cancelar» cuando la acción es peligrosa.
-    const botones = dialogo.querySelectorAll('button')
-    const foco = op.peligro ? botones[1] : botones[0]
-    foco?.focus()
+    // El foco empieza en «Cancelar» cuando la acción es peligrosa (aunque el texto lleve otros botones, como los de
+    // hacer una copia).
+    ;(op.peligro ? cancelar : aceptar).focus()
   })
 }

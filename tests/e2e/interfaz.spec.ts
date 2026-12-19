@@ -70,3 +70,19 @@ test.describe('Avisos breves', () => {
     await expect(dialogo).toBeVisible()
   })
 })
+
+test.describe('Diálogos', () => {
+  test('si la acción es peligrosa, el foco empieza en «Cancelar», aunque el texto lleve otros botones', async ({ page }) => {
+    await crearDocumentada(page)
+    const { texto } = await descargarCopia(page)
+    await elegirCopia(page, texto, 'copia-ficticia.json')
+    await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    const dialogo = page.getByRole('dialog')
+    // Su texto lleva «Descargar copia de lo actual» antes de «Reemplazar mis datos» y «Cancelar».
+    await expect(dialogo.getByRole('button')).toHaveText(['Descargar copia de lo actual', 'Reemplazar mis datos', 'Cancelar'])
+    await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialogo).toHaveCount(0)
+    await expect(page.locator('.zona-deshacer')).toContainText('No hay ninguna importación que deshacer.')
+  })
+})
