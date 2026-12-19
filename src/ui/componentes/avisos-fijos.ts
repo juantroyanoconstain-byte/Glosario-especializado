@@ -124,7 +124,8 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       vaciarSinPerderFoco(zonaIncidencia)
       return
     }
-    // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
+    // Lo escrito en «Añadir definición» y en las pantallas «Editar…» se anota al recargar y se recupera al volver a
+    // ellas (ver LO_ESCRITO_SE_CONSERVA); en las demás pantallas no hay nada escrito que conservar.
     const recargar = (clase: string, alPulsar = () => location.reload()) => h('button', { type: 'button', class: clase, onclick: alPulsar }, 'Recargar')
     // Puede recibir el foco: si algo falla mientras está a la vista, el error sale dentro, al principio, y el foco
     // viene aquí (ver avisar()). Dice cuál es, para que el error no repita lo que ya explica.

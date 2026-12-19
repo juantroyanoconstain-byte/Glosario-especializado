@@ -504,7 +504,9 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito antes de recargar', cita })
     await simularVersionNueva(page)
     const aviso = page.locator('.aviso-incidencia')
-    await expect(aviso).toContainText('La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo escrito en el formulario se conserva.')
+    await expect(aviso).toContainText(
+      'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+    )
     await guardar(page)
     // Lo que pasó sale dentro del aviso de arriba (que ya explica el porqué), no repetido abajo.
     await avisoIncidenciaALaVista(page, 'No se guardó.')
@@ -516,6 +518,16 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
     await guardar(page)
     await expect(page).toHaveURL(/#\/termino\//)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+  })
+
+  test('en Inicio, el aviso dice dónde se conserva lo escrito: no promete «Buscar», que no se conserva', async ({ page }) => {
+    await page.goto('#/')
+    await page.getByLabel('Buscar').fill('texto buscado ficticio')
+    await simularVersionNueva(page)
+    // Antes decía «lo escrito en el formulario se conserva», y lo de «Buscar» se pierde al recargar.
+    await expect(page.locator('.aviso-incidencia > p')).toHaveText(
+      'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+    )
   })
 })
 
@@ -790,7 +802,9 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     await guardar(page)
     const aviso = page.locator('.aviso-incidencia')
-    await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo escrito en el formulario se conserva.')
+    await expect(aviso).toContainText(
+      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+    )
     // Lo que pasó sale dentro del aviso: tras cortarse la conexión, no se sabe si se llegó a guardar.
     await avisoIncidenciaALaVista(page, 'No se sabe si se llegó a guardar.')
     // Lo intentó más de una vez antes de rendirse, y no salió del formulario.
@@ -894,6 +908,23 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(termino).toBeFocused()
     await page.keyboard.type(' y algo más')
     await expect(termino).toHaveValue('obediencia ficticia y algo más')
+  })
+
+  test('en Ajustes (sin nada escrito), al descargar la copia, el aviso y su error no hablan de un formulario', async ({ page }) => {
+    await prepararCorte(page)
+    await crearDocumentada(page, { termino: 'término de la copia ficticio' })
+    await page.goto('#/ajustes')
+    await expect(page.getByRole('button', { name: 'Descargar copia' })).toBeVisible()
+    await cortarConexion(page, 1000)
+    const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    const conexion =
+      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.'
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso.locator('> p')).toHaveText(conexion)
+    // La copia se descargó; lo que no se pudo es anotar su fecha.
+    await expect(aviso.locator('.error-incidencia')).toHaveText(
+      `Copia descargada: ${descarga.suggestedFilename()}. Guárdala en un lugar de confianza (no va cifrada). No se pudo anotar la fecha de la copia: ${conexion}`,
+    )
   })
 
   test('en Ajustes, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {

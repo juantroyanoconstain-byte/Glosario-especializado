@@ -43,11 +43,19 @@ export function esConexionPerdida(err: unknown): boolean {
   )
 }
 
-export const MENSAJE_CONEXION_PERDIDA =
-  'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo escrito en el formulario se conserva.'
+/**
+ * Lo que se dice de lo escrito al pedir que se recargue la app. Es verdad en cualquier pantalla (estos avisos salen en
+ * todas): solo «Añadir definición» y las pantallas «Editar…» anotan lo escrito en el dispositivo y lo recuperan al
+ * volver (ver borrador-local.ts); lo de «Buscar», por ejemplo, no se conserva.
+ */
+export const LO_ESCRITO_SE_CONSERVA = 'lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva'
 
-export const MENSAJE_VERSION_NUEVA =
-  'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo escrito en el formulario se conserva.'
+export const MENSAJE_CONEXION_PERDIDA = `Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: ${LO_ESCRITO_SE_CONSERVA}.`
+
+export const MENSAJE_VERSION_NUEVA = `La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: ${LO_ESCRITO_SE_CONSERVA}.`
+
+/** No habla de lo escrito: sale también donde no se escribe nada (la papelera, «Cargar ejemplos», la copia…). */
+export const MENSAJE_SIN_ESPACIO = 'No queda espacio en este dispositivo para guardar. Libera espacio y vuelve a intentarlo.'
 
 export const MENSAJE_CAMBIO_AJENO =
   'Mientras se guardaba, los datos cambiaron en otra pestaña o ventana, así que no se guardó nada. Ya ves los datos al día: vuelve a intentarlo.'
@@ -163,8 +171,7 @@ export async function conReintentos<T>(
 /** Traduce los errores de almacenamiento a mensajes claros. */
 export function mensajeDeError(err: unknown): string {
   if (err instanceof ErrorOperacion) return err.message
-  if (esFaltaDeEspacio(err))
-    return 'No queda espacio en este dispositivo para guardar. Libera espacio y vuelve a intentarlo: lo escrito no se ha perdido.'
+  if (esFaltaDeEspacio(err)) return MENSAJE_SIN_ESPACIO
   if (esConexionPerdida(err)) return MENSAJE_CONEXION_PERDIDA
   const texto = err instanceof Error ? err.message : String(err)
   return `No se pudo guardar: ${texto}`

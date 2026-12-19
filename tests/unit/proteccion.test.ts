@@ -112,9 +112,23 @@ describe('errores del almacenamiento', () => {
   })
 
   it('da mensajes claros', () => {
-    expect(mensajeDeError(new DOMException('x', 'QuotaExceededError'))).toMatch(/No queda espacio.*lo escrito no se ha perdido/)
+    // Sin hablar de lo escrito: este mensaje sale también donde no se escribe nada (la papelera, la copia…).
+    expect(mensajeDeError(new DOMException('x', 'QuotaExceededError'))).toBe(
+      'No queda espacio en este dispositivo para guardar. Libera espacio y vuelve a intentarlo.',
+    )
     expect(mensajeDeError({ name: 'UnknownError', message: 'Connection to Indexed Database server lost.' })).toBe(MENSAJE_CONEXION_PERDIDA)
     expect(MENSAJE_CONEXION_PERDIDA).toContain('Recargar')
+  })
+
+  it('al pedir recargar, lo que se dice de lo escrito es verdad en cualquier pantalla', () => {
+    // Estos avisos salen en todas las pantallas (Ajustes, Inicio…), y lo escrito solo se conserva en «Añadir
+    // definición» y en las pantallas «Editar…»: no se habla de «el formulario».
+    expect(MENSAJE_CONEXION_PERDIDA).toBe(
+      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+    )
+    expect(MENSAJE_VERSION_NUEVA).toBe(
+      'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+    )
   })
 })
 

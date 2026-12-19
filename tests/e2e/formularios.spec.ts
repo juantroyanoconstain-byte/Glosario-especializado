@@ -523,7 +523,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await page.getByLabel('Idioma original (opcional)').fill('latín ficticio')
     await simularVersionNueva(page)
     const aviso = page.locator('.aviso-incidencia')
-    await expect(aviso).toContainText('lo escrito en el formulario se conserva')
+    await expect(aviso).toContainText('lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva')
     await page.getByRole('button', { name: 'Guardar', exact: true }).click()
     await avisoIncidenciaALaVista(page, 'No se guardó.')
 

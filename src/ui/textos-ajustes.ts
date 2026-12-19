@@ -2,7 +2,7 @@
  * Textos de Ajustes (importar, deshacer, restaurar y «Unir» posibles duplicados), sin nada de pantalla: así se
  * pueden probar sin navegador.
  */
-import { ErrorConexion, esCambioAjeno, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
+import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
 import type { InformeImportacion } from '../datos/repositorio'
 import type { InformeUnion, TablaUnible } from '../datos/unir'
 import { mensajeDe, plural } from './texto'
@@ -26,9 +26,12 @@ const NO_SE_SABE: Record<Accion, string> = {
   unir: 'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
 }
 
-/** El mensaje de un error, sin lo que se dice de «lo escrito» (en Ajustes no se escribe nada). */
+/**
+ * El mensaje de un error, sin lo que se dice de lo escrito al pedir recargar: es verdad, pero en Ajustes no se escribe
+ * nada (el aviso de arriba ya lo dice entero).
+ */
 export function mensajeEnAjustes(err: unknown): string {
-  return mensajeDe(err).replace(/: lo escrito (?:en el formulario se conserva|no se ha perdido)\./gu, '.')
+  return mensajeDe(err).replaceAll(`: ${LO_ESCRITO_SE_CONSERVA}.`, '.')
 }
 
 /**
