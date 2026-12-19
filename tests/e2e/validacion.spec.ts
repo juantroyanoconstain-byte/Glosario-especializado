@@ -478,3 +478,66 @@ test.describe('Criterio 1: si falta un dato obligatorio, no se guarda nada y el 
     })
   }
 })
+
+// ---------------------------------------------------------------------------
+// Lo mismo en «Editar definición»: si a una definición documentada se le quita un dato obligatorio, no se guarda
+// ---------------------------------------------------------------------------
+
+/** Lo que se vacía al editar la definición documentada: el campo, su etiqueta, lo que tenía y el mensaje exacto. */
+const VACIADOS: { campo: 'localizacion' | 'cita'; etiqueta: string; valor: string; mensaje: string }[] = [
+  { campo: 'localizacion', etiqueta: 'Localización exacta', valor: FICTICIA.localizacion, mensaje: FALTA.localizacion },
+  { campo: 'cita', etiqueta: 'Cita literal', valor: FICTICIA.cita, mensaje: FALTA.cita },
+]
+
+/** La ficha del término ficticio, con su única definición tal como se creó (con crearDocumentada). */
+async function fichaComoSeCreo(page: Page): Promise<void> {
+  await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(FICTICIA.termino)
+  await expect(page.locator('.tarjeta')).toHaveCount(1)
+  await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
+  await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (${FICTICIA.anio})`)
+}
+
+test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obligatorio, no se guarda y la definición sigue como estaba', () => {
+  for (const v of VACIADOS) {
+    test(`sin «${v.etiqueta}»: el error aparece junto al campo y, al salir sin guardar, la ficha no cambia`, async ({ page }) => {
+      await crearDocumentada(page)
+      await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+      await expect(page).toHaveURL(/#\/definicion\//)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
+      const junto = campo(page, v.campo)
+      // Viene con lo guardado: se vacía y se pulsa «Guardar».
+      await expect(junto.getByRole('textbox')).toHaveValue(v.valor)
+      await junto.getByRole('textbox').fill('')
+      await guardar(page)
+
+      // El error, con el mensaje exacto de faltantes, junto a ese campo y en ningún otro.
+      await expect(junto.locator('.error-campo')).toHaveText(v.mensaje)
+      await expect(junto.locator('.error-campo')).toBeVisible()
+      await expect(junto.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true')
+      await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
+      await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
+      // Arriba, el resumen: no se guardó, y solo falta ese dato.
+      await expect(page.locator('.resumen-errores h2')).toHaveText(NO_SE_GUARDO)
+      await expect(page.locator('.resumen-errores li')).toHaveText([v.mensaje])
+      // Sigue en el formulario.
+      await expect(page).toHaveURL(/#\/definicion\//)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
+
+      // Se sale sin guardar: como hay algo escrito, pregunta antes de descartarlo. (Hay dos «Cancelar»: el de la barra
+      // de botones y el del final del formulario; se pulsa el de la barra.)
+      await page.getByRole('button', { name: 'Cancelar', exact: true }).first().click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Descartar' }).click()
+      // La ficha sigue mostrando la definición como estaba (también al recargar: no se guardó nada).
+      await fichaComoSeCreo(page)
+      await page.reload()
+      await fichaComoSeCreo(page)
+      // Y no pasó a «Borradores».
+      await page.goto('#/borradores')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Borradores')
+      await expect(page.locator('.item-borrador')).toHaveCount(0)
+      await expect(page.locator('.sin-definiciones')).toHaveCount(0)
+      await expect(page.locator('.vista-borradores').getByText(FICTICIA.termino)).toHaveCount(0)
+    })
+  }
+})
