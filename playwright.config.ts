@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
 import { RUTA_BASE } from './ruta-base.ts'
 
-const PUERTO = 4173
+// Los puertos se pueden cambiar (PUERTO_E2E, PUERTO_E2E_DOS_VERSIONES) para lanzar dos tandas de pruebas a la vez
+// desde copias distintas del repositorio sin que choquen.
+const PUERTO = Number(process.env.PUERTO_E2E ?? 4173)
 const URL_APP = `http://localhost:${PUERTO}${RUTA_BASE}`
 /** Servidor con dos builds (A y B) para probar «Hay una versión nueva» (tests/e2e/actualizacion.spec.ts). */
-const PUERTO_DOS_VERSIONES = 4174
+const PUERTO_DOS_VERSIONES = Number(process.env.PUERTO_E2E_DOS_VERSIONES ?? 4174)
 const URL_DOS_VERSIONES = `http://127.0.0.1:${PUERTO_DOS_VERSIONES}${RUTA_BASE}`
 
 /**

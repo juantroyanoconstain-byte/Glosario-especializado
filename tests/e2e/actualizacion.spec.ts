@@ -6,7 +6,7 @@ import { campo, cargarEjemplos } from './ayudas'
  * Criterio 8: el aviso «Hay una versión nueva — Actualizar» nunca recarga con un formulario a medias.
  * Se usan dos builds reales (A y B) del servidor de tests/e2e/servidor-dos-versiones.mjs.
  */
-const ORIGEN = 'http://127.0.0.1:4174'
+const ORIGEN = `http://127.0.0.1:${process.env.PUERTO_E2E_DOS_VERSIONES ?? 4174}` // el mismo que en playwright.config.ts
 const VERSION_A = '0.0.0-prueba-a'
 const VERSION_B = '0.0.0-prueba-b'
 
