@@ -58,12 +58,13 @@ export function errorDentroDelAviso(incidencia: Incidencia, texto: string): stri
 
 /**
  * Si arriba hay un aviso de que no se puede guardar (hay que recargar) y ningún diálogo abierto, un error va dentro
- * de ese aviso, al principio, y se lleva allí el foco, y con él la pantalla: casi seguro viene de ahí, y ese aviso
- * dice qué hacer y tiene sus botones. Abajo, en un teléfono, el error los taparía (y no se va solo). Los errores
- * solo salen tras algo que hace la persona, así que el foco no salta mientras escribe. Devuelve false si no hay
- * tal aviso.
+ * de ese aviso, al principio: ese aviso dice qué hacer y tiene sus botones. Abajo, en un teléfono, el error los
+ * taparía (y no se va solo). Si el error viene de lo que la persona acaba de hacer (`enfocar`), se lleva allí el
+ * foco, y con él la pantalla: casi seguro viene de ahí. Si llega sin más (p. ej., una importación que termina
+ * mientras escribe en otra pantalla), el foco se queda donde está, para no quitárselo mientras escribe: el aviso lo
+ * anuncia igual (role=alert). Devuelve false si no hay tal aviso.
  */
-function avisarDentroDeLaIncidencia(texto: string): boolean {
+function avisarDentroDeLaIncidencia(texto: string, enfocar: boolean): boolean {
   if (typeof document === 'undefined' || document.querySelector('dialog[open]')) return false
   const aviso = document.querySelector<HTMLElement>('.aviso-incidencia')
   if (!aviso) return false
@@ -71,7 +72,7 @@ function avisarDentroDeLaIncidencia(texto: string): boolean {
   const incidencia = aviso.dataset['incidencia'] as Incidencia | undefined
   aviso.querySelector('.error-incidencia')?.remove()
   aviso.prepend(h('div', { class: 'error-incidencia' }, incidencia ? errorDentroDelAviso(incidencia, texto) : texto))
-  enfocarAviso(aviso)
+  if (enfocar) enfocarAviso(aviso)
   return true
 }
 
@@ -148,13 +149,24 @@ function cerrarSolo(aviso: HTMLElement, ms: number): void {
   seguir()
 }
 
+export interface OpcionesAviso {
+  /** Lo menos que se ve un mensaje que se cierra solo (ver duracionAviso). */
+  minimo?: number
+  /**
+   * Si un error va dentro del aviso de arriba, ¿se lleva allí el foco? Sí (lo normal) si viene de lo que la persona
+   * acaba de hacer. No si llega sin más (una importación que termina en otra pantalla, un error inesperado…): puede
+   * estar escribiendo.
+   */
+  enfocar?: boolean
+}
+
 /**
  * Muestra un mensaje breve. Los de error no se cierran solos, solo con «×»: dicen algo que hay que leer y quizá
  * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`).
  * Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver avisarDentroDeLaIncidencia).
  */
-export function avisar(texto: string, tipo: TipoAviso = 'info', minimo = DURACION_MINIMA): void {
-  if (tipo === 'error' && avisarDentroDeLaIncidencia(texto)) return
+export function avisar(texto: string, tipo: TipoAviso = 'info', { minimo = DURACION_MINIMA, enfocar = true }: OpcionesAviso = {}): void {
+  if (tipo === 'error' && avisarDentroDeLaIncidencia(texto, enfocar)) return
   const zona = zonaDeAvisos()
   if (!zona) {
     console.log(texto)

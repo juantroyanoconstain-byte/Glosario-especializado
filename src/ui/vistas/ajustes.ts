@@ -144,11 +144,12 @@ function importacionesDe(repo: Repositorio): Importaciones {
 
 /**
  * El mensaje breve del final de una importación. Con Ajustes abierto, un error sale allí, en su sitio. Si no, se dice
- * cómo fue (un error, tampoco en silencio) y dónde está el informe.
+ * cómo fue (un error, tampoco en silencio) y dónde está el informe. Ese error llega mientras se hace otra cosa (quizá
+ * escribir en un formulario): no se lleva el foco.
  */
 function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void {
   if ('error' in r) {
-    if (!enAjustes) avisar(r.error, 'error')
+    if (!enAjustes) avisar(r.error, 'error', { enfocar: false })
     return
   }
   if (!r.informe.cambios) {

@@ -8,12 +8,13 @@ import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
 import { h } from './ui/h'
 
+// Un error que la app no esperaba puede llegar en cualquier momento (quizá mientras se escribe): no se lleva el foco.
 window.addEventListener('error', (ev) => {
-  avisar(`Error inesperado: ${ev.message}`, 'error')
+  avisar(`Error inesperado: ${ev.message}`, 'error', { enfocar: false })
 })
 window.addEventListener('unhandledrejection', (ev) => {
   const motivo = ev.reason instanceof Error ? ev.reason.message : String(ev.reason)
-  avisar(`Error inesperado: ${motivo}`, 'error')
+  avisar(`Error inesperado: ${motivo}`, 'error', { enfocar: false })
 })
 
 // El navegador puede ofrecer la instalación muy pronto: se escucha antes de nada.

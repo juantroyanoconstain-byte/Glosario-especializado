@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import {
   avisoIncidenciaALaVista,
   borrarDatosDelSitio,
+  campo,
   crearDocumentada,
   descargarCopia,
   elegirCopia,
@@ -34,6 +35,37 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     // «Guardar» está abajo del todo; el aviso, arriba.
     await guardar(page)
     await avisoIncidenciaALaVista(page, 'No se guardó.')
+  })
+
+  test('si se guarda con Intro desde un campo y no se puede (hay que recargar), el foco también va al aviso de arriba', async ({ page }) => {
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'guardado con Intro' })
+    await simularVersionNueva(page)
+    await campo(page, 'localizacion').getByRole('textbox').click()
+    await expect(page.locator('.aviso-incidencia')).not.toBeInViewport()
+    // Como «Ir» en el teclado del teléfono: el error viene de lo que se acaba de hacer, aunque el foco esté en un campo.
+    await page.keyboard.press('Enter')
+    await avisoIncidenciaALaVista(page, 'No se guardó.')
+  })
+
+  test('un error inesperado, con el aviso de arriba a la vista, no se lleva el foco del campo donde se escribe', async ({ page }) => {
+    await page.goto('#/nueva')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+    await simularVersionNueva(page)
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('La app se actualizó en otra pestaña o ventana.')
+    const termino = campo(page, 'termino').getByRole('combobox')
+    await termino.click()
+    await page.keyboard.type('obediencia ficticia')
+    // Algo falla sin que la persona acabe de hacer nada (un error que la app no esperaba): sale dentro del aviso, que
+    // lo anuncia (role=alert), pero el foco sigue en el campo y lo que se escribe entra en él.
+    await page.evaluate(() => {
+      void Promise.reject(new Error('fallo inesperado ficticio'))
+    })
+    await expect(aviso.locator('.error-incidencia')).toHaveText('Error inesperado: fallo inesperado ficticio')
+    await expect(aviso).toHaveAttribute('role', 'alert')
+    await expect(termino).toBeFocused()
+    await page.keyboard.type(' y algo más')
+    await expect(termino).toHaveValue('obediencia ficticia y algo más')
   })
 
   // Con los datos del sitio borrados, el aviso de arriba es alto: lo explica y tiene los botones para hacer la copia.

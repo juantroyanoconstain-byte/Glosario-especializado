@@ -738,6 +738,35 @@ const cortarConexion = (page: Page, fallos: number) =>
 
 const intentos = (page: Page) => page.evaluate(() => (window as unknown as { intentos: number }).intentos)
 
+/**
+ * Retiene la base de las instantáneas (como otra pestaña con una escritura larga): una importación espera a poder
+ * guardar su instantánea, como en un teléfono lento con muchos datos, hasta que se llama a soltarInstantaneas.
+ */
+function retenerInstantaneas(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolver, rechazar) => {
+        const w = window as unknown as { soltarInstantaneas: boolean }
+        w.soltarInstantaneas = false
+        const peticion = indexedDB.open('glosario-espiritual-instantaneas')
+        peticion.onerror = () => rechazar(peticion.error)
+        peticion.onsuccess = () => {
+          const bd = peticion.result
+          const tx = bd.transaction(['instantaneas', 'contenidos'], 'readwrite')
+          const almacen = tx.objectStore('instantaneas')
+          const seguir = () => {
+            if (!w.soltarInstantaneas) almacen.count().onsuccess = seguir
+          }
+          seguir()
+          tx.oncomplete = () => bd.close()
+          resolver()
+        }
+      }),
+  )
+}
+
+const soltarInstantaneas = (page: Page) => page.evaluate(() => ((window as unknown as { soltarInstantaneas: boolean }).soltarInstantaneas = true))
+
 test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al volver del segundo plano)', () => {
   test('si se recupera al reintentar, guarda sin que se note', async ({ page }) => {
     const cita = 'Cita inventada guardada tras un corte breve.'
@@ -833,6 +862,35 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
       'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
+  })
+
+  test('una importación que falla mientras se escribe en otra pantalla no se lleva el foco del campo (el aviso lo dice igual)', async ({ page }) => {
+    await prepararCorte(page, 'glosario-espiritual')
+    await elegirCopia(page, copiaConTerminos(['importado mientras se escribe']))
+    await retenerInstantaneas(page)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    await expect(page.locator('.zona-importacion').getByText('Importando…')).toBeVisible()
+
+    // Mientras se importa, se va a «Añadir definición» y se escribe.
+    await page.goto('#/nueva')
+    const termino = campo(page, 'termino').getByRole('combobox')
+    await termino.click()
+    await page.keyboard.type('obediencia ficticia')
+    await expect(termino).toBeFocused()
+
+    // La importación sigue y no puede guardar (se perdió la conexión): falla mientras se sigue escribiendo.
+    await cortarConexion(page, 1000)
+    await soltarInstantaneas(page)
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(aviso).toHaveAttribute('role', 'alert')
+    await expect(aviso.locator('.error-incidencia')).toHaveText(
+      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+    )
+    // El foco sigue en el campo y lo que se escribe entra en él.
+    await expect(termino).toBeFocused()
+    await page.keyboard.type(' y algo más')
+    await expect(termino).toHaveValue('obediencia ficticia y algo más')
   })
 
   test('en Ajustes, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {
