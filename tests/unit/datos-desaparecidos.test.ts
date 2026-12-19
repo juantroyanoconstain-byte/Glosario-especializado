@@ -5,14 +5,16 @@
  */
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { crearBaseDatos } from '../../src/datos/bd'
+import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { MENSAJE_CAMBIO_AJENO, MENSAJE_DATOS_DESAPARECIDOS } from '../../src/datos/errores'
 import { AJUSTE, type Incidencia, type Repositorio } from '../../src/datos/repositorio'
 import {
   abrir,
+  anotarAbierto,
   borrarBase,
   cierreForzado,
   conDatos,
+  conexion,
   copiaDeOtro,
   corte,
   escriturasFallan,
@@ -23,6 +25,9 @@ import {
 } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
+
+/** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
+const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
 
 describe('el navegador borra los datos con la app abierta', () => {
   it('el siguiente guardado no tira lo que hay en memoria ni culpa a otra pestaña: avisa de descargar una copia', async () => {
@@ -100,6 +105,32 @@ describe('el navegador borra los datos con la app abierta', () => {
     await borrarBase(nombre)
     await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
     expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
+  })
+
+  it('si después otra pestaña abre una versión más nueva de la app, se sigue avisando de los datos borrados', async () => {
+    const nombre = nombreNuevo('borrada-y-version-nueva')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término que solo queda en memoria')
+    const incidencias: (Incidencia | null)[] = []
+    repo.suscribirIncidencias((i) => incidencias.push(i))
+    cierreForzado(nombre)
+    await borrarBase(nombre)
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    // Al intentar guardar, la conexión se volvió a abrir (con la base nueva): le llega el aviso de la versión nueva.
+    let avisada = false
+    conexion(nombre).on('versionchange', () => {
+      avisada = true
+    })
+    const nueva = crearBaseDatos(nombre, CON_V2)
+    anotarAbierto({ cerrar: () => nueva.close() })
+    await nueva.open()
+    expect(avisada).toBe(true)
+
+    // Lo que se ve sigue siendo lo único que queda: el aviso (con la copia) no se cambia por el de recargar sin más.
+    expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(incidencias).toEqual(['datos-desaparecidos'])
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
     expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
   })
 

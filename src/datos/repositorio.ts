@@ -116,8 +116,12 @@ export type Origen = 'aqui' | 'otra-pestana'
  */
 export type Incidencia = 'conexion-perdida' | 'version-nueva' | 'datos-desaparecidos'
 
-/** Cuál manda si hay más de una: con «versión nueva» no sirve de nada reintentar; perder datos es peor que perder la conexión. */
-const GRAVEDAD: Record<Incidencia, number> = { 'conexion-perdida': 1, 'datos-desaparecidos': 2, 'version-nueva': 3 }
+/**
+ * Cuál manda si hay más de una. Con «versión nueva» no sirve de nada reintentar. Y con los datos borrados, lo que se
+ * ve puede ser lo único que queda: eso no se olvida aunque después llegue otra (su aviso, con la copia, ya pide
+ * recargar después de hacerla).
+ */
+const GRAVEDAD: Record<Incidencia, number> = { 'conexion-perdida': 1, 'version-nueva': 2, 'datos-desaparecidos': 3 }
 
 export interface InformeImportacion extends InformeFusion {
   modo: 'fusionar' | 'reemplazar'

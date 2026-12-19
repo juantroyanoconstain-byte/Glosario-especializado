@@ -588,6 +588,25 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     expect(await sinRecargar()).toBe(false)
     await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
   })
+
+  test('si después otra pestaña abre una versión más nueva, el aviso sigue ofreciendo la copia y «Recargar» sigue preguntando', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    const aviso = await borrarDatosDelSitio(page)
+    await page.evaluate(() => ((window as unknown as { sinRecargar: boolean }).sinRecargar = true))
+
+    // Lo que se ve sigue siendo lo único que queda: el aviso no se cambia por el de «La app se actualizó…».
+    await simularVersionNueva(page)
+    await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+    await expect(aviso).not.toContainText('La app se actualizó')
+    await expect(aviso.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
+    await expect(dialogo).toBeVisible()
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialogo).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(true)
+  })
 })
 
 /**
