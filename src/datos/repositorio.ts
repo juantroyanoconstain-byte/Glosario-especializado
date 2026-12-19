@@ -141,6 +141,14 @@ export interface UltimaImportacion {
   archivo: string
 }
 
+/** Lo que se enseñó al pedir «Deshacer la última importación» (ver deshacerUltimaImportacion). */
+export interface ImportacionEsperada {
+  /** La instantánea de la importación que se nombró (la de su UltimaImportacion). */
+  instantanea: string
+  /** El «último cambio» que había entonces (con él se dijo si hubo cambios después de importar). */
+  ultimoCambio: number
+}
+
 export interface InformeRestauracion {
   /** Registros vivos que vuelven o aparecen. */
   anadidos: number
@@ -914,12 +922,24 @@ export class Repositorio {
   /**
    * Vuelve a dejar los datos exactamente como estaban antes de la última importación. Antes guarda una
    * instantánea de lo actual (por si quieres volver a ello).
+   * Con `esperada` (lo que se enseñó al pedirlo), solo si la última importación sigue siendo esa y los datos no han
+   * cambiado desde entonces: la orden espera su turno (p. ej., tras otra importación que aún no ha terminado), y
+   * mientras se pide, otra pestaña o ventana puede importar o cambiar algo. Si no, no deshace nada y dice por qué:
+   * nunca deshace otra importación que la que se nombró, ni cambios de los que no se avisó.
    */
-  deshacerUltimaImportacion(): Promise<InformeRestauracion> {
+  deshacerUltimaImportacion(esperada?: ImportacionEsperada): Promise<InformeRestauracion> {
     return this.#encolar(async () => {
       this.#comprobarVigente()
       const puntero = this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)
       if (!puntero) throw new ErrorOperacion('No hay ninguna importación que deshacer.')
+      if (esperada && puntero.instantanea !== esperada.instantanea)
+        throw new ErrorOperacion(
+          'Mientras tanto se importó otra copia, así que la última importación ya es otra: mírala más arriba y, si quieres deshacerla, vuelve a pulsar «Deshacer la última importación».',
+        )
+      if (esperada && this.ultimoCambio !== esperada.ultimoCambio)
+        throw new ErrorOperacion(
+          'Mientras tanto cambiaron tus datos (quizá en otra pestaña o ventana), y deshacer la importación también desharía esos cambios. Si aun así quieres hacerlo, vuelve a pulsar «Deshacer la última importación».',
+        )
       const contenido = await this.#contenidoInstantanea(puntero.instantanea)
       if (contenido === undefined)
         throw new ErrorOperacion('Ya no está la instantánea de antes de esa importación (solo se guardan las 3 últimas): no se puede deshacer.')

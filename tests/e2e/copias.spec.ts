@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
-import { crearDocumentada, descargarCopia, elegirCopia, FICTICIA, guardar, guardarComoBorrador, rellenarDefinicion, sinFecha } from './ayudas'
-import { copiaConObraEnPapelera } from './sinteticos'
+import {
+  cargarEjemplos,
+  crearDocumentada,
+  descargarCopia,
+  elegirCopia,
+  FICTICIA,
+  guardar,
+  guardarComoBorrador,
+  rellenarDefinicion,
+  sinFecha,
+} from './ayudas'
+import { copiaConObraEnPapelera, copiaConTerminos } from './sinteticos'
 
 /**
  * Otra conexión ocupa la base de datos de la app con una escritura que no termina hasta `soltarBase`: mientras,
@@ -52,6 +62,30 @@ async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
 }
 
 const AVISO_REPARACION = 'Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'
+
+/** Una copia con un término ficticio y sus propios identificadores (no choca con las de copiaConTerminos). */
+function copiaAparte(nombre: string, prefijo: string): string {
+  return copiaConTerminos([nombre]).replaceAll('prueba-', `${prefijo}-`)
+}
+
+/** Elige la copia, pulsa «Fusionar» y espera su informe. */
+async function fusionarCopia(page: Page, texto: string, archivo: string): Promise<void> {
+  await elegirCopia(page, texto, archivo)
+  await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+  await expect(page.locator('.zona-importacion .informe')).toContainText('Fusión terminada')
+}
+
+/** Pulsa «Deshacer la última importación» y comprueba que el diálogo nombra `archivo` (sin «Ojo»: no hubo cambios después). */
+async function pedirDeshacer(page: Page, archivo: string) {
+  await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo).toContainText(`Tus datos volverán a estar exactamente como antes de importar «${archivo}».`)
+  await expect(dialogo).not.toContainText('Ojo:')
+  return dialogo
+}
+
+const OTRA_IMPORTACION =
+  'No se deshizo nada. Mientras tanto se importó otra copia, así que la última importación ya es otra: mírala más arriba y, si quieres deshacerla, vuelve a pulsar «Deshacer la última importación».'
 
 test.describe('Criterio 7 (parte): copias', () => {
   test('la copia se llama glosario-AAAA-MM-DD.json y anota la fecha de la última copia', async ({ page }) => {
@@ -250,5 +284,68 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(pb.locator('.lista-terminos a')).toHaveText(['solo en la copia'])
     await a.close()
     await b.close()
+  })
+})
+
+test.describe('«Deshacer la última importación» deshace la que nombra el diálogo, o nada', () => {
+  test('si se pide mientras se importa otra copia, al llegarle el turno no deshace esa: no deshace nada y dice por qué', async ({ page }) => {
+    await fusionarCopia(page, copiaAparte('término de la copia A ficticio', 'a'), 'copia-a.json')
+    await expect(page.locator('.zona-deshacer')).toContainText('Última importación: «copia-a.json»')
+
+    // Otra importación (B), que tarda: mientras dice «Importando…», se pide deshacer la de A, la que nombra el diálogo.
+    await elegirCopia(page, copiaAparte('término de la copia B ficticio', 'b'), 'copia-b.json')
+    await retenerBase(page)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    await expect(page.locator('.zona-importacion').getByText('Importando…')).toBeVisible()
+    const dialogo = await pedirDeshacer(page, 'copia-a.json')
+    await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
+    await soltarBase(page)
+
+    // Al terminar B, la última importación ya no es A: no se deshace nada (tampoco B) y se dice por qué.
+    await expect(page.locator('.zona-importacion .informe')).toContainText('Fusión terminada')
+    await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(OTRA_IMPORTACION)
+    await expect(page.locator('.zona-deshacer')).toContainText('Última importación: «copia-b.json»')
+    await expect(page.locator('.instantaneas li').first()).toContainText('Antes de importar «copia-b.json» (Fusionar)')
+    await expect(page.locator('.avisos')).not.toContainText('Importación deshecha.')
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
+  })
+
+  test('si con el diálogo abierto otra pestaña importa otra copia, no deshace ninguna', async ({ context, page }) => {
+    await fusionarCopia(page, copiaAparte('término de la copia A ficticio', 'a'), 'copia-a.json')
+    const dialogo = await pedirDeshacer(page, 'copia-a.json')
+
+    const otra = await context.newPage()
+    await fusionarCopia(otra, copiaAparte('término de la copia B ficticio', 'b'), 'copia-b.json')
+    // Esta pestaña se entera (detrás del diálogo ya se ve B), pero el diálogo nombra A.
+    await expect(page.locator('.zona-deshacer')).toContainText('Última importación: «copia-b.json»')
+    await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
+
+    await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(OTRA_IMPORTACION)
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
+  })
+
+  test('si con el diálogo abierto (sin «Ojo») otra pestaña cambia los datos, no deshace nada: no avisó de esos cambios', async ({ context, page }) => {
+    await fusionarCopia(page, copiaAparte('término de la copia A ficticio', 'a'), 'copia-a.json')
+    await expect(page.locator('.recuentos li').first()).toHaveText('1 término')
+    const dialogo = await pedirDeshacer(page, 'copia-a.json')
+
+    // Otra pestaña carga los ejemplos: esta se entera (detrás del diálogo ya cuenta 2 términos).
+    const otra = await context.newPage()
+    await cargarEjemplos(otra)
+    await expect(page.locator('.recuentos li').first()).toHaveText('2 términos')
+    await expect(dialogo).not.toContainText('Ojo:')
+    await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
+
+    await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(
+      'No se deshizo nada. Mientras tanto cambiaron tus datos (quizá en otra pestaña o ventana), y deshacer la importación también desharía esos cambios. Si aun así quieres hacerlo, vuelve a pulsar «Deshacer la última importación».',
+    )
+    // Al volver a pulsarlo, el diálogo ya avisa de esos cambios.
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Ojo: después de importar hiciste otros cambios')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a')).toHaveText(['obediencia', 'término de la copia A ficticio'])
   })
 })

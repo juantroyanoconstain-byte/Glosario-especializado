@@ -405,6 +405,9 @@ export function vistaAjustes(ctx: Contexto): Vista {
 
   const deshacer = async (ultima: UltimaImportacion, total: number) => {
     const nombre = ultima.archivo ? `«${ultima.archivo}»` : 'la copia'
+    // Lo que dice el diálogo (cuál se deshace y si hubo cambios después) vale para los datos de ahora: si al llegarle el
+    // turno ya no es así (otra importación, cambios en otra pestaña…), no se deshace nada (ver deshacerUltimaImportacion).
+    const esperada = { instantanea: ultima.instantanea, ultimoCambio: repo.ultimoCambio }
     const ok = await confirmar({
       titulo: '¿Deshacer la última importación?',
       texto: h(
@@ -422,7 +425,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     })
     if (!ok) return
     try {
-      const inf = await repo.deshacerUltimaImportacion()
+      const inf = await repo.deshacerUltimaImportacion(esperada)
       avisar('Importación deshecha.', 'exito')
       vaciarYPoner(zonaResultadoInstantaneas, informeRestauracion(inf, 'como antes de importar'))
     } catch (err) {
