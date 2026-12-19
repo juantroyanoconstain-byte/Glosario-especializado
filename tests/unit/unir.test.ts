@@ -173,7 +173,9 @@ describe('unir obras', () => {
     // pasarían a mostrarla como consultada. Se propone la rápida y, si se elige la completa, se explica por qué no.
     const [grupo] = posiblesDuplicados(e)
     expect(propuestaConservar(e, grupo!)).toBe(rapida.id)
-    expect(() => unir(e, 'obras', completa.id, [rapida.id], reloj)).toThrow(/No se puede conservar «Tratado Inventado».*Elige conservar una obra sin URL/)
+    expect(() => unir(e, 'obras', completa.id, [rapida.id], reloj)).toThrow(
+      /^No se puede conservar la que tiene URL: 2 definiciones de la otra obra no tienen URL y, al pasar a esta, parecería que se consultaron en su URL\. Elige conservar la que no tiene URL/,
+    )
 
     // La rápida recibe todo lo que le faltaba, salvo la URL (se explica); la definición que la usaba la conserva.
     const { nuevo, informe } = unir(e, 'obras', rapida.id, [completa.id], reloj)
@@ -331,7 +333,7 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     const t = [...e.terminos.values()][0]!
     const enLinea = guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: queda.id, cita: 'Otra cita inventada.', localizacion: 'cap. 2', fechaConsulta: '2026-01-02' }, reloj)
     expect(() => unir(e, 'obras', queda.id, [otra.id], reloj)).toThrow(ErrorOperacion)
-    expect(() => unir(e, 'obras', queda.id, [otra.id], reloj)).toThrow(/Elige conservar una obra sin URL/)
+    expect(() => unir(e, 'obras', queda.id, [otra.id], reloj)).toThrow(/Elige conservar la que no tiene URL/)
     const [grupo] = posiblesDuplicados(e)
     expect(propuestaConservar(e, grupo!)).toBe(otra.id)
 
@@ -417,6 +419,69 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     expect(informe.avisos).toEqual([])
     expect(nuevo.obras.get(queda.id)!.url).toBe('https://otra.invalid/tratado')
     mismasFuentes(e, nuevo)
+  })
+})
+
+describe('unir obras: el rechazo y los avisos dicen cuál y cuántas', () => {
+  /** Obras duplicadas (mismo título y autor) con o sin URL; `definiciones` dice cuántas sin URL tiene cada una y cuántas de ellas en la papelera. */
+  function obras(lista: { url: string; definiciones?: number; enPapelera?: number }[]) {
+    const { reloj } = relojDePrueba()
+    let e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const ids: string[] = []
+    for (const [i, o] of lista.entries()) {
+      const obra = guardarObraEn(e, null, obraFicticia(autor.id, { url: o.url }), reloj)
+      ids.push(obra.id)
+      for (let n = 0; n < (o.definiciones ?? 0); n++) {
+        // Un borrador sin URL (aún sin dónde consultarlo).
+        const d = guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: obra.id, cita: `Borrador inventado ${i}-${n}.` }, reloj)
+        if (n < (o.enPapelera ?? 0)) e = mandarAPapelera(e, 'definiciones', d.id, reloj).nuevo
+      }
+    }
+    return { e, reloj, ids }
+  }
+  const motivo = (f: () => unknown): string => {
+    try {
+      f()
+    } catch (err) {
+      return (err as Error).message
+    }
+    return ''
+  }
+
+  it('nombra la obra por su URL y dice cuántas de esas definiciones están en la papelera (la lista no las cuenta)', () => {
+    // A, con URL (y sus definiciones con URL); C, sin URL, con una sola definición, en la papelera.
+    const { e, reloj, ids } = obras([{ url: 'https://a.invalid/obra' }, { url: '', definiciones: 1, enPapelera: 1 }])
+    const [a, c] = ids as [string, string]
+    expect(vivos(e, 'definiciones').filter((d) => d.obraId === c)).toHaveLength(0)
+    const [grupo] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo!)).toBe(c)
+    expect(motivo(() => unir(e, 'obras', a, [c], reloj))).toBe(
+      'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL (1 está en la papelera) y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+    )
+  })
+
+  it('con más de dos obras: «las otras obras», el verbo según cuántas definiciones y a cuál cambiar', () => {
+    const tres = obras([{ url: 'https://a.invalid/obra' }, { url: '', definiciones: 2, enPapelera: 1 }, { url: '' }])
+    expect(motivo(() => unir(tres.e, 'obras', tres.ids[0]!, tres.ids.slice(1), tres.reloj))).toBe(
+      'No se puede conservar la que tiene URL: 2 definiciones de las otras obras no tienen URL (1 está en la papelera) y, al pasar a esta, parecería que se consultaron en su URL. Elige conservar una de las que no tienen URL: las definiciones que usan una URL la conservarán.',
+    )
+    const dosConUrl = obras([{ url: 'https://a.invalid/obra' }, { url: 'https://b.invalid/obra' }, { url: '', definiciones: 1 }])
+    expect(motivo(() => unir(dosConUrl.e, 'obras', dosConUrl.ids[0]!, dosConUrl.ids.slice(1), dosConUrl.reloj))).toBe(
+      'No se puede conservar una obra con URL: 1 definición de las otras obras no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+    )
+  })
+
+  it('«No recibe la URL»: de la otra obra o de las otras, y el verbo según cuántas definiciones', () => {
+    const dos = obras([{ url: '', definiciones: 1 }, { url: 'https://b.invalid/obra' }])
+    expect(unir(dos.e, 'obras', dos.ids[0]!, [dos.ids[1]!], dos.reloj).informe.avisos).toEqual([
+      'No recibe la URL de la otra obra: 1 definición no tiene URL y parecería que se consultó en ella. Las definiciones que usaban esa URL la conservan.',
+    ])
+    const tres = obras([{ url: '', definiciones: 3, enPapelera: 2 }, { url: 'https://b.invalid/obra' }, { url: '' }])
+    expect(unir(tres.e, 'obras', tres.ids[0]!, tres.ids.slice(1), tres.reloj).informe.avisos).toEqual([
+      'No recibe la URL de las otras obras: 3 definiciones no tienen URL (2 están en la papelera) y parecería que se consultaron en ella. Las definiciones que usaban esa URL la conservan.',
+    ])
   })
 })
 

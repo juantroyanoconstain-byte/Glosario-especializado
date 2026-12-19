@@ -173,11 +173,11 @@ export function unir(
     if (motivo) throw new ErrorOperacion(motivo)
     const sinUrl = definicionesSinUrl(e, [conservarId, ...otros])
     const otras = otros.map((id) => nuevo.obras.get(id)!)
-    const { obra: queda, completados } = completarObra(original, otras, sinUrl === 0)
+    const { obra: queda, completados } = completarObra(original, otras, sinUrl.total === 0)
     informe.completados = completados
-    if (!original.url && sinUrl > 0 && otras.some((x) => x.url))
+    if (!original.url && sinUrl.total > 0 && otras.some((x) => x.url))
       informe.avisos.push(
-        `No recibe la URL de la otra obra: ${plural(sinUrl, 'definición no tiene', 'definiciones no tienen')} URL y parecería que se consultaron en ella. Las definiciones que usaban esa URL la conservan.`,
+        `No recibe la URL ${deLaOtra(otras.length)}: ${plural(sinUrl.total, 'definición no tiene', 'definiciones no tienen')} URL${enLaPapelera(sinUrl)} y parecería que ${sinUrl.total === 1 ? 'se consultó' : 'se consultaron'} en ella. Las definiciones que usaban esa URL la conservan.`,
       )
     if (!igual(queda, original)) nuevo.obras.set(queda.id, { ...queda, actualizadoEn: reloj(original.actualizadoEn + 1) })
     for (const d of [...nuevo.definiciones.values()]) {
@@ -245,12 +245,27 @@ function urlDeLaFuente(d: Definicion, e: Estado): string {
   return d.url || urlDeSuEdicion(d, e) || (d.obraId ? (e.obras.get(d.obraId)?.url ?? '') : '')
 }
 
-/** Cuántas definiciones (también de la papelera) de esas obras no tienen ninguna URL en su fuente. */
-function definicionesSinUrl(e: Estado, obras: Id[]): number {
+/** Cuántas definiciones (también de la papelera) de esas obras no tienen ninguna URL en su fuente, y cuántas de ellas están en la papelera. */
+function definicionesSinUrl(e: Estado, obras: Id[]): { total: number; enPapelera: number } {
   const de = new Set(obras)
-  let n = 0
-  for (const d of e.definiciones.values()) if (d.obraId !== null && de.has(d.obraId) && !urlDeLaFuente(d, e)) n++
+  const n = { total: 0, enPapelera: 0 }
+  for (const d of e.definiciones.values()) {
+    if (d.obraId === null || !de.has(d.obraId) || urlDeLaFuente(d, e)) continue
+    n.total++
+    if (d.borradoEn !== null) n.enPapelera++
+  }
   return n
+}
+
+/** «de la otra obra» o «de las otras obras». */
+function deLaOtra(otras: number): string {
+  return otras === 1 ? 'de la otra obra' : 'de las otras obras'
+}
+
+/** « (1 está en la papelera)», « (2 están en la papelera)» o nada: así se entiende un recuento que no se ve en la lista. */
+function enLaPapelera(n: { enPapelera: number }): string {
+  if (!n.enPapelera) return ''
+  return ` (${n.enPapelera} ${n.enPapelera === 1 ? 'está' : 'están'} en la papelera)`
 }
 
 /**
@@ -260,9 +275,19 @@ function definicionesSinUrl(e: Estado, obras: Id[]): number {
 export function motivoParaNoConservarObra(e: Estado, conservarId: Id, otrosIds: Id[]): string | null {
   const obra = e.obras.get(conservarId)
   if (!obra?.url) return null
-  const n = definicionesSinUrl(e, otrosIds.filter((id) => id !== conservarId))
-  if (n === 0) return null
-  return `No se puede conservar «${obra.titulo}»: tiene URL y ${plural(n, 'definición de la otra obra no tiene', 'definiciones de las otras obras no tienen')} (se citan de una edición impresa o aún no tienen dónde consultarlas); al pasar a ella, parecería que se consultaron en esa URL. Elige conservar una obra sin URL: las definiciones que usan una URL la conservarán.`
+  const otras = [...new Set(otrosIds)].filter((id) => id !== conservarId)
+  const sinUrl = definicionesSinUrl(e, otras)
+  if (sinUrl.total === 0) return null
+  // Las obras de un grupo se llaman igual: se nombran por lo que las distingue aquí, tener URL o no.
+  const conUrl = [conservarId, ...otras].filter((id) => e.obras.get(id)?.url).length
+  const sinUrlObras = otras.length + 1 - conUrl
+  const uno = sinUrl.total === 1
+  return (
+    `No se puede conservar ${conUrl === 1 ? 'la que tiene URL' : 'una obra con URL'}: ` +
+    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(otras.length)} ${uno ? 'no tiene' : 'no tienen'} URL${enLaPapelera(sinUrl)} ` +
+    `y, al pasar a esta, parecería que ${uno ? 'se consultó' : 'se consultaron'} en su URL. ` +
+    `Elige conservar ${sinUrlObras === 1 ? 'la que no tiene URL' : 'una de las que no tienen URL'}: las definiciones que usan una URL la conservarán.`
+  )
 }
 
 /** Cuántos datos opcionales tiene rellenos (para proponer conservar el más completo). */
