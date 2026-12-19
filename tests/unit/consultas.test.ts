@@ -85,7 +85,10 @@ async function crear(lista: DePrueba[]): Promise<Creadas> {
   }
 }
 
-/** Una definición por cada clase de fecha, creadas en desorden. */
+/**
+ * Definiciones con fechas de casi todas las clases, creadas en desorden. Las de «antes de», «después de» y las
+ * desconocidas tienen sus propias pruebas, más abajo.
+ */
 const FECHAS: DePrueba[] = [
   { etiqueta: 's. VI', obra: { precision: 'siglo', siglo: 6 } },
   { etiqueta: 'febrero de 1950', obra: { precision: 'mes', anio: 1950, mes: 2 } },
