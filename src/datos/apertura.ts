@@ -136,7 +136,7 @@ export async function abrirBaseDatos(
     }
     throw err
   }
-  // Ya se migró (o no hacía falta): se borran las instantáneas que sobren.
-  await almacen.podar().catch(() => undefined)
+  // Las instantáneas que sobren se borran después, al abrir los datos (Repositorio.abrir), cuando ya se sabe qué
+  // operaciones se hicieron: así no se borra ninguna que aún haga falta.
   return bd
 }

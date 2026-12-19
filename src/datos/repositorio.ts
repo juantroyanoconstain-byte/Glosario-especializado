@@ -51,7 +51,15 @@ export const AJUSTE = {
    * reintentar se reconoce que esa misma operación ya se guardó (y no se toma por un cambio de otra pestaña).
    */
   operacion: 'operacion',
+  /**
+   * Las últimas instantáneas cuya operación (importar o restaurar) se hizo: se anotan en la misma transacción.
+   * Hasta que una consta aquí, no cuenta ni se ve (ver instantaneas.ts).
+   */
+  instantaneasHechas: 'instantaneasHechas',
 } as const
+
+/** Cuántas instantáneas «hechas» se recuerdan (de sobra: se ponen en orden tras cada operación y al abrir). */
+const MAXIMO_HECHAS = 10
 
 export type Origen = 'aqui' | 'otra-pestana'
 
@@ -203,6 +211,8 @@ export class Repositorio {
       abierto.cerrar()
       throw err
     }
+    // Se borran las instantáneas que sobren (p. ej., tras migrar o tras perderse la conexión a mitad de una operación).
+    await instantaneas.podar(abierto.#hechas()).catch(() => undefined)
     if (typeof BroadcastChannel !== 'undefined') {
       abierto.#canal = new BroadcastChannel(`glosario:${nombre}`)
       abierto.#canal.onmessage = () => {
@@ -357,6 +367,12 @@ export class Repositorio {
   #revision(): number {
     const r = this.#ajustes.get(AJUSTE.revision)
     return typeof r === 'number' ? r : 0
+  }
+
+  /** Las instantáneas cuya operación consta como hecha (ver AJUSTE.instantaneasHechas). */
+  #hechas(): string[] {
+    const h = this.#ajustes.get(AJUSTE.instantaneasHechas)
+    return Array.isArray(h) ? h.filter((x): x is string => typeof x === 'string') : []
   }
 
   /**
@@ -555,7 +571,7 @@ export class Repositorio {
   /** Guarda una instantánea de los datos actuales. Si no se puede, lanza un error y no se hace nada más. */
   async #instantaneaDeLoActual(motivo: 'importar' | 'restaurar', detalle: string): Promise<Instantanea> {
     try {
-      return await this.#instantaneas.guardar(motivo, detalle, this.exportar())
+      return await this.#instantaneas.guardar(motivo, detalle, this.exportar(), Date.now(), { pendiente: true })
     } catch (err) {
       if (err instanceof ErrorInstantanea && err.faltaEspacio)
         throw new ErrorOperacion(`${err.message} Libera espacio en el dispositivo y vuelve a intentarlo.`)
@@ -564,20 +580,28 @@ export class Repositorio {
   }
 
   /**
-   * Guarda `nuevo` después de haber guardado `instantanea` (la de los datos de antes). Si sale bien, borra las
-   * instantáneas que sobran (se conservan las 3 últimas). Si no se pudo guardar, los datos siguen como estaban
-   * y esa instantánea sobra: se quita, para que no desplace a otras más útiles. Se deja si no se sabe si se
-   * guardó (se perdió la conexión) o si, al releer los datos, resulta que sí se guardó.
+   * Guarda `nuevo` después de haber guardado `instantanea` (la de los datos de antes, pendiente). En la misma
+   * transacción la anota como hecha; si sale bien, pone en orden las instantáneas (quedan las 3 últimas).
+   * Si no se pudo guardar, los datos siguen como estaban y esa instantánea sobra: se quita. Se deja (pendiente,
+   * sin contar ni verse) si no se sabe si se guardó (se perdió la conexión): al abrir la app se mira si consta.
    */
   async #confirmarTrasInstantanea(instantanea: Instantanea, nuevo: Estado, ajustes: Record<string, unknown>, ahora?: number): Promise<void> {
     try {
-      await this.#confirmar(nuevo, ajustes, ahora)
+      // Si otra pestaña actualizó la app mientras se guardaba la instantánea, ni se intenta: no se guardó nada.
+      this.#comprobarVigente()
+    } catch (err) {
+      await this.#instantaneas.descartar(instantanea.id).catch(() => undefined)
+      throw err
+    }
+    const hechas = [...this.#hechas().filter((id) => id !== instantanea.id), instantanea.id].slice(-MAXIMO_HECHAS)
+    try {
+      await this.#confirmar(nuevo, { ...ajustes, [AJUSTE.instantaneasHechas]: hechas }, ahora)
     } catch (err) {
       const dudoso = err instanceof ErrorConexion || (err instanceof ErrorCambioAjeno && estadosIguales(this.#estado, nuevo))
       if (!dudoso) await this.#instantaneas.descartar(instantanea.id).catch(() => undefined)
       throw err
     }
-    await this.#instantaneas.podar().catch(() => undefined)
+    await this.#instantaneas.podar(this.#hechas()).catch(() => undefined)
   }
 
   /** Los datos pasan a ser exactamente los de la copia (más las reparaciones que necesite, si las necesita). */
@@ -643,9 +667,9 @@ export class Repositorio {
     })
   }
 
-  /** Las instantáneas guardadas en este dispositivo, de la más reciente a la más antigua. */
+  /** Las instantáneas guardadas en este dispositivo, de la más reciente a la más antigua (sin las pendientes). */
   instantaneas(): Promise<Instantanea[]> {
-    return this.#instantaneas.listar()
+    return this.#instantaneas.listar(this.#hechas())
   }
 
   /** La última importación que se puede deshacer (si su instantánea sigue guardada), o null. */

@@ -7,13 +7,24 @@
  * Nunca se borra una instantánea para hacer sitio a otra: si la nueva no cabe, la operación no se hace. Las que
  * sobran se borran (`podar`) solo cuando la operación que necesitaba la nueva ya terminó bien; si no terminó,
  * la nueva se descarta (`descartar`) y las de antes siguen todas.
+ *
+ * La de antes de importar o de restaurar se guarda «pendiente»: no cuenta (ni se ve) hasta que se sabe que la
+ * operación se hizo. Lo dice la lista de instantáneas «hechas» que la base principal guarda en la misma
+ * transacción que la operación. Así, una pendiente nunca desplaza a otra: ni si se pierde la conexión y se
+ * recarga sin saber si se hizo, ni si otra pestaña poda mientras tanto.
  */
 import Dexie, { type EntityTable } from 'dexie'
 import { TABLAS } from '../dominio/tipos'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
-import { ErrorOperacion } from './operaciones'
+import { ErrorOperacion, igual } from './operaciones'
 
 export const MAXIMO_INSTANTANEAS = 3
+
+/**
+ * Una instantánea pendiente cuya operación no consta como hecha se borra pasado este tiempo (antes podría ser
+ * de una operación que aún está en curso en otra pestaña).
+ */
+export const PLAZO_PENDIENTE = 60 * 60 * 1000
 
 export type MotivoInstantanea = 'importar' | 'migrar' | 'restaurar'
 
@@ -39,6 +50,8 @@ export interface Instantanea {
   /** Versión de la app que la guardó. */
   versionApp: string
   resumen: ResumenInstantanea
+  /** true mientras no se sepa si la operación que la necesitaba se hizo (ver arriba). */
+  pendiente?: true
 }
 
 interface Contenido {
@@ -93,6 +106,14 @@ export class ErrorInstantanea extends ErrorOperacion {
   }
 }
 
+/** ¿Tienen dos copias los mismos datos (sin mirar cuándo se hicieron)? */
+function mismosDatos(a: unknown, b: unknown): boolean {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  return x['schemaVersion'] === y['schemaVersion'] && igual(x['listas'] ?? null, y['listas'] ?? null) && igual(x['datos'], y['datos'])
+}
+
 export class AlmacenInstantaneas {
   #bd: BaseInstantaneas
   /** Se llama si la conexión no se recupera ni reintentando (para ofrecer «Recargar»). */
@@ -109,9 +130,16 @@ export class AlmacenInstantaneas {
   /**
    * Guarda una instantánea nueva, sin borrar ninguna de las de antes (de eso se encarga `podar`, cuando la
    * operación que la necesitaba ya terminó bien). Si no cabe o no se puede guardar, lanza ErrorInstantanea y
-   * no cambia nada.
+   * no cambia nada. Con `pendiente`, no cuenta hasta que la operación conste como hecha (ver arriba).
+   * Una de «migrar» igual a otra que ya está (dos pestañas que arrancan a la vez la versión nueva) no se repite.
    */
-  async guardar(motivo: MotivoInstantanea, detalle: string, copia: unknown, ahora: number = Date.now()): Promise<Instantanea> {
+  async guardar(
+    motivo: MotivoInstantanea,
+    detalle: string,
+    copia: unknown,
+    ahora: number = Date.now(),
+    opciones: { pendiente?: boolean } = {},
+  ): Promise<Instantanea> {
     const bd = this.#bd
     // El mismo identificador en cada intento: si la conexión se cortó justo después de guardarla, no se repite.
     const id = crypto.randomUUID()
@@ -120,6 +148,12 @@ export class AlmacenInstantaneas {
         bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
           const yaGuardada = await bd.instantaneas.get(id)
           if (yaGuardada) return yaGuardada
+          if (motivo === 'migrar') {
+            for (const otra of await bd.instantaneas.toArray()) {
+              if (otra.motivo !== 'migrar' || otra.detalle !== detalle) continue
+              if (mismosDatos((await bd.contenidos.get(otra.id))?.copia, copia)) return otra
+            }
+          }
           // Siempre después de la última, aunque el reloj del dispositivo haya retrocedido.
           const ultima = await bd.instantaneas.orderBy('creadaEn').last()
           const instantanea: Instantanea = {
@@ -130,6 +164,7 @@ export class AlmacenInstantaneas {
             versionApp: __VERSION_APP__,
             resumen: resumenDe(copia),
           }
+          if (opciones.pendiente) instantanea.pendiente = true
           await bd.instantaneas.add(instantanea)
           await bd.contenidos.add({ id: instantanea.id, copia })
           return instantanea
@@ -146,15 +181,32 @@ export class AlmacenInstantaneas {
     }
   }
 
-  /** Borra las que sobran: quedan las MAXIMO_INSTANTANEAS más recientes. */
-  async podar(): Promise<void> {
+  /**
+   * Pone en orden las instantáneas:
+   * - las pendientes cuya operación ya consta en `hechas` pasan a contar;
+   * - las pendientes que no constan y tienen más de PLAZO_PENDIENTE se borran (su operación no se hizo);
+   * - de las que cuentan, quedan las MAXIMO_INSTANTANEAS más recientes.
+   * Las pendientes recientes no se tocan ni cuentan: pueden ser de una operación en curso en otra pestaña.
+   */
+  async podar(hechas: readonly string[] = [], ahora: number = Date.now()): Promise<void> {
     const bd = this.#bd
+    const constan = new Set(hechas)
     await this.#con(() =>
       bd.transaction('rw', bd.instantaneas, bd.contenidos, async () => {
-        const sobran = (await bd.instantaneas.orderBy('creadaEn').reverse().offset(MAXIMO_INSTANTANEAS).primaryKeys()) as string[]
-        if (sobran.length === 0) return
-        await bd.instantaneas.bulkDelete(sobran)
-        await bd.contenidos.bulkDelete(sobran)
+        const todas = await bd.instantaneas.orderBy('creadaEn').reverse().toArray()
+        const borrar: string[] = []
+        let cuentan = 0
+        for (const i of todas) {
+          if (i.pendiente && !constan.has(i.id)) {
+            if (i.creadaEn < ahora - PLAZO_PENDIENTE) borrar.push(i.id)
+            continue
+          }
+          if (++cuentan > MAXIMO_INSTANTANEAS) borrar.push(i.id)
+          else if (i.pendiente) await bd.instantaneas.update(i.id, { pendiente: undefined })
+        }
+        if (borrar.length === 0) return
+        await bd.instantaneas.bulkDelete(borrar)
+        await bd.contenidos.bulkDelete(borrar)
       }),
     )
   }
@@ -170,9 +222,13 @@ export class AlmacenInstantaneas {
     )
   }
 
-  /** Las instantáneas guardadas, de la más reciente a la más antigua (sin su contenido). */
-  listar(): Promise<Instantanea[]> {
-    return this.#con(() => this.#bd.instantaneas.orderBy('creadaEn').reverse().toArray())
+  /**
+   * Las instantáneas que cuentan, de la más reciente a la más antigua (sin su contenido): no salen las pendientes
+   * cuya operación no consta en `hechas`.
+   */
+  async listar(hechas: readonly string[] = []): Promise<Instantanea[]> {
+    const todas = await this.#con(() => this.#bd.instantaneas.orderBy('creadaEn').reverse().toArray())
+    return todas.filter((i) => !i.pendiente || hechas.includes(i.id))
   }
 
   async existe(id: string): Promise<boolean> {
