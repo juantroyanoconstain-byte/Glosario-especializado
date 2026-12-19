@@ -8,7 +8,8 @@ import { estadoVacio, fuentesDe, vivos } from '../../src/datos/estado'
 import { ErrorOperacion, guardarAutorEn, guardarDefinicionEn, guardarEdicionEn, guardarObraEn, guardarTerminoEn, mandarAPapelera, restaurar } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
 import { propuestaConservar, unir } from '../../src/datos/unir'
-import { estaDocumentada } from '../../src/dominio/validacion'
+import { citaCompleta } from '../../src/dominio/cita'
+import { estaDocumentada, urlEfectiva } from '../../src/dominio/validacion'
 import { definicionVacia, obraFicticia, relojDePrueba } from './ayudas'
 
 function base() {
@@ -36,7 +37,7 @@ describe('unir términos', () => {
     expect(posiblesDuplicados(e)).toEqual([{ tabla: 'terminos', nombre: 'término ficticio', ids: [a.id, b.id] }])
 
     const { nuevo, informe } = unir(e, 'terminos', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0 })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
     expect(nuevo.definiciones.get(d2.id)!.terminoId).toBe(a.id)
     expect(nuevo.definiciones.get(d2.id)!.actualizadoEn).toBeGreaterThan(d2.actualizadoEn)
     expect(nuevo.definiciones.get(d1.id)).toBe(e.definiciones.get(d1.id))
@@ -93,7 +94,7 @@ describe('unir autores', () => {
     const o1 = guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada Uno' }), reloj)
     const o2 = guardarObraEn(e, null, obraFicticia(null, { titulo: 'Obra Inventada Dos', promulgadoPorId: b.id }), reloj)
     const { nuevo, informe } = unir(e, 'autores', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0 })
+    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
     expect(nuevo.obras.get(o1.id)!.autorId).toBe(a.id)
     expect(nuevo.obras.get(o2.id)!.promulgadoPorId).toBe(a.id)
     expect(nuevo.autores.get(a.id)).toMatchObject({ tipos: ['Santo/a', 'Papa'], notaFechas: 'nota a' })
@@ -136,7 +137,7 @@ describe('unir obras', () => {
     )
     expect(posiblesDuplicados(e).map((g) => g.tabla)).toEqual(['obras'])
     const { nuevo, informe } = unir(e, 'obras', obra.id, [otra.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1, completados: [], desdocumentadas: 0 })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
     expect(nuevo.definiciones.get(d.id)).toMatchObject({ obraId: obra.id, edicionId: ed.id })
     expect(nuevo.ediciones.get(ed.id)!.obraId).toBe(obra.id)
     expect(nuevo.ediciones.get(ed.id)!.borradoEn).toBeNull()
@@ -168,19 +169,22 @@ describe('unir obras', () => {
       guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: rapida.id, cita, localizacion: 'cap. 2' }, reloj)
     expect(estaDocumentada(e.definiciones.get(documentada.id)!, fuentesDe(e))).toBe(true)
 
-    // Se propone conservar la que tiene la definición documentada, aunque la otra tenga más borradores.
+    // No se puede conservar la completa: tiene URL, y los borradores de la rápida (que no muestran ninguna)
+    // pasarían a mostrarla como consultada. Se propone la rápida y, si se elige la completa, se explica por qué no.
     const [grupo] = posiblesDuplicados(e)
-    expect(propuestaConservar(e, grupo!)).toBe(completa.id)
+    expect(propuestaConservar(e, grupo!)).toBe(rapida.id)
+    expect(() => unir(e, 'obras', completa.id, [rapida.id], reloj)).toThrow(/No se puede conservar «Tratado Inventado».*Elige conservar una obra sin URL/)
 
-    // Aunque se elija conservar la rápida, recibe todo lo que le faltaba.
+    // La rápida recibe todo lo que le faltaba, salvo la URL (se explica); la definición que la usaba la conserva.
     const { nuevo, informe } = unir(e, 'obras', rapida.id, [completa.id], reloj)
     expect(informe).toEqual({
       definiciones: 1,
       obras: 0,
       ediciones: 0,
       aPapelera: 1,
-      completados: ['tipo de documento', 'fecha', 'idioma original', 'URL', 'promulgado por'],
+      completados: ['tipo de documento', 'fecha', 'idioma original', 'promulgado por'],
       desdocumentadas: 0,
+      avisos: [expect.stringContaining('No recibe la URL de la otra obra: 2 definiciones no tienen URL')],
     })
     const queda = nuevo.obras.get(rapida.id)!
     const deCompleta = e.obras.get(completa.id)!
@@ -190,11 +194,14 @@ describe('unir obras', () => {
       fecha: deCompleta.fecha,
       notaFecha: 'Nota ficticia',
       idiomaOriginal: 'latín',
-      url: deCompleta.url,
+      url: '',
       promulgadoPorId: promulgador.id,
     })
     expect(queda.actualizadoEn).toBeGreaterThan(rapida.actualizadoEn)
     expect(estaDocumentada(nuevo.definiciones.get(documentada.id)!, fuentesDe(nuevo))).toBe(true)
+    // Cada definición sigue mostrando la misma URL que antes (la documentada, la de la completa; los borradores, ninguna).
+    for (const d of e.definiciones.values()) expect(urlEfectiva(nuevo.definiciones.get(d.id)!, fuentesDe(nuevo))).toBe(urlEfectiva(d, fuentesDe(e)))
+    expect(urlEfectiva(nuevo.definiciones.get(documentada.id)!, fuentesDe(nuevo))).toBe(deCompleta.url)
   })
 
   it('una definición que usaba la URL y la fecha de su obra las conserva si la obra que queda tiene otras', () => {
@@ -268,6 +275,95 @@ describe('unir obras', () => {
     expect(restaurado.obras.get(otra.id)!.borradoEn).not.toBeNull()
     expect(posiblesDuplicados(restaurado)).toEqual([])
     expect(estaDocumentada(d, fuentesDe(restaurado))).toBe(true)
+  })
+})
+
+describe('unir obras: ninguna definición cambia la URL que muestra como fuente', () => {
+  /** Dos obras duplicadas; en `sinUrl`, una definición citada de una edición impresa (sin URL). */
+  function obrasConEdicionImpresa(urlQueda: string, urlOtra: string, edicionEn: 'queda' | 'otra') {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const queda = guardarObraEn(e, null, obraFicticia(autor.id, { url: urlQueda }), reloj)
+    const otra = guardarObraEn(e, null, obraFicticia(autor.id, { url: urlOtra }), reloj)
+    const obraId = edicionEn === 'queda' ? queda.id : otra.id
+    const ed = guardarEdicionEn(
+      e,
+      null,
+      { obraId, titulo: 'Edición Ficticia', traductor: '', editorial: 'Editorial Inventada', lugar: '', anio: '2000', detalles: '', url: '' },
+      reloj,
+    )
+    // Como la deja el formulario: con la fecha de consulta que pone por defecto, aunque no haya URL.
+    const impresa = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId, edicionId: ed.id, cita: 'Cita inventada.', localizacion: 'cap. 1', pagina: '12', fechaConsulta: '2026-01-01' },
+      reloj,
+    )
+    return { e, reloj, queda, otra, impresa }
+  }
+  const mismasFuentes = (antes: ReturnType<typeof estadoVacio>, despues: ReturnType<typeof estadoVacio>) => {
+    for (const d of antes.definiciones.values()) {
+      const ahora = despues.definiciones.get(d.id)!
+      expect(urlEfectiva(ahora, fuentesDe(despues))).toBe(urlEfectiva(d, fuentesDe(antes)))
+      expect(citaCompleta(ahora, fuentesDe(despues))).toBe(citaCompleta(d, fuentesDe(antes)))
+    }
+  }
+
+  it('la obra que queda (sin URL) no recibe la de la otra si una definición suya se cita de una edición impresa', () => {
+    const { e, reloj, queda, otra, impresa } = obrasConEdicionImpresa('', 'https://otra.invalid/tratado', 'queda')
+    expect(estaDocumentada(impresa, fuentesDe(e))).toBe(true)
+    expect(citaCompleta(impresa, fuentesDe(e))).not.toContain('consultado')
+    const { nuevo, informe } = unir(e, 'obras', queda.id, [otra.id], reloj)
+    expect(informe.completados).not.toContain('URL')
+    expect(informe.avisos).toEqual([expect.stringContaining('No recibe la URL de la otra obra: 1 definición no tiene URL')])
+    expect(informe.desdocumentadas).toBe(0)
+    expect(nuevo.obras.get(queda.id)!.url).toBe('')
+    expect(estaDocumentada(nuevo.definiciones.get(impresa.id)!, fuentesDe(nuevo))).toBe(true)
+    // Nada pasa a decir que se consultó https://otra.invalid/tratado.
+    mismasFuentes(e, nuevo)
+  })
+
+  it('no se puede conservar una obra con URL si recibiría definiciones sin URL; conservando la otra, todo sigue igual', () => {
+    const { e, reloj, queda, otra, impresa } = obrasConEdicionImpresa('https://queda.invalid/tratado', '', 'otra')
+    // Una definición de la que tiene URL, que la muestra (heredada de su obra).
+    const t = [...e.terminos.values()][0]!
+    const enLinea = guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: queda.id, cita: 'Otra cita inventada.', localizacion: 'cap. 2', fechaConsulta: '2026-01-02' }, reloj)
+    expect(() => unir(e, 'obras', queda.id, [otra.id], reloj)).toThrow(ErrorOperacion)
+    expect(() => unir(e, 'obras', queda.id, [otra.id], reloj)).toThrow(/Elige conservar una obra sin URL/)
+    const [grupo] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo!)).toBe(otra.id)
+
+    const { nuevo, informe } = unir(e, 'obras', otra.id, [queda.id], reloj)
+    expect(informe.desdocumentadas).toBe(0)
+    mismasFuentes(e, nuevo)
+    // La que usaba la URL de su obra la conserva como suya; la impresa sigue sin URL.
+    expect(nuevo.definiciones.get(enLinea.id)!.url).toBe('https://queda.invalid/tratado')
+    expect(urlEfectiva(nuevo.definiciones.get(impresa.id)!, fuentesDe(nuevo))).toBe('')
+  })
+
+  it('una definición en la papelera tampoco cambia de URL (por si se restaura)', () => {
+    const { e, reloj, queda, otra, impresa } = obrasConEdicionImpresa('', 'https://otra.invalid/tratado', 'queda')
+    e.definiciones.set(impresa.id, { ...impresa, borradoEn: impresa.actualizadoEn + 1, actualizadoEn: impresa.actualizadoEn + 1 })
+    const { nuevo, informe } = unir(e, 'obras', queda.id, [otra.id], reloj)
+    expect(informe.completados).not.toContain('URL')
+    mismasFuentes(e, nuevo)
+  })
+
+  it('sin definiciones sin URL, la obra que queda sí recibe la URL de la otra', () => {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const queda = guardarObraEn(e, null, obraFicticia(autor.id, { url: '' }), reloj)
+    const otra = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://otra.invalid/tratado' }), reloj)
+    guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: otra.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }, reloj)
+    const { nuevo, informe } = unir(e, 'obras', queda.id, [otra.id], reloj)
+    expect(informe.completados).toContain('URL')
+    expect(informe.avisos).toEqual([])
+    expect(nuevo.obras.get(queda.id)!.url).toBe('https://otra.invalid/tratado')
+    mismasFuentes(e, nuevo)
   })
 })
 

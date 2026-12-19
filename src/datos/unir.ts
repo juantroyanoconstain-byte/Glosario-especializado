@@ -4,7 +4,7 @@
  */
 import { clave } from '../dominio/normalizar'
 import type { Id, RegistroPorTabla } from '../dominio/tipos'
-import { estaDocumentada } from '../dominio/validacion'
+import { estaDocumentada, urlEfectiva, type Fuentes } from '../dominio/validacion'
 import { clonarEstado, fuentesDe, mapa, vivos, type Estado } from './estado'
 import type { GrupoDuplicados } from './duplicados'
 import { ErrorOperacion, igual, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
@@ -25,6 +25,8 @@ export interface InformeUnion {
   completados: string[]
   /** Definiciones documentadas que dejarían de estarlo (no debería pasar nunca: si pasa, se avisa). */
   desdocumentadas: number
+  /** Explicaciones de lo que no se hizo y por qué (p. ej., por qué no recibió la URL de la otra obra). */
+  avisos: string[]
 }
 
 const QUE: Record<TablaUnible, { uno: string; el: string }> = {
@@ -36,8 +38,11 @@ const QUE: Record<TablaUnible, { uno: string; el: string }> = {
 type Obra = RegistroPorTabla['obras']
 type Autor = RegistroPorTabla['autores']
 
-/** Rellena los datos vacíos de la obra que se queda con los de las otras (de la primera que los tenga). */
-function completarObra(queda: Obra, otras: Obra[]): { obra: Obra; completados: string[] } {
+/**
+ * Rellena los datos vacíos de la obra que se queda con los de las otras (de la primera que los tenga). La URL
+ * solo si `conUrl`: si no, alguna definición que hoy no muestra ninguna pasaría a mostrarla (ver `unir`).
+ */
+function completarObra(queda: Obra, otras: Obra[], conUrl: boolean): { obra: Obra; completados: string[] } {
   const o: Obra = { ...queda }
   const completados: string[] = []
   const tipo = otras.find((x) => x.tipoDocumento.trim())
@@ -63,9 +68,9 @@ function completarObra(queda: Obra, otras: Obra[]): { obra: Obra; completados: s
     o.idiomaOriginal = idioma.idiomaOriginal
     completados.push('idioma original')
   }
-  const conUrl = otras.find((x) => x.url)
-  if (!o.url && conUrl) {
-    o.url = conUrl.url
+  const otraUrl = otras.find((x) => x.url)
+  if (!o.url && otraUrl && conUrl) {
+    o.url = otraUrl.url
     completados.push('URL')
   }
   const promulgada = otras.find((x) => x.promulgadoPorId)
@@ -91,6 +96,10 @@ function completarAutor(queda: Autor, otros: Autor[]): { autor: Autor; completad
  * - Obras: las definiciones y ediciones de las otras pasan a la que se queda, que recibe los datos que le
  *   falten (tipo de documento, fecha, URL…). Una definición que mostraba la URL o la fecha de su obra
  *   las conserva como suyas si las de la obra que queda son otras: así su fuente sigue siendo la misma.
+ *   Ninguna definición cambia la URL que muestra: una que no muestra ninguna (citada de una edición impresa,
+ *   o aún sin fuente) pasaría a mostrar la de la obra como consultada. Por eso la obra que queda no recibe
+ *   URL si alguna definición no tiene, y no se puede conservar una obra con URL si recibiría definiciones
+ *   sin URL (ErrorOperacion: hay que conservar una sin URL).
  * También pasan las cosas de la papelera (para que, al restaurarlas, no vuelva el duplicado).
  * Nada más del que se queda cambia. No modifica `e`.
  */
@@ -110,7 +119,7 @@ export function unir(
   }
   const esOtro = new Set(otros)
   let nuevo = clonarEstado(e)
-  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0, completados: [], desdocumentadas: 0 }
+  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0, completados: [], desdocumentadas: 0, avisos: [] }
 
   if (tabla === 'terminos') {
     const conPreferida = new Set<string>()
@@ -160,11 +169,16 @@ export function unir(
 
   if (tabla === 'obras') {
     const original = nuevo.obras.get(conservarId)!
-    const { obra: queda, completados } = completarObra(
-      original,
-      otros.map((id) => nuevo.obras.get(id)!),
-    )
+    const motivo = motivoParaNoConservarObra(e, conservarId, otros)
+    if (motivo) throw new ErrorOperacion(motivo)
+    const sinUrl = definicionesSinUrl(e, [conservarId, ...otros])
+    const otras = otros.map((id) => nuevo.obras.get(id)!)
+    const { obra: queda, completados } = completarObra(original, otras, sinUrl === 0)
     informe.completados = completados
+    if (!original.url && sinUrl > 0 && otras.some((x) => x.url))
+      informe.avisos.push(
+        `No recibe la URL de la otra obra: ${plural(sinUrl, 'definición no tiene', 'definiciones no tienen')} URL y parecería que se consultaron en ella. Las definiciones que usaban esa URL la conservan.`,
+      )
     if (!igual(queda, original)) nuevo.obras.set(queda.id, { ...queda, actualizadoEn: reloj(original.actualizadoEn + 1) })
     for (const d of [...nuevo.definiciones.values()]) {
       if (d.obraId === null || !esOtro.has(d.obraId)) continue
@@ -197,7 +211,38 @@ export function unir(
     const ahora = nuevo.definiciones.get(d.id)
     if (estaDocumentada(d, antes) && (!ahora || !estaDocumentada(ahora, despues))) informe.desdocumentadas++
   }
+  // Y ninguna (tampoco en la papelera) cambia la URL que muestra: no debería pasar nunca; si pasa, no se une.
+  for (const d of e.definiciones.values()) {
+    const ahora = nuevo.definiciones.get(d.id)
+    if (ahora && urlEfectiva(ahora, despues) !== urlEfectiva(d, antes))
+      throw new ErrorOperacion('No se unió nada: alguna definición habría cambiado la URL que muestra como fuente.')
+  }
   return { nuevo, informe }
+}
+
+/** «1 definición no tiene» / «3 definiciones no tienen». */
+function plural(n: number, uno: string, varios: string): string {
+  return `${n} ${n === 1 ? uno : varios}`
+}
+
+/** Cuántas definiciones (también de la papelera) de esas obras no muestran ninguna URL. */
+function definicionesSinUrl(e: Estado, obras: Id[], f: Fuentes = fuentesDe(e)): number {
+  const de = new Set(obras)
+  let n = 0
+  for (const d of e.definiciones.values()) if (d.obraId !== null && de.has(d.obraId) && !urlEfectiva(d, f)) n++
+  return n
+}
+
+/**
+ * Por qué no se puede conservar esa obra al unirla con las otras (o null si se puede): si tiene URL y alguna
+ * definición de las otras no muestra ninguna, al pasar a ella mostraría esa URL como consultada.
+ */
+export function motivoParaNoConservarObra(e: Estado, conservarId: Id, otrosIds: Id[]): string | null {
+  const obra = e.obras.get(conservarId)
+  if (!obra?.url) return null
+  const n = definicionesSinUrl(e, otrosIds.filter((id) => id !== conservarId))
+  if (n === 0) return null
+  return `No se puede conservar «${obra.titulo}»: tiene URL y ${plural(n, 'definición de la otra obra no tiene', 'definiciones de las otras obras no tienen')} (se citan de una edición impresa o aún no tienen dónde consultarlas); al pasar a ella, parecería que se consultaron en esa URL. Elige conservar una obra sin URL: las definiciones que usan una URL la conservarán.`
 }
 
 /** Cuántos datos opcionales tiene rellenos (para proponer conservar el más completo). */
@@ -217,8 +262,9 @@ function rellenos(e: Estado, tabla: TablaUnible, id: Id): number {
 }
 
 /**
- * El que se propone conservar en un grupo: el que tiene más definiciones documentadas; si empatan, el que
- * tiene más datos rellenos; después, el que más cosas tiene; y si aún empatan, el más antiguo.
+ * El que se propone conservar en un grupo: uno que se pueda conservar (ver motivoParaNoConservarObra); de esos,
+ * el que tiene más definiciones documentadas; si empatan, el que tiene más datos rellenos; después, el que más
+ * cosas tiene; y si aún empatan, el más antiguo.
  */
 export function propuestaConservar(e: Estado, grupo: GrupoDuplicados): Id {
   const f = fuentesDe(e)
@@ -238,7 +284,8 @@ export function propuestaConservar(e: Estado, grupo: GrupoDuplicados): Id {
     const definiciones = definicionesDe(id)
     const uso = grupo.tabla === 'autores' ? obrasDe(e, id).length : definiciones.length
     const creado = mapa(e, grupo.tabla).get(id)!.creadoEn
-    return [definiciones.filter((d) => estaDocumentada(d, f)).length, rellenos(e, grupo.tabla, id), uso, -creado]
+    const sePuede = grupo.tabla !== 'obras' || motivoParaNoConservarObra(e, id, grupo.ids) === null ? 1 : 0
+    return [sePuede, definiciones.filter((d) => estaDocumentada(d, f)).length, rellenos(e, grupo.tabla, id), uso, -creado]
   }
   const mejorQue = (a: number[], b: number[]): boolean => {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! > b[i]!

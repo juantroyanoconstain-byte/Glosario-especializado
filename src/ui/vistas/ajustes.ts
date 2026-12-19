@@ -184,7 +184,7 @@ function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion): stri
       texto = `Unidas: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')} y ${plural(inf.ediciones, 'edición', 'ediciones')}; ${plural(inf.aPapelera, 'obra fue', 'obras fueron')} a la papelera.`
       break
   }
-  return [texto, textoCompletados(inf.completados, 'recibió'), textoDesdocumentadas(inf.desdocumentadas)].filter(Boolean).join(' ')
+  return [texto, textoCompletados(inf.completados, 'recibió'), ...inf.avisos, textoDesdocumentadas(inf.desdocumentadas)].filter(Boolean).join(' ')
 }
 
 export function vistaAjustes(ctx: Contexto): Vista {
@@ -521,14 +521,16 @@ export function vistaAjustes(ctx: Contexto): Vista {
     const otros = g.ids.filter((id) => id !== elegido)
     const nombre = nombreDe(g.tabla, elegido)
     // Ensayo (sin guardar nada) para decir antes qué datos recibe y avisar si algo dejara de estar documentado.
-    let ensayo: InformeUnion | null = null
+    // Si así no se puede unir (p. ej., una obra con URL recibiría definiciones sin URL), se explica sin preguntar.
+    let ensayo: InformeUnion
     try {
       ensayo = unir(repo.estado, g.tabla, elegido, otros, crearReloj()).informe
-    } catch {
-      // Al unir de verdad se explicará el problema.
+    } catch (err) {
+      avisar(`No se unió nada. ${mensajeDe(err)}`, 'error')
+      return
     }
-    const completados = ensayo ? textoCompletados(ensayo.completados, 'recibe') : ''
-    const desdocumentadas = ensayo ? textoDesdocumentadas(ensayo.desdocumentadas) : ''
+    const completados = textoCompletados(ensayo.completados, 'recibe')
+    const desdocumentadas = textoDesdocumentadas(ensayo.desdocumentadas)
     const ok = await confirmar({
       titulo: '¿Unir estos duplicados?',
       texto: h(
@@ -537,6 +539,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         h('p', null, `Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`),
         h('p', null, textoRecibe(g.tabla, nombre, otros.length)),
         completados ? h('p', null, completados) : '',
+        ensayo.avisos.map((a) => h('p', null, a)),
         desdocumentadas ? h('p', null, h('strong', null, desdocumentadas)) : '',
         h('p', { class: 'ayuda' }, 'Desde la papelera se pueden restaurar, pero lo que recibió el que se queda no vuelve a ellos.'),
       ),
