@@ -1,9 +1,35 @@
 /**
- * Textos de Ajustes (por ahora, los de «Unir» posibles duplicados), sin nada de pantalla: así se pueden probar
- * sin navegador.
+ * Textos de Ajustes (importar y «Unir» posibles duplicados), sin nada de pantalla: así se pueden probar sin
+ * navegador.
  */
+import type { InformeImportacion } from '../datos/repositorio'
 import type { InformeUnion, TablaUnible } from '../datos/unir'
 import { plural } from './texto'
+
+const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
+
+/** Las líneas del informe de una importación (sin los avisos ni los posibles duplicados, que van aparte). */
+export function lineasImportacion(inf: InformeImportacion): string[] {
+  if (!inf.cambios)
+    return [
+      inf.modo === 'reemplazar'
+        ? 'Tus datos ya eran iguales a los de la copia: no se cambió nada.'
+        : 'Fusión terminada: la copia no cambiaba nada (tus datos ya tenían todo lo que trae).',
+    ]
+  if (inf.modo === 'reemplazar')
+    return [
+      'Datos reemplazados por los de la copia.',
+      `${plural(inf.anadidos, 'registro que no tenías', 'registros que no tenías')}, ${inf.actualizados} con otro contenido y ${plural(inf.borrados, 'que ya no está', 'que ya no están')}.`,
+      PUEDES_DESHACER,
+    ]
+  return [
+    `Fusión terminada: ${plural(inf.anadidos, 'nuevo', 'nuevos')}, ${plural(inf.actualizados, 'actualizado', 'actualizados')}, ${plural(inf.restaurados, 'restaurado', 'restaurados')} y ${plural(inf.borrados, 'borrado', 'borrados')} (porque el borrado era más reciente).`,
+    ...(inf.conservados
+      ? [`${plural(inf.conservados, 'registro se quedó como estaba', 'registros se quedaron como estaban')} porque tu versión era igual o más reciente.`]
+      : []),
+    PUEDES_DESHACER,
+  ]
+}
 
 /** «a», «a y b», «a, b y c». */
 export function enumerar(partes: string[]): string {
@@ -17,6 +43,18 @@ export function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): 
     return `«${nombre}» recibe las definiciones y las ediciones ${uno ? 'de la otra; la otra va' : 'de las otras; las otras van'} a la papelera.`
   const que = tabla === 'terminos' ? 'las definiciones y las variantes' : 'las obras'
   return `«${nombre}» recibe ${que} ${uno ? 'del otro; el otro va' : 'de los otros; los otros van'} a la papelera.`
+}
+
+/** «El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.» (según cuántos y si son obras). */
+export function textoAyudaUnion(tabla: TablaUnible, otros: number): string {
+  const uno = otros === 1
+  if (tabla === 'obras')
+    return uno
+      ? 'La otra se puede restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ella.'
+      : 'Las otras se pueden restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ellas.'
+  return uno
+    ? 'El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.'
+    : 'Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.'
 }
 
 export type Tiempo = 'recibe' | 'recibió'

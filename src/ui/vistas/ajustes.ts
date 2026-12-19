@@ -18,7 +18,7 @@ import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora, mensajeDe, plural } from '../texto'
-import { enumerar, textoCompletados, textoDesdocumentadas, textoRecibe, textoTipos, textoUnion } from '../textos-ajustes'
+import { enumerar, lineasImportacion, textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoTipos, textoUnion } from '../textos-ajustes'
 import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
@@ -62,32 +62,11 @@ function recortarLista(lineas: string[], maximo = 3): string[] {
   return lineas.length > maximo ? [...lineas.slice(0, maximo - 1), `y ${lineas.length - (maximo - 1)} más`] : lineas
 }
 
-const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
-
 function informeImportacion(inf: InformeImportacion): HTMLElement {
-  let lineas: string[]
-  if (!inf.cambios)
-    lineas = [
-      inf.modo === 'reemplazar'
-        ? 'Tus datos ya eran iguales a los de la copia: no se cambió nada.'
-        : 'Fusión terminada: la copia no cambiaba nada (tus datos ya tenían todo lo que trae).',
-    ]
-  else if (inf.modo === 'reemplazar')
-    lineas = [
-      `Datos reemplazados por los de la copia.`,
-      `${inf.anadidos} registros que no tenías, ${inf.actualizados} con otro contenido y ${inf.borrados} que ya no están.`,
-      PUEDES_DESHACER,
-    ]
-  else
-    lineas = [
-      `Fusión terminada: ${inf.anadidos} nuevos, ${inf.actualizados} actualizados, ${inf.restaurados} restaurados y ${inf.borrados} borrados (porque el borrado era más reciente).`,
-      inf.conservados ? `${inf.conservados} registros se quedaron como estaban porque tu versión era igual o más reciente.` : '',
-      PUEDES_DESHACER,
-    ]
   return h(
     'div',
     { class: 'informe', role: 'status' },
-    lineas.filter(Boolean).map((l) => h('p', null, l)),
+    lineasImportacion(inf).map((l) => h('p', null, l)),
     listaAvisos(inf.avisos),
     inf.duplicados
       ? h('p', null, `Hay ${inf.duplicados} ${inf.duplicados === 1 ? 'grupo' : 'grupos'} de posibles duplicados: revísalos más abajo.`)
@@ -512,7 +491,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         tipos ? h('p', null, tipos) : '',
         ensayo.avisos.map((a) => h('p', null, a)),
         desdocumentadas ? h('p', null, h('strong', null, desdocumentadas)) : '',
-        h('p', { class: 'ayuda' }, 'Desde la papelera se pueden restaurar, pero lo que recibió el que se queda no vuelve a ellos.'),
+        h('p', { class: 'ayuda' }, textoAyudaUnion(g.tabla, otros.length)),
       ),
       aceptar: 'Unir',
     })
