@@ -94,6 +94,8 @@ test.describe('Criterio 2: orden', () => {
     await abrirObediencia(page)
     // El orden elegido se recuerda mientras sigo en el mismo término.
     await expect(page.getByLabel('Orden')).toHaveValue('inverso')
+    // También en orden inverso, la preferida sigue primera y con su marca.
+    await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
     await expect(referencias(page)).toHaveText([CATECISMO, JUAN_PABLO, TOMAS, BENITO])
     await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
     await expect(referencias(page)).toHaveText([CATECISMO, BENITO, TOMAS, JUAN_PABLO])
