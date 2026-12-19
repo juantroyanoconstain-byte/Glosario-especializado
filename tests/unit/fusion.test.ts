@@ -4,6 +4,7 @@ import { clonarEstado, estadoVacio, type Estado } from '../../src/datos/estado'
 import { fusionar } from '../../src/datos/fusion'
 import { NOMBRE_RECUPERADO } from '../../src/datos/integridad'
 import { guardar, guardarTerminoEn, mandarAPapelera, vaciarPapelera } from '../../src/datos/operaciones'
+import { lineasImportacion } from '../../src/ui/textos-ajustes'
 import { crearBasicos, definicionVacia, estadoConBasicos, relojDePrueba } from './ayudas'
 
 /** Dos «dispositivos» que parten de la misma copia. */
@@ -157,5 +158,95 @@ describe('fusionar', () => {
     const { nuevo } = fusionar(enA, r.nuevo, reloj)
     expect(nuevo.definiciones.get(r.registro.id)?.preferida).toBe(true)
     expect(nuevo.definiciones.get(basicos.definicion.id)?.preferida).toBe(false)
+  })
+})
+
+// Lo que la reparación saca de la papelera, recupera, crea o manda a la papelera (lo dicen sus avisos) se cuenta por
+// cómo queda, no por cómo estaba antes de reparar.
+describe('fusionar: el informe cuenta lo que cambia la reparación', () => {
+  it('una obra que llega en la papelera de la copia, pero la usa una definición viva: cuenta como restaurada', () => {
+    const { e, b, reloj } = estadoConBasicos()
+    // Como la copia «obra-en-papelera.json» de las pruebas e2e: término, autor, obra (en la papelera) y una definición viva que la usa.
+    const entrante = clonarEstado(e)
+    entrante.ediciones.clear()
+    entrante.obras.set(b.obra.id, { ...b.obra, borradoEn: b.obra.actualizadoEn + 1, actualizadoEn: b.obra.actualizadoEn + 1 })
+    const { nuevo, informe } = fusionar(estadoVacio(), entrante, reloj)
+    expect(nuevo.obras.get(b.obra.id)?.borradoEn).toBeNull()
+    expect(informe).toMatchObject({ anadidos: 3, actualizados: 0, restaurados: 1, borrados: 0, otros: 0, conservados: 0 })
+    expect(informe.avisos).toEqual(['Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'])
+    // Llegan vivos 4 registros, y la línea del informe los cuenta todos.
+    expect(lineasImportacion({ ...informe, modo: 'fusionar', cambios: true, duplicados: 0 })[0]).toBe(
+      'Fusión terminada: 3 nuevos, 0 actualizados, 1 restaurado y 0 borrados (porque el borrado era más reciente).',
+    )
+  })
+
+  it('una obra de la papelera de este dispositivo que usa una definición nueva de la copia: restaurada, no «se quedó como estaba»', () => {
+    const { e, b, reloj, avanzar } = estadoConBasicos()
+    const copia = clonarEstado(e)
+    avanzar()
+    // Aquí, la definición, la edición y la obra van a la papelera.
+    let local = mandarAPapelera(e, 'definiciones', b.definicion.id, reloj).nuevo
+    local = mandarAPapelera(local, 'ediciones', b.edicion.id, reloj).nuevo
+    local = mandarAPapelera(local, 'obras', b.obra.id, reloj).nuevo
+    avanzar()
+    // En la copia (de otro dispositivo, de antes del borrado) hay además una definición nueva de esa obra.
+    const t = b.definicion.actualizadoEn + 5000
+    copia.definiciones.set('definicion-nueva-ficticia', { ...b.definicion, id: 'definicion-nueva-ficticia', cita: 'Otra cita inventada.', creadoEn: t, actualizadoEn: t })
+    const { nuevo, informe } = fusionar(local, copia, reloj)
+    expect(nuevo.obras.get(b.obra.id)?.borradoEn).toBeNull()
+    expect(informe.avisos).toEqual(['Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'])
+    // El término, el autor, la edición y la definición de la papelera se quedan como estaban; la obra, no.
+    expect(informe).toMatchObject({ anadidos: 1, actualizados: 0, restaurados: 1, borrados: 0, otros: 0, conservados: 4 })
+  })
+
+  it('un término borrado definitivamente aquí que se recupera de la copia (lo usa una definición nueva): restaurado', () => {
+    const { e, b, reloj, avanzar } = estadoConBasicos()
+    const copia = clonarEstado(e)
+    avanzar()
+    let local = mandarAPapelera(e, 'definiciones', b.definicion.id, reloj).nuevo
+    local = vaciarPapelera(local, reloj).nuevo
+    local = mandarAPapelera(local, 'terminos', b.termino.id, reloj).nuevo
+    local = vaciarPapelera(local, reloj).nuevo
+    avanzar()
+    const t = b.definicion.actualizadoEn + 9000
+    copia.definiciones.set('definicion-posterior-ficticia', { ...b.definicion, id: 'definicion-posterior-ficticia', creadoEn: t, actualizadoEn: t })
+    const { nuevo, informe } = fusionar(local, copia, reloj)
+    expect(nuevo.terminos.get(b.termino.id)?.borradoEn).toBeNull()
+    expect(informe.avisos.join(' ')).toMatch(/Se recuperó el término «término de prueba», que se había borrado definitivamente/)
+    expect(informe).toMatchObject({ anadidos: 1, actualizados: 0, restaurados: 1, borrados: 0, otros: 0, conservados: 4 })
+  })
+
+  it('un término que no está en ninguna parte y se crea para no perder la definición: cuenta como nuevo', () => {
+    const { e, b, reloj } = estadoConBasicos()
+    const entrante = clonarEstado(e)
+    entrante.terminos.delete(b.termino.id)
+    const { nuevo, informe } = fusionar(estadoVacio(), entrante, reloj)
+    expect(nuevo.terminos.get(b.termino.id)?.nombre).toBe(NOMBRE_RECUPERADO)
+    // El autor, la obra, la edición y la definición de la copia, y el término creado.
+    expect(informe).toMatchObject({ anadidos: 5, restaurados: 0, otros: 0 })
+  })
+
+  it('una edición de la copia cuya obra no existe en ninguna parte, que la reparación manda a la papelera: no cuenta como nueva', () => {
+    const { b } = estadoConBasicos()
+    const { reloj } = relojDePrueba()
+    // Una copia tocada a mano: solo la edición, de una obra que no viene.
+    const entrante = estadoVacio()
+    entrante.ediciones.set(b.edicion.id, { ...b.edicion, obraId: 'obra-que-no-existe-ficticia' })
+    const { nuevo, informe } = fusionar(estadoVacio(), entrante, reloj)
+    expect(nuevo.ediciones.get(b.edicion.id)?.borradoEn).not.toBeNull()
+    expect(informe.avisos).toEqual(['La edición «Edición de prueba» era de una obra que ya no existe: se mandó a la papelera.'])
+    expect(informe).toMatchObject({ anadidos: 0, actualizados: 0, restaurados: 0, borrados: 0, otros: 1, conservados: 0 })
+  })
+
+  it('una edición viva aquí que la copia pasa a una obra que no existe: la reparación la manda a la papelera y cuenta como borrada', () => {
+    const { e, b, reloj, avanzar } = estadoConBasicos()
+    const entrante = clonarEstado(e)
+    avanzar()
+    const t = b.edicion.actualizadoEn + 5000
+    entrante.ediciones.set(b.edicion.id, { ...b.edicion, obraId: 'obra-que-no-existe-ficticia', actualizadoEn: t })
+    const { nuevo, informe } = fusionar(e, entrante, reloj)
+    expect(nuevo.ediciones.get(b.edicion.id)?.borradoEn).not.toBeNull()
+    expect(informe.avisos).toEqual(['La edición «Edición de prueba» era de una obra que ya no existe: se mandó a la papelera.'])
+    expect(informe).toMatchObject({ anadidos: 0, actualizados: 0, restaurados: 0, borrados: 1, otros: 0, conservados: 4 })
   })
 })
