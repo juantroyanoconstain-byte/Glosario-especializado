@@ -2,7 +2,8 @@
  * Avisos que se ven en todas las pantallas, entre la cabecera y el contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
- *   del navegador desaparecieron, antes «Descargar copia» de lo que aún se ve;
+ *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
+ *   si el navegador lo permite, «Enviar o guardar en Archivos»);
  * - «Hay una versión nueva — Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
@@ -19,7 +20,7 @@ import { avisar } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
-import { botonesCopia, descargarCopia, type BotonesCopia } from './exportar'
+import { botonesCopia, type BotonesCopia } from './exportar'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
@@ -110,14 +111,12 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
         i === 'datos-desaparecidos'
           ? h(
               'div',
-              atributos,
+              { ...atributos, class: `${atributos.class} datos-desaparecidos` },
               h('p', null, AVISO_DATOS_DESAPARECIDOS),
-              h(
-                'div',
-                { class: 'acciones' },
-                h('button', { type: 'button', class: 'boton primario', onclick: () => void descargarCopia(repo) }, 'Descargar copia'),
-                recargar('boton'),
-              ),
+              // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
+              // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
+              botonesCopia(repo, { ayuda: true }).el,
+              h('div', { class: 'acciones' }, recargar('boton')),
             )
           : h('div', atributos, h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA), recargar('boton primario')),
       ),

@@ -420,7 +420,44 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await expect(page).toHaveURL(/#\/termino\//)
     await expect(await terminosDeInicio(page)).toHaveText(['escrito después de borrar', 'guardado antes de borrar'])
   })
+
+  test('si el navegador permite enviar archivos, el aviso también ofrece «Enviar o guardar en Archivos», antes de «Recargar»', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    const aviso = await borrarDatosDelSitio(page)
+
+    // «Descargar copia» es el principal; después, «Enviar o guardar en Archivos» con su ayuda, y al final «Recargar».
+    await expect(aviso.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+    await expect(aviso.getByRole('button', { name: 'Descargar copia' })).toHaveClass(/\bprimario\b/)
+    expect(await aviso.locator('button, .ayuda').allTextContents()).toEqual([
+      'Descargar copia',
+      'Enviar o guardar en Archivos',
+      'En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos» y elige «Guardar en Archivos».',
+      'Recargar',
+    ])
+
+    // Envía lo que la pestaña aún tiene en memoria, preparado antes del toque.
+    await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect(page.locator('.avisos .aviso-exito')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\./)
+    const [envio] = await compartidos(page)
+    expect(envio!.dentroDelClic).toBe(true)
+    expect(envio!.texto).toContain('guardado antes de borrar')
+  })
 })
+
+/**
+ * Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta. Después se intenta guardar una
+ * definición nueva: la app nota que sus datos ya no están y lo avisa. Devuelve ese aviso.
+ */
+async function borrarDatosDelSitio(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+  await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita: 'Cita inventada escrita después de borrar.' })
+  await guardar(page)
+  const aviso = page.locator('.aviso-incidencia')
+  await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+  return aviso
+}
 
 /**
  * Prepara el corte de iPhone y iPad al volver del segundo plano. Se instala antes de abrir la app,
