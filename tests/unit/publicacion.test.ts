@@ -87,6 +87,14 @@ describe('publicación automática', () => {
     for (const paso of despues) expect(paso).toContain(`if: steps.${id}.outputs.publicar == 'si'`)
   })
 
+  it('se puede relanzar si falla: cada intento sube y publica su propio artefacto', () => {
+    const lista = pasos('publicar')
+    const subir = lista.find((p) => p.includes('actions/upload-pages-artifact@')) ?? ''
+    const publicar = lista.find((p) => p.includes('actions/deploy-pages@')) ?? ''
+    expect(subir).toMatch(/^ {10}name: github-pages-\$\{\{ github\.run_attempt \}\}$/m)
+    expect(publicar).toMatch(/^ {10}artifact_name: github-pages-\$\{\{ github\.run_attempt \}\}$/m)
+  })
+
   it('todas las acciones están fijadas a un commit concreto (SHA completo)', () => {
     const usos = lineas.filter((l) => /^\s+(- )?uses: /.test(l))
     expect(usos.length).toBeGreaterThan(0)

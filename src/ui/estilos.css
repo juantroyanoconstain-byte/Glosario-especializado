@@ -127,6 +127,12 @@ main:focus {
   outline-offset: 2px;
 }
 
+/* Mientras se importa, «Elegir archivo de copia…» tampoco se puede pulsar (y se nota, como los botones). */
+.visualmente-oculto:disabled + label {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -198,6 +204,11 @@ main:focus {
   .cabecera {
     position: sticky;
     top: 0;
+  }
+
+  /* Con la cabecera fija, lo que recibe el foco o la app enseña queda por debajo de ella, no tapado. */
+  html {
+    scroll-padding-top: 7rem;
   }
 }
 
@@ -292,6 +303,13 @@ button.boton {
   border-bottom: 1px solid var(--borde);
   padding-bottom: 0.25rem;
   scroll-margin-top: 7rem;
+}
+
+@media (min-width: 40rem) {
+  /* Ahí ya deja el hueco de la cabecera fija el scroll-padding-top de html. */
+  .grupo-letra h2 {
+    scroll-margin-top: 0;
+  }
 }
 
 .lista-terminos {
@@ -948,8 +966,11 @@ input[type='file'] {
   pointer-events: none;
 }
 
-/* En los formularios, los avisos salen arriba para no tapar la barra de «Guardar». */
-body:has(.acciones-formulario) .avisos {
+/*
+ * En los formularios, los avisos salen arriba para no tapar la barra de «Guardar»; salvo si arriba hay un aviso
+ * de que no se puede guardar (hay que recargar): entonces salen abajo, para no tapar ese aviso.
+ */
+body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   top: calc(1rem + env(safe-area-inset-top));
   bottom: auto;
 }
@@ -989,10 +1010,24 @@ body:has(.acciones-formulario) .avisos {
   max-width: min(32rem, calc(100% - 2rem));
   background: var(--superficie);
   color: var(--texto);
+  /* Un nombre de archivo largo y sin espacios se corta donde haga falta, sin salirse en un teléfono. */
+  overflow-wrap: anywhere;
 }
 
 .dialogo::backdrop {
   background: rgb(0 0 0 / 0.45);
+}
+
+/* Mensajes breves dentro de un diálogo abierto (los de la página quedarían detrás del fondo, sin responder). */
+.avisos-dialogo {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+/* Vacía no ocupa sitio, pero no se oculta: así el lector de pantalla la tiene en cuenta y anuncia lo que llegue. */
+.avisos-dialogo:empty {
+  margin: 0;
 }
 
 .dialogo h2 {
@@ -1068,7 +1103,9 @@ body:has(.acciones-formulario) .avisos {
 }
 
 .avisos-fijos:empty,
+.zona-incidencia:empty,
 .zona-actualizacion:empty,
+.zona-recordatorio:empty,
 .zona-instalar:empty {
   display: none;
 }
@@ -1103,6 +1140,49 @@ body:has(.acciones-formulario) .avisos {
 
 .aviso-instalar {
   border-color: var(--atencion);
+}
+
+.aviso-incidencia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  border-color: var(--error);
+  background: var(--error-suave);
+  font-weight: 600;
+}
+
+/* Con los datos borrados lleva más cosas (texto, botones de copia con su ayuda y «Recargar»): una debajo de otra. */
+.aviso-incidencia.datos-desaparecidos {
+  display: block;
+}
+
+.aviso-incidencia .ayuda {
+  font-weight: 400;
+}
+
+/* Lo que pasó con lo que se intentaba («No se guardó.»…): dentro del aviso y al principio, sin tapar sus botones. */
+.aviso-incidencia .error-incidencia {
+  flex-basis: 100%;
+  margin: 0.35rem 0;
+  color: var(--error);
+}
+
+/* Cómo fue la copia hecha con sus botones («Copia descargada…»): dentro del aviso, antes de «Recargar». */
+.aviso-incidencia .mensaje-incidencia {
+  margin: 0.5rem 0;
+}
+
+.aviso-incidencia .mensaje-exito {
+  color: var(--exito);
+}
+
+.aviso-recordatorio {
+  border-color: var(--acento);
+}
+
+.aviso-recordatorio .acciones {
+  margin: 0.4rem 0;
 }
 
 .aviso-instalar .acciones {
@@ -1175,4 +1255,71 @@ body:has(.acciones-formulario) .avisos {
 
 .vista-instalar .pasos li {
   margin: 0.25rem 0;
+}
+
+/* --- Ajustes: protección, instantáneas y duplicados ------------------- */
+
+/* Aquí salen nombres de archivo («Última importación: «…»»): si son largos y sin espacios, se cortan donde haga falta. */
+.zona-importacion,
+.zona-deshacer {
+  overflow-wrap: anywhere;
+}
+
+.botones-copia .acciones {
+  margin-bottom: 0.35rem;
+}
+
+.estado-proteccion:focus,
+.zona-importacion [tabindex='-1']:focus,
+.zona-deshacer p:focus,
+.zona-instantaneas :focus:not(button),
+.zona-duplicados p:focus {
+  outline: none;
+}
+
+.instantaneas {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.instantaneas li {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0.4rem 0.85rem 0.6rem;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.instantaneas li p {
+  margin: 0.3rem 0;
+}
+
+.grupo-duplicados {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  padding: 0.5rem 0.85rem 0.25rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.grupo-duplicados legend {
+  font-weight: 700;
+  padding: 0 0.35rem;
+}
+
+.grupo-duplicados .opcion .ayuda {
+  margin-top: -0.6rem;
+}
+
+.grupo-duplicados .ayuda p {
+  margin: 0;
+}
+
+.contenido-candidato {
+  margin: 0.15rem 0 0.35rem;
+  padding-left: 1.1rem;
 }

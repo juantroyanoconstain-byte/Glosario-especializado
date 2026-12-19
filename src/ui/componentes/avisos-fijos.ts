@@ -1,20 +1,33 @@
 /**
  * Avisos que se ven en todas las pantallas, entre la cabecera y el contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
+ * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
+ *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
+ *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
+ *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
  * - «Hay una versión nueva — Actualizar»;
+ * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
  */
 import { TEXTO_VERSION_DE_PRUEBA, VERSION_DE_PRUEBA } from '../../configuracion'
-import { AJUSTE, type Repositorio } from '../../datos/repositorio'
+import { MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../datos/errores'
+import { guardarPospuesto, leerPospuesto, POSPONER, tocaRecordarCopia } from '../../datos/recordatorio'
+import { AJUSTE, type Incidencia, type Repositorio } from '../../datos/repositorio'
 import { avisoDesplegado, guardarPlegado, leerPlegado } from '../../pwa/aviso-instalar'
 import { estadoPwa, suscribirPwa, type EstadoPwa } from '../../pwa/estado'
 import { instalar } from '../../pwa/instalacion'
 import { pedirActualizacion } from '../../pwa/registro'
-import { avisar } from '../avisos'
+import { avisar, confirmar, zonaAvisosIncidencia } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
+import { fechaHora } from '../texto'
+import { botonesCopia, hayCopiaDeLoQueSeVe, type BotonesCopia } from './exportar'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
+
+/** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
+export const AVISO_DATOS_DESAPARECIDOS =
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
@@ -62,15 +75,147 @@ export interface AvisosFijos {
   refrescar(): void
 }
 
+/**
+ * «Recargar» cuando los datos del navegador desaparecieron: lo que se ve puede ser lo único que queda. Si desde
+ * entonces no se ha descargado ni enviado una copia de todo ello, pregunta antes y deja hacerla en el mismo diálogo.
+ */
+async function recargarConDatosBorrados(repo: Repositorio): Promise<void> {
+  if (!hayCopiaDeLoQueSeVe(repo)) {
+    const ok = await confirmar({
+      titulo: '¿Recargar sin guardar una copia?',
+      texto: h(
+        'div',
+        null,
+        h('p', null, 'Si recargas sin guardar antes una copia, lo que ves se perderá: ya no está guardado en este navegador. Puedes hacerla aquí mismo:'),
+        botonesCopia(repo, { ayuda: true }).el,
+      ),
+      aceptar: 'Recargar',
+      peligro: true,
+    })
+    if (!ok) return
+  }
+  location.reload()
+}
+
+/** Si el foco estaba en una zona que se vacía, pasa al título de la pantalla para no perderse. */
+function vaciarSinPerderFoco(zona: HTMLElement): void {
+  const teniaFoco = zona.contains(document.activeElement)
+  zona.replaceChildren()
+  if (teniaFoco) document.querySelector<HTMLElement>('#contenido h1')?.focus()
+}
+
 export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): AvisosFijos {
+  const zonaIncidencia = h('div', { class: 'zona-incidencia' })
   const zonaActualizacion = h('div', { class: 'zona-actualizacion', 'aria-live': 'polite' })
+  const zonaRecordatorio = h('div', { class: 'zona-recordatorio' })
   const zonaInstalar = h('div', { class: 'zona-instalar' })
   vaciarYPoner(
     contenedor,
     VERSION_DE_PRUEBA ? h('p', { class: 'aviso-fijo aviso-prueba' }, h('strong', null, TEXTO_VERSION_DE_PRUEBA)) : null,
+    zonaIncidencia,
     zonaActualizacion,
+    zonaRecordatorio,
     zonaInstalar,
   )
+
+  // --- Problemas con el almacenamiento: hay que recargar (si se arreglan solos, el aviso se quita) ---
+  const pintarIncidencia = (i: Incidencia | null) => {
+    if (!i) {
+      vaciarSinPerderFoco(zonaIncidencia)
+      return
+    }
+    // Lo escrito en «Añadir definición» y en las pantallas «Editar…» se anota al recargar y se recupera al volver a
+    // ellas (ver LO_ESCRITO_SE_CONSERVA); en las demás pantallas no hay nada escrito que conservar.
+    const recargar = (clase: string, alPulsar = () => location.reload()) => h('button', { type: 'button', class: clase, onclick: alPulsar }, 'Recargar')
+    // Puede recibir el foco: si algo falla mientras está a la vista, el error sale dentro, al principio, y el foco
+    // viene aquí (ver avisar()). Dice cuál es, para que el error no repita lo que ya explica.
+    const atributos = { class: 'aviso-fijo aviso-incidencia', role: 'alert', tabindex: '-1', 'data-foco': '', 'data-incidencia': i }
+    pintarSinPerderFoco(zonaIncidencia, () =>
+      vaciarYPoner(
+        zonaIncidencia,
+        i === 'datos-desaparecidos'
+          ? h(
+              'div',
+              { ...atributos, class: `${atributos.class} datos-desaparecidos` },
+              h('p', null, AVISO_DATOS_DESAPARECIDOS),
+              // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
+              // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
+              botonesCopia(repo, { ayuda: true }).el,
+              // Cómo fue la copia («Copia descargada…»): aquí, antes de «Recargar», y no abajo tapando estos botones.
+              zonaAvisosIncidencia(),
+              h('div', { class: 'acciones' }, recargar('boton', () => void recargarConDatosBorrados(repo))),
+            )
+          : h('div', atributos, h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA), recargar('boton primario')),
+      ),
+    )
+  }
+  repo.suscribirIncidencias(pintarIncidencia)
+  pintarIncidencia(repo.incidencia)
+
+  // --- Recordatorio de copia ---
+  let botonesRecordatorio: BotonesCopia | null = null
+  let ultimaCopiaPintada: number | null | undefined
+  const pintarRecordatorio = () => {
+    const ultimaCopia = repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null
+    const toca = tocaRecordarCopia({
+      ultimaCopia,
+      ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
+      ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
+      primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
+      pospuestoHasta: leerPospuesto(),
+      ahora: Date.now(),
+    })
+    if (!toca) {
+      if (botonesRecordatorio) vaciarSinPerderFoco(zonaRecordatorio)
+      botonesRecordatorio = null
+      ultimaCopiaPintada = undefined
+      return
+    }
+    if (botonesRecordatorio && ultimaCopiaPintada === ultimaCopia) {
+      // Ya se ve: solo se vuelve a preparar el archivo con los datos de ahora.
+      botonesRecordatorio.refrescar()
+      return
+    }
+    ultimaCopiaPintada = ultimaCopia
+    botonesRecordatorio = botonesCopia(repo, { ayuda: false })
+    const idTitulo = idUnico('aviso-copia')
+    pintarSinPerderFoco(zonaRecordatorio, () =>
+      vaciarYPoner(
+        zonaRecordatorio,
+        h(
+          'section',
+          { class: 'aviso-fijo aviso-recordatorio', 'aria-labelledby': idTitulo },
+          h(
+            'p',
+            { tabindex: '-1', 'data-foco': '' },
+            h('strong', { id: idTitulo }, 'Haz una copia de tus datos.'),
+            ' ',
+            ultimaCopia
+              ? `Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`
+              : 'Todavía no has hecho ninguna copia de lo que has guardado.',
+            ' Guárdala fuera de este dispositivo.',
+          ),
+          botonesRecordatorio!.el,
+          h(
+            'div',
+            { class: 'acciones' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'boton boton-pequeno',
+                onclick: () => {
+                  guardarPospuesto(Date.now() + POSPONER)
+                  pintarRecordatorio()
+                },
+              },
+              'Ahora no',
+            ),
+          ),
+        ),
+      ),
+    )
+  }
 
   // --- Versión nueva ---
   let ultimaActualizacion = ''
@@ -215,12 +360,23 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     anterior = e
     pintarInstalar()
   })
-  repo.suscribir(() => pintarInstalar())
+  repo.suscribir(() => {
+    pintarRecordatorio()
+    pintarInstalar()
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') pintarInstalar()
+    if (document.visibilityState !== 'visible') return
+    pintarRecordatorio()
+    pintarInstalar()
   })
   pintarActualizacion(estadoPwa())
+  pintarRecordatorio()
   pintarInstalar(true)
 
-  return { refrescar: () => pintarInstalar() }
+  return {
+    refrescar: () => {
+      pintarRecordatorio()
+      pintarInstalar()
+    },
+  }
 }

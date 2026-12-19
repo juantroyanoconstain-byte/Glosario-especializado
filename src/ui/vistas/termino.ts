@@ -19,7 +19,7 @@ import { enlace } from '../rutas'
 import { plural } from '../texto'
 import type { Contexto, Vista } from './tipos'
 
-export function vistaNoEncontrada(texto = 'No se encontró lo que buscabas.'): Vista {
+export function vistaNoEncontrada(texto = 'No se encontró lo que buscabas.', nota = ''): Vista {
   return {
     titulo: 'No encontrado',
     el: h(
@@ -27,6 +27,7 @@ export function vistaNoEncontrada(texto = 'No se encontró lo que buscabas.'): V
       null,
       h('h1', { tabindex: '-1' }, 'No encontrado'),
       h('p', null, texto),
+      nota ? h('p', null, nota) : '',
       h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
     ),
   }

@@ -26,7 +26,7 @@ export async function cargarEjemplos(repo: Repositorio): Promise<void> {
     if (inf.duplicados) {
       partes.push(`Hay ${plural(inf.duplicados, 'grupo', 'grupos')} de posibles duplicados: revísalos en Ajustes.`)
     }
-    avisar(partes.join(' '), inf.enPapelera.length || inf.duplicados ? 'info' : 'exito', 12000)
+    avisar(partes.join(' '), inf.enPapelera.length || inf.duplicados ? 'info' : 'exito', { minimo: 12000 })
   } catch (err) {
     avisar(err instanceof Error ? err.message : String(err), 'error')
   }

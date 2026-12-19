@@ -4,7 +4,7 @@
 import { citaBreve, citaCompleta } from '../../dominio/cita'
 import type { Definicion } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
-import { avisar } from '../avisos'
+import { avisar, zonaAvisosDialogo } from '../avisos'
 import { h, idUnico } from '../h'
 
 type Formato = 'breve' | 'completa'
@@ -135,6 +135,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
     vistaPrevia,
     h('p', { class: 'ayuda' }, '«Mi nota» nunca se copia con la cita.'),
     mensaje,
+    zonaAvisosDialogo(),
     h(
       'div',
       { class: 'acciones' },

@@ -134,6 +134,71 @@ export async function editarCitaDe(page: Page, slug: string, cita: string): Prom
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
 }
 
+/**
+ * Otra pestaña abre una versión más nueva de la base de datos (y la cancela, para no cambiar nada de verdad):
+ * esta pestaña debe dejar de guardar y pedir «Recargar».
+ */
+export function simularVersionNueva(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolver) => {
+        const peticion = indexedDB.open('glosario-espiritual', 99_990)
+        peticion.onupgradeneeded = () => peticion.transaction?.abort()
+        peticion.onerror = () => resolver()
+        peticion.onsuccess = () => {
+          peticion.result.close()
+          resolver()
+        }
+      }),
+  )
+}
+
+/**
+ * Tras un error por un problema del almacenamiento, el aviso de arriba (el que dice qué hacer, con sus botones)
+ * tiene el foco y se ve, y nada tapa sus botones; el error (`error`, lo que pasó con lo que se intentaba) sale dentro
+ * de él, al principio, y no además abajo, como mensaje breve.
+ */
+export async function avisoIncidenciaALaVista(page: Page, error: string): Promise<void> {
+  const aviso = page.locator('.aviso-incidencia')
+  await expect(aviso).toBeFocused()
+  await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeInViewport()
+  const a = (await aviso.boundingBox())!
+  expect(a.y).toBeGreaterThanOrEqual(0)
+  // Sin mover la página, cada botón del aviso recibe el toque en toda su superficie (se mira en nueve puntos): no hay
+  // nada encima, ni siquiera en parte. (Un clic con «trial» no basta: si algo tapa el botón, prueba a mover la página
+  // hasta que no lo tape.)
+  for (const boton of await aviso.getByRole('button').all()) {
+    const libre = await boton.evaluate((b) => {
+      const r = b.getBoundingClientRect()
+      const partes = [0.25, 0.5, 0.75]
+      return partes.every((x) =>
+        partes.every((y) => {
+          const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)
+          return e !== null && b.contains(e)
+        }),
+      )
+    })
+    expect(libre, `algo tapa «${await boton.textContent()}» (o no se ve)`).toBe(true)
+  }
+  await expect(aviso.locator('.error-incidencia')).toHaveText(error)
+  await expect(aviso.locator('> *').first()).toHaveClass('error-incidencia')
+  await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
+}
+
+/**
+ * Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta. Después se intenta guardar una
+ * definición nueva: la app nota que sus datos ya no están y lo avisa. Devuelve ese aviso.
+ */
+export async function borrarDatosDelSitio(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+  await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita: 'Cita inventada escrita después de borrar.' })
+  await guardar(page)
+  const aviso = page.locator('.aviso-incidencia')
+  await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+  return aviso
+}
+
 /** Vacía la papelera confirmando el diálogo. */
 export async function vaciarPapelera(page: Page): Promise<void> {
   await page.goto('#/papelera')
@@ -141,3 +206,46 @@ export async function vaciarPapelera(page: Page): Promise<void> {
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()
 }
+
+/**
+ * Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela, falla o se queda
+ * esperando (el menú de compartir sigue abierto) hasta que la prueba llama a terminarShare.
+ */
+export async function simularCompartir(page: Page, opciones: { aceptaJson: boolean }): Promise<void> {
+  await page.addInitScript(({ aceptaJson }) => {
+    const w = window as unknown as {
+      compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[]
+      respuestaShare: 'ok' | 'cancelar' | 'fallar' | 'esperar'
+      terminarShare?: () => void
+    }
+    w.compartidos = []
+    w.respuestaShare = 'ok'
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (d?: ShareData) => Boolean(d?.files?.length) && d!.files!.every((f) => f.type === 'text/plain' || (aceptaJson && f.type === 'application/json')),
+    })
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (d: ShareData) => {
+        // share() debe llamarse en el mismo toque, sin esperas (si no, Safari lo rechaza).
+        const dentroDelClic = window.event?.type === 'click'
+        const f = d.files![0]!
+        w.compartidos.push({ nombre: f.name, tipo: f.type, texto: await f.text(), dentroDelClic })
+        if (w.respuestaShare === 'esperar') await new Promise<void>((terminar) => (w.terminarShare = terminar))
+        if (w.respuestaShare === 'cancelar') throw new DOMException('Cancelado', 'AbortError')
+        if (w.respuestaShare === 'fallar') throw new DOMException('No permitido', 'NotAllowedError')
+      },
+    })
+  }, opciones)
+}
+
+/** Lo que hará el próximo `share` simulado (ver simularCompartir). */
+export const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar' | 'esperar') =>
+  page.evaluate((x) => ((window as unknown as { respuestaShare: string }).respuestaShare = x), r)
+
+/** Termina bien el `share` simulado que estaba esperando (como si se eligiera «Guardar en Archivos»). */
+export const terminarShare = (page: Page) => page.evaluate(() => (window as unknown as { terminarShare: () => void }).terminarShare())
+
+/** Los archivos que recibió el `share` simulado, con su texto y si se llamó dentro del toque. */
+export const compartidos = (page: Page) =>
+  page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)

@@ -3,7 +3,7 @@
  * «Autor Sintético n», «Obra Sintética n», dominios .invalid. Nunca se usan como contenido real.
  */
 import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../../src/datos/copias'
-import type { Autor, Datos, Definicion, Obra, Termino } from '../../src/dominio/tipos'
+import type { Autor, Datos, Definicion, Edicion, Obra, Termino } from '../../src/dominio/tipos'
 
 const T0 = Date.UTC(2026, 0, 1)
 
@@ -101,6 +101,131 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
   })
   sinDefiniciones.forEach((nombre, i) => terminos.push({ id: `prueba-termino-solo-${i}`, nombre, variantes: [], ...tiempo() }))
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
+}
+
+/**
+ * Una definición viva cuya obra está en la papelera (como en una copia tocada a mano): al importarla, la obra sale
+ * de la papelera y el informe lo avisa.
+ */
+export function copiaConObraEnPapelera(): string {
+  const { datos } = JSON.parse(copiaConTerminos(['término con su obra en la papelera ficticio'])) as Copia
+  return copia({ ...datos, obras: datos.obras.map((o) => ({ ...o, borradoEn: T0 + 1000 })) })
+}
+
+/**
+ * Para las pantallas «Editar…», con identificadores fijos (se abren directamente): un término con una definición
+ * documentada, dos autores con una obra cada uno y una edición de cada obra (la de la segunda, sin usar).
+ */
+export function copiaParaEditar(): string {
+  const tiempo = crearMarcaTiempo()
+  const autores: Autor[] = [1, 2].map((n) => ({
+    id: `prueba-autor-${n}`,
+    nombre: `Autor Ficticio ${n}`,
+    clase: 'persona',
+    tipos: ['Teólogo/a'],
+    notaFechas: '',
+    ...tiempo(),
+  }))
+  const obras: Obra[] = [1, 2].map((n) => ({
+    id: `prueba-obra-${n}`,
+    titulo: `Tratado Inventado ${n}`,
+    autorId: `prueba-autor-${n}`,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 + n },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: `https://ejemplo.invalid/tratado-${n}`,
+    ...tiempo(),
+  }))
+  const ediciones: Edicion[] = [1, 2].map((n) => ({
+    id: `prueba-edicion-${n}`,
+    obraId: `prueba-obra-${n}`,
+    titulo: '',
+    traductor: n === 1 ? 'Traductor Ficticio' : '',
+    editorial: n === 1 ? 'Editorial Inventada' : 'Otra Editorial Inventada',
+    lugar: '',
+    anio: String(1950 + n),
+    detalles: '',
+    url: '',
+    ...tiempo(),
+  }))
+  const termino: Termino = { id: 'prueba-termino-editar', nombre: 'término para editar ficticio', variantes: [], ...tiempo() }
+  const definicion: Definicion = {
+    ...definicionBase('prueba-definicion-editar', termino.id, 'prueba-obra-1', 'Cita inventada para las pruebas.', 'cap. 1'),
+    edicionId: 'prueba-edicion-1',
+    ...tiempo(),
+  }
+  return copia({ terminos: [termino], autores, obras, ediciones, definiciones: [definicion], marcas: [] })
+}
+
+/**
+ * Dos obras duplicadas (mismo título y autor): una con URL y una definición que la usa; otra sin URL, con una
+ * definición citada de una edición impresa (documentada, sin URL).
+ */
+export function copiaConObrasDuplicadas(): string {
+  const tiempo = crearMarcaTiempo()
+  const autor: Autor = { id: 'prueba-autor', nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Teólogo/a'], notaFechas: '', ...tiempo() }
+  const obra = (id: string, url: string): Obra => ({
+    id,
+    titulo: 'Tratado Inventado de Pruebas',
+    autorId: autor.id,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url,
+    ...tiempo(),
+  })
+  const conUrl = obra('prueba-obra-con-url', 'https://ejemplo.invalid/tratado')
+  const sinUrl = obra('prueba-obra-sin-url', '')
+  const impresa: Edicion = {
+    id: 'prueba-edicion-impresa',
+    obraId: sinUrl.id,
+    titulo: '',
+    traductor: '',
+    editorial: 'Editorial Inventada',
+    lugar: '',
+    anio: '1950',
+    detalles: '',
+    url: '',
+    ...tiempo(),
+  }
+  const termino: Termino = { id: 'prueba-termino-obras', nombre: 'término de obras duplicadas ficticio', variantes: [], ...tiempo() }
+  const definiciones: Definicion[] = [
+    { ...definicionBase('prueba-definicion-con-url', termino.id, conUrl.id, 'Cita inventada en línea.', 'cap. 1'), ...tiempo() },
+    {
+      ...definicionBase('prueba-definicion-impresa', termino.id, sinUrl.id, 'Cita inventada impresa.', 'cap. 2'),
+      edicionId: impresa.id,
+      pagina: '12',
+      fechaConsulta: '',
+      ...tiempo(),
+    },
+  ]
+  return copia({ terminos: [termino], autores: [autor], obras: [conUrl, sinUrl], ediciones: [impresa], definiciones, marcas: [] })
+}
+
+/** Dos autoras duplicadas (mismo nombre) con tipos distintos, cada una con una obra distinta. */
+export function copiaConAutoresDuplicados(): string {
+  const tiempo = crearMarcaTiempo()
+  const autores: Autor[] = [
+    { id: 'prueba-autora-1', nombre: 'Autora Ficticia', clase: 'persona', tipos: ['Santo/a'], notaFechas: '', ...tiempo() },
+    { id: 'prueba-autora-2', nombre: 'Autora Ficticia', clase: 'persona', tipos: ['Papa', 'santo/a'], notaFechas: '', ...tiempo() },
+  ]
+  const obras: Obra[] = autores.map((a, i) => ({
+    id: `prueba-obra-de-autora-${i + 1}`,
+    titulo: `Obra Inventada ${i + 1}`,
+    autorId: a.id,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 + i },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: `https://ejemplo.invalid/obra-de-autora-${i + 1}`,
+    ...tiempo(),
+  }))
+  return copia({ terminos: [], autores, obras, ediciones: [], definiciones: [], marcas: [] })
 }
 
 /** Muchas definiciones sintéticas para medir la búsqueda (criterio 5). */

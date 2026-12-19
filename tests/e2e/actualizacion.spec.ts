@@ -6,7 +6,7 @@ import { campo, cargarEjemplos } from './ayudas'
  * Criterio 8: el aviso «Hay una versión nueva — Actualizar» nunca recarga con un formulario a medias.
  * Se usan dos builds reales (A y B) del servidor de tests/e2e/servidor-dos-versiones.mjs.
  */
-const ORIGEN = 'http://127.0.0.1:4174'
+const ORIGEN = `http://127.0.0.1:${process.env.PUERTO_E2E_DOS_VERSIONES ?? 4174}` // el mismo que en playwright.config.ts
 const VERSION_A = '0.0.0-prueba-a'
 const VERSION_B = '0.0.0-prueba-b'
 
@@ -61,8 +61,8 @@ const variantes = (page: Page) => page.getByLabel('Variantes (una por línea)')
 const ESPERANDO_FORMULARIO = 'Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.'
 
 /**
- * Los dos tipos de formulario: «Añadir definición» (guarda un borrador en el navegador) y los de
- * edición (no lo guardan: una recarga perdería lo escrito).
+ * Los dos tipos de formulario: «Añadir definición» y los de edición. Los dos anotan lo escrito en el
+ * navegador (al recargar, se recupera), pero con uno a medias la app tampoco se recarga sola.
  */
 const FORMULARIOS = [
   {
