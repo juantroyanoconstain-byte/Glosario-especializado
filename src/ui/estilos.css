@@ -1004,6 +1004,8 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   max-width: min(32rem, calc(100% - 2rem));
   background: var(--superficie);
   color: var(--texto);
+  /* Un nombre de archivo largo y sin espacios se corta donde haga falta, sin salirse en un teléfono. */
+  overflow-wrap: anywhere;
 }
 
 .dialogo::backdrop {
@@ -1234,6 +1236,12 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
 }
 
 /* --- Ajustes: protección, instantáneas y duplicados ------------------- */
+
+/* Aquí salen nombres de archivo («Última importación: «…»»): si son largos y sin espacios, se cortan donde haga falta. */
+.zona-importacion,
+.zona-deshacer {
+  overflow-wrap: anywhere;
+}
 
 .botones-copia .acciones {
   margin-bottom: 0.35rem;

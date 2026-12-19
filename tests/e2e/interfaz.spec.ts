@@ -35,6 +35,44 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
     await avisoIncidenciaALaVista(page)
   })
+
+  test('un nombre de archivo largo y sin espacios no se sale de la pantalla ni de los diálogos', async ({ page }) => {
+    const nombre = 'CopiaDelGlosarioFicticiaConUnNombreMuyLargoYSinEspaciosParaProbarElTelefono_version_final_2.json'
+    /** Cuánto sobresale de lado lo que hay (0 si nada): la página y, si hay un diálogo abierto, lo de dentro. */
+    const sobresale = () =>
+      page.evaluate(() => {
+        const raiz = document.documentElement
+        const dialogo = document.querySelector('dialog[open]')
+        return { pagina: raiz.scrollWidth - raiz.clientWidth, dialogo: dialogo ? dialogo.scrollWidth - dialogo.clientWidth : 0 }
+      })
+    const nada = { pagina: 0, dialogo: 0 }
+    await crearDocumentada(page)
+    const { texto } = await descargarCopia(page)
+    // Algo que la copia no tiene, para que «Reemplazar» cambie algo y quede una importación que deshacer.
+    await crearDocumentada(page, { termino: 'escrito después de la copia', obra: 'Segundo Tratado Inventado' })
+
+    // En Ajustes, al elegir el archivo, su nombre sale en negrita.
+    await elegirCopia(page, texto, nombre)
+    await expect(page.locator('.zona-importacion strong')).toHaveText(nombre)
+    expect(await sobresale()).toEqual(nada)
+
+    // En el diálogo de «Reemplazar».
+    await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toContainText(`se sustituirá por el contenido de la copia «${nombre}».`)
+    expect(await sobresale()).toEqual(nada)
+    await dialogo.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await expect(page.locator('.informe')).toContainText('Datos reemplazados')
+
+    // En «Última importación» y en el diálogo de deshacerla.
+    await expect(page.locator('.zona-deshacer')).toContainText(`Última importación: «${nombre}», con «Reemplazar»`)
+    expect(await sobresale()).toEqual(nada)
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await expect(dialogo).toContainText(`como antes de importar «${nombre}».`)
+    expect(await sobresale()).toEqual(nada)
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialogo).toHaveCount(0)
+  })
 })
 
 test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {

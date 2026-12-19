@@ -210,7 +210,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         texto: h(
           'div',
           null,
-          h('p', null, 'Todo lo que tienes ahora en este dispositivo se sustituirá por el contenido de la copia.'),
+          h('p', null, `Todo lo que tienes ahora en este dispositivo se sustituirá por el contenido de la copia «${archivo}».`),
           h(
             'p',
             null,
