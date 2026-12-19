@@ -205,6 +205,13 @@ const TERMINO_IMPORTADO = 'término ficticio importado'
 const A_MEDIAS = { termino: 'término a medias (ficticio)', cita: 'Texto de prueba a medias, no es una cita real.' }
 /** Donde anota el navegador lo escrito en «Añadir definición» (ver src/ui/componentes/borrador-local.ts). */
 const CLAVE_BORRADOR = 'glosario-espiritual:formulario:nueva'
+/**
+ * Lo demás que recuerda el navegador aparte de los datos: cuándo se plegó el aviso de instalar (ver
+ * src/pwa/aviso-instalar.ts) y hasta cuándo está pospuesto el recordatorio de copia con «Ahora no» (ver
+ * src/datos/recordatorio.ts).
+ */
+const CLAVE_PLEGADO = 'glosario-espiritual:aviso-instalar-plegado'
+const CLAVE_POSPUESTO = 'glosario-espiritual:recordatorio-copia-pospuesto'
 /** La caché de otro sitio, ficticio, del mismo origen (como otro proyecto de la misma cuenta de GitHub Pages). */
 const CACHE_OTRO_SITIO = 'cache-de-otro-sitio-ficticio'
 const OTRO_SITIO = { alcance: `${ORIGEN}/otro-sitio-ficticio/`, script: `${ORIGEN}/otro-sitio-ficticio/sw.js` }
@@ -275,6 +282,9 @@ function comprobarQueHayDeTodo(v: Volcado): void {
   // Lo escrito en el formulario a medias.
   expect(v.localStorage[CLAVE_BORRADOR]).toContain(A_MEDIAS.termino)
   expect(v.localStorage[CLAVE_BORRADOR]).toContain(A_MEDIAS.cita)
+  // El aviso de instalar plegado y el recordatorio de copia pospuesto: así se compara también que siguen.
+  expect(Number(v.localStorage[CLAVE_PLEGADO]), 'aviso de instalar plegado').toBeGreaterThan(0)
+  expect(Number(v.localStorage[CLAVE_POSPUESTO]), 'recordatorio de copia pospuesto').toBeGreaterThan(0)
 }
 
 /**
@@ -380,6 +390,11 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     await vaciarPapelera(page)
     // Antes de importar, la app guarda una instantánea en su base local aparte.
     await importarFusionando(page, copiaConTerminos([TERMINO_IMPORTADO]))
+    // El aviso de instalar, plegado con su botón, y el recordatorio de copia, pospuesto con «Ahora no» (ese botón solo
+    // sale a los 7 días: se anota como lo haría él, un día más tarde).
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeVisible()
+    await page.evaluate((c) => localStorage.setItem(c, String(Date.now() + 24 * 60 * 60 * 1000)), CLAVE_POSPUESTO)
     // Lo escrito en un formulario a medias se anota en el navegador (localStorage).
     await page.goto('#/nueva')
     await campo(page, 'termino').getByRole('combobox').fill(A_MEDIAS.termino)
