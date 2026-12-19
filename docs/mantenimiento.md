@@ -9,7 +9,7 @@ Para quien mantenga la app: el dueño con ayuda de Claude, u otra persona.
 - La app usa piezas de software hechas por otros (dependencias), fijadas a una versión exacta. Se actualizan de una en una y solo si pasan todas las pruebas (apartado 1).
 - Si una versión sale mal, se deshace con el botón **Revert** de GitHub o se arregla con otra versión (apartado 4).
 - Si el uso sin conexión deja los dispositivos atascados, hay un interruptor de emergencia que lo apaga sin tocar los datos (apartado 5).
-- Nada se fusiona en `main` sin el permiso del dueño, y ninguna prueba se desactiva ni se debilita (apartado 6).
+- Nada se fusiona en `main` sin el permiso del dueño. Ninguna prueba se desactiva ni se debilita (apartado 6).
 
 ## Cómo leer este documento
 
@@ -45,7 +45,7 @@ Son las piezas de software hechas por otros que usa la app. Sus versiones están
 | `vitest` | 5.1.2 | Pruebas unitarias (`tests/unit/`). |
 | `fake-indexeddb` | 6.2.9 | IndexedDB simulada para las pruebas unitarias, que corren fuera del navegador (se carga en `tests/unit/preparar.ts`). |
 | `@playwright/test` | 1.63.0 | Pruebas en un navegador de verdad, Chromium (`tests/e2e/`). Trae `playwright`, que también usa `scripts/generar-iconos.mjs` para dibujar los iconos. |
-| `@types/node` | 24.19.5 | Tipos de Node para TypeScript (archivos de configuración, scripts y pruebas). |
+| `@types/node` | 24.19.5 | Tipos de Node para TypeScript (archivos de configuración y pruebas). |
 
 Las acciones de GitHub que usa `.github/workflows/publicar.yml` también son dependencias. Cada una va fijada a un commit concreto, con su versión en un comentario: `actions/checkout` v7.0.1, `actions/setup-node` v7.2.0, `actions/configure-pages` v6.0.0, `actions/upload-pages-artifact` v5.0.1 y `actions/deploy-pages` v5.0.1. La prueba `tests/unit/publicacion.test.ts` comprueba que todas sigan fijadas así.
 
@@ -85,7 +85,7 @@ Se ejecuta con cada envío (*push*) a cualquier rama, con cada pull request y, a
    1. Paso `Comprobar que es el último commit de main`: pregunta a GitHub cuál es ahora el último commit de `main`. Si es otro (llegó uno más nuevo, o se relanzó una ejecución antigua), no publica: los pasos siguientes salen como saltados y se publicará el más reciente. Si no puede preguntarlo, el paso falla en rojo, para poder relanzarlo; nunca se salta en silencio.
    2. Si es el último: prepara Node, `npm ci`, `npm run build`, sube la carpeta `dist/` como un paquete (*artefacto*) llamado `github-pages-` más el número de intento (`github.run_attempt`), y el paso `Deploy to GitHub Pages` publica ese mismo paquete.
 
-En una misma rama solo corre una ejecución a la vez. En `main` no se cancela la que está en marcha (podría ser la del último commit): van una detrás de otra y, si se acumulan, la pendiente más nueva sustituye a la anterior. En las demás ramas y en los pull requests, un envío nuevo cancela la ejecución anterior.
+Las ejecuciones van por grupos: uno por rama y, aparte, uno por pull request. En cada grupo solo corre una a la vez; por eso, un envío a una rama que tiene un pull request abierto lanza dos ejecuciones a la vez, la de la rama y la del pull request. En `main` no se cancela la que está en marcha (podría ser la del último commit): van una detrás de otra y, si se acumulan, la pendiente más nueva sustituye a la anterior. En las demás ramas y en los pull requests, un envío nuevo cancela la ejecución anterior.
 
 ### No uses `[skip ci]` en `main`
 
@@ -116,7 +116,7 @@ Los datos se guardan en el navegador de cada dispositivo, en una base de datos l
 - Las versiones de la estructura están en `VERSIONES_BD` (`src/datos/bd.ts`). Hoy solo existe la 1, con las tablas `terminos`, `autores`, `obras`, `ediciones`, `definiciones`, `marcas` y `ajustes`.
 - **Una versión publicada nunca se modifica.** Para cambiar algo se añade otra al final, con su conversión de los datos (`migrar`) y una prueba de esa conversión, y se ponen al día `FORMATO_DE_VERSION_BD` y, si hace falta, `copiaDesdeVolcado` (`src/datos/apertura.ts`).
 - **Una versión nueva solo puede añadir tablas e índices**; nunca quitarlos ni cambiarlos. Si no, una pestaña que siguiera abierta con la versión anterior, al reconectarse, vería que le faltan y Dexie los volvería a crear por su cuenta: subiría la versión de la base y echaría a las pestañas que están al día. Lo vigila `problemasDeVersiones` (en `src/datos/bd.ts`) y lo comprueba `tests/unit/versiones-bd.test.ts`.
-- **Antes de convertir los datos, la app guarda sola una instantánea** de cómo estaban (`abrirBaseDatos`, en `src/datos/apertura.ts`). En Ajustes › «Instantáneas» sale como «Antes de actualizar la estructura de los datos (de la versión … a la …)», y se puede volver a ella con «Restaurar una instantánea». Si no se puede guardar, no convierte nada y deja los datos como estaban; si es por falta de espacio, sale «No queda espacio en este dispositivo para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».». Lo prueban `tests/unit/instantaneas.test.ts` (sus pruebas de antes de migrar) y `tests/unit/instantaneas-pendientes.test.ts`.
+- **Antes de convertir los datos, la app guarda sola una instantánea** de cómo estaban (`abrirBaseDatos`, en `src/datos/apertura.ts`). En Ajustes › «Instantáneas» sale como «Antes de actualizar la estructura de los datos (de la versión … a la …)», y se puede volver a ella con «Restaurar una instantánea». Si no se puede guardar, no convierte nada y deja los datos como estaban; si es por falta de espacio, sale «No queda espacio en este dispositivo para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».». Lo prueban `tests/unit/instantaneas.test.ts` (sus pruebas de antes de migrar) y `tests/unit/instantaneas-pendientes.test.ts`; el mensaje de falta de espacio, `tests/unit/error-inicio.test.ts`.
 - Si para convertir los datos hay que esperar a que se cierren otras pestañas o ventanas con la app abierta, sale «Falta un paso para terminar de actualizar», y la app sigue sola en cuanto se cierran.
 - Cambiar la estructura de los datos con riesgo de perderlos exige consultar antes al dueño (encargo, §9).
 
@@ -222,15 +222,16 @@ Al apagarlo y publicar otra versión, quien abre la app con internet la tiene pr
 
 ### La comprobación de que no borra los datos
 
-Lo demuestran estas pruebas automáticas, en Chromium:
+Lo demuestran estas pruebas automáticas (las de `tests/e2e/`, en Chromium; las de `tests/unit/`, sin navegador):
 
 - **La prueba principal**, en `tests/e2e/actualizacion.spec.ts`: `Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXION) › quita el service worker y la caché sin bucle y sin tocar los datos; al apagarlo (versión B), todo vuelve`. Usa tres builds reales: A (normal), C (con el interruptor) y B (normal otra vez). En A, ya lista sin conexión, pone datos de todo tipo, todos ficticios salvo los 4 ejemplos: una definición propia, una marca de borrado (tras vaciar la papelera), una instantánea (al importar una copia), un formulario a medias, el aviso de instalar plegado y el recordatorio de copia pospuesto. Antes de publicar C copia el contenido entero de todas las bases IndexedDB del origen y de localStorage; después de la recarga lo copia otra vez y exige que sea idéntico. Comprueba también que no queda ningún service worker ni ninguna caché (tampoco la de un sitio ficticio del mismo origen), que no hay bucle de recargas y que, al publicar B, todo vuelve.
-- **Que esa prueba sí detecta un borrado:** quien la escribió hizo a propósito que la app borrara localStorage, y la prueba falló justo en esa comparación (el cambio se deshizo).
 - `tests/unit/registro.test.ts`: con el interruptor encendido, `src/pwa/registro.ts` no registra nada, quita solo los registros de esta app y no usa cachés, IndexedDB ni localStorage (se vigila cualquier uso).
 - La prueba de la recarga forzada, también en `tests/e2e/actualizacion.spec.ts`: la app quita solo su registro, el de otro sitio ficticio sigue y las cachés no se tocan.
 - `tests/unit/interruptor.test.ts`: con el interruptor encendido se puede seguir publicando, porque las pruebas siguen probando la app normal.
 
 Todas van dentro de `npm run verificar`. Para lanzarlas solas: `npx playwright test tests/e2e/actualizacion.spec.ts -g "Interruptor de emergencia"` y `npx vitest run tests/unit/registro.test.ts tests/unit/interruptor.test.ts`.
+
+Además, quien escribió la prueba principal comprobó una vez que esa prueba sí detecta un borrado: hizo a propósito que la app borrara localStorage, la prueba falló justo en esa comparación y después deshizo el cambio. Fue un experimento, no una prueba automática: no está en el repositorio ni se repite en `npm run verificar`. *Revisado en navegador de escritorio.*
 
 ## 6. Comprobaciones
 
@@ -238,7 +239,7 @@ Todas van dentro de `npm run verificar`. Para lanzarlas solas: `npx playwright t
 
 Es la orden que lo comprueba todo, y la que ejecuta GitHub en cada envío. Hace esto, por este orden, y se para en el primer fallo:
 
-1. `npm run tipos` (`tsc --noEmit`): revisa los tipos de todo el proyecto (código, pruebas, configuración y scripts), con TypeScript en modo estricto.
+1. `npm run tipos` (`tsc --noEmit`): revisa los tipos del código, de las pruebas y de la configuración (los archivos `.ts`), con TypeScript en modo estricto. No revisa los dos archivos `.mjs`, que son JavaScript: `scripts/generar-iconos.mjs` y `tests/e2e/servidor-dos-versiones.mjs`.
 2. `npm run test` (`vitest run`): las pruebas unitarias de `tests/unit/`, sin navegador y con la IndexedDB simulada.
 3. `npm run build` (`vite build`): la build de producción en `dist/`, con su política de seguridad y su service worker. (El trabajo `publicar` hace la suya.)
 4. `npm run e2e` (`playwright test`): las pruebas de `tests/e2e/`, en Chromium. Arranca solo dos servidores:

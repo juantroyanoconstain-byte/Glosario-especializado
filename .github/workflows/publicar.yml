@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
-# Una ejecución por rama a la vez. En `main` no se cancela la que está en marcha (podría ser la del
-# último commit): van una detrás de otra, una pendiente más nueva sustituye a la anterior y el paso
-# «Comprobar que es el último commit de main» evita publicar una versión vieja encima de una nueva.
+# Una ejecución a la vez por rama y, aparte, por pull request (en un pull request, `github.ref` es
+# `refs/pull/N/merge`): un envío a una rama con un pull request abierto lanza dos, una en cada grupo.
+# En `main` no se cancela la que está en marcha (podría ser la del último commit): van una detrás de
+# otra, una pendiente más nueva sustituye a la anterior y el paso «Comprobar que es el último commit
+# de main» evita publicar una versión vieja encima de una nueva.
 # En las demás ramas y en los pull requests, un envío nuevo cancela la ejecución anterior.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
