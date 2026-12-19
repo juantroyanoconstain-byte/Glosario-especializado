@@ -1249,6 +1249,12 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   border-color: var(--suave);
 }
 
+/* Interruptor de emergencia encendido (vite.config.ts): por ahora necesita internet, y se dice bien a la vista. */
+.estado-sin-conexion[data-estado='desactivada'] {
+  color: var(--atencion);
+  font-weight: 600;
+}
+
 .vista-instalar .pasos {
   padding-left: 1.5rem;
 }

@@ -68,12 +68,16 @@ async function iniciar(): Promise<void> {
     const app = montarApp(raiz, repo)
     pedirProteccionTrasGuardar(repo)
     if (import.meta.env.PROD) {
-      alTerminarDeCargar(() => {
+      const registrar = () => {
         void registrarServiceWorker({
           formularioAMedias: app.formularioAMedias,
           antesDeRecargar: () => repo.esperarEscrituras(),
+          sinConexionDesactivada: __SIN_CONEXION_DESACTIVADA__,
         })
-      })
+      }
+      // Con el interruptor de emergencia no se descarga nada: se hace ya, y así el indicador lo dice desde el principio.
+      if (__SIN_CONEXION_DESACTIVADA__) registrar()
+      else alTerminarDeCargar(registrar)
     }
   } catch (err) {
     terminado = true
