@@ -146,6 +146,9 @@ describe('validación de definiciones', () => {
       e.ediciones.set(b.edicion.id, { ...b.edicion, ...cambio })
       expect(faltantes(conPagina, f), JSON.stringify(cambio)).toEqual([{ campo: 'edicion', mensaje: 'La edición necesita editorial y año.' }])
     }
+    // Y si además falta la página, faltan las dos cosas.
+    e.ediciones.set(b.edicion.id, { ...b.edicion, editorial: '' })
+    expect(faltantes(conEdicionSinPagina, f).map((p) => p.campo)).toEqual(['edicion', 'pagina'])
     e.ediciones.set(b.edicion.id, b.edicion)
     expect(faltantes(conPagina, f)).toEqual([])
   })
