@@ -26,13 +26,15 @@ import {
   guardarEdicionEn,
   guardarObraEn,
   guardarTerminoEn,
+  igual,
   nuevoId,
+  registroEditable,
   type Destino,
   type EntradaAutor,
 } from '../../datos/operaciones'
 import { crearReloj, type Reloj } from '../../datos/reloj'
 import { avisar, confirmar } from '../avisos'
-import { avisoRecuperado, borrarBorradorLocal, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
+import { avisoRecuperado, borrarBorradorLocal, combinar, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
 import {
   campoFecha,
   campoTexto,
@@ -195,17 +197,27 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
 }
 
 /**
+ * Lo que se anota de este formulario en el dispositivo (ver borrador-local.ts): lo escrito y, en «Editar
+ * definición», `base`, cómo estaba guardada la definición al empezar a escribir (con eso se sabe qué se cambió aquí:
+ * ver conLoGuardado). `base` va junto a lo escrito, no envolviéndolo: así, una versión anterior de la app que siga
+ * abierta en otra pestaña también lee bien lo escrito.
+ */
+type Anotado = EstadoFormulario & { base?: EstadoFormulario }
+
+/**
  * Lo anotado en el borrador local de este formulario (ver borrador-local.ts), si tiene la forma esperada, para seguir
- * con ello sobre los datos `e`. De sus identificadores (ver EstadoFormulario.ids) se conserva cada uno solo si ya se
- * guardó algo con él (está en los datos, aunque sea en la papelera, o se borró definitivamente): el guardado sí llegó,
- * aunque el formulario no se enterara, y volver a guardar cambia eso mismo. Si no, se dan otros: lo anotado es de
- * este dispositivo, no de esta pestaña, y puede seguir abierto en otra pestaña o ventana; cada una guarda lo suyo, sin
- * cambiar lo que guarde la otra. (Tampoco sirven si no los trae, porque lo anotó una versión anterior de la app.)
+ * con ello sobre los datos `e` (sin `base`: ver Anotado). De sus identificadores (ver EstadoFormulario.ids) se
+ * conserva cada uno solo si ya se guardó algo con él (está en los datos, aunque sea en la papelera, o se borró
+ * definitivamente): el guardado sí llegó, aunque el formulario no se enterara, y volver a guardar cambia eso mismo.
+ * Si no, se dan otros: lo anotado es de este dispositivo, no de esta pestaña, y puede seguir abierto en otra pestaña o
+ * ventana; cada una guarda lo suyo, sin cambiar lo que guarde la otra. (Tampoco sirven si no los trae, porque lo anotó
+ * una versión anterior de la app.)
  */
 export function formularioRecuperado(leido: unknown, e: Estado): EstadoFormulario | null {
   if (typeof leido !== 'object' || leido === null || (leido as Partial<EstadoFormulario>).v !== 1) return null
   const vacio = formularioVacio()
-  const s = { ...vacio, ...(leido as Partial<EstadoFormulario>) } as EstadoFormulario
+  const { base: _base, ...escrito } = leido as Partial<Anotado>
+  const s = { ...vacio, ...escrito } as EstadoFormulario
   const anotados = (typeof s.ids === 'object' && s.ids !== null ? s.ids : {}) as Partial<Record<keyof IdsNuevos, unknown>>
   const ids = vacio.ids
   for (const k of Object.keys(ids) as (keyof IdsNuevos)[]) {
@@ -214,6 +226,52 @@ export function formularioRecuperado(leido: unknown, e: Estado): EstadoFormulari
   }
   s.ids = ids
   return s
+}
+
+/** Lo que se ve en el formulario, sin sus identificadores (no se escriben: ver EstadoFormulario.ids). */
+function visible(s: EstadoFormulario): Omit<EstadoFormulario, 'ids'> {
+  const { ids: _ids, ...resto } = s
+  return resto
+}
+
+/** Lo escrito (`s`) junto con lo guardado `ahora`, campo a campo (ver combinar); los identificadores, los de `s`. */
+function juntar(base: EstadoFormulario, s: EstadoFormulario, ahora: EstadoFormulario): EstadoFormulario {
+  return { ...combinar(visible(base), visible(s), visible(ahora)), ids: s.ids }
+}
+
+/**
+ * En «Editar definición», lo que se guarda: lo escrito (`s`) junto con lo que hay guardado ahora en los datos `e`,
+ * campo a campo (ver combinar). Lo que se cambió en el formulario respecto a `base` (cómo estaba guardada al empezar
+ * a escribir) queda como se escribió; lo demás, como está guardado ahora. Así no se deshace lo que se cambió por otro
+ * lado mientras tanto: en esta definición (en otra pestaña o ventana, al importar o al unir), el nombre de su término
+ * o el título de su obra (también con «Editar término» o «Editar obra»). Si la definición ya no está o está en la
+ * papelera, ErrorOperacion.
+ */
+export function conLoGuardado(e: Estado, idDefinicion: Id, base: EstadoFormulario, s: EstadoFormulario): EstadoFormulario {
+  return juntar(base, s, formularioDe(registroEditable(e, 'definiciones', idDefinicion), e))
+}
+
+/** Lo recuperado al abrir el formulario (ver recuperarFormulario). */
+export interface Recuperado {
+  /** Lo que muestra el formulario. */
+  s: EstadoFormulario
+  /** En «Editar definición»: si lo guardado cambió después de empezar a escribir lo recuperado. */
+  cambiadoDespues: boolean
+}
+
+/**
+ * Lo que muestra el formulario si hay algo anotado (`leido`), sobre los datos `e`; o null. En «Editar definición»
+ * (`idDefinicion`), si lo anotado dice cómo estaba guardada al empezar a escribir (`base`), se junta con lo guardado
+ * ahora, como al guardar (ver conLoGuardado), y se dice si eso cambió después. Si no lo dice (lo anotó una versión
+ * anterior de la app) o es «Añadir definición», tal cual.
+ */
+export function recuperarFormulario(leido: unknown, e: Estado, idDefinicion: Id | null): Recuperado | null {
+  const escrito = formularioRecuperado(leido, e)
+  if (!escrito) return null
+  const base = idDefinicion ? formularioRecuperado((leido as Partial<Anotado>).base, e) : null
+  if (!base || !idDefinicion) return { s: escrito, cambiadoDespues: false }
+  const ahora = formularioDe(registroEditable(e, 'definiciones', idDefinicion), e)
+  return { s: juntar(base, escrito, ahora), cambiadoDespues: !igual(visible(base), visible(ahora)) }
 }
 
 // ---------------------------------------------------------------------------
@@ -438,17 +496,21 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
   if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
-  const leido = formularioRecuperado(leerBorradorLocal(claveBorrador), repo.estado)
-  // Si lo anotado ya está guardado tal cual (se guardó, pero el formulario no llegó a enterarse), sobra.
-  const yaEstaba = leido ? yaGuardado(repo.estado, leido, idDefinicion) : null
-  if (yaEstaba) borrarBorradorLocal(claveBorrador)
-  const recuperado = yaEstaba ? null : leido
-  const s: EstadoFormulario = recuperado ?? inicial
+  // En «Editar definición», cómo está guardada ahora: lo que difiera de esto es lo que se cambia aquí (ver conLoGuardado).
+  const base = existente ? formularioDe(existente, repo.estado) : null
+  const leido = recuperarFormulario(leerBorradorLocal(claveBorrador), repo.estado, idDefinicion)
+  // Si lo anotado ya está guardado tal cual (se guardó, pero el formulario no llegó a enterarse), sobra. También, en
+  // «Editar definición», si junto con lo guardado ahora no cambia nada.
+  const yaEstaba = leido ? yaGuardado(repo.estado, leido.s, idDefinicion) : null
+  const sobra = yaEstaba !== null || (leido !== null && base !== null && igual(visible(leido.s), visible(base)))
+  if (sobra) borrarBorradorLocal(claveBorrador)
+  const recuperado = sobra ? null : leido
+  const s: EstadoFormulario = recuperado?.s ?? inicial
   // La obra elegida, con el título que tiene ahora (por si se le corrigió después de empezar a escribir).
   const obraInicial = resolverObra(repo.estado, s)
   if (obraInicial.tipo === 'existente' && clave(obraInicial.obra.titulo) !== clave(s.obra)) s.obra = obraInicial.obra.titulo
-  // Lo escrito se anota en este dispositivo mientras se edita (ver borrador-local.ts).
-  const borrador = llevarBorradorLocal(claveBorrador, () => s, recuperado !== null)
+  // Lo escrito se anota en este dispositivo mientras se edita (ver borrador-local.ts), con `base` (ver Anotado).
+  const borrador = llevarBorradorLocal(claveBorrador, (): Anotado => (base ? { ...s, base } : s), recuperado !== null)
   const cambio = () => borrador.cambio()
 
   const campos = new Map<string, Campo>()
@@ -959,14 +1021,20 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
   }
   // Lo recuperado en «Añadir definición» que ya se había guardado antes (y no está igual): se cambia esa misma.
-  const guardadaAntes = !existente && recuperado ? repo.estado.definiciones.get(recuperado.ids.definicion) : undefined
+  const guardadaAntes = !existente && recuperado ? repo.estado.definiciones.get(recuperado.s.ids.definicion) : undefined
   const aviso = recuperado
     ? avisoRecuperado(
         borrador,
         existente ? 'Se volverá a la versión guardada.' : 'Se borrará lo recuperado y el formulario volverá a empezar.',
         guardadaAntes && guardadaAntes.borradoEn === null
           ? h('p', null, 'Ojo: esta definición ya se había guardado antes. Al guardar, se cambia esa misma por lo que ves aquí (no se añade otra).')
-          : '',
+          : recuperado.cambiadoDespues
+            ? h(
+                'p',
+                null,
+                'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su obra) se cambió por otro lado (en otra pantalla, en otra pestaña o ventana, al importar o al unir). Se mantiene lo que tú cambiaste y lo demás está al día: revísalo antes de guardar.',
+              )
+            : '',
       )
     : yaEstaba && !existente
       ? h(
@@ -1130,7 +1198,10 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     botonBorrador.disabled = true
     borrador.anotarYa()
     try {
-      const def = await repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, idDefinicion, modo))
+      // En «Editar definición», junto con lo que haya guardado ahora (por si se cambió por otro lado: ver conLoGuardado).
+      const def = await repo.modificar((e, reloj) =>
+        aplicarFormulario(e, reloj, base && idDefinicion ? conLoGuardado(e, idDefinicion, base, s) : s, idDefinicion, modo),
+      )
       borrador.borrar()
       const { ruta, documentada } = dondeEsta(def)
       if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')

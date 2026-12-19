@@ -2,7 +2,8 @@
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
  * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
  * definitivamente (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite nada (ni sustituye lo
- * que se guardó en otra pestaña) y guarda también lo corregido después; y los tipos nuevos que se escriben en
+ * que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se deshace lo que se cambió por
+ * otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); y los tipos nuevos que se escriben en
  * «Editar…» entran en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -253,6 +254,156 @@ test.describe('«Añadir definición»', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)
     await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue('')
+  })
+})
+
+const localizacion = (page: Page) => campo(page, 'localizacion').getByRole('textbox')
+const miNota = (page: Page) => campo(page, 'miNota').getByRole('textbox')
+const OJO_DEFINICION = 'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su obra) se cambió por otro lado'
+/** Una expresión que encaja con la URL que termina en esa ruta (#/…). */
+const terminaEn = (ruta: string) => new RegExp(ruta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+
+/** Abre en «Editar definición» la sección plegable «Más datos» (allí está «Mi nota»). */
+async function abrirMasDatos(page: Page): Promise<void> {
+  await page.locator('details[data-seccion="mas"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
+}
+
+/** Abre «Editar definición» desde la (única) tarjeta de la ficha de prueba y devuelve su ruta (#/definicion/…). */
+async function abrirEditarDefinicion(page: Page): Promise<string> {
+  await page.goto(`#/termino/${SLUG}`)
+  await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+  await expect(titulo(page)).toHaveText('Editar definición')
+  await expect(page).toHaveURL(/#\/definicion\//)
+  return new URL(page.url()).hash
+}
+
+/** Cambia el nombre del término de la ficha (con «Editar término») y lo guarda. */
+async function renombrarTermino(page: Page, slug: string, nombre: string): Promise<void> {
+  await page.goto(`#/termino/${slug}`)
+  await page.getByRole('link', { name: 'Editar término' }).click()
+  await expect(titulo(page)).toHaveText('Editar término')
+  await nombreTermino(page).fill(nombre)
+  await guardarCambios(page)
+}
+
+const TITULO_CORREGIDO = 'Tratado Inventado de Pruebas (corregido)'
+
+test.describe('«Editar definición»: lo que se cambia por otro lado no se deshace al guardar', () => {
+  test('en dos pestañas: guardar aquí no deshace la nota que se guardó en la otra', async ({ page }) => {
+    await crearDocumentada(page)
+    const ruta = await abrirEditarDefinicion(page)
+    const otra = await otraPestana(page)
+    await abrir(otra, ruta, 'Editar definición')
+    await abrirMasDatos(otra)
+    await miNota(otra).fill('Nota escrita en la otra pestaña (ficticia).')
+    await guardar(otra)
+    await expect(otra).toHaveURL(terminaEn(`#/termino/${SLUG}`))
+
+    await expect(page.locator('.avisos')).toContainText('Los datos cambiaron en otra pestaña o ventana. Al guardar se tendrán en cuenta.')
+    await localizacion(page).fill('cap. 9')
+    await guardar(page)
+    await expect(page).toHaveURL(terminaEn(`#/termino/${SLUG}`))
+    await expect(page.locator('.tarjeta')).toContainText('cap. 9')
+    await expect(page.locator('.tarjeta .mi-nota')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
+  })
+
+  test('en dos pestañas: si en la otra se renombra el término, la definición sigue en él (no en uno nuevo con el nombre de antes)', async ({ page }) => {
+    await crearDocumentada(page)
+    await abrirEditarDefinicion(page)
+    const otra = await otraPestana(page)
+    await renombrarTermino(otra, SLUG, 'término renombrado ficticio')
+
+    await expect(page.locator('.avisos')).toContainText('Al guardar se tendrán en cuenta.')
+    await localizacion(page).fill('cap. 9')
+    await guardar(page)
+    await expect(page).toHaveURL(terminaEn('#/termino/termino-renombrado-ficticio'))
+    await expect(page.locator('.tarjeta')).toContainText('cap. 9')
+    await abrir(page, `#/termino/${SLUG}`, 'No encontrado')
+  })
+
+  test('en dos pestañas: si en la otra se corrige el título de la obra, se guarda sin pedir sus datos', async ({ page }) => {
+    await crearDocumentada(page)
+    await abrirEditarDefinicion(page)
+    const enlaceObra = await page.getByRole('link', { name: 'Editar los datos de la obra' }).getAttribute('href')
+    const otra = await otraPestana(page)
+    await abrir(otra, enlaceObra!, 'Editar obra')
+    await otra.getByLabel('Título').fill(TITULO_CORREGIDO)
+    await guardarCambios(otra)
+
+    await expect(page.locator('.avisos')).toContainText('Al guardar se tendrán en cuenta.')
+    await localizacion(page).fill('cap. 9')
+    await guardar(page)
+    await expect(page).toHaveURL(terminaEn(`#/termino/${SLUG}`))
+    await expect(page.locator('.tarjeta')).toContainText(TITULO_CORREGIDO)
+    await expect(page.locator('.tarjeta')).toContainText('cap. 9')
+  })
+
+  test('si se corrige el título de la obra con su enlace «Editar los datos de la obra», al volver sigue reconocida, con aviso', async ({ page }) => {
+    await crearDocumentada(page)
+    const ruta = await abrirEditarDefinicion(page)
+    await localizacion(page).fill('cap. 9')
+    await page.getByRole('link', { name: 'Editar los datos de la obra' }).click()
+    await expect(titulo(page)).toHaveText('Editar obra')
+    await page.getByLabel('Título').fill(TITULO_CORREGIDO)
+    // Al guardar, «Editar obra» vuelve a la pantalla anterior: esta, con lo anotado.
+    await guardarCambios(page)
+    await expect(page).toHaveURL(terminaEn(ruta))
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByText(OJO_DEFINICION)).toBeVisible()
+    await expect(page.locator('.zona-obra')).toContainText(`Obra registrada: ${TITULO_CORREGIDO}`)
+    await expect(localizacion(page)).toHaveValue('cap. 9')
+    await guardar(page)
+    await expect(page).toHaveURL(terminaEn(`#/termino/${SLUG}`))
+    await expect(page.locator('.tarjeta')).toContainText(TITULO_CORREGIDO)
+    await expect(page.locator('.tarjeta')).toContainText('cap. 9')
+  })
+
+  test('si se sale, se renombra el término y se vuelve, lo recuperado lleva el nombre nuevo, con aviso', async ({ page }) => {
+    await crearDocumentada(page)
+    const ruta = await abrirEditarDefinicion(page)
+    await localizacion(page).fill('cap. 9')
+    await renombrarTermino(page, SLUG, 'término corregido ficticio')
+    await page.goto('#/termino/termino-corregido-ficticio')
+    await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+    await expect(page).toHaveURL(terminaEn(ruta))
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByText(OJO_DEFINICION)).toBeVisible()
+    await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('término corregido ficticio')
+    await expect(localizacion(page)).toHaveValue('cap. 9')
+    await guardar(page)
+    await expect(page).toHaveURL(terminaEn('#/termino/termino-corregido-ficticio'))
+    await expect(page.locator('.tarjeta')).toContainText('cap. 9')
+    await abrir(page, `#/termino/${SLUG}`, 'No encontrado')
+  })
+
+  test('con lo recuperado, lo que llegó después al importar se ve (con aviso) y no se deshace al guardar', async ({ page }) => {
+    const RUTA = '#/definicion/prueba-definicion-editar'
+    const NOTA = 'Nota llegada de otro dispositivo (ficticia).'
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, RUTA, 'Editar definición')
+    await localizacion(page).fill('cap. 9')
+    // Se sale sin guardar (queda anotado) y llega, al importar, una versión más reciente de la definición, con una nota.
+    await abrir(page, '#/ajustes', 'Ajustes')
+    expect(await page.evaluate((k) => localStorage.getItem(k), 'glosario-espiritual:formulario:prueba-definicion-editar')).not.toBeNull()
+    const copia = JSON.parse(copiaParaEditar()) as { datos: { definiciones: { id: string; miNota: string; actualizadoEn: number }[] } }
+    const d = copia.datos.definiciones.find((x) => x.id === 'prueba-definicion-editar')!
+    d.miNota = NOTA
+    d.actualizadoEn = Date.UTC(2030, 0, 1)
+    await importarFusionando(page, JSON.stringify(copia))
+
+    await abrir(page, RUTA, 'Editar definición')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.getByText(OJO_DEFINICION)).toBeVisible()
+    await expect(localizacion(page)).toHaveValue('cap. 9')
+    await abrirMasDatos(page)
+    await expect(miNota(page)).toHaveValue(NOTA)
+    await guardar(page)
+    await expect(page).not.toHaveURL(/#\/definicion\//)
+    await abrir(page, RUTA, 'Editar definición')
+    await expect(page.getByText(RECUPERADO)).toHaveCount(0)
+    await expect(localizacion(page)).toHaveValue('cap. 9')
+    await abrirMasDatos(page)
+    await expect(miNota(page)).toHaveValue(NOTA)
   })
 })
 
