@@ -77,8 +77,13 @@ export function buscadorDe(repo: Repositorio): Buscador {
   cache = { repo, version: repo.version, buscador }
   // Cuánto tardó en construirse el índice, con la API de rendimiento del navegador: lo anota la prueba de rendimiento
   // con 5.000 definiciones (tests/e2e/consulta.spec.ts). Solo se guarda la última medida, para que no se acumulen.
-  performance.clearMeasures('glosario:indice')
-  performance.measure('glosario:indice', { start: t0 })
+  // Medir es opcional: si el navegador no sabe hacerlo, se busca igual.
+  try {
+    performance.clearMeasures('glosario:indice')
+    performance.measure('glosario:indice', { start: t0 })
+  } catch {
+    // Sin medida.
+  }
   return buscador
 }
 

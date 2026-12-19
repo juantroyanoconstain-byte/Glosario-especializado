@@ -1,6 +1,6 @@
 // Búsqueda (criterio 5). Los términos de prueba son palabras sueltas y las citas, claramente inventadas.
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBuscador, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
 import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
 import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
@@ -178,5 +178,26 @@ describe('Buscar en los datos de la app', () => {
     const segunda = inicios()
     expect(segunda).toHaveLength(1)
     expect(segunda[0]).toBeGreaterThan(primera[0] ?? Number.POSITIVE_INFINITY)
+  })
+
+  it('si el navegador no sabe medir lo que tarda el índice, se busca igual', async () => {
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    // Como un navegador sin esa forma de medir: las dos llamadas fallan.
+    const medir = vi.spyOn(performance, 'measure').mockImplementation(() => {
+      throw new TypeError('measure ficticio que no funciona')
+    })
+    const borrar = vi.spyOn(performance, 'clearMeasures').mockImplementation(() => {
+      throw new TypeError('clearMeasures ficticio que no funciona')
+    })
+    try {
+      expect(buscar(repo, 'obediencia').terminos.elementos.map((t) => t.nombre)).toEqual(['obediencia'])
+      // Se intentó medir (el índice se construyó en esta búsqueda), y el fallo no llegó a la búsqueda.
+      expect(borrar).toHaveBeenCalled()
+      expect(buscar(repo, 'aquino').autores.elementos.map((a) => a.id)).toEqual([ID_EJEMPLOS.tomas])
+    } finally {
+      medir.mockRestore()
+      borrar.mockRestore()
+    }
   })
 })
