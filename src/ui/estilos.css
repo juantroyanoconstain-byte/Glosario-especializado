@@ -857,8 +857,10 @@ input.corto {
   margin-top: 0.75rem;
 }
 
-/* En pantallas estrechas, la barra fija solo lleva los dos botones de guardar (una fila). */
-@media (max-width: 39.99rem) {
+/* En pantallas estrechas, la barra fija solo lleva los dos botones de guardar (una fila). «Estrechas» es justo lo
+   contrario de la regla de abajo: así ningún ancho, tampoco uno con decimales (con zoom, p. ej. 639,9 px), enseña los
+   dos «Cancelar». */
+@media not all and (min-width: 40rem) {
   .acciones-formulario .cancelar-en-barra {
     display: none;
   }

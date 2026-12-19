@@ -284,6 +284,26 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
   })
 })
 
+// Las dos reglas que esconden un «Cancelar» u otro son justo contrarias (40rem, 640 px con la letra por defecto): a
+// cualquier ancho se ve uno solo. Aquí, a cada lado del límite. (Chromium no da anchos con decimales, como 639,9 px.)
+test.describe('Formulario de definición, a cada lado del límite entre teléfono y pantalla ancha', () => {
+  for (const { width, queSeVe } of [
+    { width: 639, queSeVe: '.cancelar-al-final' },
+    { width: 640, queSeVe: '.acciones-formulario .cancelar-en-barra' },
+  ]) {
+    test.describe(`a ${width} px de ancho`, () => {
+      test.use({ viewport: { width, height: 800 } })
+
+      test('se ve un solo «Cancelar»', async ({ page }) => {
+        await page.goto('#/nueva')
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+        await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(1)
+        await expect(page.locator(queSeVe)).toBeVisible()
+      })
+    })
+  }
+})
+
 test.describe('Avisos breves', () => {
   test('con un diálogo abierto salen dentro de él: se ven, se anuncian y se pueden cerrar', async ({ page }) => {
     await crearDocumentada(page)
