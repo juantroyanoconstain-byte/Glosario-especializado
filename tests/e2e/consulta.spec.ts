@@ -76,6 +76,10 @@ test.describe('Criterio 2: orden', () => {
   test('cronológico con las fechas tal cual, inverso y la preferida primero', async ({ page }) => {
     await cargarEjemplos(page)
     await abrirObediencia(page)
+    // Los ejemplos se cargan ya en orden cronológico. Al recargar, llegan de la base por orden de identificador
+    // (Catecismo, Regla, Suma Teológica, Vita consecrata): si se ven en orden cronológico, es por sus fechas.
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
     await expect(referencias(page)).toHaveText(REFERENCIAS)
 
     await page.getByLabel('Orden').selectOption({ label: 'De la más reciente a la más antigua' })
