@@ -255,8 +255,8 @@ export class Repositorio {
     try {
       bd = await abrirBaseDatos(instantaneas, nombre, undefined, {
         // Si al volver a abrirse (tras perderse la conexión) resulta que otra ventana la actualizó: hay que recargar.
-        alVersionNueva: () => {
-          if (repo) repo.#marcarIncidencia('version-nueva')
+        alVersionNueva: (ajustes) => {
+          if (repo) repo.#versionNuevaAlReabrir(ajustes)
         },
         alBloquear: opciones.alBloquear,
       })
@@ -350,6 +350,17 @@ export class Repositorio {
     if (this.#incidencia !== null && GRAVEDAD[this.#incidencia] >= GRAVEDAD[i]) return
     this.#incidencia = i
     this.#avisarIncidencia(i)
+  }
+
+  /**
+   * Al volver a abrir la base (tras perderse la conexión), resulta que otra pestaña o ventana la actualizó a una
+   * versión más nueva: hay que recargar. Pero si además es otra base (se borraron los datos y esa otra la creó de
+   * nuevo, vacía), lo que se ve puede ser lo único que queda: se avisa de eso, con la copia. Con `ajustes` (los de
+   * esa base, o null si no se pudieron leer) se sabe cuál es; si no se pudieron leer, solo se sabe lo de la versión.
+   */
+  #versionNuevaAlReabrir(ajustes: Map<string, unknown> | null): void {
+    const otra = ajustes !== null && this.#esOtraBase(ajustes.get(AJUSTE.idBase), ajustes.get(AJUSTE.revision))
+    this.#marcarIncidencia(otra ? 'datos-desaparecidos' : 'version-nueva')
   }
 
   /** Si se había perdido la conexión y una lectura o escritura vuelve a salir bien, ya no hace falta recargar. */

@@ -45,6 +45,32 @@ const terminosDeInicio = async (page: Page) => {
   return page.locator('.lista-terminos a')
 }
 
+/**
+ * Como otra pestaña con una versión más nueva de la app (la 2 de la estructura de los datos; para la base, la 20):
+ * abre la base y crea sus tablas, sin datos. Devuelve la versión que tenía la base antes (0: no existía).
+ */
+function crearBaseConVersionNueva(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolver, rechazar) => {
+        let anterior = -1
+        const peticion = indexedDB.open('glosario-espiritual', 20)
+        peticion.onupgradeneeded = (ev) => {
+          anterior = ev.oldVersion
+          const bd = peticion.result
+          for (const tabla of ['terminos', 'autores', 'obras', 'ediciones', 'definiciones', 'marcas', 'tablaNueva'])
+            if (!bd.objectStoreNames.contains(tabla)) bd.createObjectStore(tabla, { keyPath: 'id' })
+          if (!bd.objectStoreNames.contains('ajustes')) bd.createObjectStore('ajustes', { keyPath: 'clave' })
+        }
+        peticion.onsuccess = () => {
+          peticion.result.close()
+          resolver(anterior)
+        }
+        peticion.onerror = () => rechazar(peticion.error)
+      }),
+  )
+}
+
 test.describe('Criterio 7: importar con «Reemplazar» y deshacer', () => {
   test('deshacer deja todo exactamente como estaba (también la papelera)', async ({ browser }) => {
     const { a, b, cerrar } = await dosDispositivos(browser)
@@ -607,6 +633,35 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
     await expect(dialogo).toBeVisible()
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialogo).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(true)
+  })
+
+  test('si antes de que lo note otra pestaña con una versión más nueva crea la base de nuevo, el aviso es el de los datos borrados', async ({ page }) => {
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+    // «Otra pestaña» con una versión más nueva de la app (la 2 de la estructura; para la base, la 20): la base ya no
+    // existe (esta pestaña aún no la ha vuelto a abrir), así que la crea de nuevo, vacía.
+    expect(await crearBaseConVersionNueva(page)).toBe(0)
+
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita: 'Cita inventada escrita después de borrar.' })
+    await guardar(page)
+    // Lo que se ve es lo único que queda: el aviso es el de los datos borrados, con la copia, y no el de recargar sin más.
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+    await expect(aviso).not.toContainText('La app se actualizó')
+    await expect(aviso).toHaveAttribute('data-incidencia', 'datos-desaparecidos')
+    await avisoIncidenciaALaVista(page, 'No se guardó.')
+
+    // «Recargar» pregunta antes, y la copia que se hace en el diálogo lleva lo que se veía.
+    await page.evaluate(() => ((window as unknown as { sinRecargar: boolean }).sinRecargar = true))
+    await aviso.getByRole('button', { name: 'Recargar' }).click()
+    const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
+    await expect(dialogo).toBeVisible()
+    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Descargar copia' }).click()])
+    expect(await readFile(await descarga.path(), 'utf8')).toContain('guardado antes de borrar')
     await dialogo.getByRole('button', { name: 'Cancelar' }).click()
     await expect(dialogo).toHaveCount(0)
     expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(true)

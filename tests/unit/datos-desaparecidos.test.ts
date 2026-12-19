@@ -6,7 +6,7 @@
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
-import { MENSAJE_CAMBIO_AJENO, MENSAJE_DATOS_DESAPARECIDOS } from '../../src/datos/errores'
+import { MENSAJE_CAMBIO_AJENO, MENSAJE_DATOS_DESAPARECIDOS, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
 import { AJUSTE, type Incidencia, type Repositorio } from '../../src/datos/repositorio'
 import {
   abrir,
@@ -132,6 +132,50 @@ describe('el navegador borra los datos con la app abierta', () => {
     expect(incidencias).toEqual(['datos-desaparecidos'])
     await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
     expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
+  })
+
+  it('si otra pestaña con una versión más nueva crea la base de nuevo antes de que esta note el borrado, se avisa de los datos borrados', async () => {
+    const nombre = nombreNuevo('borrada-luego-version-nueva')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término que solo queda en memoria')
+    const incidencias: (Incidencia | null)[] = []
+    repo.suscribirIncidencias((i) => incidencias.push(i))
+    cierreForzado(nombre)
+    await borrarBase(nombre)
+    // Otra pestaña, con una versión más nueva de la app, abre la base: ya no existe, así que la crea vacía (versión 2).
+    const nueva = crearBaseDatos(nombre, CON_V2)
+    anotarAbierto({ cerrar: () => nueva.close() })
+    await nueva.open()
+    expect(await nueva.table('terminos').count()).toBe(0)
+    nueva.close()
+
+    // Al guardar, esta descubre a la vez la versión nueva y que la base es otra: lo que ve es lo único que queda, así
+    // que el aviso es el de los datos borrados (con la copia), y no el de recargar sin más.
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(incidencias).toEqual(['datos-desaparecidos'])
+    expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
+    expect(repo.exportar().datos.definiciones).toHaveLength(1)
+  })
+
+  it('si es la misma base, que otra pestaña actualizó mientras esta no tenía conexión, el aviso sigue siendo el de la versión nueva', async () => {
+    const nombre = nombreNuevo('misma-base-version-nueva')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término guardado ficticio')
+    const incidencias: (Incidencia | null)[] = []
+    repo.suscribirIncidencias((i) => incidencias.push(i))
+    // Se pierde la conexión (no se borra nada) y, mientras, otra pestaña actualiza la estructura: mismos datos y mismo
+    // identificador de la base.
+    cierreForzado(nombre)
+    const nueva = crearBaseDatos(nombre, CON_V2)
+    anotarAbierto({ cerrar: () => nueva.close() })
+    await nueva.open()
+    expect(await nueva.table('terminos').count()).toBe(1)
+    nueva.close()
+
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_VERSION_NUEVA)
+    expect(repo.incidencia).toBe('version-nueva')
+    expect(incidencias).toEqual(['version-nueva'])
   })
 
   it('al abrir, una base sin identificador recibe uno (también las guardadas por versiones anteriores de la app)', async () => {

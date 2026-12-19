@@ -86,10 +86,35 @@ export const MENSAJE_DATOS_MAS_NUEVOS =
   'Tus datos los guardó una versión más nueva de la app. Para no estropearlos, esta versión no los abre: recarga la página con internet para actualizar la app.'
 
 /**
+ * Los ajustes guardados en una base ya abierta, leídos tal cual (sin la estructura de esta versión de la app: todas
+ * las versiones tienen la tabla de ajustes, ver problemasDeVersiones en bd.ts), o null si no se pueden leer.
+ */
+function leerAjustesTalCual(idb: IDBDatabase | null): Promise<Map<string, unknown> | null> {
+  return new Promise((resolver) => {
+    try {
+      if (!idb?.objectStoreNames.contains('ajustes')) {
+        resolver(null)
+        return
+      }
+      const peticion = idb.transaction('ajustes', 'readonly').objectStore('ajustes').getAll()
+      peticion.onsuccess = () => {
+        const filas = (Array.isArray(peticion.result) ? peticion.result : []) as { clave?: unknown; valor?: unknown }[]
+        resolver(new Map(filas.flatMap((f) => (typeof f?.clave === 'string' ? [[f.clave, f.valor] as const] : []))))
+      }
+      peticion.onerror = () => resolver(null)
+    } catch {
+      resolver(null)
+    }
+  })
+}
+
+/**
  * Abre la base de datos con la estructura actual. Si la guardada es de una versión anterior, primero guarda
  * una instantánea completa (si no se puede guardar, no migra y lanza el error). Si es de una versión más nueva
  * que esta app, no la abre. Lo comprueba en cada apertura, también cuando Dexie la vuelve a abrir solo (tras
- * perderse la conexión): si para entonces otra ventana la actualizó, llama a `alVersionNueva` y no la abre.
+ * perderse la conexión): si para entonces otra ventana la actualizó, llama a `alVersionNueva` y no la abre. Antes
+ * le pasa los ajustes de esa base, leídos tal cual (o null si no se pudieron leer): con ellos se sabe si es la misma
+ * base u otra (p. ej., se borraron los datos del sitio y otra ventana, ya actualizada, la creó de nuevo, vacía).
  * Si para actualizar la estructura hay que esperar a que otra pestaña o ventana cierre la base (p. ej., una
  * suspendida, que no atiende el aviso), llama a `alBloquear` y sigue esperando: termina en cuanto la cierra.
  */
@@ -97,7 +122,7 @@ export async function abrirBaseDatos(
   almacen: AlmacenInstantaneas,
   nombre: string = NOMBRE_BD,
   versiones: readonly VersionBD[] = VERSIONES_BD,
-  opciones: { ahora?: () => Date; alVersionNueva?: () => void; alBloquear?: () => void } = {},
+  opciones: { ahora?: () => Date; alVersionNueva?: (ajustes: Map<string, unknown> | null) => void; alBloquear?: () => void } = {},
 ): Promise<BaseDatos> {
   const { ahora = () => new Date(), alVersionNueva = () => undefined, alBloquear = () => undefined } = opciones
   const ultima = versiones[versiones.length - 1]!.numero
@@ -123,8 +148,11 @@ export async function abrirBaseDatos(
     'ready',
     () => {
       if (versionAbierta(bd) <= ultima) return
-      alVersionNueva()
-      throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
+      // Dexie espera a esta promesa antes de terminar de abrirla (y no la abre, porque falla).
+      return leerAjustesTalCual(bd.backendDB()).then((ajustes) => {
+        alVersionNueva(ajustes)
+        throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
+      })
     },
     true,
   )
