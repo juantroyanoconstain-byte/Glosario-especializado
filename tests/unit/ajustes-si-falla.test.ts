@@ -44,20 +44,23 @@ async function errorDe(operacion: Promise<unknown>): Promise<unknown> {
 }
 
 describe('si se corta la conexión justo después de guardar, no se sabe si se guardó: no se dice «No se… nada»', () => {
-  it('importar: sí se importó; se dice que no se sabe, que se mire tras recargar y cómo deshacerlo', async () => {
+  it.each([
+    ['fusionar', ['término de la copia ficticio', 'término original ficticio']],
+    ['reemplazar', ['término de la copia ficticio']],
+  ] as const)('importar con «%s»: sí se importó; se dice que no se sabe, que se mire tras recargar y cómo deshacerlo', async (modo, despues) => {
     const nombre = nombreNuevo('si-falla-importar')
     const repo = await abrir(nombre)
     await conDatos(repo, 'término original ficticio')
     const copia = await copiaDeOtro('término de la copia ficticio')
     guardarYQuedarseSinConexion(conexion(nombre))
-    const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
+    const error = await errorDe(repo.importar(copia, modo, 'copia.json'))
     expect(textoSiFalla('importar', error)).toBe(
       'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
     )
     // Sí se había importado («No se importó nada» habría sido falso), y se puede deshacer.
     const tras = await recargar(repo, nombre)
-    expect(nombres(tras)).toEqual(['término de la copia ficticio', 'término original ficticio'])
-    expect(await tras.ultimaImportacion()).toMatchObject({ archivo: 'copia.json', modo: 'fusionar' })
+    expect(nombres(tras)).toEqual(despues)
+    expect(await tras.ultimaImportacion()).toMatchObject({ archivo: 'copia.json', modo })
   })
 
   it('deshacer la última importación: sí se deshizo, y queda la instantánea de antes de deshacer', async () => {
