@@ -727,6 +727,48 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
 
+  // Lo mismo tras confirmar «Deshacer la última importación», «Restaurar» o «Unir»: puede que sí se hiciera.
+  test('en Ajustes, si se pierde al deshacer la última importación, no asegura que no se deshizo: dice que no se sabe y qué hacer', async ({ page }) => {
+    await prepararCorte(page, 'glosario-espiritual')
+    await importarFusionando(page, copiaConTerminos(['importado antes del corte ficticio']))
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    // La instantánea de antes de deshacer se guarda bien (va en otra base); lo que falla es guardar lo deshecho.
+    await cortarConexion(page, 1000)
+    await page.getByRole('dialog').getByRole('button', { name: 'Deshacer la importación' }).click()
+    await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(
+      'No se sabe si se llegó a deshacer la importación: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
+    )
+    expect(await intentos(page)).toBeGreaterThan(1)
+    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+  })
+
+  test('en Ajustes, si se pierde al restaurar una instantánea, no asegura que no se restauró: dice que no se sabe y qué hacer', async ({ page }) => {
+    await prepararCorte(page, 'glosario-espiritual')
+    await importarFusionando(page, copiaConTerminos(['importado antes del corte ficticio']))
+    await page.locator('.instantaneas li').getByRole('button', { name: /^Restaurar la instantánea del / }).click()
+    await cortarConexion(page, 1000)
+    await page.getByRole('dialog').getByRole('button', { name: 'Restaurar la instantánea' }).click()
+    await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(
+      'No se sabe si se llegó a restaurar la instantánea: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
+    )
+    expect(await intentos(page)).toBeGreaterThan(1)
+    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+  })
+
+  test('en Ajustes, si se pierde al unir duplicados, no asegura que no se unieron: lo dice en el aviso de arriba, con «Recargar»', async ({ page }) => {
+    await prepararCorte(page, 'glosario-espiritual')
+    await importarFusionando(page, copiaConAutoresDuplicados())
+    const grupo = page.getByRole('group', { name: 'Autor: «Autora Ficticia». ¿Cuál se queda?' })
+    await grupo.getByRole('button', { name: 'Unir «Autora Ficticia» (autores)' }).click()
+    await cortarConexion(page, 1000)
+    await page.getByRole('dialog').getByRole('button', { name: 'Unir' }).click()
+    await avisoIncidenciaALaVista(
+      page,
+      'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
+    )
+    expect(await intentos(page)).toBeGreaterThan(1)
+  })
+
   test('en Ajustes, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {
     await prepararCorte(page, 'glosario-espiritual-instantaneas')
     await page.goto('#/')
