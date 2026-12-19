@@ -503,3 +503,22 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
   })
 })
+
+test.describe('Al arrancar', () => {
+  test('si otra pestaña (suspendida) impide terminar de actualizar los datos, se explica qué hacer y sigue sola al cerrarse', async ({ page }) => {
+    await page.addInitScript(() => {
+      // Como una pestaña suspendida con una versión anterior: tiene la base abierta y no atiende el aviso de cerrarla.
+      const r = indexedDB.open('glosario-espiritual', 5)
+      r.onsuccess = () => {
+        ;(window as unknown as { suspendida: IDBDatabase }).suspendida = r.result
+      }
+    })
+    await page.goto('#/')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Falta un paso para terminar de actualizar')
+    await expect(page.locator('#contenido')).toContainText('deben cerrarse las otras pestañas o ventanas donde la tengas abierta')
+    await expect(page.getByRole('button', { name: 'Recargar' })).toBeVisible()
+    await page.evaluate(() => (window as unknown as { suspendida: IDBDatabase }).suspendida.close())
+    await expect(page.locator('.cabecera')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Falta un paso para terminar de actualizar' })).toHaveCount(0)
+  })
+})

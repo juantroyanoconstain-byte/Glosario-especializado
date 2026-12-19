@@ -240,16 +240,20 @@ export class Repositorio {
 
   /**
    * Abre los datos. Si la estructura guardada es de una versión anterior, antes de migrarla guarda una
-   * instantánea completa (ver apertura.ts).
+   * instantánea completa (ver apertura.ts). Si para migrarla hay que esperar a que otra pestaña o ventana cierre
+   * la base, llama a `alBloquear` (y sigue esperando).
    */
-  static async abrir(nombre: string = NOMBRE_BD): Promise<Repositorio> {
+  static async abrir(nombre: string = NOMBRE_BD, opciones: { alBloquear?: () => void } = {}): Promise<Repositorio> {
     const instantaneas = new AlmacenInstantaneas(nombreBaseInstantaneas(nombre))
     let repo: Repositorio | null = null
     let bd: BaseDatos
     try {
-      // Si al volver a abrirse (tras perderse la conexión) resulta que otra ventana la actualizó: hay que recargar.
-      bd = await abrirBaseDatos(instantaneas, nombre, undefined, undefined, () => {
-        if (repo) repo.#marcarIncidencia('version-nueva')
+      bd = await abrirBaseDatos(instantaneas, nombre, undefined, {
+        // Si al volver a abrirse (tras perderse la conexión) resulta que otra ventana la actualizó: hay que recargar.
+        alVersionNueva: () => {
+          if (repo) repo.#marcarIncidencia('version-nueva')
+        },
+        alBloquear: opciones.alBloquear,
       })
     } catch (err) {
       instantaneas.cerrar()

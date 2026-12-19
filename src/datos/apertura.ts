@@ -90,14 +90,16 @@ export const MENSAJE_DATOS_MAS_NUEVOS =
  * una instantánea completa (si no se puede guardar, no migra y lanza el error). Si es de una versión más nueva
  * que esta app, no la abre. Lo comprueba en cada apertura, también cuando Dexie la vuelve a abrir solo (tras
  * perderse la conexión): si para entonces otra ventana la actualizó, llama a `alVersionNueva` y no la abre.
+ * Si para actualizar la estructura hay que esperar a que otra pestaña o ventana cierre la base (p. ej., una
+ * suspendida, que no atiende el aviso), llama a `alBloquear` y sigue esperando: termina en cuanto la cierra.
  */
 export async function abrirBaseDatos(
   almacen: AlmacenInstantaneas,
   nombre: string = NOMBRE_BD,
   versiones: readonly VersionBD[] = VERSIONES_BD,
-  ahora: () => Date = () => new Date(),
-  alVersionNueva: () => void = () => undefined,
+  opciones: { ahora?: () => Date; alVersionNueva?: () => void; alBloquear?: () => void } = {},
 ): Promise<BaseDatos> {
+  const { ahora = () => new Date(), alVersionNueva = () => undefined, alBloquear = () => undefined } = opciones
   const ultima = versiones[versiones.length - 1]!.numero
   const instalada = await versionInstalada(nombre)
   if (instalada > ultima) throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
@@ -116,6 +118,7 @@ export async function abrirBaseDatos(
     }
   }
   const bd = crearBaseDatos(nombre, versiones)
+  bd.on('blocked', () => alBloquear())
   bd.on(
     'ready',
     () => {

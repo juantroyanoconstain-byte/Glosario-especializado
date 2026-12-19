@@ -1,6 +1,7 @@
 import './ui/estilos.css'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'
+import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'
 import { escucharInstalacion } from './pwa/instalacion'
 import { registrarServiceWorker } from './pwa/registro'
 import { montarApp } from './ui/app'
@@ -37,11 +38,32 @@ function alTerminarDeCargar(fn: () => void): void {
   else window.addEventListener('load', fn, { once: true })
 }
 
+/** Una pantalla sencilla (sin la app) con un título, unos párrafos y «Recargar». */
+function pantallaInicio(raiz: HTMLElement, titulo: string, ...parrafos: (HTMLElement | null)[]): void {
+  raiz.replaceChildren(
+    h(
+      'main',
+      { id: 'contenido', class: 'error-inicio', tabindex: '-1' },
+      h('h1', null, titulo),
+      ...parrafos,
+      h('button', { type: 'button', class: 'boton primario', onclick: () => location.reload() }, 'Recargar'),
+    ),
+  )
+}
+
 async function iniciar(): Promise<void> {
   const raiz = document.getElementById('app')
   if (!raiz) return
+  let terminado = false
+  // Si la actualización de la estructura espera a otra pestaña o ventana y no sigue enseguida, se explica qué hacer.
+  const alBloquear = () => {
+    window.setTimeout(() => {
+      if (!terminado) pantallaInicio(raiz, TITULO_ACTUALIZACION_BLOQUEADA, h('p', null, TEXTO_ACTUALIZACION_BLOQUEADA))
+    }, 1000)
+  }
   try {
-    const repo = await Repositorio.abrir()
+    const repo = await Repositorio.abrir(undefined, { alBloquear })
+    terminado = true
     const app = montarApp(raiz, repo)
     pedirProteccionTrasGuardar(repo)
     if (import.meta.env.PROD) {
@@ -53,20 +75,9 @@ async function iniciar(): Promise<void> {
       })
     }
   } catch (err) {
-    raiz.replaceChildren(
-      h(
-        'main',
-        { id: 'contenido', class: 'error-inicio', tabindex: '-1' },
-        h('h1', null, 'No se pudo abrir el glosario'),
-        h(
-          'p',
-          null,
-          'Este navegador no deja guardar datos aquí (por ejemplo, en una ventana privada o de incógnito), o el almacenamiento falló.',
-        ),
-        h('p', { class: 'ayuda' }, err instanceof Error ? err.message : String(err)),
-        h('button', { type: 'button', class: 'boton primario', onclick: () => location.reload() }, 'Recargar'),
-      ),
-    )
+    terminado = true
+    const { explicacion, detalle } = textoErrorApertura(err)
+    pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, detalle) : null)
   }
 }
 
