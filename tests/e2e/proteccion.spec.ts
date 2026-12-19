@@ -543,7 +543,8 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     const [descarga] = await Promise.all([page.waitForEvent('download'), aviso.getByRole('button', { name: 'Descargar copia' }).click()])
     const copia = await readFile(await descarga.path(), 'utf8')
     expect(copia).toContain('guardado antes de borrar')
-    await expect(page.locator('.avisos .aviso-exito')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
+    // Lo dice dentro del aviso, antes de «Recargar» (abajo, en un teléfono, taparía sus botones).
+    await expect(aviso.locator('.avisos-incidencia')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
 
     // Ya hay copia de lo que se ve: «Recargar» recarga sin preguntar. La app sale vacía (los datos se borraron de
     // verdad); lo escrito en el formulario sigue.
@@ -582,7 +583,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
 
     // Envía lo que la pestaña aún tiene en memoria, preparado antes del toque.
     await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
-    await expect(page.locator('.avisos .aviso-exito')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\./)
+    await expect(aviso.locator('.avisos-incidencia')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\./)
     const [envio] = await compartidos(page)
     expect(envio!.dentroDelClic).toBe(true)
     expect(envio!.texto).toContain('guardado antes de borrar')
@@ -611,6 +612,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     await dialogo.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     await expect(dialogo.locator('.aviso-exito')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.json\./)
+    await expect(aviso.locator('.avisos-incidencia')).toBeEmpty()
     const [envio] = await compartidos(page)
     expect(envio!.texto).toContain('guardado antes de borrar')
     expect(await sinRecargar()).toBe(true)
@@ -691,8 +693,9 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
       const aviso = page.locator('.aviso-incidencia')
       await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
 
-      // Esa copia ya está hecha y lo lleva todo: se dice como cualquier otra, sin pedir que se haga…
-      await expect(page.locator('.avisos .aviso-exito p')).toHaveText(
+      // Esa copia ya está hecha y lo lleva todo: se dice como cualquier otra (dentro del aviso, junto a sus botones de
+      // copia), sin pedir que se haga…
+      await expect(aviso.locator('.avisos-incidencia p')).toHaveText(
         /^Copia (descargada|enviada o guardada): glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\.$/,
       )
       await expect(page.locator('.aviso-error, .error-incidencia')).toHaveCount(0)

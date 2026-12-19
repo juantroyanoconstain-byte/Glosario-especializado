@@ -18,6 +18,15 @@ export function zonaAvisosDialogo(): HTMLElement {
   return h('div', { class: 'avisos-dialogo', role: 'status', 'aria-live': 'polite' })
 }
 
+/**
+ * Zona de mensajes breves del aviso de arriba con los datos borrados (ver avisos-fijos.ts): entre los botones de la
+ * copia y «Recargar», como en el diálogo que pregunta antes de recargar. Se pone vacía, para que se anuncie lo que
+ * llegue (ver avisarEnElAvisoDeArriba).
+ */
+export function zonaAvisosIncidencia(): HTMLElement {
+  return h('div', { class: 'avisos-incidencia', role: 'status', 'aria-live': 'polite' })
+}
+
 /** Dónde va un mensaje: dentro del diálogo abierto (el de encima), si lo hay; si no, en la zona de la página. */
 function zonaDeAvisos(): HTMLElement | null {
   if (typeof document === 'undefined') return region
@@ -73,6 +82,20 @@ function avisarDentroDeLaIncidencia(texto: string, enfocar: boolean): boolean {
   aviso.querySelector('.error-incidencia')?.remove()
   aviso.prepend(h('div', { class: 'error-incidencia' }, incidencia ? errorDentroDelAviso(incidencia, texto) : texto))
   if (enfocar) enfocarAviso(aviso)
+  return true
+}
+
+/**
+ * Si el aviso de arriba tiene sitio para mensajes (el de los datos borrados) y no hay ningún diálogo abierto, el
+ * mensaje va ahí, antes de «Recargar»: abajo, fijo, en un teléfono pequeño taparía los botones de ese aviso (y
+ * «Recargar», el siguiente paso). Se queda (solo el último) hasta que se cierran los avisos o se quita el aviso: así
+ * los botones no se mueven solos. No se lleva el foco. Devuelve false si no hay tal sitio.
+ */
+function avisarEnElAvisoDeArriba(texto: string, tipo: TipoAviso): boolean {
+  if (typeof document === 'undefined' || document.querySelector('dialog[open]')) return false
+  const zona = document.querySelector<HTMLElement>('.aviso-incidencia .avisos-incidencia')
+  if (!zona) return false
+  zona.replaceChildren(h('p', { class: `mensaje-incidencia mensaje-${tipo}` }, texto))
   return true
 }
 
@@ -158,15 +181,26 @@ export interface OpcionesAviso {
    * estar escribiendo.
    */
   enfocar?: boolean
+  /**
+   * Si arriba está el aviso de los datos borrados, ¿va dentro de él (ver avisarEnElAvisoDeArriba)? Para cómo fue la
+   * copia de lo que se ve, la que pide ese aviso con sus botones. (Los errores ya van siempre dentro.)
+   */
+  enElAvisoDeArriba?: boolean
 }
 
 /**
  * Muestra un mensaje breve. Los de error no se cierran solos, solo con «×»: dicen algo que hay que leer y quizá
  * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`).
- * Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver avisarDentroDeLaIncidencia).
+ * Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver avisarDentroDeLaIncidencia), y
+ * también lo que se pida con `enElAvisoDeArriba`.
  */
-export function avisar(texto: string, tipo: TipoAviso = 'info', { minimo = DURACION_MINIMA, enfocar = true }: OpcionesAviso = {}): void {
+export function avisar(
+  texto: string,
+  tipo: TipoAviso = 'info',
+  { minimo = DURACION_MINIMA, enfocar = true, enElAvisoDeArriba = false }: OpcionesAviso = {},
+): void {
   if (tipo === 'error' && avisarDentroDeLaIncidencia(texto, enfocar)) return
+  if (tipo !== 'error' && enElAvisoDeArriba && avisarEnElAvisoDeArriba(texto, tipo)) return
   const zona = zonaDeAvisos()
   if (!zona) {
     console.log(texto)
@@ -188,12 +222,13 @@ export function avisar(texto: string, tipo: TipoAviso = 'info', { minimo = DURAC
 }
 
 /**
- * Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones), y el error que
- * haya dentro del aviso de arriba: era de algo de antes.
+ * Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones), y el error y el
+ * mensaje que haya dentro del aviso de arriba: eran de algo de antes.
  */
 export function cerrarAvisos(): void {
   region?.replaceChildren()
   document.querySelector('.aviso-incidencia .error-incidencia')?.remove()
+  document.querySelector('.aviso-incidencia .avisos-incidencia')?.replaceChildren()
 }
 
 export interface OpcionesConfirmar {

@@ -1168,6 +1168,15 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   color: var(--error);
 }
 
+/* Cómo fue la copia hecha con sus botones («Copia descargada…»): dentro del aviso, antes de «Recargar». */
+.aviso-incidencia .mensaje-incidencia {
+  margin: 0.5rem 0;
+}
+
+.aviso-incidencia .mensaje-exito {
+  color: var(--exito);
+}
+
 .aviso-recordatorio {
   border-color: var(--acento);
 }

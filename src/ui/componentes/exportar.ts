@@ -50,11 +50,12 @@ export function hayCopiaDeLoQueSeVe(repo: Repositorio): boolean {
 
 /**
  * Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota en
- * ellos, solo se recuerda en memoria.
+ * ellos, solo se recuerda en memoria. Se dice dentro del aviso de arriba, junto a sus botones de copia (o en el
+ * diálogo abierto): abajo, en un teléfono pequeño, el mensaje taparía esos botones y «Recargar».
  */
 function recordarCopiaSinDatos(repo: Repositorio, marca: number, hecho: string): void {
   copiasSinDatosGuardados.set(repo, marca)
-  avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
+  avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito', { enElAvisoDeArriba: true })
 }
 
 /**

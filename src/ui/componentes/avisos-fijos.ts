@@ -4,7 +4,7 @@
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
  *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
  *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
- *   que falle mientras tanto se dice dentro de él (ver avisar());
+ *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
  * - «Hay una versión nueva — Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
@@ -17,7 +17,7 @@ import { avisoDesplegado, guardarPlegado, leerPlegado } from '../../pwa/aviso-in
 import { estadoPwa, suscribirPwa, type EstadoPwa } from '../../pwa/estado'
 import { instalar } from '../../pwa/instalacion'
 import { pedirActualizacion } from '../../pwa/registro'
-import { avisar, confirmar } from '../avisos'
+import { avisar, confirmar, zonaAvisosIncidencia } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
@@ -140,6 +140,8 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
               // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
               botonesCopia(repo, { ayuda: true }).el,
+              // Cómo fue la copia («Copia descargada…»): aquí, antes de «Recargar», y no abajo tapando estos botones.
+              zonaAvisosIncidencia(),
               h('div', { class: 'acciones' }, recargar('boton', () => void recargarConDatosBorrados(repo))),
             )
           : h('div', atributos, h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA), recargar('boton primario')),

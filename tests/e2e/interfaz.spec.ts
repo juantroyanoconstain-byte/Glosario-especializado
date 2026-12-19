@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import {
   avisoIncidenciaALaVista,
   borrarDatosDelSitio,
@@ -117,6 +117,75 @@ test.describe('Interfaz en tamaño de teléfono', () => {
         await aviso.getByRole('button', { name: nombre }).click({ trial: true, timeout: 1000 })
     })
   })
+
+  /**
+   * Los botones del aviso que se ven (aunque sea en parte) y que algo tapa, sin mover la página: cada uno se mira en
+   * nueve puntos, como en avisoIncidenciaALaVista.
+   */
+  const botonesTapados = (aviso: Locator) =>
+    aviso.evaluate((el) => {
+      const partes = [0.25, 0.5, 0.75]
+      return [...el.querySelectorAll('button')]
+        .filter((b) => {
+          const r = b.getBoundingClientRect()
+          const puntos = partes.flatMap((x) => partes.map((y) => [r.left + r.width * x, r.top + r.height * y] as const))
+          return puntos
+            .filter(([, y]) => y >= 0 && y < window.innerHeight)
+            .some(([x, y]) => {
+              const e = document.elementFromPoint(x, y)
+              return e === null || !b.contains(e)
+            })
+        })
+        .map((b) => b.textContent)
+    })
+
+  // Con los datos del sitio borrados, cómo fue la copia hecha con los botones del aviso de arriba se dice dentro de
+  // él, antes de «Recargar»: abajo, fijo, el mensaje taparía sus botones en un teléfono pequeño.
+  for (const { width, height } of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+    { width: 320, height: 568 },
+  ]) {
+    test.describe(`a ${width}×${height}, con la copia hecha desde el aviso de los datos borrados`, () => {
+      test.use({ viewport: { width, height } })
+
+      for (const forma of ['Descargar copia', 'Enviar o guardar en Archivos'] as const) {
+        test(`(«${forma}») el mensaje sale dentro del aviso, antes de «Recargar», y no tapa sus botones`, async ({ page }) => {
+          await simularCompartir(page, { aceptaJson: true })
+          await crearDocumentada(page)
+          const aviso = await borrarDatosDelSitio(page)
+          const boton = aviso.getByRole('button', { name: forma })
+          if (forma === 'Descargar copia') await Promise.all([page.waitForEvent('download'), boton.click()])
+          else await boton.click()
+          const mensaje = aviso.locator('.avisos-incidencia')
+          await expect(mensaje).toHaveText(
+            /^Copia (descargada|enviada o guardada): glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\.$/,
+          )
+          await expect(mensaje).toHaveAttribute('role', 'status')
+          await expect(page.locator('.avisos .aviso')).toHaveCount(0)
+          // Entre los botones de la copia y «Recargar».
+          const partes = await aviso.evaluate((el) => [...el.children].map((e) => e.className))
+          expect(partes.slice(-3)).toEqual(['botones-copia', 'avisos-incidencia', 'acciones'])
+          // El foco sigue donde estaba, y nada tapa los botones del aviso que se ven…
+          await expect(boton).toBeFocused()
+          expect(await botonesTapados(aviso)).toEqual([])
+          // …ni «Recargar», el siguiente paso, si hay que bajar para verlo (lo justo, como con el dedo).
+          const recargar = aviso.getByRole('button', { name: 'Recargar' })
+          const r = (await recargar.boundingBox())!
+          if (r.y + r.height > height) await page.evaluate((d) => window.scrollBy({ top: d, behavior: 'instant' }), r.y + r.height - height + 8)
+          await expect(recargar).toBeInViewport()
+          expect(await botonesTapados(aviso)).toEqual([])
+          await expect(mensaje).toHaveText(/^Copia /)
+
+          // Al abrir un formulario, ese mensaje ya es de algo de antes y se quita; el aviso sigue.
+          await page.goto('#/')
+          await page.goto('#/nueva')
+          await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+          await expect(mensaje).toBeEmpty()
+        })
+      }
+    })
+  }
 
   test('un nombre de archivo largo y sin espacios no se sale de la pantalla ni de los diálogos', async ({ page }) => {
     const nombre = 'CopiaDelGlosarioFicticiaConUnNombreMuyLargoYSinEspaciosParaProbarElTelefono_version_final_2.json'
