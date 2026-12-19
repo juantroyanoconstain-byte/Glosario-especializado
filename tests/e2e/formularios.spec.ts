@@ -233,6 +233,10 @@ test.describe('«Añadir definición»', () => {
   })
 })
 
+/** Lo que tiene anotado en este dispositivo la pantalla «Editar…» de esa ruta (null si nada). */
+const anotadoEn = (page: Page, ruta: string) =>
+  page.evaluate((k) => localStorage.getItem(k), `glosario-espiritual:formulario:${ruta.replace(/^#\/editar\/([^/]+)\//, '$1:')}`)
+
 /** Las cuatro pantallas «Editar…»: un campo de cada una, su valor guardado y lo que se escribe. */
 const PANTALLAS: { nombre: string; ruta: string; h1: string; campo: (page: Page) => Locator; original: string; texto: string }[] = [
   { nombre: '«Editar término»', ruta: EDITAR_TERMINO, h1: 'Editar término', campo: variantes, original: '', texto: 'variante a medias ficticia' },
@@ -280,12 +284,15 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
       await expect(page.getByText(RECUPERADO)).toHaveCount(0)
       await expect(p.campo(page)).toHaveValue(p.original)
 
-      // Se escribe otra vez, se recarga y se guarda: al volver, lo guardado, sin nada que recuperar.
+      // Se escribe otra vez, se recarga y se guarda: ya no queda nada anotado y, al volver, lo guardado, sin nada que
+      // recuperar.
       await p.campo(page).fill(p.texto)
       await page.reload()
       await expect(page.getByText(RECUPERADO)).toBeVisible()
+      expect(await anotadoEn(page, p.ruta)).not.toBeNull()
       await guardarCambios(page)
       await expect(titulo(page)).not.toHaveText(p.h1)
+      expect(await anotadoEn(page, p.ruta)).toBeNull()
       await abrir(page, p.ruta, p.h1)
       await expect(page.getByText(RECUPERADO)).toHaveCount(0)
       await expect(p.campo(page)).toHaveValue(p.texto)
@@ -339,6 +346,22 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(otra.getByText(RECUPERADO)).toHaveCount(0)
     await expect(nombreTermino(otra)).toHaveValue('término renombrado en otra pestaña ficticio')
     await expect(variantes(otra)).toHaveValue('variante de esta pestaña ficticia')
+  })
+
+  test('lo que cambie después de guardar (p. ej., al importar) no vuelve a lo escrito aquí como «recuperado»', async ({ page }) => {
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, EDITAR_TERMINO, 'Editar término')
+    await variantes(page).fill('variante escrita aquí ficticia')
+    await guardarCambios(page)
+    // Después llega, al importar, una versión más reciente del término.
+    const copia = JSON.parse(copiaParaEditar()) as { datos: { terminos: { id: string; variantes: string[]; actualizadoEn: number }[] } }
+    const t = copia.datos.terminos.find((x) => x.id === 'prueba-termino-editar')!
+    t.variantes = ['variante importada ficticia']
+    t.actualizadoEn = Date.UTC(2030, 0, 1)
+    await importarFusionando(page, JSON.stringify(copia))
+    await abrir(page, EDITAR_TERMINO, 'Editar término')
+    await expect(page.getByText(RECUPERADO)).toHaveCount(0)
+    await expect(variantes(page)).toHaveValue('variante importada ficticia')
   })
 
   test('al guardar sin recargar, tampoco se deshace lo que cambió en otra pestaña', async ({ page }) => {
