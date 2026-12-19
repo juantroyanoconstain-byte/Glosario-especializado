@@ -160,6 +160,22 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('.avisos')).not.toContainText('no cambiaba nada')
   })
 
+  test('«Reemplazar»: tras confirmar, dice «Importando…» y no deja pulsar nada; al terminar, el foco pasa al informe', async ({ page }) => {
+    await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
+    await retenerBase(page)
+    await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    const zona = page.locator('.zona-importacion')
+    await expect(zona.getByText('Importando…')).toBeFocused()
+    await expect(zona).toHaveAttribute('aria-busy', 'true')
+    for (const nombre of ['Fusionar con mis datos', 'Reemplazar mis datos', 'Cancelar']) await expect(zona.getByRole('button', { name: nombre })).toBeDisabled()
+    await expect(page.locator('input[type="file"]')).toBeDisabled()
+    await soltarBase(page)
+    await expect(zona.locator('.informe')).toContainText('Datos reemplazados por los de la copia.')
+    await expect(zona.locator('.informe')).toBeFocused()
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
+  })
+
   test('si se sale de Ajustes mientras se importa y se vuelve, sigue diciendo «Importando…», no deja empezar otra y al terminar enseña su informe', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await page.goto('#/')

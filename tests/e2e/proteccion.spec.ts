@@ -211,6 +211,11 @@ test.describe('Posibles duplicados: «Unir»', () => {
       'No se unió nada. No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
     )
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    // Pulsar «Unir» otra vez no lo repite ni abre el diálogo.
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await expect(grupo.getByRole('alert')).toHaveCount(1)
+    await expect(grupo.getByRole('alert')).toContainText('No se puede conservar la que tiene URL')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     // No es un aviso que se cierre solo: está en el grupo hasta que se elige otra.
     await expect(page.locator('.avisos')).not.toContainText('No se puede conservar')
     await sinUrl.check()
@@ -720,9 +725,15 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await elegirCopia(page, copiaConTerminos(['importado sin saber si llegó']))
     await cortarConexion(page, 1000)
     await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
-    await expect(page.locator('.zona-importacion').getByRole('alert')).toHaveText(
+    const zona = page.locator('.zona-importacion')
+    await expect(zona.getByRole('alert')).toHaveText(
       'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
     )
+    // Lo que pasó recibe el foco (estaba en «Importando…») y ya no se está importando: se puede elegir otra copia.
+    await expect(zona.getByRole('alert')).toBeFocused()
+    await expect(zona).not.toHaveAttribute('aria-busy', 'true')
+    await expect(zona.getByText('Importando…')).toHaveCount(0)
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
     expect(await intentos(page)).toBeGreaterThan(1)
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
