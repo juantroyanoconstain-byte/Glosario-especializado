@@ -5,7 +5,10 @@ import { RUTA_BASE } from './ruta-base.ts'
 // desde copias distintas del repositorio sin que choquen.
 const PUERTO = Number(process.env.PUERTO_E2E ?? 4173)
 const URL_APP = `http://localhost:${PUERTO}${RUTA_BASE}`
-/** Servidor con dos builds (A y B) para probar «Hay una versión nueva» (tests/e2e/actualizacion.spec.ts). */
+/**
+ * Servidor con dos builds (A y B) para probar «Hay una versión nueva», y una tercera (C) con el interruptor de
+ * emergencia encendido (tests/e2e/actualizacion.spec.ts).
+ */
 const PUERTO_DOS_VERSIONES = Number(process.env.PUERTO_E2E_DOS_VERSIONES ?? 4174)
 const URL_DOS_VERSIONES = `http://127.0.0.1:${PUERTO_DOS_VERSIONES}${RUTA_BASE}`
 
@@ -36,7 +39,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // Construye las versiones A y B al arrancar: nunca se reutiliza uno viejo.
+      // Construye las versiones A, B y C al arrancar: nunca se reutiliza uno viejo.
       command: 'node tests/e2e/servidor-dos-versiones.mjs',
       url: URL_DOS_VERSIONES,
       reuseExistingServer: false,
