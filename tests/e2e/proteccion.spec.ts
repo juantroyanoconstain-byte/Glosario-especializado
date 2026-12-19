@@ -219,6 +219,37 @@ test.describe('Recordatorio de copia', () => {
     await page.goto('#/borradores')
     await expect(recordatorio).toContainText('Tu última copia es del 10-03-2026 a las 11:00 y desde entonces hay cambios.')
   })
+
+  test('compara lo que lleva la copia, no la hora: si el reloj iba adelantado al copiar y se corrige, no se inventa cambios ni calla los nuevos', async ({ page }) => {
+    const recordatorio = page.locator('.aviso-recordatorio')
+    const ultimaCopia = page.locator('.ultima-copia')
+    await page.clock.install({ time: new Date('2026-03-10T09:00:00Z') })
+    await crearDocumentada(page)
+
+    // La copia se hace con el reloj adelantado: queda anotada a las 11:00…
+    await page.clock.setSystemTime(new Date('2026-03-10T11:00:00Z'))
+    await descargarCopia(page)
+    await expect(ultimaCopia).toHaveText('Última copia: 10-03-2026 a las 11:00. No hay cambios desde entonces.')
+
+    // …y luego se corrige la hora (las 10:00 del mismo día): sigue sin haber cambios que no estén en la copia.
+    await page.clock.setSystemTime(new Date('2026-03-10T10:00:00Z'))
+    await page.goto('#/')
+    // El recordatorio se pinta a la vez que la pantalla.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(recordatorio).toHaveCount(0)
+    await page.goto('#/ajustes')
+    await expect(ultimaCopia).toHaveText('Última copia: 10-03-2026 a las 11:00. No hay cambios desde entonces.')
+
+    // Un cambio hecho ahora (antes de la hora anotada en la copia) no va en ella, y se dice.
+    await crearDocumentada(page, { termino: 'otro término de prueba', obra: 'Segundo Tratado Inventado' })
+    await page.clock.setSystemTime(new Date('2026-03-10T12:00:00Z'))
+    await page.goto('#/ajustes')
+    await expect(ultimaCopia).toHaveText('Última copia: 10-03-2026 a las 11:00. Hay cambios posteriores a esa copia.')
+    // Y a los 7 días de la copia sale el recordatorio.
+    await page.clock.setSystemTime(new Date('2026-03-17T12:00:00Z'))
+    await page.goto('#/')
+    await expect(recordatorio).toContainText('Tu última copia es del 10-03-2026 a las 11:00 y desde entonces hay cambios.')
+  })
 })
 
 test.describe('Enviar o guardar en Archivos (Web Share)', () => {
