@@ -1,7 +1,7 @@
 {
   "name": "glosario-espiritual",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Glosario personal de términos espirituales documentados, que funciona sin internet.",
   "type": "module",
   "engines": {
