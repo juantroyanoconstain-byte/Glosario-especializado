@@ -114,6 +114,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     const toca = tocaRecordarCopia({
       ultimaCopia,
       ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
+      ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
       primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
       pospuestoHasta: leerPospuesto(),
       ahora: Date.now(),

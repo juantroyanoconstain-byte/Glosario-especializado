@@ -15,7 +15,7 @@ const T0 = Date.UTC(2026, 5, 1)
 
 describe('recordatorio de copia (cambios desde la última copia y 7 días)', () => {
   const caso = (d: Partial<Parameters<typeof tocaRecordarCopia>[0]>) =>
-    tocaRecordarCopia({ ultimaCopia: null, ultimoCambio: null, primerCambio: null, pospuestoHasta: null, ahora: T0, ...d })
+    tocaRecordarCopia({ ultimaCopia: null, ultimoCambio: null, ultimoCambioCopiado: null, primerCambio: null, pospuestoHasta: null, ahora: T0, ...d })
 
   it('sin datos no recuerda nada', () => {
     expect(caso({})).toBe(false)
@@ -193,7 +193,7 @@ describe('primer cambio', () => {
   it('se anota la primera vez que cambian los datos, y no se mueve después', async () => {
     const repo = await Repositorio.abrir(`primer-cambio-${Date.now()}`)
     expect(repo.ajuste(AJUSTE.primerCambio)).toBeUndefined()
-    await repo.anotarCopia(T0)
+    await repo.anotarCopia(T0, repo.revision)
     expect(repo.ajuste(AJUSTE.primerCambio)).toBeUndefined()
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
     const primero = repo.ajuste<number>(AJUSTE.primerCambio)

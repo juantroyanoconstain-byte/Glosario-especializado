@@ -73,6 +73,14 @@ export function esCambioAjeno(err: unknown): boolean {
   return cadena(err).nombres.includes('ErrorCambioAjeno')
 }
 
+/** La copia ya hecha no lleva cambios guardados mientras se hacía: no se anota como «última copia». */
+export class ErrorCopiaIncompleta extends ErrorOperacion {
+  constructor() {
+    super('Mientras se hacía la copia se guardaron cambios que no van en ella: haz otra.')
+    this.name = 'ErrorCopiaIncompleta'
+  }
+}
+
 export function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms))
 }

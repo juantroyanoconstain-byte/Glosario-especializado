@@ -5,6 +5,7 @@ import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados
 import { recuentos, vivos } from '../../datos/estado'
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
 import { consultarProteccion, pedirPersistencia, suscribirProteccion, tamanoLegible, type EstadoProteccion } from '../../datos/proteccion'
+import { hayCambiosSinCopiar } from '../../datos/recordatorio'
 import { AJUSTE, type InformeImportacion, type InformeRestauracion, type UltimaImportacion } from '../../datos/repositorio'
 import { crearReloj } from '../../datos/reloj'
 import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '../../datos/unir'
@@ -657,7 +658,16 @@ export function vistaAjustes(ctx: Contexto): Vista {
     vaciarYPoner(
       zonaUltimaCopia,
       ultimaCopia
-        ? `Última copia: ${fechaHora(ultimaCopia)}. ${ultimoCambio && ultimoCambio > ultimaCopia ? 'Hay cambios posteriores a esa copia.' : 'No hay cambios desde entonces.'}`
+        ? `Última copia: ${fechaHora(ultimaCopia)}. ${
+            hayCambiosSinCopiar({
+              ultimaCopia,
+              ultimoCambio: ultimoCambio ?? null,
+              ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
+              ahora: Date.now(),
+            })
+              ? 'Hay cambios posteriores a esa copia.'
+              : 'No hay cambios desde entonces.'
+          }`
         : `Aún no has hecho ninguna copia${ultimoCambio ? ' de tus datos' : ''}.`,
     )
     vaciarYPoner(

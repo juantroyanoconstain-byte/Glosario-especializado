@@ -6,7 +6,15 @@ import { NOMBRE_BD, type BaseDatos } from './bd'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, type Copia } from './copias'
 import { posiblesDuplicados } from './duplicados'
 import { insertarEjemplos, type InformeEjemplos } from './ejemplos'
-import { conReintentos, ErrorCambioAjeno, ErrorConexion, esCambioAjeno, MENSAJE_VERSION_NUEVA, mensajeDeError } from './errores'
+import {
+  conReintentos,
+  ErrorCambioAjeno,
+  ErrorConexion,
+  ErrorCopiaIncompleta,
+  esCambioAjeno,
+  MENSAJE_VERSION_NUEVA,
+  mensajeDeError,
+} from './errores'
 import {
   clonarEstado,
   diferencias,
@@ -39,6 +47,11 @@ export const AJUSTE = {
   /** La primera vez que cambiaron los datos en este dispositivo (para el recordatorio de copia). */
   primerCambio: 'primerCambio',
   ultimaCopia: 'ultimaCopia',
+  /**
+   * El «último cambio» que llevaba la última copia. Con él se sabe si hay cambios que no van en ninguna copia sin
+   * fiarse del reloj (la fecha de la copia puede estar adelantada).
+   */
+  ultimoCambioCopiado: 'ultimoCambioCopiado',
   /** La última importación que cambió algo, con la instantánea de antes (para «Deshacer la última importación»). */
   ultimaImportacion: 'ultimaImportacion',
   /**
@@ -369,6 +382,14 @@ export class Repositorio {
     return typeof r === 'number' ? r : 0
   }
 
+  /**
+   * La revisión de los datos que hay ahora en memoria. Se anota al hacer el archivo de una copia y se pasa a
+   * `anotarCopia`: si para entonces cambió, la copia no lleva esos cambios.
+   */
+  get revision(): number {
+    return this.#revision()
+  }
+
   /** Las instantáneas cuya operación consta como hecha (ver AJUSTE.instantaneasHechas). */
   #hechas(): string[] {
     const h = this.#ajustes.get(AJUSTE.instantaneasHechas)
@@ -559,9 +580,20 @@ export class Repositorio {
     return crearCopia(this.#estado, this.listasPersonalizadas, ahora, __VERSION_APP__)
   }
 
-  /** Anota la fecha de la última copia (solo cuando la descarga empezó o el envío terminó bien). */
-  anotarCopia(cuando: number = Date.now()): Promise<void> {
-    return this.guardarAjuste(AJUSTE.ultimaCopia, cuando)
+  /**
+   * Anota la última copia (solo cuando la descarga empezó o el envío terminó bien). `revision` es la de los datos
+   * con que se hizo el archivo (`this.revision` al hacerlo): si desde entonces se guardaron cambios, aquí o en
+   * otra pestaña, esa copia no los lleva y no se anota (ErrorCopiaIncompleta o ErrorCambioAjeno).
+   */
+  anotarCopia(cuando: number, revision: number): Promise<void> {
+    return this.#encolar(async () => {
+      if (this.#revision() !== revision) throw new ErrorCopiaIncompleta()
+      await this.#confirmar(this.#estado, {
+        [AJUSTE.ultimaCopia]: cuando,
+        // 0 si aún no hubo cambios: cualquiera de después contará como no copiado.
+        [AJUSTE.ultimoCambioCopiado]: this.ajuste<number>(AJUSTE.ultimoCambio) ?? 0,
+      })
+    })
   }
 
   // -------------------------------------------------------------------------

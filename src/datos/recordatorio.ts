@@ -16,6 +16,12 @@ export interface DatosRecordatorio {
   ultimaCopia: number | null
   /** Cuándo cambiaron los datos por última vez (ms), o null si nunca. */
   ultimoCambio: number | null
+  /**
+   * El «último cambio» que llevaba la última copia, o null si no se sabe (copias anotadas por versiones
+   * anteriores de la app). Los «últimos cambios» siempre avanzan, aunque el reloj retroceda: compararlos no
+   * depende de la hora del dispositivo.
+   */
+  ultimoCambioCopiado: number | null
   /** Cuándo cambiaron por primera vez en este dispositivo (ms), o null si no se sabe. */
   primerCambio: number | null
   /** Hasta cuándo está pospuesto con «Ahora no» (ms), o null. */
@@ -23,14 +29,21 @@ export interface DatosRecordatorio {
   ahora: number
 }
 
+/** ¿Hay cambios que no van en la última copia? */
+export function hayCambiosSinCopiar(d: Pick<DatosRecordatorio, 'ultimaCopia' | 'ultimoCambio' | 'ultimoCambioCopiado' | 'ahora'>): boolean {
+  if (d.ultimoCambio === null) return false
+  if (d.ultimaCopia === null) return true
+  if (d.ultimoCambioCopiado !== null) return d.ultimoCambio > d.ultimoCambioCopiado
+  // Sin ese dato, se compara con la fecha de la copia. Si está «en el futuro» no es fiable (el reloj estaba
+  // adelantado y luego se corrigió): no se puede saber si los cambios son de después, así que se cuentan.
+  return d.ultimaCopia > d.ahora || d.ultimoCambio > d.ultimaCopia
+}
+
 export function tocaRecordarCopia(d: DatosRecordatorio): boolean {
   if (d.ultimoCambio === null) return false
   if (d.pospuestoHasta !== null && d.ahora < d.pospuestoHasta && d.pospuestoHasta - d.ahora <= POSPONER) return false
-  // Una copia con fecha «en el futuro» no es fiable (el reloj estaba adelantado y luego se corrigió): no se
-  // puede saber si los cambios son de después, así que se recuerda hacer otra.
-  if (d.ultimaCopia !== null && d.ultimaCopia > d.ahora) return true
   // Sin cambios desde la última copia, no hace falta otra.
-  if (d.ultimaCopia !== null && d.ultimoCambio <= d.ultimaCopia) return false
+  if (!hayCambiosSinCopiar(d)) return false
   const desde = d.ultimaCopia ?? d.primerCambio ?? d.ultimoCambio
   // Una fecha «en el futuro» (el reloj estaba adelantado y luego se corrigió) no esconde el recordatorio.
   if (desde > d.ahora) return true

@@ -178,7 +178,7 @@ describe('importar con instantánea y deshacer', () => {
     expect(puntero).toMatchObject({ modo: 'fusionar', archivo: 'otra.json' })
     expect(repo.cambiosDespuesDe(puntero)).toBe(false)
     // Anotar una copia no es un cambio de los datos.
-    await repo.anotarCopia()
+    await repo.anotarCopia(Date.now(), repo.revision)
     expect(repo.cambiosDespuesDe(puntero)).toBe(false)
     await new Promise((r) => setTimeout(r, 5))
     await conDatos(repo, 'término escrito después')
