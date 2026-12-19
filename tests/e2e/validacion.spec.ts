@@ -51,6 +51,8 @@ test.describe('Criterio 1: validación', () => {
     // Nada se guardó.
     await page.goto('#/')
     await expect(page.getByText(FICTICIA.termino)).toHaveCount(0)
+    // Ni siquiera como borrador: «Borradores» no tiene nada de ese término.
+    await noSeGuardo(page, FICTICIA.termino)
   })
 
   test('como borrador va a «Borradores», no a la ficha, y el término no sale en la A–Z', async ({ page }) => {
