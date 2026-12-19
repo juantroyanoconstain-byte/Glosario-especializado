@@ -165,6 +165,9 @@ test.describe('Criterio 1: validación', () => {
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
     // El resumen es el del intento como borrador, no el que dejó «Guardar».
     await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
+    // Ese resumen sale cuando el intento como borrador ya terminó. Por eso se mira aquí otra vez el error junto a «Tomada
+    // de»: así es seguro el de ese intento (justo después del clic aún podía verse el que dejó «Guardar»).
+    await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
     // Y no se guardó nada, ni siquiera como borrador.
     await noSeGuardo(page, FICTICIA.termino)
   })
