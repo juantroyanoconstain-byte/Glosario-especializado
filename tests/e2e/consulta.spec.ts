@@ -122,6 +122,9 @@ test.describe('Criterio 3: elegir por autor', () => {
     await expect(fuente).toContainText('Exhortación apostólica postsinodal')
     await expect(fuente).toContainText('25 de marzo de 1996')
     await expect(fuente).toContainText('consultado el 17-12-2026')
+    // Su enlace lleva al texto citado: la URL de esta definición, tal cual está en src/datos/ejemplos.ts.
+    const urlVita = 'https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html'
+    await expect(fuente.getByRole('link', { name: urlVita, exact: true })).toHaveAttribute('href', urlVita)
     await expect(page.getByRole('link', { name: 'San Juan Pablo II · 1996' })).toHaveAttribute('aria-current', 'true')
 
     await page.getByRole('link', { name: 'Ver la página de San Juan Pablo II' }).click()
