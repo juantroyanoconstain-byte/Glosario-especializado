@@ -166,7 +166,7 @@ Con el interruptor encendido, la versión que se publique:
    - al instalarse, se activa enseguida, sin esperar a «Actualizar»;
    - al activarse, se quita a sí mismo, recarga una vez las páginas que tenía a su cargo y borra todas las cachés del origen.
 2. **Hace que la app no registre ningún service worker.** `vite.config.ts` también se lo dice a la app (`__SIN_CONEXION_DESACTIVADA__`), y `src/main.ts` se lo pasa a `src/pwa/registro.ts`, que ya nunca registra nada. Si aún queda el service worker de esta app, quita su registro: solo el suyo (el que tiene el alcance de la app o su `sw.js`), nunca el de otros sitios del mismo origen. La app no toca cachés, datos ni localStorage.
-3. **Lo dice.** El indicador de Inicio, de Ajustes y de «Cómo instalar» pasa a decir, resaltado (en color de atención y en negrita): «Uso sin conexión desactivado temporalmente: por ahora necesita internet». Y «Cómo instalar» deja de prometer que funciona sin internet.
+3. **Lo dice.** El indicador de Inicio, de Ajustes y de «Cómo instalar» pasa a decir, resaltado (en color de atención y en negrita): «Uso sin conexión desactivado temporalmente: por ahora necesita internet». Y «Cómo instalar» deja de prometer que funciona sin internet y, para cuando vuelva la versión normal, añade: «Si sigue diciendo que necesita internet, espera unos minutos, ciérrala del todo y vuelve a abrirla.» (el porqué, en «Cómo apagarlo», paso 3).
 
 ### Qué no toca y qué sí borra
 
