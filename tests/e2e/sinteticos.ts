@@ -197,6 +197,28 @@ export function copiaConObrasDuplicadas(): string {
   return copia({ terminos: [termino], autores: [autor], obras: [conUrl, sinUrl], ediciones: [impresa], definiciones, marcas: [] })
 }
 
+/** Dos autoras duplicadas (mismo nombre) con tipos distintos, cada una con una obra distinta. */
+export function copiaConAutoresDuplicados(): string {
+  const tiempo = crearMarcaTiempo()
+  const autores: Autor[] = [
+    { id: 'prueba-autora-1', nombre: 'Autora Ficticia', clase: 'persona', tipos: ['Santo/a'], notaFechas: '', ...tiempo() },
+    { id: 'prueba-autora-2', nombre: 'Autora Ficticia', clase: 'persona', tipos: ['Papa', 'santo/a'], notaFechas: '', ...tiempo() },
+  ]
+  const obras: Obra[] = autores.map((a, i) => ({
+    id: `prueba-obra-de-autora-${i + 1}`,
+    titulo: `Obra Inventada ${i + 1}`,
+    autorId: a.id,
+    promulgadoPorId: null,
+    tipoDocumento: 'Tratado',
+    fecha: { precision: 'anio', anio: 1900 + i },
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: `https://ejemplo.invalid/obra-de-autora-${i + 1}`,
+    ...tiempo(),
+  }))
+  return copia({ terminos: [], autores, obras, ediciones: [], definiciones: [], marcas: [] })
+}
+
 /** Muchas definiciones sintéticas para medir la búsqueda (criterio 5). */
 export function copiaSintetica(nDefiniciones: number): string {
   const r = azar(20261217)

@@ -37,7 +37,7 @@ describe('unir términos', () => {
     expect(posiblesDuplicados(e)).toEqual([{ tabla: 'terminos', nombre: 'término ficticio', ids: [a.id, b.id] }])
 
     const { nuevo, informe } = unir(e, 'terminos', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 0, aPapelera: 1, completados: [], tipos: [], desdocumentadas: 0, avisos: [] })
     expect(nuevo.definiciones.get(d2.id)!.terminoId).toBe(a.id)
     expect(nuevo.definiciones.get(d2.id)!.actualizadoEn).toBeGreaterThan(d2.actualizadoEn)
     expect(nuevo.definiciones.get(d1.id)).toBe(e.definiciones.get(d1.id))
@@ -94,7 +94,8 @@ describe('unir autores', () => {
     const o1 = guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada Uno' }), reloj)
     const o2 = guardarObraEn(e, null, obraFicticia(null, { titulo: 'Obra Inventada Dos', promulgadoPorId: b.id }), reloj)
     const { nuevo, informe } = unir(e, 'autores', a.id, [b.id], reloj)
-    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
+    // Recibe el tipo «Papa» («santo/a» ya lo tenía, escrito de otra forma): se dice en el diálogo y al terminar.
+    expect(informe).toEqual({ definiciones: 0, obras: 2, ediciones: 0, aPapelera: 1, completados: [], tipos: ['Papa'], desdocumentadas: 0, avisos: [] })
     expect(nuevo.obras.get(o1.id)!.autorId).toBe(a.id)
     expect(nuevo.obras.get(o2.id)!.promulgadoPorId).toBe(a.id)
     expect(nuevo.autores.get(a.id)).toMatchObject({ tipos: ['Santo/a', 'Papa'], notaFechas: 'nota a' })
@@ -108,7 +109,7 @@ describe('unir autores', () => {
     const enPapelera = guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada en la Papelera' }), reloj)
     const conPapelera = mandarAPapelera(e, 'obras', enPapelera.id, reloj).nuevo
     const { nuevo, informe } = unir(conPapelera, 'autores', a.id, [b.id], reloj)
-    expect(informe).toMatchObject({ obras: 0, completados: ['fechas'], desdocumentadas: 0 })
+    expect(informe).toMatchObject({ obras: 0, completados: ['fechas'], tipos: [], desdocumentadas: 0 })
     expect(nuevo.autores.get(a.id)!.notaFechas).toBe('fechas ficticias')
     expect(nuevo.obras.get(enPapelera.id)).toMatchObject({ autorId: a.id })
     expect(nuevo.obras.get(enPapelera.id)!.borradoEn).not.toBeNull()
@@ -137,7 +138,7 @@ describe('unir obras', () => {
     )
     expect(posiblesDuplicados(e).map((g) => g.tabla)).toEqual(['obras'])
     const { nuevo, informe } = unir(e, 'obras', obra.id, [otra.id], reloj)
-    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1, completados: [], desdocumentadas: 0, avisos: [] })
+    expect(informe).toEqual({ definiciones: 1, obras: 0, ediciones: 1, aPapelera: 1, completados: [], tipos: [], desdocumentadas: 0, avisos: [] })
     expect(nuevo.definiciones.get(d.id)).toMatchObject({ obraId: obra.id, edicionId: ed.id })
     expect(nuevo.ediciones.get(ed.id)!.obraId).toBe(obra.id)
     expect(nuevo.ediciones.get(ed.id)!.borradoEn).toBeNull()
@@ -185,6 +186,7 @@ describe('unir obras', () => {
       ediciones: 0,
       aPapelera: 1,
       completados: ['tipo de documento', 'fecha', 'idioma original', 'promulgado por'],
+      tipos: [],
       desdocumentadas: 0,
       avisos: [expect.stringContaining('No recibe la URL de la otra obra: 2 definiciones no tienen URL')],
     })

@@ -24,7 +24,7 @@ import {
   sinFecha,
   terminarShare,
 } from './ayudas'
-import { copiaConObrasDuplicadas } from './sinteticos'
+import { copiaConAutoresDuplicados, copiaConObrasDuplicadas } from './sinteticos'
 
 async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
   const ca = await browser.newContext()
@@ -198,6 +198,17 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await expect(page.getByRole('dialog')).toContainText('No recibe la URL de la otra obra: 1 definición no tiene URL')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('al unir autores, el diálogo y el resultado dicen qué tipos recibe el que se queda', async ({ page }) => {
+    await importarFusionando(page, copiaConAutoresDuplicados())
+    const grupo = page.getByRole('group', { name: 'Autor: «Autora Ficticia». ¿Cuál se queda?' })
+    // Se queda la que solo es «Santo/a»: recibe «Papa» («santo/a» ya lo tiene).
+    await grupo.getByRole('radio').first().check()
+    await grupo.getByRole('button', { name: 'Unir «Autora Ficticia» (autores)' }).click()
+    await expect(page.getByRole('dialog')).toContainText('También recibe el tipo: Papa.')
+    await page.getByRole('dialog').getByRole('button', { name: 'Unir' }).click()
+    await expect(page.locator('.avisos')).toContainText('Unidos: «Autora Ficticia» recibió 1 obra; 1 autor fue a la papelera. También recibió el tipo: Papa.')
   })
 
   test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {

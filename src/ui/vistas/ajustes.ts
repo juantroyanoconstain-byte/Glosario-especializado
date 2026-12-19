@@ -18,6 +18,7 @@ import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora, mensajeDe, plural } from '../texto'
+import { enumerar, textoCompletados, textoDesdocumentadas, textoRecibe, textoTipos, textoUnion } from '../textos-ajustes'
 import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
@@ -143,50 +144,6 @@ function textoEspacio(e: EstadoProteccion): string {
 
 const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Obra' }
 const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'obras' }
-
-/** «recibe las definiciones del otro; el otro va a la papelera». */
-function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): string {
-  const uno = otros === 1
-  if (tabla === 'obras')
-    return `«${nombre}» recibe las definiciones y las ediciones ${uno ? 'de la otra; la otra va' : 'de las otras; las otras van'} a la papelera.`
-  const que = tabla === 'terminos' ? 'las definiciones y las variantes' : 'las obras'
-  return `«${nombre}» recibe ${que} ${uno ? 'del otro; el otro va' : 'de los otros; los otros van'} a la papelera.`
-}
-
-/** «a», «a y b», «a, b y c». */
-function enumerar(partes: string[]): string {
-  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
-}
-
-/** «También recibe los datos que le faltan: fecha y URL.» (vacío si no recibe ninguno). */
-function textoCompletados(completados: string[], tiempo: 'recibe' | 'recibió'): string {
-  if (!completados.length) return ''
-  return tiempo === 'recibe'
-    ? `También recibe los datos que le faltan: ${enumerar(completados)}.`
-    : `También recibió los datos que le faltaban: ${enumerar(completados)}.`
-}
-
-/** Aviso (no debería hacer falta nunca) si alguna definición documentada dejara de estarlo al unir. */
-function textoDesdocumentadas(n: number): string {
-  if (!n) return ''
-  return `Ojo: ${plural(n, 'definición documentada pasa', 'definiciones documentadas pasan')} a «Borradores» (dejarían de salir en la ficha).`
-}
-
-function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion): string {
-  let texto: string
-  switch (tabla) {
-    case 'terminos':
-      texto = `Unidos: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')}; ${plural(inf.aPapelera, 'término fue', 'términos fueron')} a la papelera.`
-      break
-    case 'autores':
-      texto = `Unidos: «${nombre}» recibió ${plural(inf.obras, 'obra', 'obras')}; ${plural(inf.aPapelera, 'autor fue', 'autores fueron')} a la papelera.`
-      break
-    case 'obras':
-      texto = `Unidas: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')} y ${plural(inf.ediciones, 'edición', 'ediciones')}; ${plural(inf.aPapelera, 'obra fue', 'obras fueron')} a la papelera.`
-      break
-  }
-  return [texto, textoCompletados(inf.completados, 'recibió'), ...inf.avisos, textoDesdocumentadas(inf.desdocumentadas)].filter(Boolean).join(' ')
-}
 
 export function vistaAjustes(ctx: Contexto): Vista {
   const { repo } = ctx
@@ -542,6 +499,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       return
     }
     const completados = textoCompletados(ensayo.completados, 'recibe')
+    const tipos = textoTipos(ensayo.tipos, 'recibe')
     const desdocumentadas = textoDesdocumentadas(ensayo.desdocumentadas)
     const ok = await confirmar({
       titulo: '¿Unir estos duplicados?',
@@ -551,6 +509,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         h('p', null, `Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`),
         h('p', null, textoRecibe(g.tabla, nombre, otros.length)),
         completados ? h('p', null, completados) : '',
+        tipos ? h('p', null, tipos) : '',
         ensayo.avisos.map((a) => h('p', null, a)),
         desdocumentadas ? h('p', null, h('strong', null, desdocumentadas)) : '',
         h('p', { class: 'ayuda' }, 'Desde la papelera se pueden restaurar, pero lo que recibió el que se queda no vuelve a ellos.'),

@@ -23,6 +23,8 @@ export interface InformeUnion {
   aPapelera: number
   /** Datos que el que se queda no tenía y recibió de los otros (p. ej., «fecha», «URL»). */
   completados: string[]
+  /** Tipos que el autor que se queda no tenía y recibió de los otros (al unir autores). */
+  tipos: string[]
   /** Definiciones documentadas que dejarían de estarlo (no debería pasar nunca: si pasa, se avisa). */
   desdocumentadas: number
   /** Explicaciones de lo que no se hizo y por qué (p. ej., por qué no recibió la URL de la otra obra). */
@@ -92,7 +94,8 @@ function completarAutor(queda: Autor, otros: Autor[]): { autor: Autor; completad
  * - Términos: las definiciones de los otros pasan al que se queda (si ya tiene una «preferida» para la
  *   misma acepción, la que llega deja de serlo) y sus variantes se añaden a las suyas.
  * - Autores: las obras de los otros (como autor o «promulgado por») pasan al que se queda, sus tipos se
- *   añaden a los suyos y, si no tiene fechas, recibe las de otro.
+ *   añaden a los suyos (el informe dice cuáles, para no cambiarlos en silencio) y, si no tiene fechas, recibe
+ *   las de otro.
  * - Obras: las definiciones y ediciones de las otras pasan a la que se queda, que recibe los datos que le
  *   falten (tipo de documento, fecha, URL…). Una definición que mostraba la URL o la fecha de su obra
  *   las conserva como suyas si las de la obra que queda son otras: así su fuente sigue siendo la misma.
@@ -119,7 +122,7 @@ export function unir(
   }
   const esOtro = new Set(otros)
   let nuevo = clonarEstado(e)
-  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0, completados: [], desdocumentadas: 0, avisos: [] }
+  const informe: InformeUnion = { definiciones: 0, obras: 0, ediciones: 0, aPapelera: 0, completados: [], tipos: [], desdocumentadas: 0, avisos: [] }
 
   if (tabla === 'terminos') {
     const conPreferida = new Set<string>()
@@ -162,6 +165,8 @@ export function unir(
     const a = nuevo.autores.get(conservarId)!
     const demas = otros.map((id) => nuevo.autores.get(id)!)
     const tipos = limpiarAutor({ ...a, tipos: [...a.tipos, ...demas.flatMap((x) => x.tipos)] }).tipos
+    const suyos = new Set(a.tipos.map(clave))
+    informe.tipos = tipos.filter((t) => !suyos.has(clave(t)))
     const { autor, completados } = completarAutor({ ...a, tipos }, demas)
     informe.completados = completados
     if (!igual(autor, a)) nuevo.autores.set(a.id, { ...autor, actualizadoEn: reloj(a.actualizadoEn + 1) })
