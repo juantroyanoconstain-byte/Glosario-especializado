@@ -4,11 +4,44 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { MENSAJE_CAMBIO_AJENO } from '../../src/datos/errores'
+import { guardarObraEn } from '../../src/datos/operaciones'
+import { obraFicticia } from './ayudas'
 import { abrir, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
 
 describe('listas de tipos', () => {
+  it('con «modificar» (lo que usa «Editar obra»), el tipo de documento nuevo se añade sin perder el que añadió otra pestaña', async () => {
+    const nombre = nombreNuevo('listas-modificar')
+    const a = await abrir(nombre)
+    const b = await abrir(nombre)
+    await a.guardar('autores', null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Tipo Ficticio A'], notaFechas: '' }, { tiposAutor: ['Tipo Ficticio A'] })
+    // En B, justo cuando llega el aviso de A (y relee), se guarda una obra con un tipo de documento nuevo.
+    const relectura = b.recargar('otra-pestana')
+    await b.modificar((e, reloj) => guardarObraEn(e, null, obraFicticia(null, { tipoDocumento: 'Documento Ficticio B' }), reloj), {
+      tiposDocumento: ['Documento Ficticio B'],
+    })
+    await relectura
+    expect(b.listas.tiposAutor).toContain('Tipo Ficticio A')
+    expect(b.listas.tiposDocumento).toContain('Documento Ficticio B')
+    const otra = await abrir(nombre)
+    expect(otra.listas).toEqual(b.listas)
+  })
+
+  it('añadir un tipo a una lista no toca la otra (aunque esté personalizada)', async () => {
+    const repo = await abrir()
+    await repo.guardarListas({ tiposAutor: ['Tipo Ficticio'], tiposDocumento: ['Documento Ficticio Propio'] })
+    await repo.guardar('autores', null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: ['Tipo Nuevo Ficticio'], notaFechas: '' }, { tiposAutor: ['Tipo Nuevo Ficticio'] })
+    expect(repo.listas).toEqual({ tiposAutor: ['Tipo Ficticio', 'Tipo Nuevo Ficticio'], tiposDocumento: ['Documento Ficticio Propio'] })
+    await repo.modificar((e, reloj) => guardarObraEn(e, null, obraFicticia(null, { tipoDocumento: 'Documento Nuevo Ficticio' }), reloj), {
+      tiposDocumento: ['Documento Nuevo Ficticio'],
+    })
+    expect(repo.listas).toEqual({
+      tiposAutor: ['Tipo Ficticio', 'Tipo Nuevo Ficticio'],
+      tiposDocumento: ['Documento Ficticio Propio', 'Documento Nuevo Ficticio'],
+    })
+  })
+
   it('un tipo añadido en otra pestaña no se pierde al guardar aquí un autor con otro tipo nuevo', async () => {
     const nombre = nombreNuevo('listas')
     const a = await abrir(nombre)

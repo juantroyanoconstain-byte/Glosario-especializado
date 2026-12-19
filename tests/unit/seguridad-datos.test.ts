@@ -415,8 +415,11 @@ describe('migraciones', () => {
     let sinVersion = 0
     let liberar!: () => void
     const liberada = new Promise<void>((r) => (liberar = r))
+    let llegaB!: () => void
+    const bLlego = new Promise<void>((r) => (llegaB = r))
     vi.spyOn(fabrica, 'open').mockImplementation(((n: string, v?: number) => {
       if (n !== nombre || v !== undefined || ++sinVersion !== 2) return abrirOriginal(n, v)
+      llegaB()
       const req: Record<string, unknown> = {}
       void liberada.then(() => {
         const real = abrirOriginal(n)
@@ -433,7 +436,7 @@ describe('migraciones', () => {
     }) as never)
 
     const pB = abrirBaseDatos(almacen, nombre, CON_V2) // B ve la versión 1 y se retrasa al leer los datos
-    await esperar(20)
+    await bLlego
     const bdA = await abrirBaseDatos(almacen, nombre, CON_V2) // A guarda su instantánea y migra
     abiertos.push({ cerrar: () => bdA.close() })
     liberar()
@@ -466,9 +469,8 @@ describe('dos pestañas guardando a la vez', () => {
 
     // Al volver a intentarlo, se guarda sin pisar lo de A.
     await b.guardar('terminos', null, { nombre: 'otro término ficticio', variantes: [] })
-    await esperar(20)
-    await a.esperarEscrituras()
-    expect([...a.estado.terminos.values()].map((x) => x.nombre).sort()).toEqual(['otro término ficticio', 'término ficticio'])
+    // El aviso de B llega a A, que relee.
+    await vi.waitFor(() => expect([...a.estado.terminos.values()].map((x) => x.nombre).sort()).toEqual(['otro término ficticio', 'término ficticio']))
     expect(a.estado.terminos.get(t.id)?.variantes).toEqual(['de la pestaña A'])
   })
 
@@ -477,9 +479,7 @@ describe('dos pestañas guardando a la vez', () => {
     const a = await abrir(nombre)
     const b = await abrir(nombre)
     const t = await a.modificar((e, reloj) => guardarTerminoEn(e, null, { nombre: 'término', variantes: ['versión 1'] }, reloj))
-    await esperar(20)
-    await b.esperarEscrituras()
-    expect(b.estado.terminos.get(t.id)?.variantes).toEqual(['versión 1'])
+    await vi.waitFor(() => expect(b.estado.terminos.get(t.id)?.variantes).toEqual(['versión 1'])) // el aviso de A llega a B
     const copia = await copiaDeOtro('copia')
 
     // La instantánea de A tarda (muchos datos, móvil lento); mientras, en B se guarda una edición.
