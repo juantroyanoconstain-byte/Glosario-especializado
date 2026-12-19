@@ -48,10 +48,13 @@ const terminosDeInicio = async (page: Page) => {
 /**
  * Como otra pestaña con una versión más nueva de la app (la 2 de la estructura de los datos; para la base, la 20):
  * abre la base y crea sus tablas, sin datos. Devuelve la versión que tenía la base antes (0: no existía).
+ * Justo después de borrar los datos del sitio, el navegador aún puede estar cerrando las conexiones a la base que
+ * borra: una apertura en ese momento se cancela («AbortError: The connection was closed.») sin crear nada. Entonces
+ * espera un poco y lo vuelve a intentar, como haría esa otra pestaña al abrirse un momento después.
  */
 function crearBaseConVersionNueva(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
+  return page.evaluate(async () => {
+    const abrir = () =>
       new Promise<number>((resolver, rechazar) => {
         let anterior = -1
         const peticion = indexedDB.open('glosario-espiritual', 20)
@@ -67,8 +70,16 @@ function crearBaseConVersionNueva(page: Page): Promise<number> {
           resolver(anterior)
         }
         peticion.onerror = () => rechazar(peticion.error)
-      }),
-  )
+      })
+    for (let intento = 1; ; intento++) {
+      try {
+        return await abrir()
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === 'AbortError') || intento >= 20) throw err
+        await new Promise((r) => setTimeout(r, 50))
+      }
+    }
+  })
 }
 
 test.describe('Criterio 7: importar con «Reemplazar» y deshacer', () => {
