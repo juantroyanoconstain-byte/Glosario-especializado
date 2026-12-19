@@ -95,7 +95,10 @@ export interface EstadoFormulario {
   termino: string
   acepcion: string
   obra: string
-  /** Obra existente elegida cuando hay varias con el mismo título, o «nueva». */
+  /**
+   * Obra registrada elegida (entre varias con el mismo título) o reconocida por su título; o «nueva». Así se sigue
+   * reconociendo aunque después se le corrija el título (ver resolverObra).
+   */
   obraElegida: string
   autor: string
   autorClase: ClaseAutor
@@ -246,10 +249,13 @@ type ResolucionObra =
   | { tipo: 'nueva'; hayParecidas: boolean }
 
 /**
- * Qué obra es la del título escrito. La obra nueva de este formulario, si ya se guardó (p. ej., se cortó la conexión
- * justo después), no es otra «ya registrada» con ese título: sigue siendo la nueva, y al guardar se le guarda lo que
- * haya escrito en sus datos (también lo que se corrigió después). Si entretanto se registró otra con el mismo título,
- * no se toma esa sin más: se pregunta («Ninguna: es otra obra» es la nueva de este formulario).
+ * Qué obra es la del título escrito. La ya elegida (o reconocida por su título) se sigue reconociendo por su
+ * identificador, aunque después se le corrija el título (con «Editar los datos de la obra», en otra pestaña o al
+ * importar): así no se pide crearla otra vez con el título de antes. La obra nueva de este formulario, si ya se
+ * guardó (p. ej., se cortó la conexión justo después), no es otra «ya registrada» con ese título: sigue siendo la
+ * nueva, y al guardar se le guarda lo que haya escrito en sus datos (también lo que se corrigió después). Si
+ * entretanto se registró otra con el mismo título, no se toma esa sin más: se pregunta («Ninguna: es otra obra» es la
+ * nueva de este formulario).
  */
 export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {
   if (!limpiar(s.obra)) return { tipo: 'vacia' }
@@ -257,8 +263,8 @@ export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {
   const candidatas = todas.filter((o) => o.id !== s.ids.obra)
   const propiaGuardada = candidatas.length < todas.length
   if (s.obraElegida === 'nueva') return { tipo: 'nueva', hayParecidas: candidatas.length > 0 }
-  const elegida = candidatas.find((o) => o.id === s.obraElegida)
-  if (elegida) return { tipo: 'existente', obra: elegida, hayOtras: candidatas.length > 1 }
+  const elegida = s.obraElegida && s.obraElegida !== s.ids.obra ? e.obras.get(s.obraElegida) : undefined
+  if (elegida && elegida.borradoEn === null) return { tipo: 'existente', obra: elegida, hayOtras: candidatas.some((o) => o.id !== elegida.id) }
   if (candidatas.length === 1 && !propiaGuardada) return { tipo: 'existente', obra: candidatas[0]!, hayOtras: false }
   if (candidatas.length > 0) return { tipo: 'varias', obras: candidatas }
   return { tipo: 'nueva', hayParecidas: false }
@@ -438,6 +444,9 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   if (yaEstaba) borrarBorradorLocal(claveBorrador)
   const recuperado = yaEstaba ? null : leido
   const s: EstadoFormulario = recuperado ?? inicial
+  // La obra elegida, con el título que tiene ahora (por si se le corrigió después de empezar a escribir).
+  const obraInicial = resolverObra(repo.estado, s)
+  if (obraInicial.tipo === 'existente' && clave(obraInicial.obra.titulo) !== clave(s.obra)) s.obra = obraInicial.obra.titulo
   // Lo escrito se anota en este dispositivo mientras se edita (ver borrador-local.ts).
   const borrador = llevarBorradorLocal(claveBorrador, () => s, recuperado !== null)
   const cambio = () => borrador.cambio()
@@ -576,6 +585,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   // los campos de la obra nueva no se tocan (así no se pierde el foco ni lo escrito).
   const pintarObra = () => {
     const r = resolverObra(repo.estado, s)
+    // La obra registrada que se reconoce se recuerda por su identificador (ver EstadoFormulario.obraElegida).
+    if (r.tipo === 'existente') s.obraElegida = r.obra.id
     textoObraNueva.textContent = yaGuardadoDe(repo.estado, 'obras', s.ids.obra)
       ? `La obra nueva «${limpiar(s.obra)}» ya se había guardado: al guardar, queda con los datos que ves aquí.`
       : `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`

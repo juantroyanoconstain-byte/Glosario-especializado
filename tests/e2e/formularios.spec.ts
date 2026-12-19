@@ -210,6 +210,28 @@ test.describe('«Añadir definición»', () => {
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada escrita después.»')
   })
 
+  test('si se corrige el título de la obra elegida con su enlace «Editar los datos de la obra», al volver sigue reconocida', async ({ page }) => {
+    await crearDocumentada(page)
+    await rellenarDefinicion(page, { termino: 'otro término ficticio', obra: FICTICIA.obra, cita: 'Otra cita inventada.', localizacion: 'cap. 2', url: FICTICIA.url })
+    await expect(page.locator('.zona-obra')).toContainText(`Obra registrada: ${FICTICIA.obra}`)
+    await page.getByRole('link', { name: 'Editar los datos de la obra' }).click()
+    await expect(titulo(page)).toHaveText('Editar obra')
+    await page.getByLabel('Título').fill('Tratado Inventado de Pruebas (corregido)')
+    await guardarCambios(page)
+
+    // «Guardar» vuelve al formulario, con lo anotado: la misma obra, con su título de ahora (no se pide crearla).
+    await expect(titulo(page)).toHaveText('Añadir definición')
+    await expect(page.getByText(RECUPERADO)).toBeVisible()
+    await expect(page.locator('.zona-obra')).toContainText('Obra registrada: Tratado Inventado de Pruebas (corregido)')
+    await expect(campo(page, 'obra').getByRole('combobox')).toHaveValue('Tratado Inventado de Pruebas (corregido)')
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\/otro-termino-ficticio$/)
+    await expect(page.locator('.tarjeta')).toContainText('Tratado Inventado de Pruebas (corregido)')
+    // No hay otra obra con el título de antes.
+    await page.goto('#/nueva')
+    await expect(page.locator(`datalist option[value="${FICTICIA.obra}"]`)).toHaveCount(0)
+  })
+
   test('«Descartar lo recuperado» vacía el formulario, y lo descartado no vuelve', async ({ page }) => {
     await rellenarDefinicion(page, { termino: 'término a medio escribir ficticio', cita: 'Cita ficticia a medias.' })
     await salirYVolver(page, '#/nueva')
