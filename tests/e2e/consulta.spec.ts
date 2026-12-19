@@ -12,6 +12,8 @@ const REFERENCIAS = [
 const [BENITO = '', TOMAS = '', CATECISMO = '', JUAN_PABLO = ''] = REFERENCIAS
 
 const referencias = (page: Page) => page.locator('.tarjeta .referencia')
+/** Las marcas «★ Preferida» de las tarjetas: como mucho una por término y acepción. */
+const marcasPreferida = (page: Page) => page.locator('.tarjeta').getByText('★ Preferida', { exact: true })
 
 /** Despliega una sección plegada del formulario (p. ej. «Más datos»), como haría una persona. */
 async function abrirSeccion(page: Page, seccion: string): Promise<void> {
@@ -76,6 +78,10 @@ test.describe('Criterio 2: orden', () => {
   test('cronológico con las fechas tal cual, inverso y la preferida primero', async ({ page }) => {
     await cargarEjemplos(page)
     await abrirObediencia(page)
+    // Los ejemplos se cargan ya en orden cronológico. Al recargar, llegan de la base por orden de identificador
+    // (Catecismo, Regla, Suma Teológica, Vita consecrata): si se ven en orden cronológico, es por sus fechas.
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
     await expect(referencias(page)).toHaveText(REFERENCIAS)
 
     await page.getByLabel('Orden').selectOption({ label: 'De la más reciente a la más antigua' })
@@ -90,10 +96,14 @@ test.describe('Criterio 2: orden', () => {
     await abrirObediencia(page)
     // El orden elegido se recuerda mientras sigo en el mismo término.
     await expect(page.getByLabel('Orden')).toHaveValue('inverso')
+    // También en orden inverso, la preferida sigue primera y con su marca, y es la única que la lleva.
+    await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(marcasPreferida(page)).toHaveCount(1)
     await expect(referencias(page)).toHaveText([CATECISMO, JUAN_PABLO, TOMAS, BENITO])
     await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
     await expect(referencias(page)).toHaveText([CATECISMO, BENITO, TOMAS, JUAN_PABLO])
     await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(marcasPreferida(page)).toHaveCount(1)
   })
 })
 
@@ -118,6 +128,9 @@ test.describe('Criterio 3: elegir por autor', () => {
     await expect(fuente).toContainText('Exhortación apostólica postsinodal')
     await expect(fuente).toContainText('25 de marzo de 1996')
     await expect(fuente).toContainText('consultado el 17-12-2026')
+    // Su enlace lleva al texto citado: la URL de esta definición, tal cual está en src/datos/ejemplos.ts.
+    const urlVita = 'https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html'
+    await expect(fuente.getByRole('link', { name: urlVita, exact: true })).toHaveAttribute('href', urlVita)
     await expect(page.getByRole('link', { name: 'San Juan Pablo II · 1996' })).toHaveAttribute('aria-current', 'true')
 
     await page.getByRole('link', { name: 'Ver la página de San Juan Pablo II' }).click()
@@ -241,6 +254,13 @@ test.describe('Criterio 5: búsqueda', () => {
     const texto = copiaSintetica(5000)
     await page.goto('#/')
     await importarFusionando(page, texto)
+    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («Tus datos», en Ajustes).
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '500 términos',
+      '5000 definiciones documentadas y 0 en borrador',
+      '100 autores y organizaciones',
+      '300 obras y 0 ediciones',
+    ])
 
     // Tiempo de arranque hasta ver la A–Z (con los datos ya guardados).
     await page.goto('#/')
@@ -254,6 +274,8 @@ test.describe('Criterio 5: búsqueda', () => {
       const entrada = document.querySelector<HTMLInputElement>('.entrada-busqueda')
       const estado = document.querySelector('.estado-busqueda')
       if (!entrada || !estado) throw new Error('No está el buscador')
+      // Cuándo empiezan las búsquedas: para saber, al final, si el índice de búsqueda se construyó antes o durante ellas.
+      const inicio = performance.now()
       const medidas: number[] = []
       const textos: string[] = []
       for (const consulta of lista) {
@@ -268,24 +290,53 @@ test.describe('Criterio 5: búsqueda', () => {
         entrada.value = consulta
         entrada.dispatchEvent(new Event('input', { bubbles: true }))
         await listo
-        // Espera a que los resultados se pinten.
-        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        // Espera a que los resultados se pinten: requestAnimationFrame se ejecuta justo antes de pintar, y un
+        // setTimeout 0 pedido desde él, después.
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(null), 0)))
         medidas.push(performance.now() - t0)
         textos.push(estado.textContent ?? '')
       }
-      return { medidas, textos }
+      return { inicio, medidas, textos }
     }, consultas)
     const { medidas: tiempos, textos } = resultado
     // Todas las búsquedas encontraron algo (no se mide una búsqueda vacía).
     for (const t of textos) expect(t).toMatch(/^\d+ resultados? para «/)
 
+    // Cuánto tardó en construirse el índice de búsqueda: src/ui/busqueda.ts lo mide al construirlo (después de ver la
+    // A–Z, cuando el navegador queda libre, o en la primera búsqueda). Se lee después de las 20 búsquedas, para no
+    // cambiar lo medido, y lo que tardó solo se anota (sin umbral).
+    const construcciones = await page.evaluate(() =>
+      performance.getEntriesByName('glosario:indice', 'measure').map((m) => ({ inicio: m.startTime, duracion: m.duration })),
+    )
+    const construccion = construcciones[0]
+    const textoIndice = construccion
+      ? `construir el índice de búsqueda: ${Math.round(construccion.duracion)} ms, ${
+          construccion.inicio < resultado.inicio
+            ? 'en segundo plano tras ver la A–Z (antes de las búsquedas)'
+            : 'durante las búsquedas (cuenta en su tiempo)'
+        }`
+      : 'no se midió cuánto tarda en construirse el índice de búsqueda'
+
     const ordenados = [...tiempos].sort((a, b) => a - b)
     const mediana = ((ordenados[9] ?? 0) + (ordenados[10] ?? 0)) / 2
-    const resumen = `arranque hasta ver la A–Z: ${Math.round(Number(arranque))} ms; mediana de 20 búsquedas: ${Math.round(mediana)} ms (mín. ${Math.round(ordenados[0] ?? 0)}, máx. ${Math.round(ordenados[19] ?? 0)}; incluye la espera de ${80} ms tras la última tecla)`
+    const resumen = `arranque hasta ver la A–Z: ${Math.round(Number(arranque))} ms; mediana de 20 búsquedas: ${Math.round(mediana)} ms (mín. ${Math.round(ordenados[0] ?? 0)}, máx. ${Math.round(ordenados[19] ?? 0)}; incluye la espera de ${80} ms tras la última tecla); ${textoIndice}`
     test.info().annotations.push({ type: 'rendimiento', description: resumen })
     console.log(`Rendimiento con 5.000 definiciones — ${resumen}`)
     expect(tiempos).toHaveLength(20)
     expect(mediana).toBeLessThan(300)
+    // La medida está, y es una sola: cada construcción borra la anterior.
+    expect(construcciones, 'medidas de la construcción del índice de búsqueda').toHaveLength(1)
+
+    // Lo medido eran de verdad las 5.000 definiciones: tras recargar, la app las leyó de la base, y «Tus datos» cuenta
+    // lo mismo que justo después de importar (si se hubieran guardado menos, la A–Z seguiría teniendo 500 términos).
+    // Se mira al final, para no tocar nada entre la recarga y las búsquedas medidas.
+    await page.goto('#/ajustes')
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '500 términos',
+      '5000 definiciones documentadas y 0 en borrador',
+      '100 autores y organizaciones',
+      '300 obras y 0 ediciones',
+    ])
   })
 })
 

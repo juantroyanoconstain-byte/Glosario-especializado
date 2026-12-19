@@ -254,5 +254,9 @@ test.describe('Versión de prueba y «Cómo instalar»', () => {
     await expect(vista).toContainText('Con macOS Sonoma o posterior, en Safari: menú Archivo → Añadir al Dock.')
     await expect(vista).toContainText('En Chrome o Edge')
     await expect(vista).toContainText('Ábrela una vez con internet y espera hasta ver «Lista para usar sin conexión».')
+    // El párrafo entero: la versión normal no lleva lo que la de emergencia dice para cuando vuelva la normal.
+    await expect(vista.locator('h2:text-is("Después de instalar") + p')).toHaveText(
+      'Ábrela una vez con internet y espera hasta ver «Lista para usar sin conexión». A partir de ahí funciona sin internet.',
+    )
   })
 })

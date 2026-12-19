@@ -4,6 +4,11 @@
 import type { EstadoActualizacion } from './actualizacion'
 
 export interface EstadoPwa {
+  /**
+   * Esta versión se publicó con el interruptor de emergencia encendido (DESACTIVAR_SIN_CONEXION en vite.config.ts):
+   * no se prepara para usarla sin conexión y necesita internet (ver registro.ts).
+   */
+  desactivada: boolean
   /** Este navegador permite usar un service worker aquí (no lo permiten, p. ej., algunas ventanas privadas). */
   soportado: boolean
   /** Un service worker controla esta página. */
@@ -32,6 +37,7 @@ export interface EstadoPwa {
 type Oyente = (e: EstadoPwa) => void
 
 let estado: EstadoPwa = {
+  desactivada: false,
   soportado: true,
   controlada: false,
   precargaLista: false,
@@ -68,10 +74,14 @@ export function suscribirPwa(fn: Oyente): () => void {
   }
 }
 
-export type SinConexion = 'lista' | 'preparando' | 'no-disponible'
+export type SinConexion = 'lista' | 'preparando' | 'no-disponible' | 'desactivada'
 
-/** «Lista» solo cuando un service worker controla la página Y terminó la precarga. */
+/**
+ * «Lista» solo cuando un service worker controla la página Y terminó la precarga. Con el interruptor de emergencia
+ * encendido, «desactivada» pase lo que pase: esta versión no se prepara para usarla sin conexión.
+ */
 export function sinConexion(e: EstadoPwa): SinConexion {
+  if (e.desactivada) return 'desactivada'
   if (!e.soportado) return 'no-disponible'
   return e.controlada && e.precargaLista ? 'lista' : 'preparando'
 }
@@ -80,4 +90,5 @@ export const TEXTO_SIN_CONEXION: Record<SinConexion, string> = {
   lista: 'Lista para usar sin conexión',
   preparando: 'Ábrela una vez con internet para prepararla',
   'no-disponible': 'Este navegador no deja prepararla para usarla sin conexión (pasa, por ejemplo, en algunas ventanas privadas o de incógnito)',
+  desactivada: 'Uso sin conexión desactivado temporalmente: por ahora necesita internet',
 }

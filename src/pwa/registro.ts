@@ -3,6 +3,10 @@
  *
  * Se usa la API del navegador directamente, sin recargas automáticas: la página solo se recarga
  * cuando la persona pulsa «Actualizar» y no hay un formulario a medias (ver actualizacion.ts).
+ *
+ * Única excepción: el interruptor de emergencia (DESACTIVAR_SIN_CONEXION en vite.config.ts). Su sw.js lo genera
+ * vite-plugin-pwa y, al activarse, recarga él solo las páginas que controlaba, aunque tengan un formulario a medias
+ * (lo escrito no se pierde: sigue anotado en el navegador, ver borrador-local.ts).
  */
 import { crearControlActualizacion, type ControlActualizacion } from './actualizacion'
 import { cambiarEstadoPwa, estadoPwa } from './estado'
@@ -29,10 +33,52 @@ export interface OpcionesRegistro {
   formularioAMedias: () => boolean
   /** Se espera a esto antes de recargar (p. ej., a que terminen de guardarse los datos). */
   antesDeRecargar: () => Promise<void>
+  /**
+   * Interruptor de emergencia (DESACTIVAR_SIN_CONEXION en vite.config.ts; main.ts pasa su valor): con true, esta
+   * versión no se prepara para usarla sin conexión (ver quitarNuestroServiceWorker).
+   */
+  sinConexionDesactivada?: boolean
+}
+
+/**
+ * Con el interruptor de emergencia encendido, por si aún queda el service worker de ESTA app, se quita su registro
+ * (lo normal es que ya se haya quitado solo: el sw.js de emergencia lo hace al activarse). Es de esta app si su
+ * alcance es el de la app (su ruta base) o si su script es nuestro sw.js. Los de otros sitios no se tocan: en GitHub
+ * Pages, todos los sitios de una misma cuenta comparten dirección (origen). Tampoco se tocan los datos (IndexedDB), lo
+ * escrito a medias en los formularios (localStorage) ni las cachés.
+ */
+async function quitarNuestroServiceWorker(sw: ServiceWorkerContainer): Promise<void> {
+  const base = import.meta.env.BASE_URL
+  const alcance = new URL(base, window.location.href).href
+  const urlScript = new URL(`${base}sw.js`, window.location.href).href
+  let registros: readonly ServiceWorkerRegistration[]
+  try {
+    registros = await sw.getRegistrations()
+  } catch (err) {
+    console.error('No se pudo consultar el service worker', err)
+    return
+  }
+  for (const reg of registros) {
+    const scripts = [reg.installing, reg.waiting, reg.active].map((t) => t?.scriptURL)
+    if (reg.scope !== alcance && !scripts.includes(urlScript)) continue
+    try {
+      await reg.unregister()
+    } catch (err) {
+      console.error('No se pudo quitar el service worker', err)
+    }
+  }
 }
 
 export async function registrarServiceWorker(op: OpcionesRegistro): Promise<void> {
   const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker
+  if (op.sinConexionDesactivada) {
+    // Lo primero, para que el indicador lo diga desde el principio: «Uso sin conexión desactivado temporalmente…».
+    cambiarEstadoPwa({ desactivada: true })
+    // NUNCA se registra: el sw.js de esta versión es el de emergencia, que se quita solo nada más activarse. Si se
+    // registrara, en cada carga se volvería a instalar y a quitar (lo comprueba tests/e2e/actualizacion.spec.ts).
+    if (sw) await quitarNuestroServiceWorker(sw)
+    return
+  }
   if (!sw) {
     // Sin service worker (p. ej., algunas ventanas privadas): la app no puede prepararse sin conexión.
     cambiarEstadoPwa({ soportado: false })

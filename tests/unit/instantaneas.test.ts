@@ -400,8 +400,29 @@ describe('antes de migrar la estructura de los datos', () => {
     const nombre = nombreNuevo('mas-nueva')
     const nueva = crearBaseDatos(nombre, CON_V2)
     await nueva.open()
+    // Con datos, como los dejaría esa versión más nueva (ficticios): un término y un ajuste.
+    const termino = {
+      id: 'termino-ficticio-de-una-version-mas-nueva',
+      nombre: 'término de prueba de una versión más nueva',
+      variantes: ['variante ficticia'],
+      creadoEn: 1000,
+      actualizadoEn: 2000,
+      borradoEn: null,
+      migradoEnPrueba: true,
+    }
+    const ajuste = { clave: 'ajuste-ficticio-de-una-version-mas-nueva', valor: 'valor de prueba' }
+    await nueva.table('terminos').add(termino)
+    await nueva.table('ajustes').add(ajuste)
     nueva.close()
     await expect(Repositorio.abrir(nombre)).rejects.toThrow(MENSAJE_DATOS_MAS_NUEVOS)
+    // Los datos no se tocan: la base sigue en esa versión, con lo mismo en cada tabla.
+    expect(await versionInstalada(nombre)).toBe(2)
+    const despues = crearBaseDatos(nombre, CON_V2)
+    abiertos.push({ cerrar: () => despues.close() })
+    await despues.open()
+    expect(await despues.table('terminos').toArray()).toEqual([termino])
+    expect(await despues.table('ajustes').toArray()).toEqual([ajuste])
+    for (const tabla of ['autores', 'obras', 'ediciones', 'definiciones', 'marcas']) expect(await despues.table(tabla).count(), tabla).toBe(0)
   })
 
   it('con la versión actual, abrir no guarda ninguna instantánea', async () => {

@@ -1,6 +1,6 @@
 // Búsqueda (criterio 5). Los términos de prueba son palabras sueltas y las citas, claramente inventadas.
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBuscador, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
 import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
 import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
@@ -156,5 +156,48 @@ describe('Buscar en los datos de la app', () => {
     expect(buscar(repo, 'obediencia').total).toBe(0)
     await repo.cargarEjemplos()
     expect(buscar(repo, 'obediencia').terminos.total).toBe(1)
+  })
+
+  it('lo que tarda en construirse el índice se mide solo al construirlo, y queda una sola medida', async () => {
+    // La medida que anota la prueba de rendimiento con 5.000 definiciones (tests/e2e/consulta.spec.ts).
+    const inicios = () => performance.getEntriesByName('glosario:indice', 'measure').map((m) => m.startTime)
+    performance.clearMeasures('glosario:indice')
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    buscar(repo, 'obediencia')
+    const primera = inicios()
+    expect(primera).toHaveLength(1)
+    // Con los mismos datos, el índice sale de la caché: no se vuelve a medir.
+    buscar(repo, 'aquino')
+    expect(inicios()).toEqual(primera)
+    // Al cambiar los datos se construye otra vez: la medida nueva sustituye a la anterior, no se le suma.
+    await repo.modificar((e, reloj) => {
+      guardarTerminoEn(e, null, { nombre: 'humildad', variantes: [] }, reloj)
+    })
+    buscar(repo, 'humildad')
+    const segunda = inicios()
+    expect(segunda).toHaveLength(1)
+    expect(segunda[0]).toBeGreaterThan(primera[0] ?? Number.POSITIVE_INFINITY)
+  })
+
+  it('si el navegador no sabe medir lo que tarda el índice, se busca igual', async () => {
+    const repo = await abrir()
+    await repo.cargarEjemplos()
+    // Como un navegador sin esa forma de medir: las dos llamadas fallan.
+    const medir = vi.spyOn(performance, 'measure').mockImplementation(() => {
+      throw new TypeError('measure ficticio que no funciona')
+    })
+    const borrar = vi.spyOn(performance, 'clearMeasures').mockImplementation(() => {
+      throw new TypeError('clearMeasures ficticio que no funciona')
+    })
+    try {
+      expect(buscar(repo, 'obediencia').terminos.elementos.map((t) => t.nombre)).toEqual(['obediencia'])
+      // Se intentó medir (el índice se construyó en esta búsqueda), y el fallo no llegó a la búsqueda.
+      expect(borrar).toHaveBeenCalled()
+      expect(buscar(repo, 'aquino').autores.elementos.map((a) => a.id)).toEqual([ID_EJEMPLOS.tomas])
+    } finally {
+      medir.mockRestore()
+      borrar.mockRestore()
+    }
   })
 })

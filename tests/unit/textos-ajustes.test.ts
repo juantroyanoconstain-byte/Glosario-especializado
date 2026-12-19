@@ -1,14 +1,42 @@
 /**
- * Textos de Ajustes: el informe de una importación y lo que se dice al pedir confirmación para «Unir» y al terminar.
- * Todos los datos son ficticios.
+ * Textos de Ajustes: lo que se enseña de una copia antes de importarla, el informe de una importación y lo que se dice
+ * al pedir confirmación para «Unir» y al terminar. Todos los datos son ficticios.
  */
 import { describe, expect, it } from 'vitest'
 import { estadoVacio } from '../../src/datos/estado'
 import { guardarAutorEn, guardarObraEn } from '../../src/datos/operaciones'
 import type { InformeImportacion } from '../../src/datos/repositorio'
 import { unir } from '../../src/datos/unir'
-import { lineasImportacion, textoAyudaUnion, textoTipos, textoUnion } from '../../src/ui/textos-ajustes'
+import { lineasImportacion, textoAyudaUnion, textoCopiaElegida, textoTipos, textoUnion } from '../../src/ui/textos-ajustes'
 import { obraFicticia, relojDePrueba } from './ayudas'
+
+describe('copia elegida para importar: su fecha', () => {
+  it('con una fecha válida, la fecha y la hora de este dispositivo y, si la hay, la versión de la app', () => {
+    // El 19-12-2026 a las 10:00 en la hora de quien pase la prueba, sea cual sea su zona horaria.
+    const exportedAt = new Date(2026, 11, 19, 10, 0).toISOString()
+    expect(textoCopiaElegida(exportedAt, '1.0.0')).toBe('Copia del 19-12-2026 a las 10:00 (versión 1.0.0 de la app).')
+    expect(textoCopiaElegida(exportedAt, '')).toBe('Copia del 19-12-2026 a las 10:00.')
+  })
+
+  it('si falta o no es una fecha válida (un archivo editado a mano), «Copia de fecha desconocida», sin «NaN»', () => {
+    expect(textoCopiaElegida('no es una fecha', '1.0.0')).toBe('Copia de fecha desconocida (versión 1.0.0 de la app).')
+    expect(textoCopiaElegida('2026-13-45T10:00:00.000Z', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('', '1.0.0')).toBe('Copia de fecha desconocida (versión 1.0.0 de la app).')
+    expect(textoCopiaElegida('', '')).toBe('Copia de fecha desconocida.')
+  })
+
+  it('tampoco se inventa una fecha que no está en el archivo: un día que no existe, un número suelto o un día sin hora', () => {
+    // Date.parse sola pasaría el 30-02 al 02-03, leería «1» como el 01-01-2001 y pondría una hora (o hasta otro día).
+    expect(textoCopiaElegida('2026-02-30T10:00:00.000Z', '1.0.0')).toBe('Copia de fecha desconocida (versión 1.0.0 de la app).')
+    expect(textoCopiaElegida('2026-04-31T10:00:00.000Z', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('1', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('December 2026', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('2026-12-19', '')).toBe('Copia de fecha desconocida.')
+    // En cambio, una fecha y hora en ISO 8601 que existe sí se enseña, aunque no lleve milésimas.
+    const sinMilesimas = new Date(2026, 11, 19, 10, 0).toISOString().replace('.000Z', 'Z')
+    expect(textoCopiaElegida(sinMilesimas, '')).toBe('Copia del 19-12-2026 a las 10:00.')
+  })
+})
 
 describe('informe de una importación: concuerda con los números', () => {
   const informe = (cambios: Partial<InformeImportacion>): InformeImportacion => ({

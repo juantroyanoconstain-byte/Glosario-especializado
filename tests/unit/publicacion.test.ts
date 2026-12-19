@@ -51,7 +51,7 @@ describe('publicación automática', () => {
     expect(cabecera).toMatch(/^ {2}contents: read$/m)
   })
 
-  it('una ejecución por rama a la vez; en main no se cancela la que está en marcha (podría ser la del último commit)', () => {
+  it('una ejecución a la vez por rama y, aparte, por pull request; en main no se cancela la que está en marcha (podría ser la del último commit)', () => {
     expect(cabecera).toMatch(
       /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}$/m,
     )

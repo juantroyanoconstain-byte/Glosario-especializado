@@ -139,6 +139,18 @@ describe('validación de definiciones', () => {
     expect(faltantes({ ...conEdicionSinPagina, pagina: '53' }, f)).toEqual([])
     const conUrlSinFecha = { ...sinNada, url: 'https://ejemplo.invalid/texto' }
     expect(faltantes(conUrlSinFecha, f).map((p) => p.campo)).toEqual(['fechaConsulta'])
+    // Con la página y sin URL, si a la edición le falta la editorial, el año o los dos, solo falta eso (y solo con
+    // espacios tampoco vale).
+    const conPagina = { ...conEdicionSinPagina, pagina: '53' }
+    for (const cambio of [{ editorial: '' }, { anio: '' }, { editorial: '', anio: '' }, { editorial: '   ' }, { anio: ' ' }]) {
+      e.ediciones.set(b.edicion.id, { ...b.edicion, ...cambio })
+      expect(faltantes(conPagina, f), JSON.stringify(cambio)).toEqual([{ campo: 'edicion', mensaje: 'La edición necesita editorial y año.' }])
+    }
+    // Y si además falta la página, faltan las dos cosas.
+    e.ediciones.set(b.edicion.id, { ...b.edicion, editorial: '' })
+    expect(faltantes(conEdicionSinPagina, f).map((p) => p.campo)).toEqual(['edicion', 'pagina'])
+    e.ediciones.set(b.edicion.id, b.edicion)
+    expect(faltantes(conPagina, f)).toEqual([])
   })
 
   it('la fecha puede venir de la obra, o marcarse desconocida a propósito', () => {

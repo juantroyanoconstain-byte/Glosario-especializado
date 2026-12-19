@@ -29,12 +29,24 @@ const COMPLETA_BENITO = [
   'https://manquehue.org/wp-content/uploads/sites/8/2023/06/Regla-de-san-Benito-_digital.pdf (consultado el 17-12-2026).',
 ].join('\n')
 
+const COMPLETA_TOMAS = [
+  '«Por tanto, la obediencia es virtud especial, y su objeto especial es el mandato tácito o expreso.»',
+  '— Santo Tomás de Aquino, Suma Teológica (Tratado; c. 1271–1272), II-II, q. 104, a. 2, respondo.',
+  'https://hjg.com.ar/sumat/c/c104.html (consultado el 17-12-2026).',
+].join('\n')
+
 const COMPLETA_CATECISMO = [
   '«Obedecer (ob-audire) en la fe es someterse libremente a la palabra escuchada, porque su verdad está garantizada por Dios, la Verdad misma.»',
   '— Iglesia Católica, Catecismo de la Iglesia Católica (Catecismo; 11 de octubre de 1992), n. 144.',
   'Acepción: obediencia de la fe.',
   'Promulgado por: San Juan Pablo II.',
   'https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html (consultado el 17-12-2026).',
+].join('\n')
+
+const COMPLETA_VITA = [
+  '«En efecto, la actitud del Hijo desvela el misterio de la libertad humana como camino de obediencia a la voluntad del Padre, y el misterio de la obediencia como camino para lograr progresivamente la verdadera libertad.»',
+  '— San Juan Pablo II, Vita consecrata (Exhortación apostólica postsinodal; 25 de marzo de 1996), n. 91, 2.º párrafo.',
+  'https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html (consultado el 17-12-2026).',
 ].join('\n')
 
 function conEjemplos(): { e: Estado; reloj: ReturnType<typeof relojDePrueba> } {
@@ -76,7 +88,9 @@ describe('Ejemplos verificados (criterio 10)', () => {
       expect(citaBreve(d, f)).toBe(BREVES[d.id])
     }
     expect(citaCompleta(e.definiciones.get(I.defBenito)!, f)).toBe(COMPLETA_BENITO)
+    expect(citaCompleta(e.definiciones.get(I.defTomas)!, f)).toBe(COMPLETA_TOMAS)
     expect(citaCompleta(e.definiciones.get(I.defCatecismo)!, f)).toBe(COMPLETA_CATECISMO)
+    expect(citaCompleta(e.definiciones.get(I.defVita)!, f)).toBe(COMPLETA_VITA)
   })
 
   it('cargarlos otra vez no duplica nada ni sobrescribe lo que cambié', () => {
