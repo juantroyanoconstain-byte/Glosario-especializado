@@ -161,7 +161,7 @@ Si allí tienes datos reales, la copia también los lleva: al fusionar aparecer�
    - Debes ver: su nombre, «Copia del …» con la fecha en que se hizo y cuántos términos, definiciones, autores y organizaciones, obras y ediciones trae: los números que apuntaste en el otro aparato al hacer la copia (allí las definiciones salen separadas en documentadas y en borrador; aquí, sumadas). Debajo, «Fusionar con mis datos», «Reemplazar mis datos» y «Cancelar». No pulses «Reemplazar mis datos».
    - ☐ funciona  ☐ no funciona  Notas: ____
 3. Pulsa «Fusionar con mis datos».
-   - Debes ver: «Importando…» y después «Copia fusionada con tus datos.» y un informe que empieza por «Fusión terminada:».
+   - Debes ver: «Copia fusionada con tus datos.» y un informe que empieza por «Fusión terminada:». Antes puede verse un instante «Importando…» (con pocos datos, quizá ni se note).
    - ☐ funciona  ☐ no funciona  Notas: ____
 4. En «Inicio», busca "prueba".
    - Debes ver: tu término y también el del otro aparato; al abrir este, su cita.
@@ -170,7 +170,7 @@ Si allí tienes datos reales, la copia también los lleva: al fusionar aparecer�
    - Debes ver: «Importación deshecha.» y «Listo: tus datos vuelven a estar …», que sigue con «como antes de importar».
    - ☐ funciona  ☐ no funciona  Notas: ____
 6. En «Inicio», busca otra vez "prueba". Después mira «Ajustes» › «Tus datos».
-   - Debes ver: solo tu término, y los mismos números que apuntaste en la prueba 1.5.
+   - Debes ver: solo tu término, y los mismos números que apuntaste en la prueba 5 de esta parte (1.5 en iPhone o iPad, 2.5 en Android, 3.5 en Windows).
    - ☐ funciona  ☐ no funciona  Notas: ____
 
 ### 1.7 Actualizar
@@ -183,7 +183,7 @@ Haz esta prueba solo cuando Claude te avise de que hay una versión nueva. La pr
 2. Sin pulsar todavía «Actualizar», ve a «Añadir» y escribe algo de prueba en «Cita literal», sin guardar. Ahora pulsa «Actualizar».
    - Debes ver: que la app no se recarga, que lo escrito sigue ahí y que arriba pone «Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.»
    - ☐ funciona  ☐ no funciona  Notas: ____
-3. Pulsa «Cancelar» (en pantallas estrechas, como la del teléfono, está al final del formulario; en las anchas, como la del iPad, en la barra de botones de abajo, junto a «Guardar») y, en «¿Descartar lo escrito?», pulsa «Descartar».
+3. Pulsa «Cancelar» (en pantallas estrechas, como la del teléfono en vertical, está al final del formulario; en las anchas, como la del iPad, en la barra de botones de abajo, junto a «Guardar») y, en «¿Descartar lo escrito?», pulsa «Descartar».
    - Debes ver: «Actualizando…» y la app se recarga sola.
    - ☐ funciona  ☐ no funciona  Notas: ____
 4. Ve a «Ajustes».

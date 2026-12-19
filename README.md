@@ -124,7 +124,7 @@ Si hay cambios posteriores a tu última copia y pasaron 7 días desde ella (o, s
    - «Fusionar con mis datos»: junta la copia con lo que ya tienes. Por cada elemento se queda el cambio más reciente, sin duplicar ni resucitar lo borrado.
    - «Reemplazar mis datos»: deja exactamente lo de la copia. Antes te pregunta «¿Reemplazar todos tus datos?» y te ofrece «Descargar copia de lo actual».
    - «Cancelar»: no cambia nada.
-4. Mientras trabaja verás «Importando…»; al terminar, un resumen de lo que cambió.
+4. Mientras trabaja dice «Importando…» (con pocos datos, apenas un instante); al terminar, un resumen de lo que cambió.
 
 Si el archivo está dañado, o se hizo con una versión más nueva de la app, no se importa nada y la app explica por qué. En el segundo caso, actualiza la app y vuelve a importarlo.
 
@@ -166,7 +166,7 @@ La app busca versiones nuevas sola, cuando hay internet: al abrirla, cada hora m
 Cuando hay una, arriba aparece el aviso «Hay una versión nueva —» con el botón «Actualizar».
 
 - Pulsa «Actualizar». La app espera a que termine de guardarse lo que estés guardando y se recarga con la versión nueva.
-- **Nunca se recarga con un formulario a medias.** Si estás en «Añadir definición» o en una pantalla «Editar…» con cambios sin guardar, el aviso cambia a «Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.» Cuando guardes o canceles, se actualiza sola (verás «Actualizando…»).
+- **Nunca se recarga con un formulario a medias** (la única excepción es la versión de emergencia: mira más abajo). Si estás en «Añadir definición» o en una pantalla «Editar…» con cambios sin guardar, el aviso cambia a «Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.» Cuando guardes o canceles, se actualiza sola (verás «Actualizando…»).
 - Si la tienes abierta en varias pestañas o ventanas, las demás también te lo dirán: con el mismo aviso o con «La app se actualizó en otra pestaña o ventana.» y el botón «Recargar». Lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.
 - Si al abrirla sale «Falta un paso para terminar de actualizar», cierra o recarga las otras pestañas o ventanas donde la tengas abierta, y esta seguirá sola.
 
@@ -183,7 +183,7 @@ Solo pasa si se publica a propósito una versión de emergencia, que apaga el us
 
 - Cuando llega esa versión, la app se recarga sola una vez, aunque estés escribiendo. Lo escrito no se pierde: al volver a ese formulario sale «Se recuperó lo que estabas escribiendo la última vez.».
 - Mientras dure, ábrela con internet.
-- Cuando vuelva la versión normal, ábrela con internet (si estaba abierta, ciérrala del todo y vuelve a abrirla) y espera a que diga otra vez «Lista para usar sin conexión».
+- Cuando vuelva la versión normal, ábrela con internet (si estaba abierta, ciérrala del todo y vuelve a abrirla) y espera a que diga otra vez «Lista para usar sin conexión». Si sigue diciendo «Uso sin conexión desactivado temporalmente: por ahora necesita internet», no se ha estropeado: el navegador puede seguir usando hasta 10 minutos la página que ya tenía. Espera esos minutos, ciérrala del todo y vuelve a abrirla con internet.
 
 ## Si aparece vacía
 
