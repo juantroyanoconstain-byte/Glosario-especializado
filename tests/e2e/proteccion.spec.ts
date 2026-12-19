@@ -686,6 +686,16 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
 
+  test('en Ajustes, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {
+    await prepararCorte(page, 'glosario-espiritual-instantaneas')
+    await page.goto('#/')
+    await cortarConexion(page, 1000)
+    await page.goto('#/ajustes')
+    await expect(page.locator('.zona-instantaneas')).toHaveText(
+      'No se pudieron leer las instantáneas. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+    )
+  })
+
   test('si la conexión vuelve sola, al guardar bien se quita el aviso', async ({ page }) => {
     const cita = 'Cita inventada guardada cuando volvió la conexión.'
     await prepararCorte(page)

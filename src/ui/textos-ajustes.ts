@@ -26,6 +26,11 @@ const NO_SE_SABE: Record<Accion, string> = {
   unir: 'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
 }
 
+/** El mensaje de un error, sin lo que se dice de «lo escrito» (en Ajustes no se escribe nada). */
+export function mensajeEnAjustes(err: unknown): string {
+  return mensajeDe(err).replace(/: lo escrito (?:en el formulario se conserva|no se ha perdido)\./gu, '.')
+}
+
 /**
  * Qué decir si falla importar, deshacer, restaurar o unir. «No se importó nada» (o «deshizo», «restauró», «unió») solo
  * cuando es seguro. Si se perdió la conexión al guardar, no se sabe si se llegó a guardar (el repositorio lo trata como
@@ -36,7 +41,7 @@ export function textoSiFalla(accion: Accion, err: unknown): string {
   const mensaje = mensajeDe(err)
   if (err instanceof ErrorConexion && mensaje !== MENSAJE_VERSION_NUEVA) return NO_SE_SABE[accion]
   if (esCambioAjeno(err) && mensaje === MENSAJE_YA_GUARDADO) return mensaje
-  return `${NADA[accion]} ${mensaje.replace(/: lo escrito (?:en el formulario se conserva|no se ha perdido)\./gu, '.')}`
+  return `${NADA[accion]} ${mensajeEnAjustes(err)}`
 }
 
 const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'

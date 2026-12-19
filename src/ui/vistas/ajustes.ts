@@ -17,10 +17,11 @@ import { botonesCopia } from '../componentes/exportar'
 import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
-import { fechaHora, mensajeDe, plural } from '../texto'
+import { fechaHora, plural } from '../texto'
 import {
   enumerar,
   lineasImportacion,
+  mensajeEnAjustes,
   textoAyudaUnion,
   textoCompletados,
   textoDesdocumentadas,
@@ -372,7 +373,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       if (!activa || turno !== turnoInstantaneas) return
       firmaInstantaneas = ''
       vaciarYPoner(zonaDeshacer)
-      vaciarYPoner(zonaInstantaneas, h('p', { class: 'error' }, `No se pudieron leer las instantáneas. ${mensajeDe(err)}`))
+      vaciarYPoner(zonaInstantaneas, h('p', { class: 'error' }, `No se pudieron leer las instantáneas. ${mensajeEnAjustes(err)}`))
       return
     }
     if (!activa || turno !== turnoInstantaneas) return
