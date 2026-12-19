@@ -24,7 +24,7 @@ import {
   sinFecha,
   terminarShare,
 } from './ayudas'
-import { copiaConAutoresDuplicados, copiaConObrasDuplicadas } from './sinteticos'
+import { copiaConAutoresDuplicados, copiaConObrasDuplicadas, copiaConTerminos } from './sinteticos'
 
 async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; cerrar: () => Promise<void> }> {
   const ca = await browser.newContext()
@@ -586,14 +586,16 @@ async function borrarDatosDelSitio(page: Page) {
 /**
  * Prepara el corte de iPhone y iPad al volver del segundo plano. Se instala antes de abrir la app,
  * porque la biblioteca de la base de datos guarda la función `transaction` al abrir la conexión.
+ * Con `base`, solo se corta la conexión con esa base de datos (las instantáneas se guardan en otra).
  */
-async function prepararCorte(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function prepararCorte(page: Page, base: string | null = null): Promise<void> {
+  await page.addInitScript((soloBase) => {
     const w = window as unknown as { intentos: number; fallosPendientes: number }
     const original = IDBDatabase.prototype.transaction
     w.intentos = 0
     w.fallosPendientes = 0
     IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>) {
+      if (soloBase !== null && this.name !== soloBase) return original.apply(this, args)
       w.intentos++
       if (w.fallosPendientes > 0) {
         w.fallosPendientes--
@@ -601,7 +603,7 @@ async function prepararCorte(page: Page): Promise<void> {
       }
       return original.apply(this, args)
     } as IDBDatabase['transaction']
-  })
+  }, base)
 }
 
 /** Desde ahora, las siguientes `fallos` transacciones fallan con «Connection to Indexed Database server lost». */
@@ -648,6 +650,19 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await guardar(page)
     await expect(page).toHaveURL(/#\/termino\//)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+  })
+
+  test('en Ajustes, si se pierde al importar, no asegura que no se importó nada: dice que no se sabe y qué hacer', async ({ page }) => {
+    // La instantánea de antes de importar se guarda bien (va en otra base); lo que falla es guardar lo importado.
+    await prepararCorte(page, 'glosario-espiritual')
+    await elegirCopia(page, copiaConTerminos(['importado sin saber si llegó']))
+    await cortarConexion(page, 1000)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    await expect(page.locator('.zona-importacion').getByRole('alert')).toHaveText(
+      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+    )
+    expect(await intentos(page)).toBeGreaterThan(1)
+    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
 
   test('si la conexión vuelve sola, al guardar bien se quita el aviso', async ({ page }) => {

@@ -18,7 +18,17 @@ import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora, mensajeDe, plural } from '../texto'
-import { enumerar, lineasImportacion, textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoTipos, textoUnion } from '../textos-ajustes'
+import {
+  enumerar,
+  lineasImportacion,
+  textoAyudaUnion,
+  textoCompletados,
+  textoDesdocumentadas,
+  textoRecibe,
+  textoSiFalla,
+  textoTipos,
+  textoUnion,
+} from '../textos-ajustes'
 import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
@@ -165,7 +175,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       else avisar(modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.', 'exito')
       vaciarYPoner(zonaImportacion, informeImportacion(informe))
     } catch (err) {
-      vaciarYPoner(zonaImportacion, h('p', { class: 'error', role: 'alert' }, `No se importó nada. ${mensajeDe(err)}`))
+      vaciarYPoner(zonaImportacion, h('p', { class: 'error', role: 'alert' }, textoSiFalla('importar', err)))
     }
   }
 
@@ -272,7 +282,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       avisar('Importación deshecha.', 'exito')
       vaciarYPoner(zonaResultadoInstantaneas, informeRestauracion(inf, 'como antes de importar'))
     } catch (err) {
-      vaciarYPoner(zonaResultadoInstantaneas, h('p', { class: 'error', role: 'alert' }, `No se deshizo nada. ${mensajeDe(err)}`))
+      vaciarYPoner(zonaResultadoInstantaneas, h('p', { class: 'error', role: 'alert' }, textoSiFalla('deshacer', err)))
     }
     void pintarInstantaneas()
   }
@@ -303,7 +313,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       avisar('Instantánea restaurada.', 'exito')
       vaciarYPoner(zonaResultadoInstantaneas, informeRestauracion(inf, 'como en la instantánea'))
     } catch (err) {
-      vaciarYPoner(zonaResultadoInstantaneas, h('p', { class: 'error', role: 'alert' }, `No se restauró nada. ${mensajeDe(err)}`))
+      vaciarYPoner(zonaResultadoInstantaneas, h('p', { class: 'error', role: 'alert' }, textoSiFalla('restaurar', err)))
     }
     void pintarInstantaneas()
   }
@@ -474,7 +484,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     try {
       ensayo = unir(repo.estado, g.tabla, elegido, otros, crearReloj()).informe
     } catch (err) {
-      vaciarYPoner(rechazo, h('p', { class: 'error', role: 'alert' }, `No se unió nada. ${mensajeDe(err)}`))
+      vaciarYPoner(rechazo, h('p', { class: 'error', role: 'alert' }, textoSiFalla('unir', err)))
       return
     }
     const completados = textoCompletados(ensayo.completados, 'recibe')
@@ -502,7 +512,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       avisar(textoUnion(g.tabla, nombre, inf), 'exito')
       tituloDuplicados.focus()
     } catch (err) {
-      avisar(`No se unió nada. ${mensajeDe(err)}`, 'error')
+      avisar(textoSiFalla('unir', err), 'error')
     }
   }
 

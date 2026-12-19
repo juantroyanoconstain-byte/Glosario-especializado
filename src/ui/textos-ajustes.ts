@@ -1,10 +1,43 @@
 /**
- * Textos de Ajustes (importar y «Unir» posibles duplicados), sin nada de pantalla: así se pueden probar sin
- * navegador.
+ * Textos de Ajustes (importar, deshacer, restaurar y «Unir» posibles duplicados), sin nada de pantalla: así se
+ * pueden probar sin navegador.
  */
+import { ErrorConexion, esCambioAjeno, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
 import type { InformeImportacion } from '../datos/repositorio'
 import type { InformeUnion, TablaUnible } from '../datos/unir'
-import { plural } from './texto'
+import { mensajeDe, plural } from './texto'
+
+export type Accion = 'importar' | 'deshacer' | 'restaurar' | 'unir'
+
+const NADA: Record<Accion, string> = {
+  importar: 'No se importó nada.',
+  deshacer: 'No se deshizo nada.',
+  restaurar: 'No se restauró nada.',
+  unir: 'No se unió nada.',
+}
+
+const NO_SE_SABE: Record<Accion, string> = {
+  importar:
+    'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+  deshacer:
+    'No se sabe si se llegó a deshacer la importación: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
+  restaurar:
+    'No se sabe si se llegó a restaurar la instantánea: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
+  unir: 'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
+}
+
+/**
+ * Qué decir si falla importar, deshacer, restaurar o unir. «No se importó nada» (o «deshizo», «restauró», «unió») solo
+ * cuando es seguro. Si se perdió la conexión al guardar, no se sabe si se llegó a guardar (el repositorio lo trata como
+ * dudoso): se dice así, y qué hacer. Si lo que se intentó antes sí se había guardado, se dice tal cual, sin «No se…
+ * nada» delante. En Ajustes no se escribe nada: no se habla de «lo escrito».
+ */
+export function textoSiFalla(accion: Accion, err: unknown): string {
+  const mensaje = mensajeDe(err)
+  if (err instanceof ErrorConexion && mensaje !== MENSAJE_VERSION_NUEVA) return NO_SE_SABE[accion]
+  if (esCambioAjeno(err) && mensaje === MENSAJE_YA_GUARDADO) return mensaje
+  return `${NADA[accion]} ${mensaje.replace(/: lo escrito (?:en el formulario se conserva|no se ha perdido)\./gu, '.')}`
+}
 
 const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
 

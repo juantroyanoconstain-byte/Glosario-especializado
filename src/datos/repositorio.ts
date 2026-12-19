@@ -891,7 +891,7 @@ export class Repositorio {
       this.#comprobarVigente()
       const puntero = this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)
       if (!puntero) throw new ErrorOperacion('No hay ninguna importación que deshacer.')
-      const contenido = await this.#instantaneas.contenido(puntero.instantanea)
+      const contenido = await this.#contenidoInstantanea(puntero.instantanea)
       if (contenido === undefined)
         throw new ErrorOperacion('Ya no está la instantánea de antes de esa importación (solo se guardan las 3 últimas): no se puede deshacer.')
       const nombre = puntero.archivo ? `«${puntero.archivo}»` : 'la copia'
@@ -903,10 +903,22 @@ export class Repositorio {
   restaurarInstantanea(id: string, detalle = 'Antes de restaurar una instantánea'): Promise<InformeRestauracion> {
     return this.#encolar(async () => {
       this.#comprobarVigente()
-      const contenido = await this.#instantaneas.contenido(id)
+      const contenido = await this.#contenidoInstantanea(id)
       if (contenido === undefined) throw new ErrorOperacion('Esa instantánea ya no está guardada.')
       return this.#restaurarDesde(contenido, detalle)
     })
+  }
+
+  /**
+   * El contenido de una instantánea (o undefined si ya no está). Si no se puede leer, aún no se ha cambiado nada:
+   * no es un error en duda (como perder la conexión al guardar), y no se presenta como tal.
+   */
+  async #contenidoInstantanea(id: string): Promise<unknown> {
+    try {
+      return await this.#instantaneas.contenido(id)
+    } catch (err) {
+      throw new ErrorOperacion(`No se pudo leer la instantánea. ${mensajeDeError(err)}`)
+    }
   }
 
   /**

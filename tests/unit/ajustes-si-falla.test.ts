@@ -1,0 +1,152 @@
+/**
+ * Lo que dice Ajustes si falla importar, «Deshacer la última importación», «Restaurar» o «Unir»: «No se importó
+ * nada» (o «deshizo», «restauró», «unió») solo cuando es seguro. Si se perdió la conexión al guardar, puede que sí
+ * se guardara: se dice que no se sabe y qué hacer. Todos los datos son ficticios.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ErrorCambioAjeno, ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
+import { AlmacenInstantaneas } from '../../src/datos/instantaneas'
+import { guardarTerminoEn } from '../../src/datos/operaciones'
+import type { Repositorio } from '../../src/datos/repositorio'
+import { textoSiFalla } from '../../src/ui/textos-ajustes'
+import {
+  abrir,
+  conDatos,
+  conexion,
+  copiaDeOtro,
+  cortarTrasGuardar,
+  escriturasFallan,
+  guardarYQuedarseSinConexion,
+  limpiarTrasPrueba,
+  nombreNuevo,
+  nombres,
+  sinEspacio,
+  tresImportaciones,
+} from './ayudas-repositorio'
+
+afterEach(limpiarTrasPrueba)
+
+/** Como al pulsar «Recargar»: la conexión vuelve y se abre otra vez la misma base. */
+async function recargar(repo: Repositorio, nombre: string): Promise<Repositorio> {
+  vi.restoreAllMocks()
+  repo.cerrar()
+  return abrir(nombre)
+}
+
+/** El error con el que falla la operación (si no falla, la prueba falla). */
+async function errorDe(operacion: Promise<unknown>): Promise<unknown> {
+  try {
+    await operacion
+  } catch (err) {
+    return err
+  }
+  throw new Error('La operación tenía que fallar y no falló.')
+}
+
+describe('si se corta la conexión justo después de guardar, no se sabe si se guardó: no se dice «No se… nada»', () => {
+  it('importar: sí se importó; se dice que no se sabe, que se mire tras recargar y cómo deshacerlo', async () => {
+    const nombre = nombreNuevo('si-falla-importar')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término original ficticio')
+    const copia = await copiaDeOtro('término de la copia ficticio')
+    guardarYQuedarseSinConexion(conexion(nombre))
+    const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
+    expect(textoSiFalla('importar', error)).toBe(
+      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+    )
+    // Sí se había importado («No se importó nada» habría sido falso), y se puede deshacer.
+    const tras = await recargar(repo, nombre)
+    expect(nombres(tras)).toEqual(['término de la copia ficticio', 'término original ficticio'])
+    expect(await tras.ultimaImportacion()).toMatchObject({ archivo: 'copia.json', modo: 'fusionar' })
+  })
+
+  it('deshacer la última importación: sí se deshizo, y queda la instantánea de antes de deshacer', async () => {
+    const nombre = nombreNuevo('si-falla-deshacer')
+    const { repo } = await tresImportaciones(nombre)
+    guardarYQuedarseSinConexion(conexion(nombre))
+    const error = await errorDe(repo.deshacerUltimaImportacion())
+    expect(textoSiFalla('deshacer', error)).toBe(
+      'No se sabe si se llegó a deshacer la importación: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
+    )
+    const tras = await recargar(repo, nombre)
+    expect(nombres(tras)).toEqual(['término dos ficticio'])
+    expect((await tras.instantaneas())[0]?.detalle).toBe('Antes de deshacer la importación de «tres.json»')
+  })
+
+  it('restaurar una instantánea: sí se restauró, y queda la instantánea de justo antes', async () => {
+    const nombre = nombreNuevo('si-falla-restaurar')
+    const { repo, masAntigua } = await tresImportaciones(nombre)
+    guardarYQuedarseSinConexion(conexion(nombre))
+    const error = await errorDe(repo.restaurarInstantanea(masAntigua.id, 'Antes de restaurar la instantánea ficticia'))
+    expect(textoSiFalla('restaurar', error)).toBe(
+      'No se sabe si se llegó a restaurar la instantánea: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
+    )
+    const tras = await recargar(repo, nombre)
+    expect(nombres(tras)).toEqual(['término original ficticio'])
+    expect((await tras.instantaneas())[0]?.detalle).toBe('Antes de restaurar la instantánea ficticia')
+  })
+
+  it('unir: sí se unieron; se pide mirar los datos antes de volver a intentarlo', async () => {
+    const nombre = nombreNuevo('si-falla-unir')
+    const repo = await abrir(nombre)
+    const { a, b } = await repo.modificar((e, reloj) => ({
+      a: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
+      b: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
+    }))
+    guardarYQuedarseSinConexion(conexion(nombre))
+    const error = await errorDe(repo.unir('terminos', a.id, [b.id]))
+    expect(textoSiFalla('unir', error)).toBe(
+      'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
+    )
+    const tras = await recargar(repo, nombre)
+    expect(tras.estado.terminos.get(b.id)?.borradoEn).not.toBeNull()
+  })
+
+  it('si sin recargar se vuelve a importar y lo de antes sí se había guardado, se dice tal cual, sin «No se importó nada» delante', async () => {
+    const nombre = nombreNuevo('si-falla-ya-guardado')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término original ficticio')
+    const copia = await copiaDeOtro('término de la copia ficticio')
+    cortarTrasGuardar(conexion(nombre), 3)
+    expect(textoSiFalla('importar', await errorDe(repo.importar(copia, 'fusionar', 'copia.json')))).toMatch(/^No se sabe si se llegó a importar:/)
+    vi.restoreAllMocks()
+    const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
+    expect(textoSiFalla('importar', error)).toBe(MENSAJE_YA_GUARDADO)
+    expect(nombres(repo)).toEqual(['término de la copia ficticio', 'término original ficticio'])
+  })
+})
+
+describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito» (en Ajustes no se escribe nada)', () => {
+  it('si no queda espacio, no se importó nada', async () => {
+    const nombre = nombreNuevo('si-falla-sin-espacio')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término original ficticio')
+    const copia = await copiaDeOtro('término de la copia ficticio')
+    escriturasFallan(nombre, sinEspacio)
+    const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
+    expect(textoSiFalla('importar', error)).toBe(
+      'No se importó nada. No queda espacio en este dispositivo para guardar. Libera espacio y vuelve a intentarlo.',
+    )
+    expect(nombres(await recargar(repo, nombre))).toEqual(['término original ficticio'])
+  })
+
+  it('si no se puede leer la instantánea, no se deshace ni se restaura nada (no es una duda)', async () => {
+    const nombre = nombreNuevo('si-falla-leer-instantanea')
+    const { repo, masAntigua } = await tresImportaciones(nombre)
+    vi.spyOn(AlmacenInstantaneas.prototype, 'contenido').mockRejectedValue(new ErrorConexion())
+    expect(textoSiFalla('deshacer', await errorDe(repo.deshacerUltimaImportacion()))).toBe(
+      'No se deshizo nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+    )
+    expect(textoSiFalla('restaurar', await errorDe(repo.restaurarInstantanea(masAntigua.id)))).toBe(
+      'No se restauró nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+    )
+    expect(nombres(await recargar(repo, nombre))).toEqual(['término tres ficticio'])
+  })
+
+  it('si otra pestaña actualizó la app o guardó antes, no se hizo nada', () => {
+    expect(textoSiFalla('importar', new ErrorConexion(MENSAJE_VERSION_NUEVA))).toBe(
+      'No se importó nada. La app se actualizó en otra pestaña o ventana. Recarga esta para seguir.',
+    )
+    expect(textoSiFalla('unir', new ErrorCambioAjeno())).toBe(`No se unió nada. ${MENSAJE_CAMBIO_AJENO}`)
+  })
+})
