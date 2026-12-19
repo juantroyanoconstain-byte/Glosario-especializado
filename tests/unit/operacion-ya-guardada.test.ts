@@ -7,10 +7,10 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
-import { ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
+import { ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO, REINTENTOS } from '../../src/datos/errores'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { guardarDefinicionEn, type EntradaDefinicion } from '../../src/datos/operaciones'
-import { AJUSTE, type Repositorio, type UltimaImportacion } from '../../src/datos/repositorio'
+import { AJUSTE, type Incidencia, type Repositorio, type UltimaImportacion } from '../../src/datos/repositorio'
 import { definicionVacia } from './ayudas'
 import {
   abrir,
@@ -20,6 +20,7 @@ import {
   copiaDeOtro,
   cortarTrasGuardar,
   cortarTrasGuardarYMientras,
+  cortarTrasGuardarYMientrasSinReleer,
   corte,
   escriturasFallan,
   limpiarTrasPrueba,
@@ -171,6 +172,90 @@ describe('corte justo después de guardar y otra pestaña guarda antes del reint
   })
 })
 
+describe('corte justo después de guardar, otra pestaña guarda antes del reintento y después no se puede volver a leer todo', () => {
+  /** Un error al leer que la app no conoce (ni falta de espacio ni conexión perdida). */
+  const errorDeLectura = () => Object.assign(new Error('Fallo de lectura ficticio'), { name: 'AbortError' })
+
+  it('añadir una definición: queda guardada una vez y no se dice que no se guardó', async () => {
+    const nombre = nombreNuevo('ya-sin-releer-definicion')
+    const a = await abrir(nombre)
+    const { termino, definicion } = await conDatos(a, 'término ficticio')
+    const b = await abrir(nombre)
+    const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
+
+    cortarTrasGuardarYMientrasSinReleer(conexion(nombre), () => guardaAlgoEn(b), errorDeLectura)
+    // Antes fallaba con «No se pudo guardar: Fallo de lectura ficticio», aunque sí se había guardado.
+    await a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))
+    vi.restoreAllMocks()
+
+    expect(cuantasCon(a, entrada.cita)).toBe(1)
+    expect(cuantasCon(await abrir(nombre), entrada.cita)).toBe(1)
+  })
+
+  it('importar con «Reemplazar»: queda hecha, se ve lo importado y se puede deshacer, también al reabrir', async () => {
+    const nombre = nombreNuevo('ya-sin-releer-importar')
+    const a = await abrir(nombre)
+    await conDatos(a, 'término original ficticio')
+    const b = await abrir(nombre)
+    const copia = await copiaDeOtro('término de la copia ficticio')
+
+    cortarTrasGuardarYMientrasSinReleer(conexion(nombre), () => guardaAlgoEn(b), errorDeLectura)
+    // Antes: «No se importó nada. No se pudo guardar: …», se seguía viendo lo de antes y se descartaba la instantánea.
+    const informe = await a.importar(copia, 'reemplazar', 'copia.json')
+    vi.restoreAllMocks()
+
+    expect(informe.cambios).toBe(true)
+    // Se ve lo importado (lo de la otra pestaña llega con su aviso, o al guardar otra cosa).
+    expect(nombres(a)).toContain('término de la copia ficticio')
+    expect(nombres(a)).not.toContain('término original ficticio')
+    expect((await a.ultimaImportacion())?.archivo).toBe('copia.json')
+    expect((await a.instantaneas()).map((i) => i.detalle)).toEqual(['Antes de importar «copia.json» (Reemplazar)'])
+
+    // Al reabrir: lo importado y lo de la otra pestaña; «Deshacer la última importación» vuelve a lo de antes.
+    const tras = await abrir(nombre)
+    expect(nombres(tras)).toEqual(['término de la copia ficticio', 'término de la otra pestaña ficticio'])
+    await tras.deshacerUltimaImportacion()
+    expect(nombres(tras)).toEqual(['término original ficticio'])
+  })
+
+  it('si al volver a leer se pierde la conexión, la importación también queda hecha (con su instantánea) y se pide recargar', async () => {
+    const nombre = nombreNuevo('ya-sin-releer-conexion')
+    const a = await abrir(nombre)
+    await conDatos(a, 'término original ficticio')
+    const b = await abrir(nombre)
+    const copia = await copiaDeOtro('término de la copia ficticio')
+    const incidencias: (Incidencia | null)[] = []
+    a.suscribirIncidencias((i) => incidencias.push(i))
+
+    // La lectura falla en el primer intento y en todos los reintentos.
+    cortarTrasGuardarYMientrasSinReleer(conexion(nombre), () => guardaAlgoEn(b), corte, 1 + REINTENTOS)
+    await a.importar(copia, 'reemplazar', 'copia.json')
+    vi.restoreAllMocks()
+
+    expect(incidencias).toContain('conexion-perdida')
+    expect((await a.ultimaImportacion())?.archivo).toBe('copia.json')
+    const tras = await abrir(nombre)
+    expect(nombres(tras)).toEqual(['término de la copia ficticio', 'término de la otra pestaña ficticio'])
+    await tras.deshacerUltimaImportacion()
+    expect(nombres(tras)).toEqual(['término original ficticio'])
+  })
+
+  it('anotar la copia: queda anotada y no se dice que no se pudo', async () => {
+    const nombre = nombreNuevo('ya-sin-releer-copia')
+    const a = await abrir(nombre)
+    await conDatos(a, 'término ficticio')
+    const b = await abrir(nombre)
+    const cuando = Date.now()
+
+    cortarTrasGuardarYMientrasSinReleer(conexion(nombre), () => guardaAlgoEn(b), errorDeLectura)
+    await a.anotarCopia(cuando, a.ultimoCambio)
+    vi.restoreAllMocks()
+
+    expect(a.ajuste<number>(AJUSTE.ultimaCopia)).toBe(cuando)
+    expect((await abrir(nombre)).ajuste<number>(AJUSTE.ultimaCopia)).toBe(cuando)
+  })
+})
+
 describe('la instantánea de una operación que no se hizo se borra en el acto', () => {
   it('importar sin espacio: la nueva no se queda ocupando sitio (pendiente) justo cuando no lo hay', async () => {
     const nombre = nombreNuevo('nada-sin-espacio')
@@ -241,6 +326,31 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     // La conexión vuelve y se pulsa otra vez «Guardar».
     await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(MENSAJE_YA_GUARDADO)
     expect(cuantasCon(a, entrada.cita)).toBe(1) // ya se ve la que se guardó
+  })
+
+  it('si al volver a guardar falla la lectura de después, se dice que no se guardó (es verdad) y la duda sigue', async () => {
+    const nombre = nombreNuevo('ya-sin-recargar-sin-leer')
+    const a = await abrir(nombre)
+    const { termino, definicion } = await conDatos(a, 'término ficticio')
+    const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
+    cortarTrasGuardar(conexion(nombre), 3)
+    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(/Recargar/)
+    vi.restoreAllMocks()
+
+    // Se pulsa otra vez «Guardar»: la base cambió (lo de antes sí se guardó), y al leerla falla la lectura.
+    const bd = conexion(nombre)
+    const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+    vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) =>
+      args[0] === 'r' ? Promise.reject(new Error('Fallo de lectura ficticio')) : original(...args)) as never)
+    // Este intento no se guardó: decirlo es verdad.
+    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(
+      'No se pudo guardar: Fallo de lectura ficticio',
+    )
+    vi.restoreAllMocks()
+
+    // Con la lectura ya bien, se dice que lo de antes sí se había guardado: la duda no se perdió.
+    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(MENSAJE_YA_GUARDADO)
+    expect(cuantasCon(a, entrada.cita)).toBe(1)
   })
 
   it('si ya se había vuelto a leer todo, el siguiente conflicto sí es de otra pestaña (y se dice así)', async () => {

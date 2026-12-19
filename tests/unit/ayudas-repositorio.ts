@@ -128,6 +128,31 @@ export function cortarTrasGuardarYMientras(bd: Dexie, mientras: () => Promise<un
   }) as never)
 }
 
+/**
+ * Como cortarTrasGuardarYMientras, pero además, cuando el reintento ya ha visto que estaba guardado, las `lecturas`
+ * lecturas siguientes (las de volver a leer todo) fallan con `error`. Las demás van normales.
+ */
+export function cortarTrasGuardarYMientrasSinReleer(bd: Dexie, mientras: () => Promise<unknown>, error: () => unknown, lecturas = 1) {
+  const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+  let escrituras = 0
+  let lecturasQueFallan = 0
+  return vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) => {
+    if (args[0] !== 'rw') {
+      if (lecturasQueFallan === 0) return original(...args)
+      lecturasQueFallan--
+      return Promise.reject(error())
+    }
+    const p = original(...args)
+    escrituras++
+    if (escrituras === 2) lecturasQueFallan = lecturas
+    if (escrituras !== 1) return p
+    return Promise.resolve(p).then(async () => {
+      await mientras()
+      throw corte()
+    })
+  }) as never)
+}
+
 /** Tres importaciones con «Reemplazar»: la instantánea más antigua es la única con los datos del principio. */
 export async function tresImportaciones(nombre: string) {
   const repo = await abrir(nombre)

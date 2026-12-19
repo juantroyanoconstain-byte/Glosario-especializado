@@ -537,7 +537,7 @@ export class Repositorio {
    * Si la base ya no es la que leyó esta pestaña (el navegador la borró), no guarda nada ni la vuelve a leer:
    * lo que hay en memoria puede ser lo único que queda (ErrorDatosDesaparecidos).
    * Si al reintentar resulta que un intento anterior sí se guardó (la conexión se cortó justo después), ya está:
-   * no se repite, aunque después haya guardado otra pestaña (entonces se lee todo, con lo suyo).
+   * no se repite, aunque después haya guardado otra pestaña (entonces se lee todo, con lo suyo; ver #leidoTrasGuardar).
    */
   async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = this.#marcaDeCambio()): Promise<void> {
     const cambios = diferencias(this.#estado, nuevo)
@@ -607,14 +607,9 @@ export class Repositorio {
       if (err instanceof ErrorOperacion) throw err
       throw new ErrorOperacion(mensajeDeError(err))
     }
-    if (resultado === 'ya-estaba-y-otros') {
-      // Lo de esta pestaña ya estaba guardado y después otra guardó lo suyo: se lee todo, con lo de las dos.
-      try {
-        await this.#leerTodo()
-      } catch (err) {
-        throw err instanceof ErrorOperacion ? err : new ErrorOperacion(mensajeDeError(err))
-      }
-    } else {
+    // Lo de esta pestaña ya estaba guardado y después otra guardó lo suyo: se lee todo, con lo de las dos.
+    const leidoTodo = resultado === 'ya-estaba-y-otros' && (await this.#leidoTrasGuardar())
+    if (!leidoTodo) {
       this.#estado = nuevo
       for (const [k, v] of Object.entries(todosAjustes)) {
         if (v === null || v === undefined) this.#ajustes.delete(k)
@@ -624,6 +619,24 @@ export class Repositorio {
     }
     this.#avisar('aqui')
     this.#canal?.postMessage({ tipo: 'cambio' })
+  }
+
+  /**
+   * Tras ver que lo de esta pestaña ya estaba guardado y que después otra pestaña o ventana guardó lo suyo, vuelve a
+   * leer todo. Si no se puede, lo de esta pestaña sigue guardado: no se dice que no se guardó (sería falso, y con una
+   * importación o una restauración se descartaría la instantánea de antes, la que permite deshacerla). Devuelve
+   * false, y se adopta lo que guardó esta pestaña, como si lo de la otra aún no hubiera llegado: llegará con su aviso,
+   * o al guardar otra cosa (la revisión ya no coincide: se lee todo y no se pisa nada). Solo si la base ya no es la que
+   * se leyó (se borraron los datos), se lanza ese error: lo que se ve puede ser lo único que queda.
+   */
+  async #leidoTrasGuardar(): Promise<boolean> {
+    try {
+      await this.#leerTodo()
+      return true
+    } catch (err) {
+      if (esDatosDesaparecidos(err)) throw err
+      return false
+    }
   }
 
   /**
