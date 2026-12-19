@@ -134,6 +134,39 @@ export async function editarCitaDe(page: Page, slug: string, cita: string): Prom
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
 }
 
+/**
+ * Otra pestaña abre una versión más nueva de la base de datos (y la cancela, para no cambiar nada de verdad):
+ * esta pestaña debe dejar de guardar y pedir «Recargar».
+ */
+export function simularVersionNueva(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolver) => {
+        const peticion = indexedDB.open('glosario-espiritual', 99_990)
+        peticion.onupgradeneeded = () => peticion.transaction?.abort()
+        peticion.onerror = () => resolver()
+        peticion.onsuccess = () => {
+          peticion.result.close()
+          resolver()
+        }
+      }),
+  )
+}
+
+/**
+ * Tras un error por un problema del almacenamiento, el aviso de arriba (el que dice qué hacer, con sus botones)
+ * tiene el foco y se ve, y el mensaje breve del error no lo tapa.
+ */
+export async function avisoIncidenciaALaVista(page: Page): Promise<void> {
+  const aviso = page.locator('.aviso-incidencia')
+  await expect(aviso).toBeFocused()
+  await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeInViewport()
+  const a = (await aviso.boundingBox())!
+  expect(a.y).toBeGreaterThanOrEqual(0)
+  const m = (await page.locator('.avisos .aviso-error').last().boundingBox())!
+  expect(m.y >= a.y + a.height || m.y + m.height <= a.y, 'el mensaje breve tapa el aviso de arriba').toBe(true)
+}
+
 /** Vacía la papelera confirmando el diálogo. */
 export async function vaciarPapelera(page: Page): Promise<void> {
   await page.goto('#/papelera')

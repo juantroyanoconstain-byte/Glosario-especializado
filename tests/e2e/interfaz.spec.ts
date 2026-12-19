@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { crearDocumentada, FICTICIA } from './ayudas'
+import { avisoIncidenciaALaVista, crearDocumentada, FICTICIA, guardar, rellenarDefinicion, simularVersionNueva } from './ayudas'
 
 test.describe('Interfaz en tamaño de teléfono', () => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -14,6 +14,15 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click({ trial: true, timeout: 1000 })
     await page.getByRole('button', { name: 'Guardar como borrador' }).click({ trial: true, timeout: 1000 })
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
+  })
+
+  test('si no se puede guardar (hay que recargar), se ve el aviso de arriba y el mensaje del error no lo tapa', async ({ page }) => {
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito en el teléfono' })
+    await simularVersionNueva(page)
+    // «Guardar» está abajo del todo; el aviso, arriba.
+    await guardar(page)
+    await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
+    await avisoIncidenciaALaVista(page)
   })
 })
 

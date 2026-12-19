@@ -99,26 +99,25 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     if (!i) return
     // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
     const recargar = (clase: string) => h('button', { type: 'button', class: clase, onclick: () => location.reload() }, 'Recargar')
-    vaciarYPoner(
-      zonaIncidencia,
-      i === 'datos-desaparecidos'
-        ? h(
-            'div',
-            { class: 'aviso-fijo aviso-incidencia', role: 'alert' },
-            h('p', null, AVISO_DATOS_DESAPARECIDOS),
-            h(
+    // Puede recibir el foco: si algo falla por esto, el aviso de error lo lleva aquí (ver avisar()).
+    const atributos = { class: 'aviso-fijo aviso-incidencia', role: 'alert', tabindex: '-1', 'data-foco': '' }
+    pintarSinPerderFoco(zonaIncidencia, () =>
+      vaciarYPoner(
+        zonaIncidencia,
+        i === 'datos-desaparecidos'
+          ? h(
               'div',
-              { class: 'acciones' },
-              h('button', { type: 'button', class: 'boton primario', onclick: () => void descargarCopia(repo) }, 'Descargar copia'),
-              recargar('boton'),
-            ),
-          )
-        : h(
-            'div',
-            { class: 'aviso-fijo aviso-incidencia', role: 'alert' },
-            h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA),
-            recargar('boton primario'),
-          ),
+              atributos,
+              h('p', null, AVISO_DATOS_DESAPARECIDOS),
+              h(
+                'div',
+                { class: 'acciones' },
+                h('button', { type: 'button', class: 'boton primario', onclick: () => void descargarCopia(repo) }, 'Descargar copia'),
+                recargar('boton'),
+              ),
+            )
+          : h('div', atributos, h('p', null, i === 'version-nueva' ? MENSAJE_VERSION_NUEVA : MENSAJE_CONEXION_PERDIDA), recargar('boton primario')),
+      ),
     )
   }
   repo.suscribirIncidencias(pintarIncidencia)

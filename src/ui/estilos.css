@@ -960,8 +960,11 @@ input[type='file'] {
   pointer-events: none;
 }
 
-/* En los formularios, los avisos salen arriba para no tapar la barra de «Guardar». */
-body:has(.acciones-formulario) .avisos {
+/*
+ * En los formularios, los avisos salen arriba para no tapar la barra de «Guardar»; salvo si arriba hay un aviso
+ * de que no se puede guardar (hay que recargar): entonces salen abajo, para no tapar ese aviso.
+ */
+body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   top: calc(1rem + env(safe-area-inset-top));
   bottom: auto;
 }

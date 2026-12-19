@@ -26,6 +26,10 @@ export function avisar(texto: string, tipo: TipoAviso = 'info', duracion = tipo 
   // Como máximo dos avisos a la vista: el más antiguo se va.
   while (region.children.length > 2) region.firstElementChild?.remove()
   window.setTimeout(cerrar, duracion)
+  // Si arriba hay un aviso de que no se puede guardar (hay que recargar), el error viene casi seguro de ahí: se
+  // lleva allí el foco, y con él la pantalla, porque ese aviso dice qué hacer y tiene sus botones. Los errores
+  // solo salen tras algo que hace la persona, así que el foco no salta mientras escribe.
+  if (tipo === 'error') document.querySelector<HTMLElement>('.aviso-incidencia')?.focus()
 }
 
 /** Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones). */

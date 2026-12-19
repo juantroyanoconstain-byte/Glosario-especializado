@@ -7,6 +7,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import {
+  avisoIncidenciaALaVista,
   borrarDefinicionDe,
   campo,
   crearDocumentada,
@@ -16,6 +17,7 @@ import {
   guardar,
   importarFusionando,
   rellenarDefinicion,
+  simularVersionNueva,
   sinFecha,
 } from './ayudas'
 
@@ -361,23 +363,12 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
   test('avisa con «Recargar», no guarda nada y lo escrito se recupera al recargar', async ({ page }) => {
     const cita = 'Cita inventada que no debe perderse.'
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito antes de recargar', cita })
-    // Otra pestaña pide una versión más nueva de la base de datos (y la cancela, para no cambiar nada de verdad).
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolver) => {
-          const peticion = indexedDB.open('glosario-espiritual', 99_990)
-          peticion.onupgradeneeded = () => peticion.transaction?.abort()
-          peticion.onerror = () => resolver()
-          peticion.onsuccess = () => {
-            peticion.result.close()
-            resolver()
-          }
-        }),
-    )
+    await simularVersionNueva(page)
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toContainText('La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo escrito en el formulario se conserva.')
     await guardar(page)
     await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
+    await avisoIncidenciaALaVista(page)
     await expect(page).toHaveURL(/#\/nueva$/)
 
     await aviso.getByRole('button', { name: 'Recargar' }).click()
@@ -402,6 +393,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido fuera de esta pestaña')
     await expect(page.locator('.avisos')).toContainText('No se guardó: los datos de este navegador se han borrado o sustituido')
+    await avisoIncidenciaALaVista(page)
     await expect(page).toHaveURL(/#\/nueva$/)
 
     // La copia se hace con lo que la pestaña aún tiene en memoria.
@@ -483,6 +475,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo escrito en el formulario se conserva.')
     await expect(page.locator('.avisos')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await avisoIncidenciaALaVista(page)
     // Lo intentó más de una vez antes de rendirse, y no salió del formulario.
     expect(await intentos(page)).toBeGreaterThan(1)
     await expect(page).toHaveURL(/#\/nueva$/)
