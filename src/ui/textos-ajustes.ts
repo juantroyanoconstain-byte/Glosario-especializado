@@ -48,12 +48,24 @@ export function textoSiFalla(accion: Accion, err: unknown): string {
 }
 
 /**
- * La primera línea de lo que se enseña al elegir una copia para importar, con la fecha y la hora de este dispositivo:
- * «Copia del 19-12-2026 a las 11:00 (versión 1.0.0 de la app).». Si `exportedAt` falta o no es una fecha válida (un
- * archivo editado a mano), «Copia de fecha desconocida…»: la copia no se rechaza por eso.
+ * El momento que marca `texto` si es una fecha y hora en ISO 8601 que existe, como la que escribe `toISOString()`
+ * («2026-12-19T10:00:00.000Z»); si no, NaN. `Date.parse` sola no basta: lee «1» como el 01-01-2001, pasa el 30-02 al
+ * 02-03 y a un día sin hora le pone una.
+ */
+function momentoISO(texto: string): number {
+  const dia = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.exec(texto)?.[1]
+  const msDia = dia === undefined ? NaN : Date.parse(dia)
+  if (Number.isNaN(msDia) || new Date(msDia).toISOString().slice(0, 10) !== dia) return NaN
+  return Date.parse(texto)
+}
+
+/**
+ * La primera línea de lo que se enseña al elegir una copia para importar, con su fecha y su hora en la hora de este
+ * dispositivo: «Copia del 19-12-2026 a las 11:00 (versión 1.0.0 de la app).». Si `exportedAt` falta o no es una fecha y
+ * hora que exista (un archivo editado a mano), «Copia de fecha desconocida…»: la copia no se rechaza por eso.
  */
 export function textoCopiaElegida(exportedAt: string, appVersion: string): string {
-  const ms = Date.parse(exportedAt)
+  const ms = momentoISO(exportedAt)
   const cuando = Number.isNaN(ms) ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
   return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
 }

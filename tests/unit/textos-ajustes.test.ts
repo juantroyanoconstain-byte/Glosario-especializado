@@ -24,6 +24,18 @@ describe('copia elegida para importar: su fecha', () => {
     expect(textoCopiaElegida('', '1.0.0')).toBe('Copia de fecha desconocida (versión 1.0.0 de la app).')
     expect(textoCopiaElegida('', '')).toBe('Copia de fecha desconocida.')
   })
+
+  it('tampoco se inventa una fecha que no está en el archivo: un día que no existe, un número suelto o un día sin hora', () => {
+    // Date.parse sola pasaría el 30-02 al 02-03, leería «1» como el 01-01-2001 y pondría una hora (o hasta otro día).
+    expect(textoCopiaElegida('2026-02-30T10:00:00.000Z', '1.0.0')).toBe('Copia de fecha desconocida (versión 1.0.0 de la app).')
+    expect(textoCopiaElegida('2026-04-31T10:00:00.000Z', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('1', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('December 2026', '')).toBe('Copia de fecha desconocida.')
+    expect(textoCopiaElegida('2026-12-19', '')).toBe('Copia de fecha desconocida.')
+    // En cambio, una fecha y hora en ISO 8601 que existe sí se enseña, aunque no lleve milésimas.
+    const sinMilesimas = new Date(2026, 11, 19, 10, 0).toISOString().replace('.000Z', 'Z')
+    expect(textoCopiaElegida(sinMilesimas, '')).toBe('Copia del 19-12-2026 a las 10:00.')
+  })
 })
 
 describe('informe de una importación: concuerda con los números', () => {
