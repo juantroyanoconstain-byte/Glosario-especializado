@@ -190,4 +190,18 @@ describe('Orden de las definiciones de un término (criterio 2)', () => {
     // Da igual el orden en que lleguen (aquí, al revés de como se crearon).
     expect(etiquetas(ordenarDefiniciones(enMemoria(repo).reverse(), repo))).toEqual(esperado)
   })
+
+  it('«antes de» y «después de» van por su año: antes y después de ese mismo año, en los dos órdenes', async () => {
+    const { repo, etiquetas } = await crear([
+      { etiqueta: 'después de 1000', obra: { precision: 'despues', anio: 1000 } },
+      { etiqueta: '1500', obra: { precision: 'anio', anio: 1500 } },
+      { etiqueta: 'antes de 1000', obra: { precision: 'antes', anio: 1000 } },
+      { etiqueta: '500', obra: { precision: 'anio', anio: 500 } },
+      { etiqueta: '1000', obra: { precision: 'anio', anio: 1000 } },
+    ])
+    // Ni van al final, como las desconocidas, ni al principio de todo: junto al año que se escribió.
+    const esperado = ['500', 'antes de 1000', '1000', 'después de 1000', '1500']
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual([...esperado].reverse())
+  })
 })
