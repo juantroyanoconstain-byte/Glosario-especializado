@@ -16,6 +16,7 @@ import {
   esDatosDesaparecidos,
   MENSAJE_VERSION_NUEVA,
   MENSAJE_YA_GUARDADO,
+  mensajeAlLeer,
   mensajeDeError,
 } from './errores'
 import {
@@ -915,13 +916,14 @@ export class Repositorio {
 
   /**
    * El contenido de una instantánea (o undefined si ya no está). Si no se puede leer, aún no se ha cambiado nada:
-   * no es un error en duda (como perder la conexión al guardar), y no se presenta como tal.
+   * no es un error en duda (como perder la conexión al guardar), y no se presenta como tal. Tampoco se dice «No se
+   * pudo guardar»: solo se estaba leyendo.
    */
   async #contenidoInstantanea(id: string): Promise<unknown> {
     try {
       return await this.#instantaneas.contenido(id)
     } catch (err) {
-      throw new ErrorOperacion(`No se pudo leer la instantánea. ${mensajeDeError(err)}`)
+      throw new ErrorOperacion(mensajeAlLeer('No se pudo leer la instantánea', err))
     }
   }
 

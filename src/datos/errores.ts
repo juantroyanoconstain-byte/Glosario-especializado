@@ -151,3 +151,13 @@ export function mensajeDeError(err: unknown): string {
   const texto = err instanceof Error ? err.message : String(err)
   return `No se pudo guardar: ${texto}`
 }
+
+/**
+ * Lo que se dice si falla al leer algo (`que`: «No se pudo leer la instantánea»…). Si es un error que mensajeDeError
+ * explica (falta de espacio, conexión perdida o uno ya traducido), con esa explicación; si no, con su detalle, sin
+ * «No se pudo guardar»: no se estaba guardando nada.
+ */
+export function mensajeAlLeer(que: string, err: unknown): string {
+  if (err instanceof ErrorOperacion || esFaltaDeEspacio(err) || esConexionPerdida(err)) return `${que}. ${mensajeDeError(err)}`
+  return `${que}: ${err instanceof Error ? err.message : String(err)}`
+}

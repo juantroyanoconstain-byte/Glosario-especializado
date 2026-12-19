@@ -146,6 +146,22 @@ describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito�
     expect(nombres(await recargar(repo, nombre))).toEqual(['término tres ficticio'])
   })
 
+  it('si la instantánea no se puede leer por otro motivo (no la conexión), se dice con su detalle, sin «No se pudo guardar» (solo se leía)', async () => {
+    const nombre = nombreNuevo('si-falla-leer-instantanea-otro')
+    const { repo, masAntigua } = await tresImportaciones(nombre)
+    // Un error al leer que no es de falta de espacio ni de conexión: p. ej., el que da Dexie si no puede abrir la base.
+    vi.spyOn(AlmacenInstantaneas.prototype, 'contenido').mockRejectedValue(
+      Object.assign(new Error('fallo ficticio al abrir la base de instantáneas'), { name: 'OpenFailedError' }),
+    )
+    expect(textoSiFalla('deshacer', await errorDe(repo.deshacerUltimaImportacion()))).toBe(
+      'No se deshizo nada. No se pudo leer la instantánea: fallo ficticio al abrir la base de instantáneas',
+    )
+    expect(textoSiFalla('restaurar', await errorDe(repo.restaurarInstantanea(masAntigua.id)))).toBe(
+      'No se restauró nada. No se pudo leer la instantánea: fallo ficticio al abrir la base de instantáneas',
+    )
+    expect(nombres(await recargar(repo, nombre))).toEqual(['término tres ficticio'])
+  })
+
   it('si otra pestaña actualizó la app o guardó antes, no se hizo nada', () => {
     expect(textoSiFalla('importar', new ErrorConexion(MENSAJE_VERSION_NUEVA))).toBe(
       'No se importó nada. La app se actualizó en otra pestaña o ventana. Recarga esta para seguir.',
