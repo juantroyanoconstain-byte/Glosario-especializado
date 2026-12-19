@@ -24,6 +24,7 @@ import {
   mensajeEnAjustes,
   textoAyudaUnion,
   textoCompletados,
+  textoCopiaElegida,
   textoDesdocumentadas,
   textoRecibe,
   textoSiFalla,
@@ -38,11 +39,10 @@ const TAMANO_MAXIMO = 50 * 1024 * 1024
 function resumenCopia(c: Copia): HTMLElement {
   const vivosDe = (t: (typeof TABLAS)[number]) => c.datos[t].filter((r) => r.borradoEn === null).length
   const papelera = TABLAS.reduce((n, t) => n + c.datos[t].filter((r) => r.borradoEn !== null).length, 0)
-  const fecha = c.exportedAt ? fechaHora(Date.parse(c.exportedAt)) : 'fecha desconocida'
   return h(
     'div',
     { class: 'resumen-copia' },
-    h('p', null, `Copia del ${fecha}${c.appVersion ? ` (versión ${c.appVersion} de la app)` : ''}.`),
+    h('p', null, textoCopiaElegida(c.exportedAt, c.appVersion)),
     h(
       'ul',
       null,

@@ -32,7 +32,7 @@ Lo que sigue es el detalle técnico, para quien mantenga la app. Entre «» van 
 |---|---|---|---|
 | `formato` | texto | sí | Siempre `"glosario-espiritual"` (`FORMATO`). |
 | `schemaVersion` | número entero ≥ 1 | sí | Versión del formato. Hoy, `1` (`VERSION_ESQUEMA`). |
-| `exportedAt` | texto | no | Momento de la copia, en ISO 8601 y hora UTC (`toISOString()`), p. ej. `"2026-12-19T10:00:00.000Z"`. La app no lo comprueba: solo lo enseña al importar (`Copia del …`, con la fecha y la hora; si falta, «fecha desconocida»). |
+| `exportedAt` | texto | no | Momento de la copia, en ISO 8601 y hora UTC (`toISOString()`), p. ej. `"2026-12-19T10:00:00.000Z"`. La app no lo comprueba (una copia no se rechaza por él): solo lo enseña al importar. Si es una fecha válida, con la fecha y la hora de este dispositivo: `Copia del DD-MM-AAAA a las HH:MM (versión … de la app).` Si falta o no lo es: `Copia de fecha desconocida (versión … de la app).` Si falta `appVersion`, va sin el paréntesis (`textoCopiaElegida` en `src/ui/textos-ajustes.ts`). |
 | `appVersion` | texto | no | Versión de la app que hizo la copia: la de `package.json`, la misma que se ve en Ajustes (con esta versión, `Glosario espiritual, versión 1.0.0.`). Solo se enseña; no decide nada. |
 | `recuentos` | objeto | sí | Cuántos elementos lleva cada lista de `datos`, contando los de la papelera: `terminos`, `autores`, `obras`, `ediciones`, `definiciones` y `marcas` (números). Tienen que coincidir exactamente con las listas. |
 | `listas` | objeto o `null` | no | Las listas editables de tipos: `{ "tiposAutor": [textos], "tiposDocumento": [textos] }`, o `null` si se usan las de serie (`LISTAS_POR_DEFECTO` en `src/dominio/tipos.ts`). |

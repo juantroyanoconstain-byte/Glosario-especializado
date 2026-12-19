@@ -162,6 +162,24 @@ test.describe('Criterio 7 (parte): copias', () => {
     expect(sinFecha(despues)).toEqual(sinFecha(antes))
   })
 
+  test('una copia sin fecha, o con una fecha que no lo es (editada a mano), dice «Copia de fecha desconocida» y se puede importar', async ({ page }) => {
+    const copia = JSON.parse(copiaConTerminos(['término con la fecha de la copia estropeada ficticio'])) as Record<string, unknown>
+    const fecha = page.locator('.resumen-copia > p')
+    // Tal como la hace la app: con la fecha y la hora.
+    await elegirCopia(page, JSON.stringify(copia))
+    await expect(fecha).toHaveText(/^Copia del \d{2}-\d{2}-\d{4} a las \d{2}:\d{2} \(versión pruebas de la app\)\.$/)
+    // Sin fecha ni versión.
+    await elegirCopia(page, JSON.stringify({ ...copia, exportedAt: undefined, appVersion: undefined }))
+    await expect(fecha).toHaveText('Copia de fecha desconocida.')
+    // Con algo que no es una fecha: no se rechaza por eso.
+    await elegirCopia(page, JSON.stringify({ ...copia, exportedAt: 'no es una fecha' }))
+    await expect(fecha).toHaveText('Copia de fecha desconocida (versión pruebas de la app).')
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    await expect(page.locator('.informe')).toContainText('Fusión terminada')
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a')).toHaveText(['término con la fecha de la copia estropeada ficticio'])
+  })
+
   test('«Fusionar» pulsado dos veces seguidas importa una vez: mientras dura dice «Importando…» y no deja pulsar nada', async ({ page }) => {
     await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
     await retenerBase(page)

@@ -5,7 +5,7 @@
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
 import type { InformeImportacion } from '../datos/repositorio'
 import type { InformeUnion, TablaUnible } from '../datos/unir'
-import { mensajeDe, plural } from './texto'
+import { fechaHora, mensajeDe, plural } from './texto'
 
 export type Accion = 'importar' | 'deshacer' | 'restaurar' | 'unir'
 
@@ -45,6 +45,17 @@ export function textoSiFalla(accion: Accion, err: unknown): string {
   if (err instanceof ErrorConexion && mensaje !== MENSAJE_VERSION_NUEVA) return NO_SE_SABE[accion]
   if (esCambioAjeno(err) && mensaje === MENSAJE_YA_GUARDADO) return mensaje
   return `${NADA[accion]} ${mensajeEnAjustes(err)}`
+}
+
+/**
+ * La primera línea de lo que se enseña al elegir una copia para importar, con la fecha y la hora de este dispositivo:
+ * «Copia del 19-12-2026 a las 11:00 (versión 1.0.0 de la app).». Si `exportedAt` falta o no es una fecha válida (un
+ * archivo editado a mano), «Copia de fecha desconocida…»: la copia no se rechaza por eso.
+ */
+export function textoCopiaElegida(exportedAt: string, appVersion: string): string {
+  const ms = Date.parse(exportedAt)
+  const cuando = Number.isNaN(ms) ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
+  return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
 }
 
 const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
