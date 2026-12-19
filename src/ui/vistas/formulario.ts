@@ -26,6 +26,7 @@ import {
 } from '../../datos/operaciones'
 import type { Reloj } from '../../datos/reloj'
 import { avisar, confirmar } from '../avisos'
+import { avisoRecuperado, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
 import {
   campoFecha,
   campoTexto,
@@ -156,39 +157,11 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
   }
 }
 
-const PREFIJO_BORRADOR = 'glosario-espiritual:formulario:'
-
-function leerBorradorLocal(claveB: string): EstadoFormulario | null {
-  try {
-    const t = localStorage.getItem(PREFIJO_BORRADOR + claveB)
-    if (!t) return null
-    const o = JSON.parse(t) as Partial<EstadoFormulario>
-    if (o.v !== 1) return null
-    return { ...formularioVacio(), ...o } as EstadoFormulario
-  } catch {
-    return null
-  }
-}
-
-function guardarBorradorLocal(claveB: string, s: EstadoFormulario): void {
-  try {
-    localStorage.setItem(PREFIJO_BORRADOR + claveB, JSON.stringify(s))
-  } catch {
-    // Sin espacio o sin almacenamiento: el formulario sigue funcionando.
-  }
-}
-
-function borrarBorradorLocal(claveB: string): void {
-  try {
-    localStorage.removeItem(PREFIJO_BORRADOR + claveB)
-  } catch {
-    // nada
-  }
-}
-
-/** ¿Hay algo escrito en el formulario guardado para esta clave? */
-export function hayBorradorLocal(claveB: string): boolean {
-  return leerBorradorLocal(claveB) !== null
+/** El borrador local de este formulario (ver borrador-local.ts), si lo hay y tiene la forma esperada. */
+function leerBorradorFormulario(claveB: string): EstadoFormulario | null {
+  const o = leerBorradorLocal(claveB)
+  if (typeof o !== 'object' || o === null || (o as Partial<EstadoFormulario>).v !== 1) return null
+  return { ...formularioVacio(), ...(o as Partial<EstadoFormulario>) } as EstadoFormulario
 }
 
 // ---------------------------------------------------------------------------
@@ -366,29 +339,13 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
   if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
-  const recuperado = leerBorradorLocal(claveBorrador)
+  const recuperado = leerBorradorFormulario(claveBorrador)
   const s: EstadoFormulario = recuperado ?? inicial
-  let modificado = recuperado !== null
+  // Lo escrito se anota en este dispositivo mientras se edita (ver borrador-local.ts).
+  const borrador = llevarBorradorLocal(claveBorrador, () => s, recuperado !== null)
+  const cambio = () => borrador.cambio()
 
   const campos = new Map<string, Campo>()
-  let temporizador = 0
-  const cambio = () => {
-    modificado = true
-    window.clearTimeout(temporizador)
-    temporizador = window.setTimeout(() => guardarBorradorLocal(claveBorrador, s), 300)
-  }
-  // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar),
-  // lo escrito se guarda en el acto, sin esperar.
-  const guardarYa = () => {
-    if (!modificado) return
-    window.clearTimeout(temporizador)
-    guardarBorradorLocal(claveBorrador, s)
-  }
-  const alOcultar = () => {
-    if (document.visibilityState === 'hidden') guardarYa()
-  }
-  window.addEventListener('pagehide', guardarYa)
-  document.addEventListener('visibilitychange', alOcultar)
 
   const listas = repo.listas
   const idListaTerminos = idUnico('lista-terminos')
@@ -881,26 +838,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     )
 
   const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
-  const avisoRecuperado = recuperado
-    ? h(
-        'div',
-        { class: 'nota' },
-        h('p', null, 'Se recuperó lo que estabas escribiendo la última vez.'),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'boton',
-            onclick: async () => {
-              const ok = await confirmar({ titulo: '¿Descartar lo recuperado?', texto: 'Se volverá a la versión guardada.', aceptar: 'Descartar', peligro: true })
-              if (!ok) return
-              borrarBorradorLocal(claveBorrador)
-              window.dispatchEvent(new HashChangeEvent('hashchange'))
-            },
-          },
-          'Descartar lo recuperado',
-        ),
-      )
+  const aviso = recuperado
+    ? avisoRecuperado(borrador, existente ? 'Se volverá a la versión guardada.' : 'Se borrará lo recuperado y el formulario volverá a empezar.')
     : ''
 
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
@@ -1054,12 +993,10 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     guardando = true
     botonGuardar.disabled = true
     botonBorrador.disabled = true
-    window.clearTimeout(temporizador)
-    guardarBorradorLocal(claveBorrador, s)
+    borrador.anotarYa()
     try {
-      const def = await repo.modificar((borrador, reloj) => aplicarFormulario(borrador, reloj, s, idDefinicion, modo))
-      borrarBorradorLocal(claveBorrador)
-      modificado = false
+      const def = await repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, idDefinicion, modo))
+      borrador.borrar()
       const termino = repo.estado.terminos.get(def.terminoId)
       const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
       if (documentada && termino) {
@@ -1088,7 +1025,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     void enviar('borrador')
   })
   const cancelar = async () => {
-    if (modificado) {
+    if (borrador.modificado()) {
       const ok = await confirmar({
         titulo: '¿Descartar lo escrito?',
         texto: 'Se perderá lo que no hayas guardado.',
@@ -1098,9 +1035,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       })
       if (!ok) return
     }
-    window.clearTimeout(temporizador)
-    borrarBorradorLocal(claveBorrador)
-    modificado = false
+    borrador.borrar()
     if (history.length > 1) history.back()
     else ir({ vista: 'inicio' })
   }
@@ -1111,21 +1046,16 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   return {
     titulo,
     esFormulario: true,
-    tieneCambios: () => modificado,
+    tieneCambios: () => borrador.modificado(),
     el: h(
       'section',
       { class: 'vista-formulario' },
       h('h1', { tabindex: '-1' }, titulo),
-      avisoRecuperado,
+      aviso,
       h('p', { class: 'ayuda' }, 'Para que salga en la ficha necesita: término, obra con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.'),
       form,
     ),
-    destruir: () => {
-      window.removeEventListener('pagehide', guardarYa)
-      document.removeEventListener('visibilitychange', alOcultar)
-      window.clearTimeout(temporizador)
-      if (modificado) guardarBorradorLocal(claveBorrador, s)
-    },
+    destruir: () => borrador.destruir(),
   }
 }
 
