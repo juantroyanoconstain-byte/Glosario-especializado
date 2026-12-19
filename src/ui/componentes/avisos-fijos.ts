@@ -94,9 +94,12 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     zonaInstalar,
   )
 
-  // --- Problemas con el almacenamiento: hay que recargar ---
+  // --- Problemas con el almacenamiento: hay que recargar (si se arreglan solos, el aviso se quita) ---
   const pintarIncidencia = (i: Incidencia | null) => {
-    if (!i) return
+    if (!i) {
+      vaciarSinPerderFoco(zonaIncidencia)
+      return
+    }
     // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
     const recargar = (clase: string) => h('button', { type: 'button', class: clase, onclick: () => location.reload() }, 'Recargar')
     // Puede recibir el foco: si algo falla por esto, el aviso de error lo lleva aquí (ver avisar()).

@@ -175,7 +175,7 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
   it('corte de conexión y, mientras, otra pestaña la actualiza: el reintento no escribe en la estructura nueva', async () => {
     const nombre = nombreNuevo('reintento-v2')
     const repo = await abrir(nombre)
-    const incidencias: Incidencia[] = []
+    const incidencias: (Incidencia | null)[] = []
     repo.suscribirIncidencias((i) => incidencias.push(i))
     const bd = conexion(nombre)
     const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
@@ -232,6 +232,27 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
     const terminos = (await comprobar.table('terminos').toArray()) as Record<string, unknown>[]
     comprobar.close()
     expect(terminos.map((t) => [t['nombre'], t['migradoEnPrueba']])).toEqual([['término ficticio', true]])
+  })
+
+  it('si otra pestaña actualiza la app justo cuando termina de guardarse algo aquí, el aviso de versión nueva se queda', async () => {
+    const nombre = nombreNuevo('version-al-terminar')
+    const repo = await abrir(nombre)
+    const bd = conexion(nombre)
+    const original = bd.transaction.bind(bd) as (...a: unknown[]) => Promise<unknown>
+    let nueva: Dexie | undefined
+    vi.spyOn(bd, 'transaction').mockImplementationOnce(((...args: unknown[]) =>
+      original(...args).then(async (r) => {
+        // Ya guardado, y antes de que se entere quien lo pidió, otra pestaña abre una versión más nueva.
+        const avisada = new Promise<void>((ok) => bd.on('versionchange', () => ok()))
+        nueva = crearBaseDatos(nombre, CON_V2)
+        void nueva.open()
+        await avisada
+        return r
+      })) as never)
+    await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
+    abiertos.push({ cerrar: () => nueva?.close() })
+    expect(repo.incidencia).toBe('version-nueva')
+    await expect(repo.guardar('terminos', null, { nombre: 'otro término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_VERSION_NUEVA)
   })
 
   it('restaurar, deshacer o importar en una pestaña desfasada no toca las instantáneas', async () => {

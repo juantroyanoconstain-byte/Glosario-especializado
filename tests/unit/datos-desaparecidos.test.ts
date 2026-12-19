@@ -14,6 +14,8 @@ import {
   cierreForzado,
   conDatos,
   copiaDeOtro,
+  corte,
+  escriturasFallan,
   limpiarTrasPrueba,
   nombreNuevo,
   nombres,
@@ -27,7 +29,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     const nombre = nombreNuevo('borrada')
     const repo = await abrir(nombre)
     await conDatos(repo, 'término que solo queda en memoria')
-    const incidencias: Incidencia[] = []
+    const incidencias: (Incidencia | null)[] = []
     repo.suscribirIncidencias((i) => incidencias.push(i))
     // «Borrar datos del sitio» con la app abierta: cierre forzado de la conexión y la base desaparece.
     cierreForzado(nombre)
@@ -85,6 +87,20 @@ describe('el navegador borra los datos con la app abierta', () => {
     expect(repo.incidencia).toBe('datos-desaparecidos')
     expect(repo.exportar().datos.terminos).toHaveLength(1)
     await expect(repo.guardar('terminos', null, { nombre: 'otro', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+  })
+
+  it('si antes se perdió la conexión, que luego desaparezcan los datos se avisa igual (con «Descargar copia»)', async () => {
+    const nombre = nombreNuevo('conexion-y-borrado')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término que solo queda en memoria')
+    escriturasFallan(nombre, corte)
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(/Recargar/)
+    expect(repo.incidencia).toBe('conexion-perdida')
+    vi.restoreAllMocks()
+    await borrarBase(nombre)
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
   })
 
   it('al abrir, una base sin identificador recibe uno (también las guardadas por versiones anteriores de la app)', async () => {

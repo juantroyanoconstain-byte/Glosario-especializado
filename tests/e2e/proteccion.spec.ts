@@ -488,4 +488,18 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page).toHaveURL(/#\/termino\//)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
   })
+
+  test('si la conexión vuelve sola, al guardar bien se quita el aviso', async ({ page }) => {
+    const cita = 'Cita inventada guardada cuando volvió la conexión.'
+    await prepararCorte(page)
+    await rellenarDefinicion(page, { ...FICTICIA, termino: 'guardado cuando volvió la conexión', cita })
+    await cortarConexion(page, 1000)
+    await guardar(page)
+    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await cortarConexion(page, 0)
+    await guardar(page)
+    await expect(page).toHaveURL(/#\/termino\//)
+    await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
+    await expect(page.locator('.aviso-incidencia')).toHaveCount(0)
+  })
 })

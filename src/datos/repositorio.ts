@@ -221,7 +221,7 @@ export class Repositorio {
   #ajustes = new Map<string, unknown>()
   #reloj: Reloj = crearReloj()
   #oyentes = new Set<(origen: Origen) => void>()
-  #oyentesIncidencias = new Set<(i: Incidencia) => void>()
+  #oyentesIncidencias = new Set<(i: Incidencia | null) => void>()
   #incidencia: Incidencia | null = null
   #canal: BroadcastChannel | null = null
   #cola: Promise<unknown> = Promise.resolve()
@@ -319,7 +319,8 @@ export class Repositorio {
     return () => this.#oyentes.delete(fn)
   }
 
-  suscribirIncidencias(fn: (i: Incidencia) => void): () => void {
+  /** `fn` recibe cada incidencia nueva, o null si la que había se arregló sola (ver #conexionRecuperada). */
+  suscribirIncidencias(fn: (i: Incidencia | null) => void): () => void {
     this.#oyentesIncidencias.add(fn)
     return () => this.#oyentesIncidencias.delete(fn)
   }
@@ -339,6 +340,17 @@ export class Repositorio {
   #marcarIncidencia(i: Incidencia): void {
     if (this.#incidencia !== null && GRAVEDAD[this.#incidencia] >= GRAVEDAD[i]) return
     this.#incidencia = i
+    this.#avisarIncidencia(i)
+  }
+
+  /** Si se había perdido la conexión y una lectura o escritura vuelve a salir bien, ya no hace falta recargar. */
+  #conexionRecuperada(): void {
+    if (this.#incidencia !== 'conexion-perdida') return
+    this.#incidencia = null
+    this.#avisarIncidencia(null)
+  }
+
+  #avisarIncidencia(i: Incidencia | null): void {
     for (const fn of this.#oyentesIncidencias) {
       try {
         fn(i)
@@ -358,11 +370,13 @@ export class Repositorio {
    * Hace una operación con la base de datos. Si la conexión se perdió (iPhone y iPad la cortan a veces al
    * volver del segundo plano), la vuelve a abrir y lo reintenta. Si no se recupera, avisa para recargar.
    */
-  #conReintentos<T>(op: () => Promise<T>): Promise<T> {
-    return conReintentos(this.#bd, op, {
+  async #conReintentos<T>(op: () => Promise<T>): Promise<T> {
+    const resultado = await conReintentos(this.#bd, op, {
       comprobar: () => this.#comprobarVigente(),
       alAgotar: () => this.#marcarIncidencia('conexion-perdida'),
     })
+    this.#conexionRecuperada()
+    return resultado
   }
 
   /**

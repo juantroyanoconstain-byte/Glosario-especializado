@@ -126,11 +126,11 @@ describe('reconexión y versión nueva en otra pestaña', () => {
     abiertos = []
   })
 
-  async function abrir(nombre: string): Promise<{ repo: Repositorio; bd: Dexie; incidencias: Incidencia[] }> {
+  async function abrir(nombre: string): Promise<{ repo: Repositorio; bd: Dexie; incidencias: (Incidencia | null)[] }> {
     const repo = await Repositorio.abrir(nombre)
     abiertos.push(repo)
     const bd = (Dexie as unknown as { connections: Dexie[] }).connections.find((d) => d.name === nombre)!
-    const incidencias: Incidencia[] = []
+    const incidencias: (Incidencia | null)[] = []
     repo.suscribirIncidencias((i) => incidencias.push(i))
     return { repo, bd, incidencias }
   }
@@ -164,6 +164,26 @@ describe('reconexión y versión nueva en otra pestaña', () => {
     expect(repo.estado.terminos.size).toBe(0)
     expect(incidencias).toEqual(['conexion-perdida'])
     expect(repo.incidencia).toBe('conexion-perdida')
+  })
+
+  it('si después la conexión vuelve sola, el aviso se quita en cuanto se guarda o se lee bien', async () => {
+    const { repo, bd, incidencias } = await abrir(`corte-y-vuelve-${Date.now()}`)
+    const cortar = () => vi.spyOn(bd, 'transaction').mockImplementation((() => Promise.reject(corte())) as unknown as typeof bd.transaction)
+    cortar()
+    await expect(repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_CONEXION_PERDIDA)
+    expect(repo.incidencia).toBe('conexion-perdida')
+    vi.restoreAllMocks()
+    await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
+    expect(repo.incidencia).toBeNull()
+    expect(incidencias).toEqual(['conexion-perdida', null])
+
+    cortar()
+    await expect(repo.recargar()).rejects.toThrow(MENSAJE_CONEXION_PERDIDA)
+    expect(repo.incidencia).toBe('conexion-perdida')
+    vi.restoreAllMocks()
+    await repo.recargar()
+    expect(repo.incidencia).toBeNull()
+    expect(incidencias).toEqual(['conexion-perdida', null, 'conexion-perdida', null])
   })
 
   it('otros errores no se reintentan', async () => {
