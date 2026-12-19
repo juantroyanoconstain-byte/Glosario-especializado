@@ -15,6 +15,7 @@ import {
   esCambioAjeno,
   esDatosDesaparecidos,
   MENSAJE_VERSION_NUEVA,
+  MENSAJE_YA_GUARDADO,
   mensajeDeError,
 } from './errores'
 import {
@@ -62,10 +63,11 @@ export const AJUSTE = {
    */
   revision: 'revision',
   /**
-   * Identificador de la última operación guardada. Si la conexión se corta justo después de guardar, al
-   * reintentar se reconoce que esa misma operación ya se guardó (y no se toma por un cambio de otra pestaña).
+   * Identificadores de las últimas operaciones guardadas. Si la conexión se corta justo después de guardar, al
+   * reintentar se reconoce que esa misma operación ya se guardó, aunque otra pestaña haya guardado después: no se
+   * repite ni se toma por un cambio de otra pestaña.
    */
-  operacion: 'operacion',
+  operaciones: 'operaciones',
   /**
    * Identificador de esta base de datos, que no cambia nunca. Si el navegador la borra con la app abierta (y se
    * crea otra vacía), la pestaña lo nota y no sustituye lo que tiene en memoria por la base vacía.
@@ -80,6 +82,14 @@ export const AJUSTE = {
 
 /** Cuántas instantáneas «hechas» se recuerdan (de sobra: se ponen en orden tras cada operación y al abrir). */
 const MAXIMO_HECHAS = 10
+
+/** Cuántas operaciones guardadas se recuerdan (ver AJUSTE.operaciones). */
+const MAXIMO_OPERACIONES = 20
+
+/** Los textos de una lista guardada en los ajustes (o ninguno, si no es una lista). */
+function textosDe(x: unknown): string[] {
+  return Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []
+}
 
 export type Origen = 'aqui' | 'otra-pestana'
 
@@ -199,6 +209,12 @@ export class Repositorio {
   #canal: BroadcastChannel | null = null
   #cola: Promise<unknown> = Promise.resolve()
   #version = 0
+  /**
+   * Operaciones que no se sabe si se guardaron (se perdió la conexión y no volvió reintentando). Si al guardar
+   * otra cosa resulta que la base cambió, y es porque una de estas sí se guardó, se dice eso (y no que otra
+   * pestaña cambió los datos).
+   */
+  #operacionesEnDuda: string[] = []
 
   private constructor(bd: BaseDatos, instantaneas: AlmacenInstantaneas) {
     this.#bd = bd
@@ -359,6 +375,8 @@ export class Repositorio {
     this.#estado = estadoDesdeDatos({ terminos, autores, obras, ediciones, definiciones, marcas })
     this.#ajustes = leidos
     this.#version++
+    // Lo que se ve ya es lo que hay en la base: ya no hay dudas sobre lo que se guardó.
+    this.#operacionesEnDuda = []
   }
 
   /**
@@ -443,6 +461,8 @@ export class Repositorio {
    * vuelve a leer los datos, para que se vean al día, y lanza ErrorCambioAjeno.
    * Si la base ya no es la que leyó esta pestaña (el navegador la borró), no guarda nada ni la vuelve a leer:
    * lo que hay en memoria puede ser lo único que queda (ErrorDatosDesaparecidos).
+   * Si al reintentar resulta que un intento anterior sí se guardó (la conexión se cortó justo después), ya está:
+   * no se repite, aunque después haya guardado otra pestaña (entonces se lee todo, con lo suyo).
    */
   async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = this.#marcaDeCambio()): Promise<void> {
     const cambios = diferencias(this.#estado, nuevo)
@@ -451,8 +471,9 @@ export class Repositorio {
     // Las listas de tipos (de autor y de documento) también van en la copia: cambiarlas cuenta como cambio.
     const cambianListas = AJUSTE.listas in ajustes && !igual(ajustes[AJUSTE.listas] ?? null, this.listasPersonalizadas)
     const leida = this.#revision()
+    // El mismo identificador en cada intento (ver AJUSTE.operaciones).
     const operacion = crypto.randomUUID()
-    const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1, [AJUSTE.operacion]: operacion }
+    const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1 }
     if (!this.#ajustes.has(AJUSTE.idBase) && todosAjustes[AJUSTE.idBase] === undefined) todosAjustes[AJUSTE.idBase] = crypto.randomUUID()
     if (hayDatos || cambianListas) {
       todosAjustes[AJUSTE.ultimoCambio] = ahora
@@ -471,16 +492,16 @@ export class Repositorio {
       if (lista) lista.push(q.id)
       else quitar.set(q.tabla, [q.id])
     }
+    let resultado: 'guardado' | 'ya-estaba' | 'ya-estaba-y-otros'
     try {
-      await this.#conReintentos(() =>
+      resultado = await this.#conReintentos(() =>
         bd.transaction('rw', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], async () => {
           const enLaBase = (await bd.ajustes.get(AJUSTE.revision))?.valor ?? 0
           if (this.#esOtraBase((await bd.ajustes.get(AJUSTE.idBase))?.valor, enLaBase)) throw new ErrorDatosDesaparecidos()
-          if (enLaBase !== leida) {
-            // Un intento anterior de esta misma operación sí se guardó (la conexión se cortó justo después): ya está.
-            if (enLaBase === leida + 1 && (await bd.ajustes.get(AJUSTE.operacion))?.valor === operacion) return
-            throw new ErrorCambioAjeno()
-          }
+          const guardadas = textosDe((await bd.ajustes.get(AJUSTE.operaciones))?.valor)
+          // Un intento anterior de esta misma operación sí se guardó (la conexión se cortó justo después): ya está.
+          if (guardadas.includes(operacion)) return enLaBase === leida + 1 ? 'ya-estaba' : 'ya-estaba-y-otros'
+          if (enLaBase !== leida) throw new ErrorCambioAjeno()
           for (const tabla of TABLAS) {
             const t = bd[tabla] as unknown as { bulkPut(x: Registro[]): Promise<unknown>; bulkDelete(x: Id[]): Promise<unknown> }
             const q = quitar.get(tabla)
@@ -494,9 +515,13 @@ export class Repositorio {
             if (v === null || v === undefined) await bd.ajustes.delete(k)
             else await bd.ajustes.put({ clave: k, valor: v })
           }
+          await bd.ajustes.put({ clave: AJUSTE.operaciones, valor: [...guardadas, operacion].slice(-MAXIMO_OPERACIONES) })
+          return 'guardado'
         }),
       )
     } catch (err) {
+      // No se sabe si se guardó: si se guardó, se notará al guardar otra cosa (ver #rechazarPorCambioAjeno).
+      if (err instanceof ErrorConexion) this.#operacionesEnDuda = [...this.#operacionesEnDuda, operacion].slice(-MAXIMO_OPERACIONES)
       if (esDatosDesaparecidos(err)) {
         this.#marcarIncidencia('datos-desaparecidos')
         throw new ErrorDatosDesaparecidos()
@@ -505,25 +530,41 @@ export class Repositorio {
       if (err instanceof ErrorOperacion) throw err
       throw new ErrorOperacion(mensajeDeError(err))
     }
-    this.#estado = nuevo
-    for (const [k, v] of Object.entries(todosAjustes)) {
-      if (v === null || v === undefined) this.#ajustes.delete(k)
-      else this.#ajustes.set(k, v)
+    if (resultado === 'ya-estaba-y-otros') {
+      // Lo de esta pestaña ya estaba guardado y después otra guardó lo suyo: se lee todo, con lo de las dos.
+      try {
+        await this.#leerTodo()
+      } catch (err) {
+        throw err instanceof ErrorOperacion ? err : new ErrorOperacion(mensajeDeError(err))
+      }
+    } else {
+      this.#estado = nuevo
+      for (const [k, v] of Object.entries(todosAjustes)) {
+        if (v === null || v === undefined) this.#ajustes.delete(k)
+        else this.#ajustes.set(k, v)
+      }
+      this.#version++
     }
-    this.#version++
     this.#avisar('aqui')
     this.#canal?.postMessage({ tipo: 'cambio' })
   }
 
-  /** Otra pestaña o ventana guardó antes que esta: se leen sus datos (para no pisarlos) y se explica que no se guardó. */
+  /**
+   * Otra pestaña o ventana guardó antes que esta: se leen sus datos (para no pisarlos) y se explica que no se
+   * guardó. Si lo que cambió la base fue algo de esta pestaña que parecía perdido (se perdió la conexión justo
+   * después de guardarlo), se dice eso: no hay otra pestaña.
+   */
   async #rechazarPorCambioAjeno(): Promise<never> {
+    const enDuda = this.#operacionesEnDuda
     try {
       await this.#leerTodo()
     } catch (err) {
       throw err instanceof ErrorOperacion ? err : new ErrorOperacion(mensajeDeError(err))
     }
-    this.#avisar('otra-pestana')
-    throw new ErrorCambioAjeno()
+    const guardadas = textosDe(this.#ajustes.get(AJUSTE.operaciones))
+    const loAnterior = enDuda.some((id) => guardadas.includes(id))
+    this.#avisar(loAnterior ? 'aqui' : 'otra-pestana')
+    throw new ErrorCambioAjeno(loAnterior ? MENSAJE_YA_GUARDADO : undefined)
   }
 
   /**
@@ -664,7 +705,7 @@ export class Repositorio {
    * Guarda `nuevo` después de haber guardado `instantanea` (la de los datos de antes, pendiente). En la misma
    * transacción la anota como hecha; si sale bien, pone en orden las instantáneas (quedan las 3 últimas).
    * Si no se pudo guardar, los datos siguen como estaban y esa instantánea sobra: se quita. Se deja (pendiente,
-   * sin contar ni verse) si no se sabe si se guardó (se perdió la conexión): al abrir la app se mira si consta.
+   * sin contar ni verse) si no se sabe si se guardó (se perdió la conexión): al poner orden se mira si consta.
    */
   async #confirmarTrasInstantanea(instantanea: Instantanea, nuevo: Estado, ajustes: Record<string, unknown>, ahora?: number): Promise<void> {
     try {
@@ -678,9 +719,14 @@ export class Repositorio {
     try {
       await this.#confirmar(nuevo, { ...ajustes, [AJUSTE.instantaneasHechas]: hechas }, ahora)
     } catch (err) {
-      const dudoso = err instanceof ErrorConexion || (err instanceof ErrorCambioAjeno && estadosIguales(this.#estado, nuevo))
-      if (!dudoso) await this.#instantaneas.descartar(instantanea.id).catch(() => undefined)
-      throw err
+      // Tras un conflicto con otra pestaña ya se releyó la base: si la instantánea consta como hecha, la operación
+      // se hizo (y se da por buena). Si no consta, no se hizo y la instantánea sobra. Si se perdió la conexión, no
+      // se sabe: se deja pendiente (sin contar ni verse) hasta que se sepa (ver podar).
+      const hecha = esCambioAjeno(err) && this.#hechas().includes(instantanea.id)
+      if (!hecha) {
+        if (!(err instanceof ErrorConexion)) await this.#instantaneas.descartar(instantanea.id).catch(() => undefined)
+        throw err
+      }
     }
     await this.#instantaneas.podar(this.#hechas()).catch(() => undefined)
   }

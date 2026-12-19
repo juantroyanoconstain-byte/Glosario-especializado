@@ -92,6 +92,25 @@ export function cortarTrasGuardar(bd: Dexie, cortes: number) {
     })) as never)
 }
 
+/**
+ * La primera escritura ('rw') de esa conexión se guarda de verdad, pero «se corta la conexión» justo después
+ * (como en iPhone al volver del segundo plano). Antes del reintento pasa `mientras` (p. ej., en otra pestaña).
+ * Los reintentos van normales.
+ */
+export function cortarTrasGuardarYMientras(bd: Dexie, mientras: () => Promise<unknown>) {
+  const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+  let armado = true
+  return vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) => {
+    const p = original(...args)
+    if (!armado || args[0] !== 'rw') return p
+    armado = false
+    return Promise.resolve(p).then(async () => {
+      await mientras()
+      throw corte()
+    })
+  }) as never)
+}
+
 /** Tres importaciones con «Reemplazar»: la instantánea más antigua es la única con los datos del principio. */
 export async function tresImportaciones(nombre: string) {
   const repo = await abrir(nombre)

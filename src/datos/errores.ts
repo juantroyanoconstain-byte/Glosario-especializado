@@ -52,6 +52,10 @@ export const MENSAJE_VERSION_NUEVA =
 export const MENSAJE_CAMBIO_AJENO =
   'Mientras se guardaba, los datos cambiaron en otra pestaña o ventana, así que no se guardó nada. Ya ves los datos al día: vuelve a intentarlo.'
 
+/** Lo que se dice si la base cambió porque sí se guardó algo de esta pestaña que parecía perdido. */
+export const MENSAJE_YA_GUARDADO =
+  'Esto no se guardó, pero lo que intentaste guardar antes sí se había guardado (se perdió la conexión justo después). Ya ves los datos al día: comprueba si falta algo antes de volver a intentarlo.'
+
 /** La conexión no se pudo recuperar ni reintentando: hay que recargar la app. */
 export class ErrorConexion extends ErrorOperacion {
   constructor(mensaje: string = MENSAJE_CONEXION_PERDIDA) {
@@ -60,10 +64,13 @@ export class ErrorConexion extends ErrorOperacion {
   }
 }
 
-/** Otra pestaña o ventana guardó cambios que esta aún no había leído: no se guarda nada de esta. */
+/**
+ * La base cambió desde que esta pestaña la leyó (otra pestaña o ventana guardó, o se guardó algo de esta que
+ * parecía perdido): no se guarda nada de esta operación.
+ */
 export class ErrorCambioAjeno extends ErrorOperacion {
-  constructor() {
-    super(MENSAJE_CAMBIO_AJENO)
+  constructor(mensaje: string = MENSAJE_CAMBIO_AJENO) {
+    super(mensaje)
     this.name = 'ErrorCambioAjeno'
   }
 }
