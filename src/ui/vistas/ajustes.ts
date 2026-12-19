@@ -72,10 +72,20 @@ function recortarLista(lineas: string[], maximo = 3): string[] {
   return lineas.length > maximo ? [...lineas.slice(0, maximo - 1), `y ${lineas.length - (maximo - 1)} más`] : lineas
 }
 
+/**
+ * ¿Se puede llevar el foco a lo que sale en `zona`? Sí, si estaba en ella, se había perdido o está en algo que no
+ * se usa con el teclado (como el contenido principal, que lo recibe al pulsar en un botón desactivado). No, si se
+ * está usando otra cosa (un campo, un botón, un enlace…).
+ */
+function focoLibre(zona: HTMLElement): boolean {
+  const foco = document.activeElement
+  return !(foco instanceof HTMLElement) || zona.contains(foco) || foco.tabIndex < 0
+}
+
 function informeImportacion(inf: InformeImportacion): HTMLElement {
   return h(
     'div',
-    { class: 'informe', role: 'status' },
+    { class: 'informe', role: 'status', tabindex: '-1' },
     lineasImportacion(inf).map((l) => h('p', null, l)),
     listaAvisos(inf.avisos),
     inf.duplicados
@@ -148,34 +158,62 @@ export function vistaAjustes(ctx: Contexto): Vista {
     class: 'visualmente-oculto',
   })
 
-  const importar = async (copia: Copia, modo: 'fusionar' | 'reemplazar', archivo: string) => {
-    if (modo === 'reemplazar') {
-      const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Descargar copia de lo actual' })
-      const ok = await confirmar({
-        titulo: '¿Reemplazar todos tus datos?',
-        texto: h(
-          'div',
+  const confirmarReemplazo = (archivo: string): Promise<boolean> => {
+    const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Descargar copia de lo actual' })
+    return confirmar({
+      titulo: '¿Reemplazar todos tus datos?',
+      texto: h(
+        'div',
+        null,
+        h('p', null, `Todo lo que tienes ahora en este dispositivo se sustituirá por el contenido de la copia «${archivo}».`),
+        h(
+          'p',
           null,
-          h('p', null, `Todo lo que tienes ahora en este dispositivo se sustituirá por el contenido de la copia «${archivo}».`),
-          h(
-            'p',
-            null,
-            'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
-          ),
-          copiaAntes.el,
+          'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
         ),
-        aceptar: 'Reemplazar mis datos',
-        peligro: true,
-      })
-      if (!ok) return
-    }
+        copiaAntes.el,
+      ),
+      aceptar: 'Reemplazar mis datos',
+      peligro: true,
+    })
+  }
+
+  /** Importa y devuelve lo que hay que mostrar: el informe o por qué no se pudo. */
+  const resultadoImportacion = async (copia: Copia, modo: 'fusionar' | 'reemplazar', archivo: string): Promise<HTMLElement> => {
     try {
       const informe = await repo.importar(copia, modo, archivo)
       if (!informe.cambios) avisar('La copia no cambiaba nada.', 'info')
       else avisar(modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.', 'exito')
-      vaciarYPoner(zonaImportacion, informeImportacion(informe))
+      return informeImportacion(informe)
     } catch (err) {
-      vaciarYPoner(zonaImportacion, h('p', { class: 'error', role: 'alert' }, textoSiFalla('importar', err)))
+      return h('p', { class: 'error', role: 'alert', tabindex: '-1' }, textoSiFalla('importar', err))
+    }
+  }
+
+  // Una importación cada vez. Si se pulsara otra vez mientras dura (en el teléfono tarda: antes guarda una
+  // instantánea), la segunda ya no cambiaría nada y su informe («no cambiaba nada») taparía el de la primera.
+  let importando = false
+  const importar = async (copia: Copia, modo: 'fusionar' | 'reemplazar', archivo: string, acciones: HTMLElement) => {
+    if (importando) return
+    importando = true
+    try {
+      if (modo === 'reemplazar' && !(await confirmarReemplazo(archivo))) return
+      // Mientras importa, los botones no se pueden pulsar y se dice que está trabajando.
+      for (const boton of acciones.querySelectorAll('button')) boton.disabled = true
+      entradaArchivo.disabled = true
+      zonaImportacion.setAttribute('aria-busy', 'true')
+      const espera = h('p', { class: 'importando', tabindex: '-1' }, 'Importando…')
+      acciones.after(espera)
+      espera.focus()
+      const resultado = await resultadoImportacion(copia, modo, archivo)
+      const llevarFoco = activa && focoLibre(zonaImportacion)
+      zonaImportacion.removeAttribute('aria-busy')
+      vaciarYPoner(zonaImportacion, resultado)
+      if (llevarFoco) resultado.focus()
+    } finally {
+      importando = false
+      entradaArchivo.disabled = false
+      zonaImportacion.removeAttribute('aria-busy')
     }
   }
 
@@ -200,6 +238,12 @@ export function vistaAjustes(ctx: Contexto): Vista {
       return
     }
     const copia = lectura.copia
+    const acciones: HTMLElement = h('div', { class: 'acciones' })
+    acciones.append(
+      h('button', { type: 'button', class: 'boton primario', onclick: () => void importar(copia, 'fusionar', archivo.name, acciones) }, 'Fusionar con mis datos'),
+      h('button', { type: 'button', class: 'boton peligro', onclick: () => void importar(copia, 'reemplazar', archivo.name, acciones) }, 'Reemplazar mis datos'),
+      h('button', { type: 'button', class: 'boton', onclick: () => vaciarYPoner(zonaImportacion) }, 'Cancelar'),
+    )
     vaciarYPoner(
       zonaImportacion,
       h('p', null, h('strong', null, archivo.name), lectura.migradaDesde ? ` (convertida desde el formato ${lectura.migradaDesde})` : ''),
@@ -209,13 +253,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         { class: 'ayuda' },
         '«Fusionar» junta la copia con lo que ya tienes: por cada elemento se queda el cambio más reciente, sin duplicar ni resucitar lo borrado. «Reemplazar» deja exactamente lo de la copia.',
       ),
-      h(
-        'div',
-        { class: 'acciones' },
-        h('button', { type: 'button', class: 'boton primario', onclick: () => void importar(copia, 'fusionar', archivo.name) }, 'Fusionar con mis datos'),
-        h('button', { type: 'button', class: 'boton peligro', onclick: () => void importar(copia, 'reemplazar', archivo.name) }, 'Reemplazar mis datos'),
-        h('button', { type: 'button', class: 'boton', onclick: () => vaciarYPoner(zonaImportacion) }, 'Cancelar'),
-      ),
+      acciones,
     )
   })
 

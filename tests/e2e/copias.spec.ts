@@ -1,5 +1,35 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { crearDocumentada, descargarCopia, elegirCopia, FICTICIA, guardar, guardarComoBorrador, rellenarDefinicion, sinFecha } from './ayudas'
+import { copiaConObraEnPapelera } from './sinteticos'
+
+/**
+ * Otra conexión ocupa la base de datos de la app con una escritura que no termina hasta `soltarBase`: mientras,
+ * lo que la app quiera guardar espera (como en un teléfono lento con muchos datos).
+ */
+function retenerBase(page: Page): Promise<void> {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolver, rechazar) => {
+        const w = window as unknown as { soltarBase: boolean }
+        w.soltarBase = false
+        const peticion = indexedDB.open('glosario-espiritual')
+        peticion.onerror = () => rechazar(peticion.error)
+        peticion.onsuccess = () => {
+          const bd = peticion.result
+          const tx = bd.transaction('ajustes', 'readwrite')
+          const almacen = tx.objectStore('ajustes')
+          const seguir = () => {
+            if (!w.soltarBase) almacen.count().onsuccess = seguir
+          }
+          seguir()
+          tx.oncomplete = () => bd.close()
+          resolver()
+        }
+      }),
+  )
+}
+
+const soltarBase = (page: Page) => page.evaluate(() => ((window as unknown as { soltarBase: boolean }).soltarBase = true))
 
 test.describe('Criterio 7 (parte): copias', () => {
   test('la copia se llama glosario-AAAA-MM-DD.json y anota la fecha de la última copia', async ({ page }) => {
@@ -71,6 +101,41 @@ test.describe('Criterio 7 (parte): copias', () => {
 
     const { texto: despues } = await descargarCopia(page)
     expect(sinFecha(despues)).toEqual(sinFecha(antes))
+  })
+
+  test('«Fusionar» pulsado dos veces seguidas importa una vez: mientras dura dice «Importando…» y no deja pulsar nada', async ({ page }) => {
+    await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
+    await retenerBase(page)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).dblclick()
+    const zona = page.locator('.zona-importacion')
+    await expect(zona.getByText('Importando…')).toBeVisible()
+    await expect(zona).toHaveAttribute('aria-busy', 'true')
+    for (const nombre of ['Fusionar con mis datos', 'Reemplazar mis datos', 'Cancelar']) await expect(zona.getByRole('button', { name: nombre })).toBeDisabled()
+    await expect(page.locator('input[type="file"]')).toBeDisabled()
+
+    await soltarBase(page)
+    // El informe es el de la importación que cambió los datos, con su aviso: no el de una segunda que ya no cambiaría nada.
+    const informe = zona.locator('.informe')
+    await expect(informe).toContainText('Fusión terminada: 3 nuevos')
+    await expect(informe).toContainText('Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.')
+    await expect(informe).toBeFocused()
+    await expect(zona).not.toHaveAttribute('aria-busy', 'true')
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
+    await expect(page.locator('.avisos')).toContainText('Copia fusionada con tus datos.')
+    await expect(page.locator('.avisos')).not.toContainText('no cambiaba nada')
+  })
+
+  test('con el teclado, el foco pasa a «Importando…» mientras dura y después al informe', async ({ page }) => {
+    await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
+    await retenerBase(page)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).press('Enter')
+    await page.keyboard.press('Enter')
+    const zona = page.locator('.zona-importacion')
+    await expect(zona.getByText('Importando…')).toBeFocused()
+    await soltarBase(page)
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+    await expect(zona.locator('.informe')).toBeFocused()
+    await expect(page.locator('.avisos')).not.toContainText('no cambiaba nada')
   })
 
   test('«Reemplazar» pide confirmación y deja exactamente lo de la copia', async ({ browser }) => {

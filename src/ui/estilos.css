@@ -127,6 +127,12 @@ main:focus {
   outline-offset: 2px;
 }
 
+/* Mientras se importa, «Elegir archivo de copia…» tampoco se puede pulsar (y se nota, como los botones). */
+.visualmente-oculto:disabled + label {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -1248,6 +1254,7 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
 }
 
 .estado-proteccion:focus,
+.zona-importacion [tabindex='-1']:focus,
 .zona-deshacer p:focus,
 .zona-instantaneas :focus:not(button),
 .zona-duplicados p:focus {

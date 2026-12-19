@@ -104,6 +104,15 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
 }
 
 /**
+ * Una definición viva cuya obra está en la papelera (como en una copia tocada a mano): al importarla, la obra sale
+ * de la papelera y el informe lo avisa.
+ */
+export function copiaConObraEnPapelera(): string {
+  const { datos } = JSON.parse(copiaConTerminos(['término con su obra en la papelera ficticio'])) as Copia
+  return copia({ ...datos, obras: datos.obras.map((o) => ({ ...o, borradoEn: T0 + 1000 })) })
+}
+
+/**
  * Para las pantallas «Editar…», con identificadores fijos (se abren directamente): un término con una definición
  * documentada, dos autores con una obra cada uno y una edición de cada obra (la de la segunda, sin usar).
  */
