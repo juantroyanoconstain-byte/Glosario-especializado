@@ -174,3 +174,38 @@ export async function vaciarPapelera(page: Page): Promise<void> {
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()
 }
+
+/** Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela o falla. */
+export async function simularCompartir(page: Page, opciones: { aceptaJson: boolean }): Promise<void> {
+  await page.addInitScript(({ aceptaJson }) => {
+    const w = window as unknown as {
+      compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[]
+      respuestaShare: 'ok' | 'cancelar' | 'fallar'
+    }
+    w.compartidos = []
+    w.respuestaShare = 'ok'
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (d?: ShareData) => Boolean(d?.files?.length) && d!.files!.every((f) => f.type === 'text/plain' || (aceptaJson && f.type === 'application/json')),
+    })
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (d: ShareData) => {
+        // share() debe llamarse en el mismo toque, sin esperas (si no, Safari lo rechaza).
+        const dentroDelClic = window.event?.type === 'click'
+        const f = d.files![0]!
+        w.compartidos.push({ nombre: f.name, tipo: f.type, texto: await f.text(), dentroDelClic })
+        if (w.respuestaShare === 'cancelar') throw new DOMException('Cancelado', 'AbortError')
+        if (w.respuestaShare === 'fallar') throw new DOMException('No permitido', 'NotAllowedError')
+      },
+    })
+  }, opciones)
+}
+
+/** Lo que hará el próximo `share` simulado (ver simularCompartir). */
+export const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar') =>
+  page.evaluate((x) => ((window as unknown as { respuestaShare: string }).respuestaShare = x), r)
+
+/** Los archivos que recibió el `share` simulado, con su texto y si se llamó dentro del toque. */
+export const compartidos = (page: Page) =>
+  page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)

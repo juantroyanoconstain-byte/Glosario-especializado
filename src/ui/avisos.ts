@@ -32,23 +32,84 @@ function zonaDeAvisos(): HTMLElement | null {
 
 export type TipoAviso = 'info' | 'exito' | 'error'
 
-export function avisar(texto: string, tipo: TipoAviso = 'info', duracion = tipo === 'error' ? 12000 : 6000): void {
+/** Lo menos que se ve un mensaje breve que se cierra solo. */
+const DURACION_MINIMA = 6000
+
+/** Lo que aún se ve un mensaje después de quitarle el ratón o el foco (para que no desaparezca de golpe). */
+const TRAS_LEERLO = 3000
+
+/**
+ * Cuánto se ve un mensaje breve que se cierra solo: más cuanto más largo es el texto (unos 12 caracteres por
+ * segundo y 3 s más para darse cuenta de que está), y nunca menos de `minimo`.
+ */
+export function duracionAviso(texto: string, minimo = DURACION_MINIMA): number {
+  return Math.max(minimo, 3000 + texto.length * 80)
+}
+
+/**
+ * Quita el mensaje cuando pasan `ms`, pero la cuenta atrás se para mientras tiene el ratón encima o el foco dentro
+ * (se está leyendo o se va a cerrar), y sigue al quitárselos.
+ */
+function cerrarSolo(aviso: HTMLElement, ms: number): void {
+  let restante = ms
+  let fin = 0
+  let temporizador: number | undefined
+  let raton = false
+  let foco = false
+  const seguir = () => {
+    if (raton || foco || temporizador !== undefined) return
+    fin = Date.now() + restante
+    temporizador = window.setTimeout(() => aviso.remove(), restante)
+  }
+  const parar = () => {
+    if (temporizador === undefined) return
+    window.clearTimeout(temporizador)
+    temporizador = undefined
+    restante = Math.max(fin - Date.now(), TRAS_LEERLO)
+  }
+  aviso.addEventListener('mouseenter', () => {
+    raton = true
+    parar()
+  })
+  aviso.addEventListener('mouseleave', () => {
+    raton = false
+    seguir()
+  })
+  aviso.addEventListener('focusin', () => {
+    foco = true
+    parar()
+  })
+  aviso.addEventListener('focusout', (ev) => {
+    if (ev.relatedTarget instanceof Node && aviso.contains(ev.relatedTarget)) return
+    foco = false
+    seguir()
+  })
+  seguir()
+}
+
+/**
+ * Muestra un mensaje breve. Los de error no se cierran solos, solo con «×»: dicen algo que hay que leer y quizá
+ * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`).
+ */
+export function avisar(texto: string, tipo: TipoAviso = 'info', minimo = DURACION_MINIMA): void {
   const zona = zonaDeAvisos()
   if (!zona) {
     console.log(texto)
     return
   }
-  const cerrar = () => aviso.remove()
   const aviso = h(
     'div',
     { class: `aviso aviso-${tipo}` },
     h('p', null, texto),
-    h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar aviso', onclick: cerrar }, '×'),
+    h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar aviso', onclick: () => aviso.remove() }, '×'),
   )
   zona.appendChild(aviso)
-  // Como máximo dos avisos a la vista: el más antiguo se va.
-  while (zona.children.length > 2) zona.firstElementChild?.remove()
-  window.setTimeout(cerrar, duracion)
+  // Como máximo dos avisos a la vista: se va el más antiguo, y antes uno que no sea de error.
+  while (zona.children.length > 2) {
+    const anteriores = [...zona.children].slice(0, -1)
+    ;(anteriores.find((a) => !a.classList.contains('aviso-error')) ?? anteriores[0])?.remove()
+  }
+  if (tipo !== 'error') cerrarSolo(aviso, duracionAviso(texto, minimo))
   // Si arriba hay un aviso de que no se puede guardar (hay que recargar), el error viene casi seguro de ahí: se
   // lleva allí el foco, y con él la pantalla, porque ese aviso dice qué hacer y tiene sus botones. Los errores
   // solo salen tras algo que hace la persona, así que el foco no salta mientras escribe. (Con un diálogo abierto,

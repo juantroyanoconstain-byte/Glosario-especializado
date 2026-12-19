@@ -10,6 +10,7 @@ import {
   avisoIncidenciaALaVista,
   borrarDefinicionDe,
   campo,
+  compartidos,
   crearDocumentada,
   descargarCopia,
   elegirCopia,
@@ -17,6 +18,8 @@ import {
   guardar,
   importarFusionando,
   rellenarDefinicion,
+  respuestaShare,
+  simularCompartir,
   simularVersionNueva,
   sinFecha,
 } from './ayudas'
@@ -216,38 +219,6 @@ test.describe('Recordatorio de copia', () => {
     await expect(recordatorio).toContainText('Tu última copia es del 10-03-2026 a las 11:00 y desde entonces hay cambios.')
   })
 })
-
-/** Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela o falla. */
-async function simularCompartir(page: Page, opciones: { aceptaJson: boolean }): Promise<void> {
-  await page.addInitScript(({ aceptaJson }) => {
-    const w = window as unknown as {
-      compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[]
-      respuestaShare: 'ok' | 'cancelar' | 'fallar'
-    }
-    w.compartidos = []
-    w.respuestaShare = 'ok'
-    Object.defineProperty(navigator, 'canShare', {
-      configurable: true,
-      value: (d?: ShareData) => Boolean(d?.files?.length) && d!.files!.every((f) => f.type === 'text/plain' || (aceptaJson && f.type === 'application/json')),
-    })
-    Object.defineProperty(navigator, 'share', {
-      configurable: true,
-      value: async (d: ShareData) => {
-        // share() debe llamarse en el mismo toque, sin esperas (si no, Safari lo rechaza).
-        const dentroDelClic = window.event?.type === 'click'
-        const f = d.files![0]!
-        w.compartidos.push({ nombre: f.name, tipo: f.type, texto: await f.text(), dentroDelClic })
-        if (w.respuestaShare === 'cancelar') throw new DOMException('Cancelado', 'AbortError')
-        if (w.respuestaShare === 'fallar') throw new DOMException('No permitido', 'NotAllowedError')
-      },
-    })
-  }, opciones)
-}
-
-const respuestaShare = (page: Page, r: 'ok' | 'cancelar' | 'fallar') =>
-  page.evaluate((x) => ((window as unknown as { respuestaShare: string }).respuestaShare = x), r)
-const compartidos = (page: Page) =>
-  page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)
 
 test.describe('Enviar o guardar en Archivos (Web Share)', () => {
   test('solo cuenta como copia si el envío termina bien; cancelar no la anota', async ({ page }) => {

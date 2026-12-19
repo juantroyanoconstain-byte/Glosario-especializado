@@ -1,5 +1,16 @@
 import { expect, test } from '@playwright/test'
-import { avisoIncidenciaALaVista, crearDocumentada, descargarCopia, elegirCopia, FICTICIA, guardar, rellenarDefinicion, simularVersionNueva } from './ayudas'
+import {
+  avisoIncidenciaALaVista,
+  crearDocumentada,
+  descargarCopia,
+  elegirCopia,
+  FICTICIA,
+  guardar,
+  rellenarDefinicion,
+  respuestaShare,
+  simularCompartir,
+  simularVersionNueva,
+} from './ayudas'
 
 test.describe('Interfaz en tamaño de teléfono', () => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -68,6 +79,73 @@ test.describe('Avisos breves', () => {
     await aviso.getByRole('button', { name: 'Cerrar aviso' }).click()
     await expect(aviso).toHaveCount(0)
     await expect(dialogo).toBeVisible()
+  })
+
+  test('los de error no se cierran solos: solo con «×»', async ({ page }) => {
+    await page.clock.install()
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    await respuestaShare(page, 'fallar')
+    await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    const error = page.locator('.avisos .aviso-error')
+    await expect(error).toContainText('No se pudo enviar la copia. Prueba con «Descargar copia».')
+    await page.clock.runFor(10 * 60_000)
+    await expect(error).toBeVisible()
+
+    // Tampoco lo quitan los que llegan después: si ya hay dos a la vista, se va antes uno que no sea de error.
+    await respuestaShare(page, 'ok')
+    await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+    await expect(page.locator('.avisos')).toContainText('Copia enviada o guardada')
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    await expect(page.locator('.avisos')).toContainText('Copia descargada')
+    await expect(page.locator('.avisos .aviso')).toHaveCount(2)
+    await expect(page.locator('.avisos')).not.toContainText('Copia enviada o guardada')
+    await expect(error).toBeVisible()
+
+    await error.getByRole('button', { name: 'Cerrar aviso' }).click()
+    await expect(error).toHaveCount(0)
+  })
+
+  test('los demás duran más si el texto es largo, y no se van con el ratón encima o el foco dentro', async ({ page }) => {
+    await page.clock.install()
+    await crearDocumentada(page)
+    await page.goto('#/ajustes')
+    // Desde aquí, el reloj de la página solo avanza cuando lo dice la prueba.
+    await page.clock.pauseAt(Date.now() + 60 * 60_000)
+    const aviso = page.locator('.avisos .aviso-exito')
+    const descargar = async () => {
+      await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
+      await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+      // El ratón, lejos del mensaje.
+      await page.mouse.move(0, 0)
+      await expect(aviso).toContainText(/^Copia descargada: glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\./)
+    }
+
+    // Este texto (94 caracteres) se ve más de los 6 s de uno corto, y luego se va solo.
+    await descargar()
+    await page.clock.runFor(8000)
+    await expect(aviso).toBeVisible()
+    await page.clock.runFor(4000)
+    await expect(aviso).toHaveCount(0)
+
+    // Con el ratón encima, la cuenta atrás se para; al quitarlo, sigue.
+    await descargar()
+    await aviso.hover()
+    await page.clock.runFor(10 * 60_000)
+    await expect(aviso).toBeVisible()
+    await page.mouse.move(0, 0)
+    await page.clock.runFor(12_000)
+    await expect(aviso).toHaveCount(0)
+
+    // Igual con el foco dentro (p. ej., en su «×»).
+    await descargar()
+    await aviso.getByRole('button', { name: 'Cerrar aviso' }).focus()
+    await page.clock.runFor(10 * 60_000)
+    await expect(aviso).toBeVisible()
+    await page.locator('#contenido h1').focus()
+    await page.clock.runFor(12_000)
+    await expect(aviso).toHaveCount(0)
   })
 })
 
