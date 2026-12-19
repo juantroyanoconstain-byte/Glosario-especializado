@@ -33,8 +33,16 @@ import {
   type EntradaAutor,
 } from '../../datos/operaciones'
 import { crearReloj, type Reloj } from '../../datos/reloj'
+import { AJUSTE } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
-import { avisoRecuperado, borrarBorradorLocal, combinar, leerBorradorLocal, llevarBorradorLocal } from '../componentes/borrador-local'
+import {
+  avisoRecuperado,
+  borrarBorradorLocal,
+  combinar,
+  leerBorradorLocal,
+  llevarBorradorLocal,
+  notaDeLoAnotado,
+} from '../componentes/borrador-local'
 import {
   campoFecha,
   campoTexto,
@@ -481,6 +489,9 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const { repo } = ctx
   const existente = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
   if (idDefinicion && (!existente || existente.borradoEn !== null)) {
+    // Si quedó algo escrito aquí sin guardar, qué pasa con ello (ver notaDeLoAnotado).
+    const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
+    const nota = notaDeLoAnotado(repo.estado, 'definiciones', idDefinicion, idDefinicion, hayImportacion)
     return {
       titulo: 'Definición no encontrada',
       el: h(
@@ -488,6 +499,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
         null,
         h('h1', { tabindex: '-1' }, 'Definición no encontrada'),
         h('p', null, 'Puede que se haya borrado o que esté en la papelera.'),
+        nota ? h('p', null, nota) : '',
         h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
       ),
     }
