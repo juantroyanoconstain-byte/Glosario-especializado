@@ -118,6 +118,15 @@ test.describe('Criterio 1: validación', () => {
     const enLaAZ = page.locator('.lista-terminos li', { hasText: FICTICIA.termino })
     await expect(enLaAZ).toHaveCount(1)
     await expect(enLaAZ).toHaveText(`${FICTICIA.termino} 1 definición`)
+
+    // El aviso de la ficha cuenta solo los borradores de ese término: uno de otro término no lo cambia.
+    await rellenarDefinicion(page, { termino: 'otro término ficticio', cita: 'Cita inventada de otro término, en borrador.' })
+    await guardarComoBorrador(page)
+    await expect(page).toHaveURL(/#\/borradores$/)
+    await expect(page.locator('.item-borrador')).toHaveCount(2)
+    await page.goto(`#/termino/${SLUG}`)
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await expect(aviso).toHaveText('Hay 1 borrador de este término sin completar: ver Borradores.')
   })
 
   test('una definición documentada sale en la ficha y en la A–Z', async ({ page }) => {
