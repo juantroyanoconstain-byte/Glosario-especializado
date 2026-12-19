@@ -6,8 +6,9 @@
  * como si se publicara una versión nueva. Solo escucha en 127.0.0.1 y solo lo usan las pruebas.
  *
  * Construye además una versión C con el interruptor de emergencia encendido (DESACTIVAR_SIN_CONEXION
- * en vite.config.ts), que se publica con /__version/c. Las A y B lo llevan apagado aunque la variable
- * de entorno esté puesta. También sirve el service worker de otro sitio, ficticio, del mismo origen.
+ * en vite.config.ts), que se publica con /__version/c. Las A y B lo llevan apagado, valga lo que valga
+ * en vite.config.ts (la variable de entorno manda). También sirve el service worker de otro sitio,
+ * ficticio, del mismo origen.
  */
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'

@@ -14,10 +14,21 @@ const paquete = JSON.parse(readFileSync(new URL('./package.json', import.meta.ur
  * necesita internet y lo dice: «Uso sin conexión desactivado temporalmente: por ahora necesita internet».
  * No toca los datos (IndexedDB, también las instantáneas) ni lo escrito a medias en los formularios (localStorage).
  * Para volver a la normalidad: false y publicar otra versión. Cómo y cuándo usarlo: docs/mantenimiento.md.
- * La variable de entorno DESACTIVAR_SIN_CONEXION=1 también lo enciende (la usan las pruebas).
+ * Con true, las pruebas automáticas (de las que depende la publicación) siguen pasando: ver interruptorEncendido.
  */
 const DESACTIVAR_SIN_CONEXION: boolean = false
-const sinConexionDesactivada = DESACTIVAR_SIN_CONEXION || process.env.DESACTIVAR_SIN_CONEXION === '1'
+
+/**
+ * Si el interruptor va encendido en una build. La variable de entorno DESACTIVAR_SIN_CONEXION, si vale 1 o 0, manda
+ * sobre la constante: las pruebas construyen así la app normal (0) y la de emergencia (1) valga lo que valga arriba
+ * (ver playwright.config.ts y tests/e2e/servidor-dos-versiones.mjs).
+ */
+export function interruptorEncendido(constante: boolean, variable: string | undefined): boolean {
+  if (variable === '1') return true
+  if (variable === '0') return false
+  return constante
+}
+const sinConexionDesactivada = interruptorEncendido(DESACTIVAR_SIN_CONEXION, process.env.DESACTIVAR_SIN_CONEXION)
 
 /** Política de seguridad (CSP) solo en producción: la app únicamente puede cargar cosas de su propio origen. */
 const CSP = [

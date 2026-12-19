@@ -13,7 +13,14 @@ const PUERTO_DOS_VERSIONES = Number(process.env.PUERTO_E2E_DOS_VERSIONES ?? 4174
 const URL_DOS_VERSIONES = `http://127.0.0.1:${PUERTO_DOS_VERSIONES}${RUTA_BASE}`
 
 /**
- * Pruebas de extremo a extremo sobre la build de producción (npm run build)
+ * Build de producción para las pruebas, como la de npm run build pero con el interruptor de emergencia SIEMPRE
+ * apagado (DESACTIVAR_SIN_CONEXION=0, ver vite.config.ts): así, aunque esté encendido para publicarlo, estas
+ * pruebas siguen probando la app normal y pasan. La versión de emergencia se prueba aparte (la C, más abajo).
+ */
+const BUILD_NORMAL = '.pruebas/normal'
+
+/**
+ * Pruebas de extremo a extremo sobre esa build de producción (BUILD_NORMAL)
  * servida con `vite preview` y la ruta base real.
  */
 export default defineConfig({
@@ -33,10 +40,11 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      command: `npx vite preview --port ${PUERTO} --strictPort`,
+      command: `npx vite build --outDir ${BUILD_NORMAL} --emptyOutDir --logLevel warn && npx vite preview --outDir ${BUILD_NORMAL} --port ${PUERTO} --strictPort`,
       url: URL_APP,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      env: { DESACTIVAR_SIN_CONEXION: '0' },
     },
     {
       // Construye las versiones A, B y C al arrancar: nunca se reutiliza uno viejo.
