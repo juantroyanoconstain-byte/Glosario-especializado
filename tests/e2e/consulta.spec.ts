@@ -300,6 +300,17 @@ test.describe('Criterio 5: búsqueda', () => {
     console.log(`Rendimiento con 5.000 definiciones — ${resumen}`)
     expect(tiempos).toHaveLength(20)
     expect(mediana).toBeLessThan(300)
+
+    // Lo medido eran de verdad las 5.000 definiciones: tras recargar, la app las leyó de la base, y «Tus datos» cuenta
+    // lo mismo que justo después de importar (si se hubieran guardado menos, la A–Z seguiría teniendo 500 términos).
+    // Se mira al final, para no tocar nada entre la recarga y las búsquedas medidas.
+    await page.goto('#/ajustes')
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '500 términos',
+      '5000 definiciones documentadas y 0 en borrador',
+      '100 autores y organizaciones',
+      '300 obras y 0 ediciones',
+    ])
   })
 })
 
