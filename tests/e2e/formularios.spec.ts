@@ -1,6 +1,7 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
- * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo. Los datos son ficticios.
+ * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo; volver a guardar lo recuperado no repite
+ * nada; y los tipos nuevos que se escriben en «Editar…» entran en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { campo, FICTICIA, guardar, importarFusionando, rellenarDefinicion, simularVersionNueva, SLUG } from './ayudas'
@@ -24,9 +25,14 @@ async function otraPestana(page: Page): Promise<Page> {
   return otra
 }
 
+/**
+ * Pulsa «Guardar» en una pantalla «Editar…» y espera a que, guardado, vuelva a la anterior. (No basta con el mensaje
+ * «Cambios guardados.»: si la anterior también es un formulario, al abrirla se cierran los mensajes.)
+ */
 async function guardarCambios(page: Page): Promise<void> {
+  const ruta = page.url()
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
-  await expect(page.locator('.avisos')).toContainText('Cambios guardados.')
+  await expect(page).not.toHaveURL(ruta)
 }
 
 /** Sale del formulario y vuelve a él (sin recargar). */
@@ -296,5 +302,36 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await abrir(page, '#/editar/obras/prueba-obra-2', 'Editar obra')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)
     await expect(page.getByLabel('Idioma original (opcional)')).toHaveValue('')
+  })
+})
+
+test.describe('Tipos nuevos desde «Editar…»: se añaden a su lista', () => {
+  test('«Editar autor» con «Otro tipo»: el autor lo tiene y sale después al editar otro autor', async ({ page }) => {
+    const casillaNueva = page.getByRole('checkbox', { name: 'Tipo Ficticio Nuevo' })
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, '#/editar/autores/prueba-autor-2', 'Editar autor u organización')
+    await expect(casillaNueva).toHaveCount(0)
+    await abrir(page, '#/editar/autores/prueba-autor-1', 'Editar autor u organización')
+    await page.getByLabel('Otro tipo (se añadirá a la lista)').fill('Tipo Ficticio Nuevo')
+    await guardarCambios(page)
+    await abrir(page, '#/editar/autores/prueba-autor-1', 'Editar autor u organización')
+    await expect(casillaNueva).toBeChecked()
+    await abrir(page, '#/editar/autores/prueba-autor-2', 'Editar autor u organización')
+    await expect(casillaNueva).toHaveCount(1)
+    await expect(casillaNueva).not.toBeChecked()
+  })
+
+  test('«Editar obra» con un tipo de documento nuevo: sale después en otra obra y en «Añadir definición»', async ({ page }) => {
+    const opcionNueva = page.locator('datalist option[value="Tipo de Documento Ficticio"]')
+    await importarFusionando(page, copiaParaEditar())
+    await abrir(page, '#/editar/obras/prueba-obra-2', 'Editar obra')
+    await expect(opcionNueva).toHaveCount(0)
+    await abrir(page, '#/editar/obras/prueba-obra-1', 'Editar obra')
+    await page.getByLabel('Tipo de documento').fill('Tipo de Documento Ficticio')
+    await guardarCambios(page)
+    await abrir(page, '#/editar/obras/prueba-obra-2', 'Editar obra')
+    await expect(opcionNueva).toHaveCount(1)
+    await abrir(page, '#/nueva', 'Añadir definición')
+    await expect(opcionNueva).toHaveCount(1)
   })
 })
