@@ -47,6 +47,10 @@ test.describe('Criterio 1: validación', () => {
     const localizacion = campo(page, 'localizacion')
     await expect(localizacion.locator('.error-campo')).toHaveText(/Falta la localización exacta/)
     await expect(localizacion.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true')
+    // El error se ve (no basta con que su texto esté en la página) y no sale en ningún otro campo.
+    await expect(localizacion.locator('.error-campo')).toBeVisible()
+    await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
+    await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
     await expect(page.locator('.resumen-errores')).toContainText('faltan datos para que esté documentada')
     await expect(page).toHaveURL(/#\/nueva$/)
     // Nada se guardó.
@@ -423,6 +427,9 @@ test.describe('Criterio 1: si falta un dato obligatorio, no se guarda nada y el 
       await expect(junto.locator('.error-campo')).toBeVisible()
       await expect(c.cuadro(junto)).toHaveAttribute('aria-invalid', 'true')
       await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
+      // Ni un mensaje de error más en la página, tampoco donde no se marca aria-invalid (el recuadro de la edición
+      // nueva tiene su propio mensaje de error).
+      await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
       // Arriba, el resumen: no se guardó, y solo falta ese dato.
       await expect(page.locator('.resumen-errores h2')).toHaveText(NO_SE_GUARDO)
       await expect(page.locator('.resumen-errores li')).toHaveText([c.mensaje])
