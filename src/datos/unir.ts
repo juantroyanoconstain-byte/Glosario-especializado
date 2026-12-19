@@ -2,8 +2,9 @@
  * «Unir» posibles duplicados: queda uno, recibe lo que colgaba de los otros y los otros van a la papelera
  * (desde donde se pueden restaurar).
  */
+import { fechaLarga } from '../dominio/fechas'
 import { clave } from '../dominio/normalizar'
-import type { Definicion, Id, RegistroPorTabla } from '../dominio/tipos'
+import type { Definicion, Fecha, Id, RegistroPorTabla } from '../dominio/tipos'
 import { estaDocumentada, urlEfectiva } from '../dominio/validacion'
 import { clonarEstado, fuentesDe, mapa, vivos, type Estado } from './estado'
 import type { GrupoDuplicados } from './duplicados'
@@ -99,6 +100,9 @@ function completarAutor(queda: Autor, otros: Autor[]): { autor: Autor; completad
  * - Obras: las definiciones y ediciones de las otras pasan a la que se queda, que recibe los datos que le
  *   falten (tipo de documento, fecha, URL…). Una definición que mostraba la URL o la fecha de su obra
  *   las conserva como suyas si las de la obra que queda son otras: así su fuente sigue siendo la misma.
+ *   Los demás datos de la obra que se ven en su fuente (tipo de documento, «Promulgado por», idioma, nota de la
+ *   fecha) pasan a ser los de la que queda: si alguno se ve distinto, o la fecha pasa a verse como propia de la
+ *   cita, se dice en los avisos (nunca en silencio).
  *   Ninguna definición cambia la URL que muestra: una que no muestra ninguna (citada de una edición impresa,
  *   o aún sin fuente) pasaría a mostrar la de la obra como consultada. Por eso la obra que queda no recibe
  *   URL si alguna definición no tiene, y no se puede conservar una obra con URL si recibiría definiciones
@@ -185,6 +189,7 @@ export function unir(
         `No recibe la URL ${deLaOtra(otras.length)}: ${plural(sinUrl.total, 'definición no tiene', 'definiciones no tienen')} URL${enLaPapelera(sinUrl)} y parecería que ${sinUrl.total === 1 ? 'se consultó' : 'se consultaron'} en ella. Las definiciones que usaban esa URL la conservan.`,
       )
     if (!igual(queda, original)) nuevo.obras.set(queda.id, { ...queda, actualizadoEn: reloj(original.actualizadoEn + 1) })
+    const cambios = new CambiosDeFuente()
     for (const d of [...nuevo.definiciones.values()]) {
       if (d.obraId === null || !esOtro.has(d.obraId)) continue
       const de = e.obras.get(d.obraId)!
@@ -194,7 +199,10 @@ export function unir(
       if (!d.fecha && de.fecha && !igual(de.fecha, queda.fecha)) movida.fecha = de.fecha
       nuevo.definiciones.set(d.id, movida)
       if (d.borradoEn === null) informe.definiciones++
+      // Los demás datos de la obra que se ven en su fuente pasan a ser los de la que se queda: se dice cuáles cambian.
+      cambios.anotar(fuenteVista(d, de, e), fuenteVista(movida, queda, e), d.borradoEn !== null)
     }
+    informe.avisos.push(...cambios.textos(otras.length))
     for (const x of [...nuevo.ediciones.values()]) {
       if (!esOtro.has(x.obraId)) continue
       nuevo.ediciones.set(x.id, { ...x, obraId: conservarId, actualizadoEn: reloj(x.actualizadoEn + 1) })
@@ -260,6 +268,83 @@ function definicionesSinUrl(e: Estado, obras: Id[]): { total: number; enPapelera
     if (d.borradoEn !== null) n.enPapelera++
   }
   return n
+}
+
+/** Los datos de su obra que muestra la fuente de una definición (en «Ver fuente completa» y en la cita completa). */
+interface FuenteVista {
+  tipoDocumento: string
+  idiomaOriginal: string
+  /** El nombre de quien la promulgó, si está vivo (si no, no se muestra). */
+  promulgadoPor: string
+  /** La fecha que se ve y si es la propia de la cita; si no lo es, se ve con la nota de la obra. */
+  fecha: Fecha | null
+  propia: boolean
+  nota: string
+}
+
+function fuenteVista(d: Definicion, obra: Obra, e: Estado): FuenteVista {
+  const promulgador = obra.promulgadoPorId ? e.autores.get(obra.promulgadoPorId) : undefined
+  return {
+    tipoDocumento: obra.tipoDocumento.trim(),
+    idiomaOriginal: obra.idiomaOriginal.trim(),
+    promulgadoPor: promulgador && promulgador.borradoEn === null ? promulgador.nombre : '',
+    fecha: d.fecha ?? obra.fecha,
+    propia: d.fecha !== null,
+    nota: d.fecha ? '' : obra.notaFecha.trim(),
+  }
+}
+
+type DatoDeFuente = 'tipoDocumento' | 'promulgadoPor' | 'fechaPropia' | 'notaFecha' | 'idiomaOriginal'
+
+/**
+ * Lo que pasan a mostrar distinto las fuentes de las definiciones que llegan a la obra que se queda, agrupado (cuántas
+ * definiciones, y cuántas de ellas en la papelera, pasan de lo mismo a lo mismo). Solo cuenta lo que se ve distinto o
+ * deja de verse; no, lo que antes no se veía y ahora sí (la obra que queda tiene ese dato y ellas no).
+ */
+class CambiosDeFuente {
+  #grupos = new Map<string, { dato: DatoDeFuente; antes: string; despues: string; total: number; enPapelera: number }>()
+
+  anotar(antes: FuenteVista, despues: FuenteVista, enPapelera: boolean): void {
+    for (const dato of ['tipoDocumento', 'promulgadoPor', 'idiomaOriginal'] as const)
+      if (antes[dato] && despues[dato] !== antes[dato]) this.#sumar(dato, antes[dato], despues[dato], enPapelera)
+    // La fecha de la obra pasa a ser la propia de la cita: se ve igual, pero como suya y sin la nota de la obra.
+    if (!antes.propia && despues.propia) this.#sumar('fechaPropia', antes.nota, fechaLarga(despues.fecha), enPapelera)
+    else if (!antes.propia && !despues.propia && antes.nota && despues.nota !== antes.nota) this.#sumar('notaFecha', antes.nota, despues.nota, enPapelera)
+  }
+
+  #sumar(dato: DatoDeFuente, antes: string, despues: string, enPapelera: boolean): void {
+    const k = JSON.stringify([dato, antes, despues])
+    const g = this.#grupos.get(k) ?? { dato, antes, despues, total: 0, enPapelera: 0 }
+    g.total++
+    if (enPapelera) g.enPapelera++
+    this.#grupos.set(k, g)
+  }
+
+  /** «2 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».» */
+  textos(otras: number): string[] {
+    const orden: DatoDeFuente[] = ['tipoDocumento', 'promulgadoPor', 'fechaPropia', 'notaFecha', 'idiomaOriginal']
+    return [...this.#grupos.values()]
+      .sort((a, b) => orden.indexOf(a.dato) - orden.indexOf(b.dato))
+      .map((g) => {
+        const uno = g.total === 1
+        const quienes = `${plural(g.total, 'definición', 'definiciones')} ${deLaOtra(otras)}${enLaPapelera(g)}`
+        const pasan = uno ? 'pasa a mostrar' : 'pasan a mostrar'
+        const dejan = uno ? 'deja de mostrar' : 'dejan de mostrar'
+        const cambio = (que: string) => (g.despues ? `${pasan} ${que} «${g.despues}» en vez de «${g.antes}»` : `${dejan} ${que} «${g.antes}»`)
+        switch (g.dato) {
+          case 'tipoDocumento':
+            return `${quienes} ${cambio('el tipo de documento')}.`
+          case 'promulgadoPor':
+            return `${quienes} ${cambio('como «Promulgado por» a')}.`
+          case 'idiomaOriginal':
+            return `${quienes} ${cambio('el idioma original')}.`
+          case 'notaFecha':
+            return `${quienes} ${cambio('la nota de la fecha')}.`
+          case 'fechaPropia':
+            return `${quienes} ${pasan} su fecha (${g.despues}) como propia de la cita${g.antes ? `, sin la nota «${g.antes}»` : ''}.`
+        }
+      })
+  }
 }
 
 /** «de la otra obra» o «de las otras obras». */

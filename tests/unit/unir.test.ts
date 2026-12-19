@@ -424,6 +424,89 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
   })
 })
 
+describe('unir obras: si la fuente de las definiciones que llegan va a mostrar otros datos, se dice antes de unir', () => {
+  type CambiosObra = Parameters<typeof obraFicticia>[1]
+  /** Dos obras duplicadas: se queda A; de B llegan `definiciones` (las `enPapelera` primeras, en la papelera). */
+  function dosObras(queda: CambiosObra, otra: CambiosObra, definiciones = 1, enPapelera = 0, propia: ReturnType<typeof definicionVacia>['fecha'] = null) {
+    const { reloj } = relojDePrueba()
+    let e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const a = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://uno.invalid/x', ...queda }), reloj)
+    const b = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://uno.invalid/x', ...otra }), reloj)
+    for (let i = 0; i < definiciones; i++) {
+      const d = guardarDefinicionEn(
+        e,
+        null,
+        { ...definicionVacia(t.id), obraId: b.id, cita: `Cita inventada ${i}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01', fecha: propia },
+        reloj,
+      )
+      if (i < enPapelera) e = mandarAPapelera(e, 'definiciones', d.id, reloj).nuevo
+    }
+    // Lo que se ve en el ensayo (lo que Ajustes enseña en el diálogo antes de unir).
+    return unir(e, 'obras', a.id, [b.id], reloj).informe.avisos
+  }
+
+  it('la fecha de la otra obra pasa a verse como propia de la cita y sin su nota', () => {
+    expect(
+      dosObras(
+        { fecha: { precision: 'anio', anio: 1900 }, notaFecha: '' },
+        { fecha: { precision: 'intervalo', anio: 1800, anioFin: 1810, aprox: true }, notaFecha: 'Datación ficticia según una fuente secundaria' },
+      ),
+    ).toEqual([
+      '1 definición de la otra obra pasa a mostrar su fecha (c. 1800–1810) como propia de la cita, sin la nota «Datación ficticia según una fuente secundaria».',
+    ])
+    // Sin nota, también se dice (se verá «propia de esta cita»).
+    expect(dosObras({ fecha: { precision: 'anio', anio: 1900 } }, { fecha: { precision: 'anio', anio: 1901 } }, 2)).toEqual([
+      '2 definiciones de la otra obra pasan a mostrar su fecha (1901) como propia de la cita.',
+    ])
+  })
+
+  it('misma fecha y notas distintas: pasa a verse la nota de la que se queda', () => {
+    expect(
+      dosObras(
+        { fecha: { precision: 'anio', anio: 1900 }, notaFecha: 'Nota ficticia A' },
+        { fecha: { precision: 'anio', anio: 1900 }, notaFecha: 'Nota ficticia B' },
+      ),
+    ).toEqual(['1 definición de la otra obra pasa a mostrar la nota de la fecha «Nota ficticia A» en vez de «Nota ficticia B».'])
+  })
+
+  it('tipo de documento e idioma distintos; cuántas de esas definiciones están en la papelera', () => {
+    const avisos = dosObras({ tipoDocumento: 'Carta', idiomaOriginal: 'latín' }, { tipoDocumento: 'Decreto', idiomaOriginal: 'griego' }, 3, 1)
+    expect(avisos).toEqual([
+      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».',
+      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el idioma original «latín» en vez de «griego».',
+    ])
+  })
+
+  it('«Promulgado por» distinto: se dice con los nombres; y si deja de verse, también', () => {
+    const { reloj } = relojDePrueba()
+    const e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const uno = guardarAutorEn(e, null, { nombre: 'Promulgador Ficticio Uno', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const dos = guardarAutorEn(e, null, { nombre: 'Promulgadora Ficticia Dos', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const a = guardarObraEn(e, null, obraFicticia(autor.id, { promulgadoPorId: uno.id }), reloj)
+    const b = guardarObraEn(e, null, obraFicticia(autor.id, { promulgadoPorId: dos.id }), reloj)
+    guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: b.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }, reloj)
+    expect(unir(e, 'obras', a.id, [b.id], reloj).informe.avisos).toEqual([
+      '1 definición de la otra obra pasa a mostrar como «Promulgado por» a «Promulgador Ficticio Uno» en vez de «Promulgadora Ficticia Dos».',
+    ])
+    // Un estado que la app no deja crear (la obra que se queda apunta a un autor de la papelera, que no se ve): la
+    // definición deja de mostrar quién la promulgó, y también se dice.
+    e.autores.set(uno.id, { ...uno, borradoEn: uno.actualizadoEn + 1 })
+    expect(unir(e, 'obras', a.id, [b.id], reloj).informe.avisos).toEqual([
+      '1 definición de la otra obra deja de mostrar como «Promulgado por» a «Promulgadora Ficticia Dos».',
+    ])
+  })
+
+  it('no se dice nada si se ve lo mismo, si la que se queda solo añade lo que faltaba o si la fecha ya era propia', () => {
+    expect(dosObras({}, {})).toEqual([])
+    expect(dosObras({ tipoDocumento: 'Carta', idiomaOriginal: 'latín', notaFecha: 'Nota ficticia A' }, { tipoDocumento: '', idiomaOriginal: '', notaFecha: '' })).toEqual([])
+    expect(dosObras({ fecha: { precision: 'anio', anio: 1900 } }, { fecha: { precision: 'anio', anio: 1901 } }, 1, 0, { precision: 'anio', anio: 1850 })).toEqual([])
+  })
+})
+
 describe('unir obras: el rechazo y los avisos dicen cuál y cuántas', () => {
   /** Obras duplicadas (mismo título y autor) con o sin URL; `definiciones` dice cuántas sin URL tiene cada una y cuántas de ellas en la papelera. */
   function obras(lista: { url: string; definiciones?: number; enPapelera?: number }[]) {
