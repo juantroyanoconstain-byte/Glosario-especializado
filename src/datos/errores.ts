@@ -81,7 +81,7 @@ export function esCambioAjeno(err: unknown): boolean {
 }
 
 export const MENSAJE_DATOS_DESAPARECIDOS =
-  'No se guardó: los datos de este navegador se han borrado o sustituido fuera de esta pestaña (por ejemplo, al borrar los datos del sitio). Lo que ves sigue aquí: descarga una copia ahora, antes de recargar.'
+  'No se guardó: los datos de este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves sigue aquí: haz una copia ahora, antes de recargar.'
 
 /**
  * Los datos guardados en el navegador ya no son los que leyó esta pestaña: la base se borró (y quizá se creó

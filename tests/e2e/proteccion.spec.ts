@@ -391,8 +391,14 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita })
     await guardar(page)
     const aviso = page.locator('.aviso-incidencia')
-    await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido fuera de esta pestaña')
-    await expect(page.locator('.avisos')).toContainText('No se guardó: los datos de este navegador se han borrado o sustituido')
+    // Dice dónde importar la copia después y con qué; y habla de «ventana» (en la app instalada no hay pestañas).
+    await expect(aviso.locator('p').first()).toHaveText(
+      'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.',
+    )
+    await expect(page.locator('.avisos')).toContainText(
+      'No se guardó: los datos de este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves sigue aquí: haz una copia ahora, antes de recargar.',
+    )
+    await expect(aviso).not.toContainText('pestaña')
     await avisoIncidenciaALaVista(page)
     await expect(page).toHaveURL(/#\/nueva$/)
 

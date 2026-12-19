@@ -26,7 +26,7 @@ export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
 /** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
 export const AVISO_DATOS_DESAPARECIDOS =
-  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta pestaña (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta pestaña: descarga una copia ahora y guárdala. Después recarga, y si la app sale vacía, importa esa copia con «Reemplazar».'
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
