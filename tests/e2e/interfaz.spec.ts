@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import {
   avisoIncidenciaALaVista,
+  borrarDatosDelSitio,
   crearDocumentada,
   descargarCopia,
   elegirCopia,
@@ -27,13 +28,62 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
   })
 
-  test('si no se puede guardar (hay que recargar), se ve el aviso de arriba y el mensaje del error no lo tapa', async ({ page }) => {
+  test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito en el teléfono' })
     await simularVersionNueva(page)
     // «Guardar» está abajo del todo; el aviso, arriba.
     await guardar(page)
-    await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
-    await avisoIncidenciaALaVista(page)
+    await avisoIncidenciaALaVista(page, 'No se guardó.')
+  })
+
+  // Con los datos del sitio borrados, el aviso de arriba es alto: lo explica y tiene los botones para hacer la copia.
+  for (const { width, height } of [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    test.describe(`a ${width}×${height}`, () => {
+      test.use({ viewport: { width, height } })
+
+      test('si se borraron los datos del sitio, ningún error tapa los botones del aviso de arriba', async ({ page }) => {
+        await simularCompartir(page, { aceptaJson: true })
+        await crearDocumentada(page)
+        const aviso = await borrarDatosDelSitio(page)
+        await avisoIncidenciaALaVista(page, 'No se guardó.')
+        // «trial» comprueba que el botón recibiría el toque, sin pulsarlo.
+        await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click({ trial: true, timeout: 1000 })
+        await aviso.getByRole('button', { name: 'Recargar' }).click({ trial: true, timeout: 1000 })
+
+        // Si después falla otra cosa (aquí, enviar la copia), su error sustituye al de antes, también dentro.
+        await respuestaShare(page, 'fallar')
+        await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+        await avisoIncidenciaALaVista(page, 'No se pudo enviar la copia. Prueba con «Descargar copia».')
+        await aviso.getByRole('button', { name: 'Recargar' }).click({ trial: true, timeout: 1000 })
+
+        // Al abrir un formulario, el error ya es de algo de antes y se quita; el aviso sigue.
+        await page.goto('#/')
+        await page.goto('#/nueva')
+        await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+        await expect(aviso.locator('.error-incidencia')).toHaveCount(0)
+      })
+    })
+  }
+
+  test.describe('a 320×568, donde ese aviso no cabe entero', () => {
+    test.use({ viewport: { width: 320, height: 568 } })
+
+    test('si se borraron los datos del sitio, el aviso se ve desde el principio, con el error, y se llega a sus botones', async ({ page }) => {
+      await simularCompartir(page, { aceptaJson: true })
+      await crearDocumentada(page)
+      const aviso = await borrarDatosDelSitio(page)
+      await expect(aviso).toBeFocused()
+      // Lo primero que se ve es lo que pasó y qué hacer; los botones quedan al bajar.
+      expect((await aviso.boundingBox())!.y).toBeGreaterThanOrEqual(0)
+      await expect(aviso.locator('.error-incidencia')).toHaveText('No se guardó.')
+      await expect(aviso.locator('.error-incidencia')).toBeInViewport()
+      await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
+      for (const nombre of ['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+        await aviso.getByRole('button', { name: nombre }).click({ trial: true, timeout: 1000 })
+    })
   })
 
   test('un nombre de archivo largo y sin espacios no se sale de la pantalla ni de los diálogos', async ({ page }) => {

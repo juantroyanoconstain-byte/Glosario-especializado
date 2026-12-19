@@ -7,6 +7,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  avisoIncidenciaALaVista,
   campo,
   crearDocumentada,
   elegirCopia,
@@ -310,7 +311,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toContainText('lo escrito en el formulario se conserva')
     await page.getByRole('button', { name: 'Guardar', exact: true }).click()
-    await expect(page.locator('.avisos')).toContainText('La app se actualizó en otra pestaña o ventana.')
+    await avisoIncidenciaALaVista(page, 'No se guardó.')
 
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     await expect(page.getByText(RECUPERADO)).toBeVisible()

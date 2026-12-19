@@ -1,3 +1,5 @@
+import { MENSAJE_CONEXION_PERDIDA, MENSAJE_DATOS_DESAPARECIDOS, MENSAJE_VERSION_NUEVA } from '../datos/errores'
+import type { Incidencia } from '../datos/repositorio'
 import { h, type Hijo } from './h'
 
 let region: HTMLElement | null = null
@@ -28,6 +30,61 @@ function zonaDeAvisos(): HTMLElement | null {
     dialogo.appendChild(zona)
   }
   return zona
+}
+
+/**
+ * El error que da cada problema del almacenamiento que obliga a recargar, y lo que basta decir de él dentro de su
+ * aviso de arriba, que ya explica el porqué y qué hacer. (Si se perdió la conexión, no se sabe si lo que se
+ * intentaba llegó a guardarse: ver #operacionesEnDuda en el repositorio.)
+ */
+const ERROR_DE_CADA_INCIDENCIA: Record<Incidencia, { mensaje: string; dentro: string }> = {
+  'conexion-perdida': { mensaje: MENSAJE_CONEXION_PERDIDA, dentro: 'No se sabe si se llegó a guardar.' },
+  'version-nueva': { mensaje: MENSAJE_VERSION_NUEVA, dentro: 'No se guardó.' },
+  'datos-desaparecidos': { mensaje: MENSAJE_DATOS_DESAPARECIDOS, dentro: 'No se guardó.' },
+}
+
+/**
+ * Cómo se dice un error dentro del aviso de arriba: si es justo lo que ese aviso ya explica, solo lo que pasó con lo
+ * que se intentaba («No se guardó.»), sin repetir el resto; si es otro, tal cual.
+ */
+export function errorDentroDelAviso(incidencia: Incidencia, texto: string): string {
+  const e = ERROR_DE_CADA_INCIDENCIA[incidencia]
+  return texto === e.mensaje ? e.dentro : texto
+}
+
+/**
+ * Si arriba hay un aviso de que no se puede guardar (hay que recargar) y ningún diálogo abierto, un error va dentro
+ * de ese aviso, al principio, y se lleva allí el foco, y con él la pantalla: casi seguro viene de ahí, y ese aviso
+ * dice qué hacer y tiene sus botones. Abajo, en un teléfono, el error los taparía (y no se va solo). Los errores
+ * solo salen tras algo que hace la persona, así que el foco no salta mientras escribe. Devuelve false si no hay
+ * tal aviso.
+ */
+function avisarDentroDeLaIncidencia(texto: string): boolean {
+  if (typeof document === 'undefined' || document.querySelector('dialog[open]')) return false
+  const aviso = document.querySelector<HTMLElement>('.aviso-incidencia')
+  if (!aviso) return false
+  // El aviso dice cuál es (data-incidencia, ver avisos-fijos.ts). Solo se ve el último error.
+  const incidencia = aviso.dataset['incidencia'] as Incidencia | undefined
+  aviso.querySelector('.error-incidencia')?.remove()
+  aviso.prepend(h('div', { class: 'error-incidencia' }, incidencia ? errorDentroDelAviso(incidencia, texto) : texto))
+  enfocarAviso(aviso)
+  return true
+}
+
+/**
+ * Lleva el foco a un aviso y lo enseña. Si no cabe entero en la pantalla (un teléfono pequeño, letra grande…), desde
+ * el principio: lo que pasó y qué hacer van antes que sus botones, que quedan al bajar. (Por sí solo, el navegador lo
+ * centraría y se perdería el principio.)
+ */
+function enfocarAviso(aviso: HTMLElement): void {
+  // Con la cabecera fija (pantallas anchas), lo que queda por debajo de ella.
+  const hueco = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)
+  if (aviso.offsetHeight <= hueco) {
+    aviso.focus()
+    return
+  }
+  aviso.scrollIntoView({ block: 'start' })
+  aviso.focus({ preventScroll: true })
 }
 
 export type TipoAviso = 'info' | 'exito' | 'error'
@@ -90,8 +147,10 @@ function cerrarSolo(aviso: HTMLElement, ms: number): void {
 /**
  * Muestra un mensaje breve. Los de error no se cierran solos, solo con «×»: dicen algo que hay que leer y quizá
  * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`).
+ * Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver avisarDentroDeLaIncidencia).
  */
 export function avisar(texto: string, tipo: TipoAviso = 'info', minimo = DURACION_MINIMA): void {
+  if (tipo === 'error' && avisarDentroDeLaIncidencia(texto)) return
   const zona = zonaDeAvisos()
   if (!zona) {
     console.log(texto)
@@ -110,16 +169,15 @@ export function avisar(texto: string, tipo: TipoAviso = 'info', minimo = DURACIO
     ;(anteriores.find((a) => !a.classList.contains('aviso-error')) ?? anteriores[0])?.remove()
   }
   if (tipo !== 'error') cerrarSolo(aviso, duracionAviso(texto, minimo))
-  // Si arriba hay un aviso de que no se puede guardar (hay que recargar), el error viene casi seguro de ahí: se
-  // lleva allí el foco, y con él la pantalla, porque ese aviso dice qué hacer y tiene sus botones. Los errores
-  // solo salen tras algo que hace la persona, así que el foco no salta mientras escribe. (Con un diálogo abierto,
-  // el foco se queda en él.)
-  if (tipo === 'error' && zona === region) document.querySelector<HTMLElement>('.aviso-incidencia')?.focus()
 }
 
-/** Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones). */
+/**
+ * Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones), y el error que
+ * haya dentro del aviso de arriba: era de algo de antes.
+ */
 export function cerrarAvisos(): void {
   region?.replaceChildren()
+  document.querySelector('.aviso-incidencia .error-incidencia')?.remove()
 }
 
 export interface OpcionesConfirmar {

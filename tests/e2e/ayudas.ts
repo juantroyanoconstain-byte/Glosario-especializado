@@ -155,16 +155,48 @@ export function simularVersionNueva(page: Page): Promise<void> {
 
 /**
  * Tras un error por un problema del almacenamiento, el aviso de arriba (el que dice qué hacer, con sus botones)
- * tiene el foco y se ve, y el mensaje breve del error no lo tapa.
+ * tiene el foco y se ve, y nada tapa sus botones; el error (`error`, lo que pasó con lo que se intentaba) sale dentro
+ * de él, al principio, y no además abajo, como mensaje breve.
  */
-export async function avisoIncidenciaALaVista(page: Page): Promise<void> {
+export async function avisoIncidenciaALaVista(page: Page, error: string): Promise<void> {
   const aviso = page.locator('.aviso-incidencia')
   await expect(aviso).toBeFocused()
   await expect(aviso.getByRole('button', { name: 'Recargar' })).toBeInViewport()
   const a = (await aviso.boundingBox())!
   expect(a.y).toBeGreaterThanOrEqual(0)
-  const m = (await page.locator('.avisos .aviso-error').last().boundingBox())!
-  expect(m.y >= a.y + a.height || m.y + m.height <= a.y, 'el mensaje breve tapa el aviso de arriba').toBe(true)
+  // Sin mover la página, cada botón del aviso recibe el toque en toda su superficie (se mira en nueve puntos): no hay
+  // nada encima, ni siquiera en parte. (Un clic con «trial» no basta: si algo tapa el botón, prueba a mover la página
+  // hasta que no lo tape.)
+  for (const boton of await aviso.getByRole('button').all()) {
+    const libre = await boton.evaluate((b) => {
+      const r = b.getBoundingClientRect()
+      const partes = [0.25, 0.5, 0.75]
+      return partes.every((x) =>
+        partes.every((y) => {
+          const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)
+          return e !== null && b.contains(e)
+        }),
+      )
+    })
+    expect(libre, `algo tapa «${await boton.textContent()}» (o no se ve)`).toBe(true)
+  }
+  await expect(aviso.locator('.error-incidencia')).toHaveText(error)
+  await expect(aviso.locator('> *').first()).toHaveClass('error-incidencia')
+  await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
+}
+
+/**
+ * Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta. Después se intenta guardar una
+ * definición nueva: la app nota que sus datos ya no están y lo avisa. Devuelve ese aviso.
+ */
+export async function borrarDatosDelSitio(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+  await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito después de borrar', obra: 'Segundo Tratado Inventado', cita: 'Cita inventada escrita después de borrar.' })
+  await guardar(page)
+  const aviso = page.locator('.aviso-incidencia')
+  await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
+  return aviso
 }
 
 /** Vacía la papelera confirmando el diálogo. */

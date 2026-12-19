@@ -1161,6 +1161,13 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) .avisos {
   font-weight: 400;
 }
 
+/* Lo que pasó con lo que se intentaba («No se guardó.»…): dentro del aviso y al principio, sin tapar sus botones. */
+.aviso-incidencia .error-incidencia {
+  flex-basis: 100%;
+  margin: 0.35rem 0;
+  color: var(--error);
+}
+
 .aviso-recordatorio {
   border-color: var(--acento);
 }

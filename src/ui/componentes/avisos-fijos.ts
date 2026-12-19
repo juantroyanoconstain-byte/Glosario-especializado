@@ -3,7 +3,8 @@
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
  *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
- *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho;
+ *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
+ *   que falle mientras tanto se dice dentro de él (ver avisar());
  * - «Hay una versión nueva — Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
@@ -125,8 +126,9 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     }
     // Lo escrito en el formulario se guarda al instante al recargar (y se recupera al volver a él).
     const recargar = (clase: string, alPulsar = () => location.reload()) => h('button', { type: 'button', class: clase, onclick: alPulsar }, 'Recargar')
-    // Puede recibir el foco: si algo falla por esto, el aviso de error lo lleva aquí (ver avisar()).
-    const atributos = { class: 'aviso-fijo aviso-incidencia', role: 'alert', tabindex: '-1', 'data-foco': '' }
+    // Puede recibir el foco: si algo falla mientras está a la vista, el error sale dentro, al principio, y el foco
+    // viene aquí (ver avisar()). Dice cuál es, para que el error no repita lo que ya explica.
+    const atributos = { class: 'aviso-fijo aviso-incidencia', role: 'alert', tabindex: '-1', 'data-foco': '', 'data-incidencia': i }
     pintarSinPerderFoco(zonaIncidencia, () =>
       vaciarYPoner(
         zonaIncidencia,
