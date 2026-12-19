@@ -3,8 +3,8 @@
  * (desde donde se pueden restaurar).
  */
 import { clave } from '../dominio/normalizar'
-import type { Id, RegistroPorTabla } from '../dominio/tipos'
-import { estaDocumentada, urlEfectiva, type Fuentes } from '../dominio/validacion'
+import type { Definicion, Id, RegistroPorTabla } from '../dominio/tipos'
+import { estaDocumentada, urlEfectiva } from '../dominio/validacion'
 import { clonarEstado, fuentesDe, mapa, vivos, type Estado } from './estado'
 import type { GrupoDuplicados } from './duplicados'
 import { ErrorOperacion, igual, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
@@ -185,8 +185,7 @@ export function unir(
       const de = e.obras.get(d.obraId)!
       const movida = { ...d, obraId: conservarId, actualizadoEn: reloj(d.actualizadoEn + 1) }
       // Que siga mostrando la misma fuente: la URL y la fecha que tomaba de su obra pasan a ser suyas si cambian.
-      const urlEdicion = d.edicionId ? (nuevo.ediciones.get(d.edicionId)?.url ?? '') : ''
-      if (!d.url && !urlEdicion && de.url && de.url !== queda.url) movida.url = de.url
+      if (!d.url && !urlDeSuEdicion(d, e) && de.url && de.url !== queda.url) movida.url = de.url
       if (!d.fecha && de.fecha && !igual(de.fecha, queda.fecha)) movida.fecha = de.fecha
       nuevo.definiciones.set(d.id, movida)
       if (d.borradoEn === null) informe.definiciones++
@@ -211,11 +210,16 @@ export function unir(
     const ahora = nuevo.definiciones.get(d.id)
     if (estaDocumentada(d, antes) && (!ahora || !estaDocumentada(ahora, despues))) informe.desdocumentadas++
   }
-  // Y ninguna (tampoco en la papelera) cambia la URL que muestra: no debería pasar nunca; si pasa, no se une.
+  // Y ninguna (tampoco en la papelera) cambia la URL de su fuente, con el mismo criterio con el que se propone cuál
+  // conservar y se mueven (y, si está viva, tampoco la que muestra ahora): no debería pasar nunca; si pasa, no se une.
+  // (Ajustes ya antepone «No se unió nada.».)
   for (const d of e.definiciones.values()) {
     const ahora = nuevo.definiciones.get(d.id)
-    if (ahora && urlEfectiva(ahora, despues) !== urlEfectiva(d, antes))
-      throw new ErrorOperacion('No se unió nada: alguna definición habría cambiado la URL que muestra como fuente.')
+    if (!ahora) continue
+    const otraFuente = urlDeLaFuente(ahora, nuevo) !== urlDeLaFuente(d, e)
+    const otraALaVista = d.borradoEn === null && urlEfectiva(ahora, despues) !== urlEfectiva(d, antes)
+    if (otraFuente || otraALaVista)
+      throw new ErrorOperacion('Alguna definición habría pasado a mostrar otra URL como fuente. Prueba a conservar otra de las obras.')
   }
   return { nuevo, informe }
 }
@@ -225,17 +229,33 @@ function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`
 }
 
-/** Cuántas definiciones (también de la papelera) de esas obras no muestran ninguna URL. */
-function definicionesSinUrl(e: Estado, obras: Id[], f: Fuentes = fuentesDe(e)): number {
+/** La URL de la edición de una definición, si es de su misma obra, aunque esté en la papelera (ver urlDeLaFuente). */
+function urlDeSuEdicion(d: Definicion, e: Estado): string {
+  const edicion = d.edicionId ? e.ediciones.get(d.edicionId) : undefined
+  return edicion && edicion.obraId === d.obraId ? edicion.url : ''
+}
+
+/**
+ * La URL de la fuente de una definición: la suya, la de su edición o la de su obra. La edición cuenta aunque esté en
+ * la papelera: una definición de la papelera vuelve con su edición al restaurarla (y una viva nunca apunta a una
+ * edición de la papelera: la app la restaura). Es el criterio con el que se une: se usa igual para proponer cuál
+ * conservar, para mover las definiciones y para la comprobación final.
+ */
+function urlDeLaFuente(d: Definicion, e: Estado): string {
+  return d.url || urlDeSuEdicion(d, e) || (d.obraId ? (e.obras.get(d.obraId)?.url ?? '') : '')
+}
+
+/** Cuántas definiciones (también de la papelera) de esas obras no tienen ninguna URL en su fuente. */
+function definicionesSinUrl(e: Estado, obras: Id[]): number {
   const de = new Set(obras)
   let n = 0
-  for (const d of e.definiciones.values()) if (d.obraId !== null && de.has(d.obraId) && !urlEfectiva(d, f)) n++
+  for (const d of e.definiciones.values()) if (d.obraId !== null && de.has(d.obraId) && !urlDeLaFuente(d, e)) n++
   return n
 }
 
 /**
  * Por qué no se puede conservar esa obra al unirla con las otras (o null si se puede): si tiene URL y alguna
- * definición de las otras no muestra ninguna, al pasar a ella mostraría esa URL como consultada.
+ * definición de las otras no tiene ninguna en su fuente, al pasar a ella mostraría esa URL como consultada.
  */
 export function motivoParaNoConservarObra(e: Estado, conservarId: Id, otrosIds: Id[]): string | null {
   const obra = e.obras.get(conservarId)

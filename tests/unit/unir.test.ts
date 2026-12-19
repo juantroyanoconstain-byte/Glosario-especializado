@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { posiblesDuplicados } from '../../src/datos/duplicados'
-import { estadoVacio, fuentesDe, vivos } from '../../src/datos/estado'
+import { estadoVacio, fuentesDe, vivos, type Estado } from '../../src/datos/estado'
 import { ErrorOperacion, guardarAutorEn, guardarDefinicionEn, guardarEdicionEn, guardarObraEn, guardarTerminoEn, mandarAPapelera, restaurar } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
 import { propuestaConservar, unir } from '../../src/datos/unir'
@@ -349,6 +349,59 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     const { nuevo, informe } = unir(e, 'obras', queda.id, [otra.id], reloj)
     expect(informe.completados).not.toContain('URL')
     mismasFuentes(e, nuevo)
+  })
+
+  /**
+   * La obra B (con URL) tiene una edición con otra URL, que usaba una definición. Las dos están en la papelera: primero
+   * la definición y, como ya nadie la usaba, la edición. A, su duplicado (con URL), tiene una definición.
+   */
+  function definicionYEdicionEnLaPapelera() {
+    const { reloj } = relojDePrueba()
+    let e = estadoVacio()
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+    const t = guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj)
+    const a = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://a.invalid/obra' }), reloj)
+    const b = guardarObraEn(e, null, obraFicticia(autor.id, { url: 'https://b.invalid/obra' }), reloj)
+    const edicion = guardarEdicionEn(
+      e,
+      null,
+      { obraId: b.id, titulo: 'Edición Ficticia', traductor: '', editorial: 'Editorial Inventada', lugar: '', anio: '2000', detalles: '', url: 'https://e.invalid/edicion' },
+      reloj,
+    )
+    guardarDefinicionEn(e, null, { ...definicionVacia(t.id), obraId: a.id, cita: 'Cita inventada A.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }, reloj)
+    const deB = guardarDefinicionEn(
+      e,
+      null,
+      { ...definicionVacia(t.id), obraId: b.id, edicionId: edicion.id, cita: 'Cita inventada B.', localizacion: 'cap. 2', fechaConsulta: '2026-01-01' },
+      reloj,
+    )
+    e = mandarAPapelera(e, 'definiciones', deB.id, reloj).nuevo
+    e = mandarAPapelera(e, 'ediciones', edicion.id, reloj).nuevo
+    return { e, reloj, a, b, deB }
+  }
+
+  it('una definición y su edición en la papelera: se une con la obra propuesta y, al restaurarla, muestra la URL de su edición, como antes', () => {
+    const { e, reloj, a, b, deB } = definicionYEdicionEnLaPapelera()
+    const [grupo] = posiblesDuplicados(e)
+    expect(propuestaConservar(e, grupo!)).toBe(a.id)
+    const { nuevo } = unir(e, 'obras', a.id, [b.id], reloj)
+    // No recibe como suya la URL de B: al restaurarla vuelve con su edición, que es la URL de su fuente.
+    expect(nuevo.definiciones.get(deB.id)).toMatchObject({ obraId: a.id, url: '' })
+    const urlAlRestaurar = (x: Estado) => {
+      const r = restaurar(x, 'definiciones', deB.id, reloj).nuevo
+      return urlEfectiva(r.definiciones.get(deB.id)!, fuentesDe(r))
+    }
+    expect(urlAlRestaurar(e)).toBe('https://e.invalid/edicion')
+    expect(urlAlRestaurar(nuevo)).toBe('https://e.invalid/edicion')
+  })
+
+  it('si aun así una definición fuera a mostrar otra URL, no se une; el mensaje no repite «No se unió nada» (Ajustes ya lo antepone)', () => {
+    // Un estado que la app no deja crear (una definición viva cuya edición está en la papelera): lo para la comprobación final.
+    const { e, reloj, a, b, deB } = definicionYEdicionEnLaPapelera()
+    e.definiciones.set(deB.id, { ...e.definiciones.get(deB.id)!, borradoEn: null })
+    expect(() => unir(e, 'obras', a.id, [b.id], reloj)).toThrow(
+      /^Alguna definición habría pasado a mostrar otra URL como fuente\. Prueba a conservar otra de las obras\.$/,
+    )
   })
 
   it('sin definiciones sin URL, la obra que queda sí recibe la URL de la otra', () => {
