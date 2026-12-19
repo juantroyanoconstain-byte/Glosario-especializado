@@ -111,13 +111,17 @@ export function vistaInstalar(_ctx: Contexto): Vista {
       ),
 
       h('h2', null, 'Después de instalar'),
+      // Con el interruptor encendido, dice además qué hacer si, cuando vuelva la versión normal, sigue diciendo que
+      // necesita internet: el navegador puede seguir abriendo unos minutos esta página de emergencia (GitHub Pages deja
+      // reutilizarla hasta 10), y esta no busca versiones nuevas, así que esperar con ella abierta no sirve
+      // (docs/mantenimiento.md, apartado 5).
       sinConexionDesactivada
         ? h(
             'p',
             null,
             'Por ahora necesita internet: el uso sin conexión está desactivado temporalmente. Cuando vuelva, ábrela una vez con internet y espera hasta ver ',
             h('strong', null, '«Lista para usar sin conexión»'),
-            '.',
+            '. Si sigue diciendo que necesita internet, espera unos minutos, ciérrala del todo y vuelve a abrirla.',
           )
         : h(
             'p',

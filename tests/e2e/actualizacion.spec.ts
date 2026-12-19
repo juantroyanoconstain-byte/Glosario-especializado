@@ -367,12 +367,17 @@ async function comprobarSinBucle(page: Page, vigilancia: Vigilancia, desde: Set<
 
 /**
  * «Cómo instalar», con el interruptor encendido: no promete que funcione sin internet ni dice que se espere a ver
- * «Lista para usar sin conexión», que no va a salir. Su indicador dice que por ahora necesita internet.
+ * «Lista para usar sin conexión», que no va a salir. Su indicador dice que por ahora necesita internet. Y, para cuando
+ * vuelva la versión normal, dice qué hacer si sigue diciendo que necesita internet: el navegador puede seguir abriendo
+ * unos minutos esta página, que no busca versiones nuevas.
  */
 async function comprobarInstalarSinPromesas(page: Page): Promise<void> {
   const vista = page.locator('.vista-instalar')
   await expect(vista.locator('.estado-sin-conexion')).toHaveText(DESACTIVADO)
   await expect(vista).toContainText('Por ahora necesita internet: el uso sin conexión está desactivado temporalmente.')
+  await expect(vista.locator('h2:text-is("Después de instalar") + p')).toHaveText(
+    'Por ahora necesita internet: el uso sin conexión está desactivado temporalmente. Cuando vuelva, ábrela una vez con internet y espera hasta ver «Lista para usar sin conexión». Si sigue diciendo que necesita internet, espera unos minutos, ciérrala del todo y vuelve a abrirla.',
+  )
   await expect(vista).not.toContainText('funciona sin internet')
 }
 
