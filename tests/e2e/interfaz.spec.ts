@@ -30,12 +30,22 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 
   test('el formulario de definición lleva un solo «Cancelar», al final (la barra fija solo lleva los de guardar)', async ({ page }) => {
+    await page.goto('#/')
     await page.goto('#/nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
-    await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(1)
+    const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(cancelar).toHaveCount(1)
     await expect(page.locator('.cancelar-al-final')).toBeVisible()
     await expect(page.locator('.acciones-formulario').getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(0)
+    // Y funciona (es el único que se ve en el teléfono): con algo escrito, pregunta antes de descartarlo y, al
+    // descartarlo, sale del formulario.
+    await campo(page, 'termino').getByRole('combobox').fill('término ficticio a medias')
+    await cancelar.click()
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toContainText('¿Descartar lo escrito?')
+    await dialogo.getByRole('button', { name: 'Descartar' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
   })
 
   test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
@@ -256,12 +266,21 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
   })
 
   test('el formulario de definición lleva un solo «Cancelar», el de la barra de botones', async ({ page }) => {
+    await page.goto('#/')
     await page.goto('#/nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
-    await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(1)
+    const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(cancelar).toHaveCount(1)
     await expect(page.locator('.acciones-formulario').getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
     await expect(page.locator('.cancelar-al-final')).toBeHidden()
+    // Y funciona: con algo escrito, pregunta antes de descartarlo y, al descartarlo, sale del formulario.
+    await campo(page, 'termino').getByRole('combobox').fill('término ficticio a medias')
+    await cancelar.click()
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toContainText('¿Descartar lo escrito?')
+    await dialogo.getByRole('button', { name: 'Descartar' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
   })
 })
 
