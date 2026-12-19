@@ -32,6 +32,7 @@ export interface VersionBD {
  * Esquema versionado. Una versión publicada NUNCA se modifica: para cambiar algo se añade otra al final,
  * con su `migrar` y su prueba de migración, y se actualizan FORMATO_DE_VERSION_BD y, si hace falta,
  * `copiaDesdeVolcado` (apertura.ts). Antes de migrar, la app guarda sola una instantánea de los datos.
+ * Una versión nueva solo puede AÑADIR tablas e índices: nunca quitarlos ni cambiarlos (ver `problemasDeVersiones`).
  */
 export const VERSIONES_BD: readonly VersionBD[] = [
   {
@@ -58,4 +59,42 @@ export function crearBaseDatos(nombre: string = NOMBRE_BD, versiones: readonly V
     if (v.migrar) version.upgrade(v.migrar)
   }
   return bd
+}
+
+/** Clave e índices de una tabla, a partir de la sintaxis de Dexie («id, nombre, *tipos»). */
+function partes(definicion: string): { clave: string; indices: Set<string> } {
+  const [clave = '', ...indices] = definicion.split(',').map((x) => x.trim())
+  return { clave, indices: new Set(indices.filter(Boolean)) }
+}
+
+/**
+ * Lo que no se permite al pasar de una versión a la siguiente: quitar una tabla o un índice, o cambiar la clave
+ * de una tabla. Si se hiciera, una pestaña que aún tuviera abierta la versión anterior, al volver a conectarse,
+ * vería que «faltan» y Dexie los volvería a crear él solo: subiría la versión de la base y echaría a las
+ * pestañas que están al día. Devuelve la lista de problemas (vacía si no hay ninguno): lo comprueba una prueba.
+ */
+export function problemasDeVersiones(versiones: readonly VersionBD[]): string[] {
+  const problemas: string[] = []
+  let antes: Record<string, string> = {}
+  for (const v of versiones) {
+    // Como hace Dexie: cada versión parte de la anterior; lo que no se nombra sigue igual y `null` borra la tabla.
+    const ahora: Record<string, string> = { ...antes }
+    for (const [tabla, def] of Object.entries(v.tablas)) {
+      if (def === null) delete ahora[tabla]
+      else ahora[tabla] = def
+    }
+    for (const [tabla, def] of Object.entries(antes)) {
+      const nueva = ahora[tabla]
+      if (nueva === undefined) {
+        problemas.push(`La versión ${v.numero} quita la tabla «${tabla}».`)
+        continue
+      }
+      const a = partes(def)
+      const b = partes(nueva)
+      if (a.clave !== b.clave) problemas.push(`La versión ${v.numero} cambia la clave de «${tabla}» («${a.clave}» → «${b.clave}»).`)
+      for (const indice of a.indices) if (!b.indices.has(indice)) problemas.push(`La versión ${v.numero} quita o cambia el índice «${indice}» de «${tabla}».`)
+    }
+    antes = ahora
+  }
+  return problemas
 }
