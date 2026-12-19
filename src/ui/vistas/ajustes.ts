@@ -6,7 +6,7 @@ import { enPapelera as enPapeleraDe, recuentos, vivos } from '../../datos/estado
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
 import { consultarProteccion, pedirPersistencia, suscribirProteccion, tamanoLegible, type EstadoProteccion } from '../../datos/proteccion'
 import { hayCambiosSinCopiar } from '../../datos/recordatorio'
-import { AJUSTE, type InformeImportacion, type InformeRestauracion, type UltimaImportacion } from '../../datos/repositorio'
+import { AJUSTE, type InformeImportacion, type InformeRestauracion, type Repositorio, type UltimaImportacion } from '../../datos/repositorio'
 import { crearReloj } from '../../datos/reloj'
 import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '../../datos/unir'
 import { estadoPwa, suscribirPwa } from '../../pwa/estado'
@@ -102,6 +102,88 @@ function informeImportacion(inf: InformeImportacion): HTMLElement {
   )
 }
 
+type Modo = 'fusionar' | 'reemplazar'
+
+/** La copia elegida para importar, ya leída y validada. */
+interface CopiaElegida {
+  copia: Copia
+  /** Nombre del archivo. */
+  archivo: string
+  migradaDesde: number | null
+}
+
+/** Cómo terminó una importación: su informe o por qué no se pudo. */
+type ResultadoImportacion = { informe: InformeImportacion } | { error: string }
+
+interface Importaciones {
+  /** La copia que se está importando, si hay una importación en curso. */
+  enCurso: CopiaElegida | null
+  /** El resultado de la última, si terminó sin ninguna pantalla de Ajustes abierta: se ve al volver. */
+  sinVer: ResultadoImportacion | null
+  /** Enseña el resultado en la pantalla de Ajustes abierta (null si no hay ninguna). */
+  pantalla: ((r: ResultadoImportacion) => void) | null
+}
+
+/**
+ * Las importaciones viven fuera de la pantalla (una entrada por repositorio; la app tiene uno). Si se sale de Ajustes
+ * mientras se importa (en el teléfono tarda: antes guarda una instantánea) y se vuelve, se ve que sigue y no se puede
+ * empezar otra: la segunda ya no cambiaría nada y su informe («no cambiaba nada») taparía el de la primera, con sus
+ * avisos de reparación. Al terminar, el resultado sale en la pantalla de Ajustes abierta; si no hay ninguna, se dice
+ * en un mensaje breve y se ve al volver.
+ */
+const importaciones = new WeakMap<Repositorio, Importaciones>()
+
+function importacionesDe(repo: Repositorio): Importaciones {
+  let i = importaciones.get(repo)
+  if (!i) {
+    i = { enCurso: null, sinVer: null, pantalla: null }
+    importaciones.set(repo, i)
+  }
+  return i
+}
+
+/**
+ * El mensaje breve del final de una importación. Con Ajustes abierto, un error sale allí, en su sitio. Si no, se dice
+ * cómo fue (un error, tampoco en silencio) y dónde está el informe.
+ */
+function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void {
+  if ('error' in r) {
+    if (!enAjustes) avisar(r.error, 'error')
+    return
+  }
+  if (!r.informe.cambios) {
+    avisar('La copia no cambiaba nada.', 'info')
+    return
+  }
+  const hecho = r.informe.modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.'
+  avisar(enAjustes ? hecho : `${hecho} El informe está en Ajustes.`, 'exito')
+}
+
+/** Empieza a importar, fuera de la pantalla (ver `importaciones`). */
+function empezarImportacion(repo: Repositorio, elegida: CopiaElegida, modo: Modo): void {
+  const estado = importacionesDe(repo)
+  estado.enCurso = elegida
+  estado.sinVer = null
+  void (async () => {
+    let r: ResultadoImportacion
+    try {
+      r = { informe: await repo.importar(elegida.copia, modo, elegida.archivo) }
+    } catch (err) {
+      r = { error: textoSiFalla('importar', err) }
+    }
+    estado.enCurso = null
+    const pantalla = estado.pantalla
+    avisarFinImportacion(r, pantalla !== null)
+    if (pantalla) pantalla(r)
+    else estado.sinVer = r
+  })()
+}
+
+/** Lo que se ve en la zona de importar al terminar: el informe o por qué no se pudo (los dos pueden recibir el foco). */
+function elementoResultado(r: ResultadoImportacion): HTMLElement {
+  return 'error' in r ? h('p', { class: 'error', role: 'alert', tabindex: '-1' }, r.error) : informeImportacion(r.informe)
+}
+
 /** Lo que pasó al deshacer una importación o restaurar una instantánea. */
 function informeRestauracion(inf: InformeRestauracion, como: string): HTMLElement {
   const partes = [
@@ -165,6 +247,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     accept: '.json,.txt,application/json,text/plain',
     class: 'visualmente-oculto',
   })
+  const importacion = importacionesDe(repo)
 
   const confirmarReemplazo = (archivo: string): Promise<boolean> => {
     const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Descargar copia de lo actual' })
@@ -186,43 +269,65 @@ export function vistaAjustes(ctx: Contexto): Vista {
     })
   }
 
-  /** Importa y devuelve lo que hay que mostrar: el informe o por qué no se pudo. */
-  const resultadoImportacion = async (copia: Copia, modo: 'fusionar' | 'reemplazar', archivo: string): Promise<HTMLElement> => {
-    try {
-      const informe = await repo.importar(copia, modo, archivo)
-      if (!informe.cambios) avisar('La copia no cambiaba nada.', 'info')
-      else avisar(modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.', 'exito')
-      return informeImportacion(informe)
-    } catch (err) {
-      return h('p', { class: 'error', role: 'alert', tabindex: '-1' }, textoSiFalla('importar', err))
-    }
+  /** Mientras se importa, los botones no se pueden pulsar y se dice que está trabajando (`enfocar`: si se acaba de pulsar). */
+  const marcarImportando = (acciones: HTMLElement, enfocar: boolean) => {
+    for (const boton of acciones.querySelectorAll('button')) boton.disabled = true
+    entradaArchivo.disabled = true
+    zonaImportacion.setAttribute('aria-busy', 'true')
+    const espera = h('p', { class: 'importando', tabindex: '-1' }, 'Importando…')
+    acciones.after(espera)
+    // El botón pulsado queda desactivado: el foco pasa a «Importando…».
+    if (enfocar) espera.focus()
   }
 
-  // Una importación cada vez. Si se pulsara otra vez mientras dura (en el teléfono tarda: antes guarda una
-  // instantánea), la segunda ya no cambiaría nada y su informe («no cambiaba nada») taparía el de la primera.
-  let importando = false
-  const importar = async (copia: Copia, modo: 'fusionar' | 'reemplazar', archivo: string, acciones: HTMLElement) => {
-    if (importando) return
-    importando = true
-    try {
-      if (modo === 'reemplazar' && !(await confirmarReemplazo(archivo))) return
-      // Mientras importa, los botones no se pueden pulsar y se dice que está trabajando.
-      for (const boton of acciones.querySelectorAll('button')) boton.disabled = true
-      entradaArchivo.disabled = true
-      zonaImportacion.setAttribute('aria-busy', 'true')
-      const espera = h('p', { class: 'importando', tabindex: '-1' }, 'Importando…')
-      acciones.after(espera)
-      espera.focus()
-      const resultado = await resultadoImportacion(copia, modo, archivo)
-      const llevarFoco = activa && focoLibre(zonaImportacion)
-      zonaImportacion.removeAttribute('aria-busy')
-      vaciarYPoner(zonaImportacion, resultado)
-      if (llevarFoco) resultado.focus()
-    } finally {
-      importando = false
-      entradaArchivo.disabled = false
-      zonaImportacion.removeAttribute('aria-busy')
+  /** Al terminar la importación (la empezara esta pantalla u otra de Ajustes): el informe o por qué no se pudo. */
+  const mostrarResultado = (r: ResultadoImportacion) => {
+    const resultado = elementoResultado(r)
+    const llevarFoco = focoLibre(zonaImportacion)
+    zonaImportacion.removeAttribute('aria-busy')
+    entradaArchivo.disabled = false
+    vaciarYPoner(zonaImportacion, resultado)
+    if (llevarFoco) resultado.focus()
+  }
+
+  // Una importación cada vez, aunque se salga de Ajustes y se vuelva (ver `importaciones`); y un solo diálogo de
+  // «Reemplazar» aunque se pulse dos veces.
+  let confirmando = false
+  const importar = async (elegida: CopiaElegida, modo: Modo, acciones: HTMLElement) => {
+    if (confirmando || importacion.enCurso) return
+    if (modo === 'reemplazar') {
+      confirmando = true
+      try {
+        if (!(await confirmarReemplazo(elegida.archivo))) return
+      } finally {
+        confirmando = false
+      }
+      if (importacion.enCurso) return
     }
+    marcarImportando(acciones, true)
+    empezarImportacion(repo, elegida, modo)
+  }
+
+  /** Lo que contiene la copia elegida y los botones para importarla (los devuelve). */
+  const pintarEleccion = (elegida: CopiaElegida): HTMLElement => {
+    const acciones: HTMLElement = h('div', { class: 'acciones' })
+    acciones.append(
+      h('button', { type: 'button', class: 'boton primario', onclick: () => void importar(elegida, 'fusionar', acciones) }, 'Fusionar con mis datos'),
+      h('button', { type: 'button', class: 'boton peligro', onclick: () => void importar(elegida, 'reemplazar', acciones) }, 'Reemplazar mis datos'),
+      h('button', { type: 'button', class: 'boton', onclick: () => vaciarYPoner(zonaImportacion) }, 'Cancelar'),
+    )
+    vaciarYPoner(
+      zonaImportacion,
+      h('p', null, h('strong', null, elegida.archivo), elegida.migradaDesde ? ` (convertida desde el formato ${elegida.migradaDesde})` : ''),
+      resumenCopia(elegida.copia),
+      h(
+        'p',
+        { class: 'ayuda' },
+        '«Fusionar» junta la copia con lo que ya tienes: por cada elemento se queda el cambio más reciente, sin duplicar ni resucitar lo borrado. «Reemplazar» deja exactamente lo de la copia.',
+      ),
+      acciones,
+    )
+    return acciones
   }
 
   entradaArchivo.addEventListener('change', async () => {
@@ -245,25 +350,16 @@ export function vistaAjustes(ctx: Contexto): Vista {
       vaciarYPoner(zonaImportacion, h('p', { class: 'error', role: 'alert' }, `No se importó nada. ${lectura.error}`))
       return
     }
-    const copia = lectura.copia
-    const acciones: HTMLElement = h('div', { class: 'acciones' })
-    acciones.append(
-      h('button', { type: 'button', class: 'boton primario', onclick: () => void importar(copia, 'fusionar', archivo.name, acciones) }, 'Fusionar con mis datos'),
-      h('button', { type: 'button', class: 'boton peligro', onclick: () => void importar(copia, 'reemplazar', archivo.name, acciones) }, 'Reemplazar mis datos'),
-      h('button', { type: 'button', class: 'boton', onclick: () => vaciarYPoner(zonaImportacion) }, 'Cancelar'),
-    )
-    vaciarYPoner(
-      zonaImportacion,
-      h('p', null, h('strong', null, archivo.name), lectura.migradaDesde ? ` (convertida desde el formato ${lectura.migradaDesde})` : ''),
-      resumenCopia(copia),
-      h(
-        'p',
-        { class: 'ayuda' },
-        '«Fusionar» junta la copia con lo que ya tienes: por cada elemento se queda el cambio más reciente, sin duplicar ni resucitar lo borrado. «Reemplazar» deja exactamente lo de la copia.',
-      ),
-      acciones,
-    )
+    pintarEleccion({ copia: lectura.copia, archivo: archivo.name, migradaDesde: lectura.migradaDesde })
   })
+
+  // Si se salió de Ajustes mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.
+  importacion.pantalla = mostrarResultado
+  if (importacion.enCurso) marcarImportando(pintarEleccion(importacion.enCurso), false)
+  else if (importacion.sinVer) {
+    vaciarYPoner(zonaImportacion, elementoResultado(importacion.sinVer))
+    importacion.sinVer = null
+  }
 
   // --- Hacer una copia ---
   const copia = botonesCopia(repo)
@@ -716,6 +812,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     alCambiarDatos: pintarDatos,
     destruir: () => {
       activa = false
+      if (importacion.pantalla === mostrarResultado) importacion.pantalla = null
       indicador.destruir()
       dejarPwa()
       dejarProteccion()

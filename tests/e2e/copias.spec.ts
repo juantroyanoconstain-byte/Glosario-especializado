@@ -10,8 +10,9 @@ function retenerBase(page: Page): Promise<void> {
   return page.evaluate(
     () =>
       new Promise<void>((resolver, rechazar) => {
-        const w = window as unknown as { soltarBase: boolean }
+        const w = window as unknown as { soltarBase: boolean; otraPestanaGuarda: boolean }
         w.soltarBase = false
+        w.otraPestanaGuarda = false
         const peticion = indexedDB.open('glosario-espiritual')
         peticion.onerror = () => rechazar(peticion.error)
         peticion.onsuccess = () => {
@@ -20,6 +21,11 @@ function retenerBase(page: Page): Promise<void> {
           const almacen = tx.objectStore('ajustes')
           const seguir = () => {
             if (!w.soltarBase) almacen.count().onsuccess = seguir
+            else if (w.otraPestanaGuarda) {
+              // Como si otra pestaña hubiera guardado algo mientras tanto: la revisión de los datos sube.
+              const leida = almacen.get('revision')
+              leida.onsuccess = () => almacen.put({ clave: 'revision', valor: ((leida.result as { valor?: number } | undefined)?.valor ?? 0) + 1 })
+            }
           }
           seguir()
           tx.oncomplete = () => bd.close()
@@ -29,7 +35,23 @@ function retenerBase(page: Page): Promise<void> {
   )
 }
 
-const soltarBase = (page: Page) => page.evaluate(() => ((window as unknown as { soltarBase: boolean }).soltarBase = true))
+/** Suelta la base retenida. Con `otraPestanaGuarda`, antes sube la revisión, como si otra pestaña hubiera guardado. */
+const soltarBase = (page: Page, { otraPestanaGuarda = false } = {}) =>
+  page.evaluate((otra) => {
+    const w = window as unknown as { soltarBase: boolean; otraPestanaGuarda: boolean }
+    w.otraPestanaGuarda = otra
+    w.soltarBase = true
+  }, otraPestanaGuarda)
+
+/** Elige la copia con una obra en la papelera (su informe lleva un aviso de reparación) y pulsa «Fusionar» con la base retenida. */
+async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
+  await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
+  await retenerBase(page)
+  await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+  await expect(page.locator('.zona-importacion').getByText('Importando…')).toBeVisible()
+}
+
+const AVISO_REPARACION = 'Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'
 
 test.describe('Criterio 7 (parte): copias', () => {
   test('la copia se llama glosario-AAAA-MM-DD.json y anota la fecha de la última copia', async ({ page }) => {
@@ -136,6 +158,60 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
     await expect(zona.locator('.informe')).toBeFocused()
     await expect(page.locator('.avisos')).not.toContainText('no cambiaba nada')
+  })
+
+  test('si se sale de Ajustes mientras se importa y se vuelve, sigue diciendo «Importando…», no deja empezar otra y al terminar enseña su informe', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await page.goto('#/ajustes')
+    // La importación sigue (la base sigue retenida): la pantalla nueva lo dice y no deja elegir otra copia ni importar.
+    const zona = page.locator('.zona-importacion')
+    await expect(zona).toContainText('obra-en-papelera.json')
+    await expect(zona.getByText('Importando…')).toBeVisible()
+    await expect(zona).toHaveAttribute('aria-busy', 'true')
+    for (const nombre of ['Fusionar con mis datos', 'Reemplazar mis datos', 'Cancelar']) await expect(zona.getByRole('button', { name: nombre })).toBeDisabled()
+    await expect(page.locator('input[type="file"]')).toBeDisabled()
+
+    await soltarBase(page)
+    // Al terminar, su informe (con el aviso de reparación) sale en la pantalla nueva y recibe el foco.
+    const informe = zona.locator('.informe')
+    await expect(informe).toContainText('Fusión terminada: 3 nuevos')
+    await expect(informe).toContainText(AVISO_REPARACION)
+    await expect(informe).toBeFocused()
+    await expect(zona).not.toHaveAttribute('aria-busy', 'true')
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
+    await expect(page.locator('.avisos')).toContainText('Copia fusionada con tus datos.')
+    await expect(page.locator('.avisos')).not.toContainText('El informe está en Ajustes')
+  })
+
+  test('si termina mientras se está en otra pantalla, lo dice y su informe espera en Ajustes', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await soltarBase(page)
+    // El mensaje breve dice dónde está el informe…
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText('Copia fusionada con tus datos. El informe está en Ajustes.')
+    // …y allí está, con su aviso de reparación.
+    await page.goto('#/ajustes')
+    const zona = page.locator('.zona-importacion')
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+    await expect(zona.locator('.informe')).toContainText(AVISO_REPARACION)
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
+    // Ya se ha visto: como tras cualquier importación, al volver otra vez la zona está vacía.
+    await page.goto('#/')
+    await page.goto('#/ajustes')
+    await expect(zona).toBeEmpty()
+  })
+
+  test('si falla mientras se está en otra pantalla, no pasa en silencio: lo dice, y en Ajustes se ve por qué', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await soltarBase(page, { otraPestanaGuarda: true })
+    const error =
+      'No se importó nada. Mientras se guardaba, los datos cambiaron en otra pestaña o ventana, así que no se guardó nada. Ya ves los datos al día: vuelve a intentarlo.'
+    await expect(page.locator('.avisos .aviso-error p')).toHaveText(error)
+    await page.goto('#/ajustes')
+    await expect(page.locator('.zona-importacion').getByRole('alert')).toHaveText(error)
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
   })
 
   test('«Reemplazar» pide confirmación y deja exactamente lo de la copia', async ({ browser }) => {
