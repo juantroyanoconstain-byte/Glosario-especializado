@@ -3,11 +3,22 @@
  * que tiene en memoria por una base vacía ni escribe en ella; avisa de descargar una copia. Todos los datos son
  * ficticios.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import Dexie from 'dexie'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos } from '../../src/datos/bd'
-import { MENSAJE_DATOS_DESAPARECIDOS } from '../../src/datos/errores'
-import { AJUSTE, type Incidencia } from '../../src/datos/repositorio'
-import { abrir, borrarBase, cierreForzado, conDatos, copiaDeOtro, limpiarTrasPrueba, nombreNuevo, nombres } from './ayudas-repositorio'
+import { MENSAJE_CAMBIO_AJENO, MENSAJE_DATOS_DESAPARECIDOS } from '../../src/datos/errores'
+import { AJUSTE, type Incidencia, type Repositorio } from '../../src/datos/repositorio'
+import {
+  abrir,
+  borrarBase,
+  cierreForzado,
+  conDatos,
+  copiaDeOtro,
+  limpiarTrasPrueba,
+  nombreNuevo,
+  nombres,
+  sinEspacio,
+} from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
 
@@ -86,5 +97,108 @@ describe('el navegador borra los datos con la app abierta', () => {
     expect(repo.ajuste(AJUSTE.idBase)).toEqual(expect.any(String))
     const otra = await abrir(nombre)
     expect(otra.ajuste(AJUSTE.idBase)).toBe(repo.ajuste(AJUSTE.idBase))
+  })
+})
+
+describe('datos de una versión anterior (sin identificador) a los que no se pudo poner uno al abrir', () => {
+  /**
+   * Una base como las de la versión anterior (sin identificador ni revisión; con esos términos) que se abre sin
+   * poder escribir nada (p. ej., falta espacio): no se le pone identificador.
+   */
+  async function abrirSinPoderPonerId(nombre: string, terminos = ['término de antes ficticio']): Promise<Repositorio> {
+    const vieja = crearBaseDatos(nombre)
+    await vieja.open()
+    for (const [i, t] of terminos.entries())
+      await vieja.table('terminos').put({ id: `termino-ficticio-${i}`, nombre: t, variantes: [], creadoEn: 1, actualizadoEn: 1, borradoEn: null })
+    vieja.close()
+    const original = Dexie.prototype.transaction
+    let fallar = true
+    vi.spyOn(Dexie.prototype, 'transaction').mockImplementation(function (this: Dexie, ...args: unknown[]) {
+      if (fallar && this.name === nombre && args[0] === 'rw') {
+        fallar = false
+        return Promise.reject(sinEspacio())
+      }
+      return (original as (...a: unknown[]) => unknown).apply(this, args)
+    } as never)
+    const repo = await abrir(nombre)
+    vi.restoreAllMocks()
+    expect(fallar).toBe(false)
+    expect(repo.ajuste(AJUSTE.idBase)).toBeUndefined()
+    return repo
+  }
+
+  it('si el navegador borra los datos, el siguiente guardado avisa y no escribe en la base nueva', async () => {
+    const nombre = nombreNuevo('sin-id-borrada')
+    const repo = await abrirSinPoderPonerId(nombre)
+    cierreForzado(nombre)
+    await borrarBase(nombre)
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo ficticio', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(nombres(repo)).toEqual(['término de antes ficticio'])
+    expect(nombres(await abrir(nombre))).toEqual([])
+  })
+
+  it('si además otra pestaña ya empezó de cero en la base nueva, esta no se queda vacía: avisa', async () => {
+    const nombre = nombreNuevo('sin-id-otra')
+    const repo = await abrirSinPoderPonerId(nombre)
+    cierreForzado(nombre)
+    await borrarBase(nombre)
+    await abrir(nombre) // otra pestaña: crea la base nueva, con su identificador
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo ficticio', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    expect(repo.incidencia).toBe('datos-desaparecidos')
+    expect(nombres(repo)).toEqual(['término de antes ficticio'])
+  })
+
+  it('sin borrar nada, el primer guardado que sale bien le pone identificador (y con él se detecta un borrado después)', async () => {
+    const nombre = nombreNuevo('sin-id-guarda')
+    const repo = await abrirSinPoderPonerId(nombre)
+    await repo.guardar('terminos', null, { nombre: 'término nuevo ficticio', variantes: [] })
+    expect(repo.incidencia).toBeNull()
+    expect(repo.ajuste(AJUSTE.idBase)).toEqual(expect.any(String))
+    const otra = await abrir(nombre)
+    expect(otra.ajuste(AJUSTE.idBase)).toBe(repo.ajuste(AJUSTE.idBase))
+    expect(nombres(otra)).toEqual(['término de antes ficticio', 'término nuevo ficticio'])
+  })
+
+  it('si otra pestaña guarda (y le pone identificador), al leerlo no hay falsa alarma y después se guarda bien', async () => {
+    const nombre = nombreNuevo('sin-id-otra-guarda')
+    const repo = await abrirSinPoderPonerId(nombre)
+    const otra = await abrir(nombre)
+    await otra.guardar('terminos', null, { nombre: 'término de la otra pestaña', variantes: [] })
+    await repo.recargar('otra-pestana')
+    expect(repo.incidencia).toBeNull()
+    expect(nombres(repo)).toEqual(['término de antes ficticio', 'término de la otra pestaña'])
+    expect(repo.ajuste(AJUSTE.idBase)).toBe(otra.ajuste(AJUSTE.idBase))
+    await repo.guardar('terminos', null, { nombre: 'término de esta pestaña', variantes: [] })
+    expect(nombres(await abrir(nombre))).toEqual(['término de antes ficticio', 'término de esta pestaña', 'término de la otra pestaña'])
+  })
+
+  it('si guarda otra pestaña sin que esta se entere, el conflicto es el de siempre (no una falsa alarma)', async () => {
+    const nombre = nombreNuevo('sin-id-conflicto')
+    const repo = await abrirSinPoderPonerId(nombre)
+    const otra = await abrir(nombre)
+    await otra.guardar('terminos', null, { nombre: 'término de la otra pestaña', variantes: [] })
+    await expect(repo.guardar('terminos', null, { nombre: 'término de esta pestaña', variantes: [] })).rejects.toThrow(MENSAJE_CAMBIO_AJENO)
+    expect(repo.incidencia).toBeNull()
+    expect(nombres(repo)).toEqual(['término de antes ficticio', 'término de la otra pestaña'])
+  })
+
+  it('si otra pestaña borra para siempre uno de sus registros (no todos), al leerlo no hay falsa alarma', async () => {
+    const nombre = nombreNuevo('sin-id-papelera')
+    const repo = await abrirSinPoderPonerId(nombre, ['término uno ficticio', 'término dos ficticio'])
+    const otra = await abrir(nombre)
+    await otra.mandarAPapelera('terminos', 'termino-ficticio-0')
+    await otra.vaciarPapelera()
+    await repo.recargar('otra-pestana')
+    expect(repo.incidencia).toBeNull()
+    expect(nombres(repo)).toEqual(['término dos ficticio'])
+  })
+
+  it('una base vacía (nada que perder): el primer guardado sale bien', async () => {
+    const nombre = nombreNuevo('sin-id-vacia')
+    const repo = await abrirSinPoderPonerId(nombre, [])
+    await repo.guardar('terminos', null, { nombre: 'primer término ficticio', variantes: [] })
+    expect(repo.incidencia).toBeNull()
+    expect(nombres(await abrir(nombre))).toEqual(['primer término ficticio'])
   })
 })

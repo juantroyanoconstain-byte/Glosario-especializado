@@ -91,6 +91,23 @@ function textosDe(x: unknown): string[] {
   return Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []
 }
 
+/** ¿Está alguno de esos registros (identificadores por tabla) entre los leídos? Sí, si no hay ninguno que buscar. */
+function quedaAlguno(registros: [Tabla, Id[]][] | null, leidos: { [T in Tabla]: { id: Id }[] }): boolean {
+  if (!registros) return true
+  return registros.some(([tabla, ids]) => {
+    const hay = new Set(leidos[tabla].map((r) => r.id))
+    return ids.some((id) => hay.has(id))
+  })
+}
+
+/** ¿Está en la base alguno de esos registros (identificadores por tabla)? */
+async function quedaAlgunoEnLaBase(bd: BaseDatos, registros: [Tabla, Id[]][]): Promise<boolean> {
+  for (const [tabla, ids] of registros) {
+    if ((await bd.table(tabla).where(':id').anyOf(ids).limit(1).primaryKeys()).length > 0) return true
+  }
+  return false
+}
+
 export type Origen = 'aqui' | 'otra-pestana'
 
 /**
@@ -368,7 +385,11 @@ export class Repositorio {
       ),
     )
     const leidos = new Map(ajustes.map((a) => [a.clave, a.valor]))
-    if (!primera && this.#esOtraBase(leidos.get(AJUSTE.idBase), leidos.get(AJUSTE.revision))) {
+    if (
+      !primera &&
+      (this.#esOtraBase(leidos.get(AJUSTE.idBase), leidos.get(AJUSTE.revision)) ||
+        !quedaAlguno(this.#registrosPorComprobar(), { terminos, autores, obras, ediciones, definiciones }))
+    ) {
       this.#marcarIncidencia('datos-desaparecidos')
       throw new ErrorDatosDesaparecidos()
     }
@@ -389,7 +410,21 @@ export class Repositorio {
     return (typeof revisionEnLaBase === 'number' ? revisionEnLaBase : 0) < this.#revision()
   }
 
-  /** Al abrir: si la base aún no tiene identificador (ver AJUSTE.idBase), se lo pone. Si no se puede, no pasa nada. */
+  /**
+   * Si no hay identificador de la base en memoria (datos de una versión anterior de la app a los que no se pudo
+   * poner uno al abrir), una base nueva solo se nota en que ya no está ninguno de los registros que tiene esta
+   * pestaña. Para comprobarlo: sus identificadores, por tabla. null si hay identificador o no hay registros.
+   */
+  #registrosPorComprobar(): [Tabla, Id[]][] | null {
+    if (this.#ajustes.has(AJUSTE.idBase)) return null
+    const registros = TABLAS.map((t): [Tabla, Id[]] => [t, [...this.#estado[t].keys()]]).filter(([, ids]) => ids.length > 0)
+    return registros.length > 0 ? registros : null
+  }
+
+  /**
+   * Al abrir: si la base aún no tiene identificador (ver AJUSTE.idBase), se lo pone. Si no se puede, no pasa nada:
+   * se pone en el primer guardado que salga bien, y hasta entonces se comprueba de otra forma (#registrosPorComprobar).
+   */
   async #asegurarIdBase(): Promise<void> {
     if (this.#ajustes.has(AJUSTE.idBase)) return
     await this.#encolar(() => this.#confirmar(this.#estado, { [AJUSTE.idBase]: crypto.randomUUID() })).catch(() => undefined)
@@ -474,6 +509,7 @@ export class Repositorio {
     // El mismo identificador en cada intento (ver AJUSTE.operaciones).
     const operacion = crypto.randomUUID()
     const todosAjustes: Record<string, unknown> = { ...ajustes, [AJUSTE.revision]: leida + 1 }
+    const porComprobar = this.#registrosPorComprobar()
     if (!this.#ajustes.has(AJUSTE.idBase) && todosAjustes[AJUSTE.idBase] === undefined) todosAjustes[AJUSTE.idBase] = crypto.randomUUID()
     if (hayDatos || cambianListas) {
       todosAjustes[AJUSTE.ultimoCambio] = ahora
@@ -502,6 +538,7 @@ export class Repositorio {
           // Un intento anterior de esta misma operación sí se guardó (la conexión se cortó justo después): ya está.
           if (guardadas.includes(operacion)) return enLaBase === leida + 1 ? 'ya-estaba' : 'ya-estaba-y-otros'
           if (enLaBase !== leida) throw new ErrorCambioAjeno()
+          if (porComprobar && !(await quedaAlgunoEnLaBase(bd, porComprobar))) throw new ErrorDatosDesaparecidos()
           for (const tabla of TABLAS) {
             const t = bd[tabla] as unknown as { bulkPut(x: Registro[]): Promise<unknown>; bulkDelete(x: Id[]): Promise<unknown> }
             const q = quitar.get(tabla)
