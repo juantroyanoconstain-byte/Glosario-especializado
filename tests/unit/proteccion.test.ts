@@ -193,7 +193,7 @@ describe('primer cambio', () => {
   it('se anota la primera vez que cambian los datos, y no se mueve después', async () => {
     const repo = await Repositorio.abrir(`primer-cambio-${Date.now()}`)
     expect(repo.ajuste(AJUSTE.primerCambio)).toBeUndefined()
-    await repo.anotarCopia(T0, repo.revision)
+    await repo.anotarCopia(T0, repo.ultimoCambio)
     expect(repo.ajuste(AJUSTE.primerCambio)).toBeUndefined()
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
     const primero = repo.ajuste<number>(AJUSTE.primerCambio)

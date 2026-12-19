@@ -476,12 +476,18 @@ export class Repositorio {
     return typeof r === 'number' ? r : 0
   }
 
-  /**
-   * La revisión de los datos que hay ahora en memoria. Se anota al hacer el archivo de una copia y se pasa a
-   * `anotarCopia`: si para entonces cambió, la copia no lleva esos cambios.
-   */
+  /** La revisión que tiene leída esta pestaña: sube con cada cosa que se guarda (también los ajustes). */
   get revision(): number {
     return this.#revision()
+  }
+
+  /**
+   * La marca del último cambio de los datos o de las listas que hay en memoria (0 si aún no hubo ninguno). Se toma
+   * al hacer el archivo de una copia y se pasa a `anotarCopia`: si para entonces cambió, la copia no lleva ese cambio.
+   */
+  get ultimoCambio(): number {
+    const u = this.#ajustes.get(AJUSTE.ultimoCambio)
+    return typeof u === 'number' ? u : 0
   }
 
   /** Las instantáneas cuya operación consta como hecha (ver AJUSTE.instantaneasHechas). */
@@ -708,18 +714,24 @@ export class Repositorio {
   }
 
   /**
-   * Anota la última copia (solo cuando la descarga empezó o el envío terminó bien). `revision` es la de los datos
-   * con que se hizo el archivo (`this.revision` al hacerlo): si desde entonces se guardaron cambios, aquí o en
-   * otra pestaña, esa copia no los lleva y no se anota (ErrorCopiaIncompleta o ErrorCambioAjeno).
+   * Anota la última copia (solo cuando la descarga empezó o el envío terminó bien). `marca` es `ultimoCambio` al
+   * hacer el archivo: si desde entonces cambiaron los datos, aquí o en otra pestaña, la copia no lleva esos cambios
+   * y no se anota (ErrorCopiaIncompleta). Si otra pestaña guardó algo que no va en la copia (p. ej., anotó otra
+   * copia), se anota igual.
    */
-  anotarCopia(cuando: number, revision: number): Promise<void> {
+  anotarCopia(cuando: number, marca: number): Promise<void> {
     return this.#encolar(async () => {
-      if (this.#revision() !== revision) throw new ErrorCopiaIncompleta()
-      await this.#confirmar(this.#estado, {
-        [AJUSTE.ultimaCopia]: cuando,
-        // 0 si aún no hubo cambios: cualquiera de después contará como no copiado.
-        [AJUSTE.ultimoCambioCopiado]: this.ajuste<number>(AJUSTE.ultimoCambio) ?? 0,
-      })
+      for (let intento = 1; ; intento++) {
+        if (this.ultimoCambio !== marca) throw new ErrorCopiaIncompleta()
+        try {
+          // `marca` es 0 si aún no hubo cambios: cualquiera de después contará como no copiado.
+          await this.#confirmar(this.#estado, { [AJUSTE.ultimaCopia]: cuando, [AJUSTE.ultimoCambioCopiado]: marca })
+          return
+        } catch (err) {
+          // Otra pestaña guardó algo antes (ya se releyó todo): se vuelve a mirar si la copia lo lleva todo.
+          if (!esCambioAjeno(err) || intento >= 3) throw err
+        }
+      }
     })
   }
 

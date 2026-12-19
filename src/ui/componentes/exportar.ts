@@ -6,7 +6,7 @@
  *   en iPhone o iPad.
  * El archivo se prepara antes del toque, para llamar a `share()` sin esperas. La «última copia» se anota solo si
  * la descarga se inicia o si el envío termina bien, y solo si mientras tanto no se guardaron cambios que el
- * archivo no lleva (para eso se apunta la revisión de los datos con que se hizo). El archivo nunca se abre
+ * archivo no lleva (para eso se apunta el último cambio de los datos con que se hizo). El archivo nunca se abre
  * dentro de la app.
  */
 import { hoyISO } from '../../dominio/fechas'
@@ -35,17 +35,17 @@ export function descargar(texto: string, nombre: string, tipo = 'application/jso
 const RECORDATORIO_CONFIANZA = 'Guárdala en un lugar de confianza (no va cifrada).'
 
 /**
- * Anota la copia ya hecha y lo dice; si no se puede anotar, explica qué pasa con esa copia. `revision` es la de
- * los datos con que se hizo el archivo.
+ * Anota la copia ya hecha y lo dice; si no se puede anotar, explica qué pasa con esa copia. `marca` es el último
+ * cambio de los datos con que se hizo el archivo (`repo.ultimoCambio`).
  */
-async function anotarYAvisar(repo: Repositorio, cuando: number, revision: number, hecho: string): Promise<void> {
+async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, hecho: string): Promise<void> {
   // Si los datos del navegador desaparecieron, la copia (de lo que hay en pantalla) es lo importante: no se anota.
   if (repo.incidencia === 'datos-desaparecidos') {
     avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
     return
   }
   try {
-    await repo.anotarCopia(cuando, revision)
+    await repo.anotarCopia(cuando, marca)
     avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')
   } catch (err) {
     if (err instanceof ErrorCambioAjeno || err instanceof ErrorCopiaIncompleta)
@@ -57,11 +57,11 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, revision: number
 /** «Descargar copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
 export async function descargarCopia(repo: Repositorio): Promise<boolean> {
   const ahora = new Date()
-  // La revisión y el archivo, juntos: son de los mismos datos.
-  const revision = repo.revision
+  // La marca y el archivo, juntos: son de los mismos datos.
+  const marca = repo.ultimoCambio
   const ok = descargar(textoCopia(repo.exportar(ahora)), nombreArchivo(ahora))
   if (ok) {
-    await anotarYAvisar(repo, ahora.getTime(), revision, `Copia descargada: ${nombreArchivo(ahora)}.`)
+    await anotarYAvisar(repo, ahora.getTime(), marca, `Copia descargada: ${nombreArchivo(ahora)}.`)
   } else {
     avisar('No se pudo iniciar la descarga de la copia.', 'error')
   }
@@ -105,14 +105,14 @@ export function botonesCopia(
 ): BotonesCopia {
   const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Descargar copia' } = opciones
   const el = h('div', { class: 'botones-copia' })
-  let preparado: { archivo: File; version: number; revision: number; dia: string } | null = null
+  let preparado: { archivo: File; version: number; marca: number; dia: string } | null = null
   let pintadoConEnviar: boolean | null = null
 
   const preparar = () => {
     const ahora = new Date()
-    const revision = repo.revision
+    const marca = repo.ultimoCambio
     const archivo = archivoParaCompartir(repo, ahora)
-    preparado = archivo ? { archivo, version: repo.version, revision, dia: hoyISO(ahora) } : null
+    preparado = archivo ? { archivo, version: repo.version, marca, dia: hoyISO(ahora) } : null
   }
 
   const enviar = async () => {
@@ -132,7 +132,7 @@ export function botonesCopia(
       avisar('No se pudo enviar la copia. Prueba con «Descargar copia».', 'error')
       return
     }
-    await anotarYAvisar(repo, cuando, p.revision, `Copia enviada o guardada: ${p.archivo.name}.`)
+    await anotarYAvisar(repo, cuando, p.marca, `Copia enviada o guardada: ${p.archivo.name}.`)
   }
 
   const pintar = () => {

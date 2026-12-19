@@ -491,7 +491,7 @@ describe('recordatorio de copia y deshacer', () => {
   it('cambiar las listas de tipos (que van en la copia) cuenta como cambio; guardarlas iguales, no', async () => {
     const repo = await abrir()
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
-    await repo.anotarCopia(Date.now(), repo.revision)
+    await repo.anotarCopia(Date.now(), repo.ultimoCambio)
     const cambioAntes = repo.ajuste<number>(AJUSTE.ultimoCambio)!
     await esperar(5)
     const listas = { tiposAutor: ['Tipo Ficticio'], tiposDocumento: ['Documento Ficticio'] }

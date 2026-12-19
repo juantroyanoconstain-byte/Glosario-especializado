@@ -135,7 +135,7 @@ describe('corte justo después de guardar y otra pestaña guarda antes del reint
 
     cortarTrasGuardarYMientras(conexion(nombre), async () => {
       await b.recargar('otra-pestana')
-      await b.anotarCopia(Date.now(), b.revision)
+      await b.anotarCopia(Date.now(), b.ultimoCambio)
     })
     await a.importar(copia, 'reemplazar', 'copia.json')
     vi.restoreAllMocks()

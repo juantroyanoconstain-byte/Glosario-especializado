@@ -37,9 +37,9 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     await esperar(10)
     // Mientras, se pulsa «Descargar copia» (lo mismo que hace descargarCopia()).
     const ahora = new Date()
-    const revision = repo.revision
+    const marca = repo.ultimoCambio
     const copia = repo.exportar(ahora)
-    const [, anotada] = await Promise.allSettled([pendiente, repo.anotarCopia(ahora.getTime(), revision)])
+    const [, anotada] = await Promise.allSettled([pendiente, repo.anotarCopia(ahora.getTime(), marca)])
     expect(copia.datos.terminos.map((t) => t.nombre)).toEqual(['término ficticio'])
     expect(anotada.status).toBe('rejected')
     expect((anotada as PromiseRejectedResult).reason).toBeInstanceOf(ErrorCopiaIncompleta)
@@ -55,9 +55,9 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     // El aviso de A llega a B y B empieza a releer; justo entonces se pulsa «Descargar copia» en B.
     const relectura = b.recargar('otra-pestana')
     const ahora = new Date()
-    const revision = b.revision
+    const marca = b.ultimoCambio
     const copia = b.exportar(ahora)
-    await expect(b.anotarCopia(ahora.getTime(), revision)).rejects.toBeInstanceOf(ErrorCopiaIncompleta)
+    await expect(b.anotarCopia(ahora.getTime(), marca)).rejects.toBeInstanceOf(ErrorCopiaIncompleta)
     await relectura
     expect(copia.datos.terminos).toEqual([])
     expect(b.ajuste(AJUSTE.ultimaCopia)).toBeUndefined()
@@ -68,14 +68,58 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     const repo = await abrir()
     await conDatos(repo)
     const ahora = Date.now()
-    const revision = repo.revision
+    const marca = repo.ultimoCambio
     repo.exportar(new Date(ahora))
-    await repo.anotarCopia(ahora, revision)
+    await repo.anotarCopia(ahora, marca)
     expect(repo.ajuste(AJUSTE.ultimaCopia)).toBe(ahora)
     expect(repo.ajuste(AJUSTE.ultimoCambioCopiado)).toBe(repo.ajuste(AJUSTE.ultimoCambio))
     expect(recordar(repo, ahora + 30 * DIA)).toBe(false)
     await repo.guardar('terminos', null, { nombre: 'término posterior a la copia', variantes: [] })
     expect(recordar(repo, ahora + 30 * DIA)).toBe(true)
+  })
+
+  it('dos copias seguidas de los mismos datos (dos toques rápidos): se anotan las dos', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const t = Date.now()
+    const primera = { marca: repo.ultimoCambio, copia: repo.exportar(new Date(t)) }
+    const anotarPrimera = repo.anotarCopia(t, primera.marca)
+    // La segunda se hace antes de que termine de anotarse la primera.
+    const segunda = { marca: repo.ultimoCambio, copia: repo.exportar(new Date(t + 1)) }
+    const anotarSegunda = repo.anotarCopia(t + 1, segunda.marca)
+    await anotarPrimera
+    await anotarSegunda
+    expect(segunda.copia.datos).toEqual(primera.copia.datos)
+    expect(repo.ajuste(AJUSTE.ultimaCopia)).toBe(t + 1)
+    expect(recordar(repo, t + 30 * DIA)).toBe(false)
+  })
+
+  it('si otra pestaña anota su copia entre medias (sin cambiar los datos), esta también se anota', async () => {
+    const nombre = nombreNuevo('copia-otra-anota')
+    const a = await abrir(nombre)
+    await conDatos(a)
+    const b = await abrir(nombre)
+    const t = Date.now()
+    const marca = a.ultimoCambio
+    a.exportar(new Date(t))
+    await b.anotarCopia(t + 1, b.ultimoCambio)
+    await a.anotarCopia(t + 2, marca)
+    expect(a.ajuste(AJUSTE.ultimaCopia)).toBe(t + 2)
+    expect(recordar(a, t + 30 * DIA)).toBe(false)
+  })
+
+  it('si otra pestaña cambió los datos y esta aún no lo sabe, no se anota: ese cambio no va en la copia', async () => {
+    const nombre = nombreNuevo('copia-otra-cambia')
+    const a = await abrir(nombre)
+    await conDatos(a)
+    const b = await abrir(nombre)
+    const marca = a.ultimoCambio
+    const copia = a.exportar()
+    await b.guardar('terminos', null, { nombre: 'término de la otra pestaña', variantes: [] })
+    await expect(a.anotarCopia(Date.now(), marca)).rejects.toBeInstanceOf(ErrorCopiaIncompleta)
+    expect(a.ajuste(AJUSTE.ultimaCopia)).toBeUndefined()
+    expect(copia.datos.terminos).toHaveLength(1)
+    expect(recordar(a, Date.now() + SIETE_DIAS + 1)).toBe(true)
   })
 })
 
@@ -85,7 +129,7 @@ describe('el recordatorio de copia no depende del reloj del dispositivo', () => 
     await conDatos(repo)
     const real = Date.now()
     vi.spyOn(Date, 'now').mockReturnValue(real + 60 * 60 * 1000) // reloj 1 h adelantado al copiar
-    await repo.anotarCopia(Date.now(), repo.revision)
+    await repo.anotarCopia(Date.now(), repo.ultimoCambio)
     vi.restoreAllMocks() // el reloj se corrige
     await repo.guardar('terminos', null, { nombre: 'término escrito después de la copia', variantes: [] })
     expect(recordar(repo, real + 5 * 60 * 1000)).toBe(true) // con la copia «en el futuro», se recuerda
@@ -98,7 +142,7 @@ describe('el recordatorio de copia no depende del reloj del dispositivo', () => 
     vi.setSystemTime(T0 + 2 * DIA)
     const repo = await abrir()
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
-    await repo.anotarCopia(Date.now(), repo.revision)
+    await repo.anotarCopia(Date.now(), repo.ultimoCambio)
     vi.setSystemTime(T0 + 60 * 60 * 1000)
     await repo.guardar('terminos', null, { nombre: 'término posterior a la copia', variantes: [] })
     expect(recordar(repo, T0 + 10 * DIA)).toBe(true)
@@ -109,7 +153,7 @@ describe('el recordatorio de copia no depende del reloj del dispositivo', () => 
     await conDatos(repo)
     const real = Date.now()
     vi.spyOn(Date, 'now').mockReturnValue(real + 2 * DIA)
-    await repo.anotarCopia(Date.now(), repo.revision)
+    await repo.anotarCopia(Date.now(), repo.ultimoCambio)
     vi.restoreAllMocks()
     expect(recordar(repo, real + 60 * 1000)).toBe(false)
     expect(recordar(repo, real + 30 * DIA)).toBe(false)
