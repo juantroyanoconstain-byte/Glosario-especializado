@@ -11,7 +11,10 @@
  * La de antes de importar o de restaurar se guarda «pendiente»: no cuenta (ni se ve) hasta que se sabe que la
  * operación se hizo. Lo dice la lista de instantáneas «hechas» que la base principal guarda en la misma
  * transacción que la operación. Así, una pendiente nunca desplaza a otra: ni si se pierde la conexión y se
- * recarga sin saber si se hizo, ni si otra pestaña poda mientras tanto.
+ * recarga sin saber si se hizo, ni si otra pestaña poda mientras tanto. Una pendiente que no consta solo se
+ * borra cuando su operación ya no puede hacerse: cuando la base principal va por una revisión posterior a la que
+ * leyó la operación (al guardar, la vería cambiada y no guardaría nada). Da igual cuánto tiempo pase: una
+ * pestaña puede quedarse suspendida a mitad de una operación y terminarla horas después.
  */
 import Dexie, { type EntityTable } from 'dexie'
 import { TABLAS } from '../dominio/tipos'
@@ -21,8 +24,8 @@ import { ErrorOperacion, igual } from './operaciones'
 export const MAXIMO_INSTANTANEAS = 3
 
 /**
- * Una instantánea pendiente cuya operación no consta como hecha se borra pasado este tiempo (antes podría ser
- * de una operación que aún está en curso en otra pestaña).
+ * Solo para las pendientes que no dicen qué revisión leyó su operación (las guardadas por versiones anteriores
+ * de la app): si no constan como hechas, se borran pasado este tiempo.
  */
 export const PLAZO_PENDIENTE = 60 * 60 * 1000
 
@@ -52,6 +55,8 @@ export interface Instantanea {
   resumen: ResumenInstantanea
   /** true mientras no se sepa si la operación que la necesitaba se hizo (ver arriba). */
   pendiente?: true
+  /** En las pendientes: la revisión de los datos (de la base principal) que leyó su operación. */
+  revisionBase?: number
 }
 
 interface Contenido {
@@ -106,6 +111,15 @@ export class ErrorInstantanea extends ErrorOperacion {
   }
 }
 
+/**
+ * ¿Ya no puede hacerse la operación de una pendiente que no consta como hecha? No puede si la base principal va
+ * por una revisión posterior a la que leyó (ver arriba). Si no se sabe cuál leyó, pasado PLAZO_PENDIENTE.
+ */
+function sinOperacionPosible(i: Instantanea, revisionActual: number | undefined, ahora: number): boolean {
+  if (typeof i.revisionBase === 'number' && typeof revisionActual === 'number') return revisionActual > i.revisionBase
+  return i.creadaEn < ahora - PLAZO_PENDIENTE
+}
+
 /** ¿Tienen dos copias los mismos datos (sin mirar cuándo se hicieron)? */
 function mismosDatos(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
@@ -130,7 +144,8 @@ export class AlmacenInstantaneas {
   /**
    * Guarda una instantánea nueva, sin borrar ninguna de las de antes (de eso se encarga `podar`, cuando la
    * operación que la necesitaba ya terminó bien). Si no cabe o no se puede guardar, lanza ErrorInstantanea y
-   * no cambia nada. Con `pendiente`, no cuenta hasta que la operación conste como hecha (ver arriba).
+   * no cambia nada. Con `pendiente`, no cuenta hasta que la operación conste como hecha (ver arriba); con ella va
+   * `revisionBase`, la revisión de los datos que leyó la operación.
    * Una de «migrar» igual a otra que ya está (dos pestañas que arrancan a la vez la versión nueva) no se repite.
    */
   async guardar(
@@ -138,7 +153,7 @@ export class AlmacenInstantaneas {
     detalle: string,
     copia: unknown,
     ahora: number = Date.now(),
-    opciones: { pendiente?: boolean } = {},
+    opciones: { pendiente?: boolean; revisionBase?: number } = {},
   ): Promise<Instantanea> {
     const bd = this.#bd
     // El mismo identificador en cada intento: si la conexión se cortó justo después de guardarla, no se repite.
@@ -164,7 +179,10 @@ export class AlmacenInstantaneas {
             versionApp: __VERSION_APP__,
             resumen: resumenDe(copia),
           }
-          if (opciones.pendiente) instantanea.pendiente = true
+          if (opciones.pendiente) {
+            instantanea.pendiente = true
+            if (opciones.revisionBase !== undefined) instantanea.revisionBase = opciones.revisionBase
+          }
           await bd.instantaneas.add(instantanea)
           await bd.contenidos.add({ id: instantanea.id, copia })
           return instantanea
@@ -184,11 +202,14 @@ export class AlmacenInstantaneas {
   /**
    * Pone en orden las instantáneas:
    * - las pendientes cuya operación ya consta en `hechas` pasan a contar;
-   * - las pendientes que no constan y tienen más de PLAZO_PENDIENTE se borran (su operación no se hizo);
+   * - las pendientes que no constan y cuya operación ya no puede hacerse (la base principal va por una revisión
+   *   posterior a la que leyó: ver sinOperacionPosible) se borran;
    * - de las que cuentan, quedan las MAXIMO_INSTANTANEAS más recientes.
-   * Las pendientes recientes no se tocan ni cuentan: pueden ser de una operación en curso en otra pestaña.
+   * Las demás pendientes no se tocan ni cuentan: pueden ser de una operación en curso, aquí o en otra pestaña.
+   * `revisionActual` es la revisión de la base principal que tiene leída quien poda.
    */
-  async podar(hechas: readonly string[] = [], ahora: number = Date.now()): Promise<void> {
+  async podar(hechas: readonly string[] = [], opciones: { revisionActual?: number; ahora?: number } = {}): Promise<void> {
+    const { revisionActual, ahora = Date.now() } = opciones
     const bd = this.#bd
     const constan = new Set(hechas)
     await this.#con(() =>
@@ -198,7 +219,7 @@ export class AlmacenInstantaneas {
         let cuentan = 0
         for (const i of todas) {
           if (i.pendiente && !constan.has(i.id)) {
-            if (i.creadaEn < ahora - PLAZO_PENDIENTE) borrar.push(i.id)
+            if (sinOperacionPosible(i, revisionActual, ahora)) borrar.push(i.id)
             continue
           }
           if (++cuentan > MAXIMO_INSTANTANEAS) borrar.push(i.id)

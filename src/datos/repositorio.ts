@@ -256,7 +256,7 @@ export class Repositorio {
     }
     await abierto.#asegurarIdBase()
     // Se borran las instantáneas que sobren (p. ej., tras migrar o tras perderse la conexión a mitad de una operación).
-    await instantaneas.podar(abierto.#hechas()).catch(() => undefined)
+    await instantaneas.podar(abierto.#hechas(), { revisionActual: abierto.#revision() }).catch(() => undefined)
     if (typeof BroadcastChannel !== 'undefined') {
       abierto.#canal = new BroadcastChannel(`glosario:${nombre}`)
       abierto.#canal.onmessage = () => {
@@ -693,7 +693,11 @@ export class Repositorio {
   /** Guarda una instantánea de los datos actuales. Si no se puede, lanza un error y no se hace nada más. */
   async #instantaneaDeLoActual(motivo: 'importar' | 'restaurar', detalle: string): Promise<Instantanea> {
     try {
-      return await this.#instantaneas.guardar(motivo, detalle, this.exportar(), Date.now(), { pendiente: true })
+      // Con la revisión que lee la operación: hasta que la base pase de ella, la operación aún puede hacerse.
+      return await this.#instantaneas.guardar(motivo, detalle, this.exportar(), Date.now(), {
+        pendiente: true,
+        revisionBase: this.#revision(),
+      })
     } catch (err) {
       if (err instanceof ErrorInstantanea && err.faltaEspacio)
         throw new ErrorOperacion(`${err.message} Libera espacio en el dispositivo y vuelve a intentarlo.`)
@@ -728,7 +732,7 @@ export class Repositorio {
         throw err
       }
     }
-    await this.#instantaneas.podar(this.#hechas()).catch(() => undefined)
+    await this.#instantaneas.podar(this.#hechas(), { revisionActual: this.#revision() }).catch(() => undefined)
   }
 
   /** Los datos pasan a ser exactamente los de la copia (más las reparaciones que necesite, si las necesita). */

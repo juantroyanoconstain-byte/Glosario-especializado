@@ -18,6 +18,7 @@ import {
   copiaDeOtro,
   corte,
   cortarTrasGuardar,
+  DIA,
   escriturasFallan,
   limpiarTrasPrueba,
   nombreNuevo,
@@ -27,6 +28,20 @@ import {
 } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
+
+const HORA = 60 * 60 * 1000
+
+/** Anota el identificador de cada instantánea que se guarda (también las pendientes). */
+function anotarInstantaneas(): string[] {
+  const ids: string[] = []
+  const guardarOriginal = AlmacenInstantaneas.prototype.guardar
+  vi.spyOn(AlmacenInstantaneas.prototype, 'guardar').mockImplementation(async function (this: AlmacenInstantaneas, ...args) {
+    const r = await guardarOriginal.apply(this, args)
+    ids.push(r.id)
+    return r
+  })
+  return ids
+}
 
 describe('instantáneas pendientes: una operación a medias no se lleva por delante la instantánea que se quería usar', () => {
   it('se pierde la conexión al restaurar la más antigua y se pulsa «Recargar»: sigue ahí y se puede volver a intentar', async () => {
@@ -91,7 +106,7 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     expect(nombres(repo)).toEqual(['término original ficticio'])
   })
 
-  it('al poner orden: la pendiente que consta como hecha cuenta; la que no, se borra pasada una hora; la reciente se deja', async () => {
+  it('al poner orden (pendientes sin revisión, de versiones anteriores): la que consta como hecha cuenta; la que no, se borra pasada una hora; la reciente se deja', async () => {
     const almacen = new AlmacenInstantaneas(nombreNuevo('almacen'))
     anotarAbierto(almacen)
     const T = 100 * PLAZO_PENDIENTE
@@ -107,13 +122,15 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     expect((await almacen.listar()).map((i) => i.detalle)).toEqual(['confirmada 3', 'confirmada 2', 'confirmada 1'])
     expect((await almacen.listar([hecha.id])).map((i) => i.detalle)).toEqual(['pendiente que sí se hizo', 'confirmada 3', 'confirmada 2', 'confirmada 1'])
 
-    await almacen.podar([hecha.id], T + PLAZO_PENDIENTE + 10)
+    await almacen.podar([hecha.id], { ahora: T + PLAZO_PENDIENTE + 10 })
     expect((await almacen.listar()).map((i) => i.detalle)).toEqual(['pendiente que sí se hizo', 'confirmada 3', 'confirmada 2'])
     expect(await almacen.existe(c1.id)).toBe(false) // sobraba (quedan las 3 más recientes que cuentan)
     expect(await almacen.existe(vieja.id)).toBe(false) // pendiente de hace más de una hora y no consta
     expect(await almacen.existe(reciente.id)).toBe(true) // puede ser de una operación aún en curso
     expect(await almacen.contenido(reciente.id)).toEqual({ n: 6 })
-    expect([c2.id, c3.id].every((id) => id)).toBe(true)
+    expect(await almacen.contenido(c2.id)).toEqual({ n: 2 })
+    expect(await almacen.contenido(c3.id)).toEqual({ n: 3 })
+    expect(await almacen.contenido(hecha.id)).toEqual({ n: 5 })
   })
 
   it('dos pestañas que arrancan a la vez la versión nueva: una sola instantánea «migrar», y no desplazan las de antes', async () => {
@@ -165,5 +182,169 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     anotarAbierto(almacen)
     expect(guardada).not.toBe('')
     expect(await almacen.existe(guardada)).toBe(false) // ni siquiera pendiente: no se llegó a intentar
+  })
+})
+
+describe('una pendiente se queda mientras su operación pueda hacerse, pase el tiempo que pase', () => {
+  it('al poner orden se mira la revisión que leyó su operación: se deja mientras la base siga en ella y se borra en cuanto pasa', async () => {
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('por-revision')))
+    const T = 100 * PLAZO_PENDIENTE
+    // La base principal va por la revisión 5.
+    const enCurso = await almacen.guardar('importar', 'su operación leyó la 5', { n: 1 }, T, { pendiente: true, revisionBase: 5 })
+    const imposible = await almacen.guardar('importar', 'su operación leyó la 3', { n: 2 }, T + 1, { pendiente: true, revisionBase: 3 })
+    const hecha = await almacen.guardar('restaurar', 'consta como hecha', { n: 3 }, T + 2, { pendiente: true, revisionBase: 4 })
+    const antigua = await almacen.guardar('importar', 'sin revisión (versión anterior)', { n: 4 }, T + 3, { pendiente: true })
+
+    // Un mes después (la pestaña que importaba se quedó suspendida), con la base aún en la revisión 5.
+    await almacen.podar([hecha.id], { revisionActual: 5, ahora: T + 30 * DIA })
+    expect(await almacen.contenido(enCurso.id)).toEqual({ n: 1 }) // su operación aún puede hacerse
+    expect(await almacen.existe(imposible.id)).toBe(false) // la base ya pasó de la revisión que leyó
+    expect(await almacen.existe(antigua.id)).toBe(false) // sin revisión: pasada una hora
+    expect((await almacen.listar()).map((i) => i.detalle)).toEqual(['consta como hecha']) // ya cuenta del todo
+
+    // Una reciente: si la base ya pasó de la revisión que leyó, se borra aunque sea de hace un instante.
+    const T2 = T + 30 * DIA
+    const desdeCero = await almacen.guardar('importar', 'su operación leyó la base vacía', { n: 5 }, T2, { pendiente: true, revisionBase: 0 })
+    const antiguaReciente = await almacen.guardar('importar', 'sin revisión, reciente', { n: 6 }, T2 + 1, { pendiente: true })
+    await almacen.podar([], { revisionActual: 0, ahora: T2 + 2 })
+    expect(await almacen.existe(desdeCero.id)).toBe(true)
+    await almacen.podar([], { revisionActual: 6, ahora: T2 + 3 })
+    expect(await almacen.existe(desdeCero.id)).toBe(false)
+    expect(await almacen.existe(enCurso.id)).toBe(false)
+    expect(await almacen.existe(antiguaReciente.id)).toBe(true) // sin revisión: hasta que pase una hora
+    expect(await almacen.existe(hecha.id)).toBe(true)
+  })
+
+  it('«migrar»: con los mismos datos y el mismo detalle se reutiliza la que ya hay; si cambia algo, se guarda otra', async () => {
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('migrar-repetida')))
+    const copia = (termino: string, listas: unknown = null) => ({ schemaVersion: 1, listas, datos: { terminos: [{ id: 't1', nombre: termino }] } })
+    const detalle = 'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)'
+    const otroMotivo = await almacen.guardar('importar', detalle, copia('término ficticio'))
+    const a = await almacen.guardar('migrar', detalle, copia('término ficticio'))
+    expect((await almacen.guardar('migrar', detalle, copia('término ficticio'))).id).toBe(a.id)
+    const otrosDatos = await almacen.guardar('migrar', detalle, copia('otro término ficticio'))
+    const otrasListas = await almacen.guardar('migrar', detalle, copia('término ficticio', { tiposAutor: ['tipo ficticio'] }))
+    const otroDetalle = await almacen.guardar('migrar', 'Antes de actualizar la estructura de los datos (de la versión 2 a la 3)', copia('término ficticio'))
+    const ids = [a.id, otrosDatos.id, otrasListas.id, otroDetalle.id, otroMotivo.id]
+    expect(new Set(ids).size).toBe(5)
+    expect(await almacen.contenido(otrosDatos.id)).toEqual(copia('otro término ficticio'))
+    expect(await almacen.contenido(a.id)).toEqual(copia('término ficticio'))
+  })
+
+  it('una pestaña suspendida justo después de guardar la instantánea: aunque pasen horas y se abra la app en otra, sigue y la importación se puede deshacer', async () => {
+    const nombre = nombreNuevo('suspendida')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término de antes')
+    const copia = await copiaDeOtro('término de la copia')
+    const guardarOriginal = AlmacenInstantaneas.prototype.guardar
+    let otra: Repositorio | undefined
+    vi.spyOn(AlmacenInstantaneas.prototype, 'guardar').mockImplementation(async function (this: AlmacenInstantaneas, ...args) {
+      const r = await guardarOriginal.apply(this, args)
+      // El sistema suspende la pestaña (p. ej., en iPhone, al pasar a otra app) y vuelve 3 horas después.
+      // Mientras tanto se abre la app en otra pestaña, que pone en orden las instantáneas.
+      vi.spyOn(Date, 'now').mockReturnValue(r.creadaEn + 3 * HORA)
+      otra = await abrir(nombre)
+      return r
+    })
+    await repo.importar(copia, 'reemplazar', 'copia.json')
+    vi.restoreAllMocks()
+    expect(otra).toBeDefined()
+    expect(nombres(repo)).toEqual(['término de la copia'])
+    expect(await repo.ultimaImportacion()).toMatchObject({ archivo: 'copia.json' })
+    expect((await repo.instantaneas()).map((i) => i.detalle)).toEqual(['Antes de importar «copia.json» (Reemplazar)'])
+    await repo.deshacerUltimaImportacion()
+    expect(nombres(repo)).toEqual(['término de antes'])
+  })
+
+  it('se pierde la conexión al importar y la pestaña se suspende: al volver horas después (ya abierta la app en otra), el reintento la importa y se puede deshacer', async () => {
+    const nombre = nombreNuevo('suspendida-reintento')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término de antes')
+    const copia = await copiaDeOtro('término de la copia')
+    const bd = conexion(nombre)
+    const original = bd.transaction.bind(bd) as (...a: unknown[]) => unknown
+    let primera = true
+    vi.spyOn(bd, 'transaction').mockImplementation((async (...args: unknown[]) => {
+      if (args[0] !== 'rw' || !primera) return original(...args)
+      primera = false
+      // La conexión se pierde antes de guardar nada; la pestaña vuelve 3 horas después, ya abierta la app en otra.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3 * HORA)
+      await abrir(nombre)
+      throw corte()
+    }) as never)
+    await repo.importar(copia, 'reemplazar', 'copia.json')
+    vi.restoreAllMocks()
+    expect(primera).toBe(false)
+    expect(nombres(repo)).toEqual(['término de la copia'])
+    expect(await repo.ultimaImportacion()).toMatchObject({ archivo: 'copia.json' })
+    await repo.deshacerUltimaImportacion()
+    expect(nombres(repo)).toEqual(['término de antes'])
+  })
+
+  it('la de una importación que no se sabe si se hizo: se queda (sin verse) mientras pueda hacerse, y se borra en cuanto se guarda otra cosa', async () => {
+    const nombre = nombreNuevo('en-duda')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término de antes')
+    const copia = await copiaDeOtro('término de la copia')
+    const ids = anotarInstantaneas()
+    escriturasFallan(nombre, corte)
+    await expect(repo.importar(copia, 'reemplazar', 'copia.json')).rejects.toThrow(/Recargar/)
+    vi.restoreAllMocks()
+    expect(ids).toHaveLength(1)
+    repo.cerrar() // «Recargar»
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+
+    const tras = await abrir(nombre)
+    expect(nombres(tras)).toEqual(['término de antes']) // no se importó
+    expect(await tras.instantaneas()).toEqual([]) // no se ve...
+    expect(await almacen.existe(ids[0]!)).toBe(true) // ...pero sigue: nadie ha guardado nada desde entonces
+
+    await tras.guardar('terminos', null, { nombre: 'término nuevo ficticio', variantes: [] })
+    await abrir(nombre)
+    expect(await almacen.existe(ids[0]!)).toBe(false) // ya no puede hacerse: la base cambió
+  })
+
+  it('…y si lo siguiente que se guarda es otra importación, la que estaba en duda se borra al poner orden tras ella', async () => {
+    const nombre = nombreNuevo('en-duda-importar')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término de antes')
+    const [copia, otraCopia] = [await copiaDeOtro('término de la copia'), await copiaDeOtro('término de otra copia')]
+    const ids = anotarInstantaneas()
+    escriturasFallan(nombre, corte)
+    await expect(repo.importar(copia, 'reemplazar', 'copia.json')).rejects.toThrow(/Recargar/)
+    vi.restoreAllMocks()
+    repo.cerrar() // «Recargar»
+    const tras = await abrir(nombre)
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    expect(await almacen.existe(ids[0]!)).toBe(true)
+
+    const ids2 = anotarInstantaneas()
+    await tras.importar(otraCopia, 'reemplazar', 'otra.json')
+    expect(await almacen.existe(ids[0]!)).toBe(false)
+    expect((await tras.instantaneas()).map((i) => i.id)).toEqual(ids2)
+    expect(nombres(tras)).toEqual(['término de otra copia'])
+  })
+
+  it('si poner orden falla tras importar, la instantánea ya se ve; y al volver a abrir horas después siguen las dos', async () => {
+    const nombre = nombreNuevo('podar-falla')
+    const repo = await abrir(nombre)
+    await conDatos(repo, 'término de antes')
+    const [uno, dos] = [await copiaDeOtro('término uno'), await copiaDeOtro('término dos')]
+    vi.spyOn(AlmacenInstantaneas.prototype, 'podar').mockRejectedValue(new Error('fallo ficticio al poner orden'))
+    await repo.importar(uno, 'reemplazar', 'uno.json')
+    expect((await repo.instantaneas()).map((i) => i.detalle)).toEqual(['Antes de importar «uno.json» (Reemplazar)'])
+    await repo.importar(dos, 'reemplazar', 'dos.json')
+    const esperadas = ['Antes de importar «dos.json» (Reemplazar)', 'Antes de importar «uno.json» (Reemplazar)']
+    expect((await repo.instantaneas()).map((i) => i.detalle)).toEqual(esperadas)
+    vi.restoreAllMocks()
+    repo.cerrar()
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * HORA)
+    const otra = await abrir(nombre)
+    expect((await otra.instantaneas()).map((i) => i.detalle)).toEqual(esperadas)
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    expect((await almacen.listar()).map((i) => i.detalle)).toEqual(esperadas) // ya cuentan del todo
+    await otra.deshacerUltimaImportacion()
+    expect(nombres(otra)).toEqual(['término uno'])
   })
 })
