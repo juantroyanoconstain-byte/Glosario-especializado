@@ -279,6 +279,67 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('input[type="file"]')).toBeEnabled()
   })
 
+  test('si se sale y se vuelve varias veces mientras importa, siempre dice «Importando…» (una vez) y al final hay un solo informe y un solo mensaje', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    const zona = page.locator('.zona-importacion')
+    for (const otra of ['#/', '#/borradores', '#/papelera']) {
+      await page.goto(otra)
+      await page.goto('#/ajustes')
+      await expect(zona.getByText('Importando…')).toHaveCount(1)
+      await expect(zona).toHaveAttribute('aria-busy', 'true')
+      await expect(page.locator('input[type="file"]')).toBeDisabled()
+      for (const nombre of ['Fusionar con mis datos', 'Reemplazar mis datos', 'Cancelar']) await expect(zona.getByRole('button', { name: nombre })).toBeDisabled()
+    }
+    await soltarBase(page)
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+    await expect(zona.locator('.informe')).toContainText(AVISO_REPARACION)
+    await expect(zona.getByText('Importando…')).toHaveCount(0)
+    await expect(page.locator('.avisos .aviso-exito')).toHaveCount(1)
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText('Copia fusionada con tus datos.')
+  })
+
+  test('dos importaciones seguidas que terminan en otra pantalla: cada informe se ve una vez, y el segundo no es el primero', async ({ page }) => {
+    const zona = page.locator('.zona-importacion')
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await soltarBase(page)
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
+    await page.goto('#/ajustes')
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+
+    // La segunda, con otra copia (y otros identificadores), también termina en otra pantalla.
+    await elegirCopia(page, copiaAparte('segundo término ficticio', 'segunda'), 'segunda.json')
+    await retenerBase(page)
+    await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    await expect(zona.getByText('Importando…')).toBeVisible()
+    await page.goto('#/borradores')
+    await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
+    await soltarBase(page)
+    await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
+    await page.goto('#/ajustes')
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
+    await expect(zona.locator('.informe')).not.toContainText(AVISO_REPARACION)
+    await page.goto('#/')
+    await page.goto('#/ajustes')
+    await expect(zona).toBeEmpty()
+  })
+
+  test('si falla después de salir y volver, el error sale en Ajustes (y no además abajo), sin «Importando…», y se puede elegir otra copia', async ({ page }) => {
+    const zona = page.locator('.zona-importacion')
+    await fusionarConLaBaseRetenida(page)
+    await page.goto('#/')
+    await page.goto('#/ajustes')
+    await expect(zona.getByText('Importando…')).toBeVisible()
+    await soltarBase(page, { otraPestanaGuarda: true })
+    await expect(zona.getByRole('alert')).toHaveText(
+      'No se importó nada. Mientras se guardaba, los datos cambiaron en otra pestaña o ventana, así que no se guardó nada. Ya ves los datos al día: vuelve a intentarlo.',
+    )
+    await expect(zona.getByText('Importando…')).toHaveCount(0)
+    await expect(zona).not.toHaveAttribute('aria-busy', 'true')
+    await expect(page.locator('input[type="file"]')).toBeEnabled()
+    await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
+  })
+
   test('«Reemplazar» pide confirmación y deja exactamente lo de la copia', async ({ browser }) => {
     const a = await browser.newContext()
     const pa = await a.newPage()
