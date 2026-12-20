@@ -5,6 +5,31 @@ import { RUTA_BASE } from './ruta-base.ts'
 
 const paquete = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
+/**
+ * Interruptor de emergencia: desactiva el uso sin conexión. Solo para un problema grave que no se arregle
+ * publicando una versión corregida (p. ej., la app se queda atascada en una versión vieja).
+ * Con true, la versión que se publique quita del navegador el «service worker» de esta app y borra las copias
+ * de la app guardadas para usarla sin conexión (OJO: el sw.js de emergencia de vite-plugin-pwa borra TODAS las
+ * cachés del origen, también las de otros sitios de la misma cuenta de GitHub Pages); desde entonces la app
+ * necesita internet y lo dice: «Uso sin conexión desactivado temporalmente: por ahora necesita internet».
+ * No toca los datos (IndexedDB, también las instantáneas) ni lo escrito a medias en los formularios (localStorage).
+ * Para volver a la normalidad: false y publicar otra versión. Cómo y cuándo usarlo: docs/mantenimiento.md.
+ * Con true, las pruebas automáticas (de las que depende la publicación) siguen pasando: ver interruptorEncendido.
+ */
+const DESACTIVAR_SIN_CONEXION: boolean = false
+
+/**
+ * Si el interruptor va encendido en una build. La variable de entorno DESACTIVAR_SIN_CONEXION, si vale 1 o 0, manda
+ * sobre la constante: las pruebas construyen así la app normal (0) y la de emergencia (1) valga lo que valga arriba
+ * (ver playwright.config.ts y tests/e2e/servidor-dos-versiones.mjs).
+ */
+export function interruptorEncendido(constante: boolean, variable: string | undefined): boolean {
+  if (variable === '1') return true
+  if (variable === '0') return false
+  return constante
+}
+const sinConexionDesactivada = interruptorEncendido(DESACTIVAR_SIN_CONEXION, process.env.DESACTIVAR_SIN_CONEXION)
+
 /** Política de seguridad (CSP) solo en producción: la app únicamente puede cargar cosas de su propio origen. */
 const CSP = [
   "default-src 'self'",
@@ -35,6 +60,8 @@ export default defineConfig({
   define: {
     // VERSION_APP solo se usa en las pruebas (para construir dos versiones distintas de la app).
     __VERSION_APP__: JSON.stringify(process.env.VERSION_APP ?? paquete.version),
+    // La app sabe así si esta versión se publicó con el interruptor de emergencia encendido (src/pwa/registro.ts).
+    __SIN_CONEXION_DESACTIVADA__: JSON.stringify(sinConexionDesactivada),
   },
   build: {
     target: 'es2022',
@@ -46,6 +73,8 @@ export default defineConfig({
       registerType: 'prompt',
       // El registro lo hace la app (src/pwa/registro.ts) para no recargar nunca con un formulario a medias.
       injectRegister: false,
+      // Interruptor de emergencia (ver DESACTIVAR_SIN_CONEXION arriba): sw.js pasa a ser uno que se quita solo.
+      selfDestroying: sinConexionDesactivada,
       // Los iconos ya entran en la precarga por globPatterns: así no salen repetidos.
       includeManifestIcons: false,
       manifest: {

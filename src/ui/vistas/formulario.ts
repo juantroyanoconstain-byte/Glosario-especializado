@@ -355,8 +355,15 @@ function autorDeLaObra(e: Estado, reloj: Reloj, id: Id, nombre: string, resto: (
 }
 
 /**
+ * Lo que falta para que la definición quede documentada (`faltantes`): con «Guardar como borrador» sí se guardaría.
+ * Los demás errores de validación (sin término, o una URL o una fecha no válidas, o una «tomada de» marcada como
+ * verificada…) impiden guardarla también como borrador: esos llegan como ErrorValidacion a secas.
+ */
+export class FaltanParaDocumentada extends ErrorValidacion {}
+
+/**
  * Aplica el formulario sobre `e` (una copia de los datos): crea lo que haga falta (término, autor, obra, edición)
- * y guarda la definición. Con modo «documentada», si falta algo lanza los errores y no se guarda nada.
+ * y guarda la definición. Con modo «documentada», si falta algo lanza FaltanParaDocumentada y no se guarda nada.
  */
 export function aplicarFormulario(
   e: Estado,
@@ -459,7 +466,7 @@ export function aplicarFormulario(
   )
   if (modo === 'documentada') {
     const faltan = faltantes(def, fuentesDe(e))
-    if (faltan.length > 0) throw new ErrorValidacion(faltan)
+    if (faltan.length > 0) throw new FaltanParaDocumentada(faltan)
   }
   return def
 }
@@ -1177,13 +1184,19 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     titulo: 'obra',
   }
 
-  const mostrarErrores = (problemas: Problema[], documentada: boolean) => {
+  // `soloFaltan`: lo único que impide guardarla es lo que falta para que esté documentada (como borrador sí se guardaría).
+  const mostrarErrores = (problemas: Problema[], soloFaltan: boolean) => {
     limpiarErrores()
     const r = resolverObra(repo.estado, s)
     for (const p of problemas) {
       let destino = p.campo as string
       if (r.tipo === 'nueva' && p.campo === 'fecha') destino = 'fechaObra'
       if (r.tipo === 'existente' && (p.campo === 'autor' || p.campo === 'tipoDocumento')) destino = 'obra'
+      // A la edición nueva le falta la editorial o el año: el error va junto al primero de los dos que esté vacío.
+      if (p.campo === 'edicion' && s.edicion === 'nueva') {
+        if (!limpiar(s.edicionNueva.editorial)) destino = 'edicion-editorial'
+        else if (!limpiar(s.edicionNueva.anio)) destino = 'edicion-anio'
+      }
       const c = campos.get(destino) ?? campos.get(ENFOQUE[p.campo] ?? '') ?? campos.get('obra')
       c?.mostrarError(p.mensaje)
       c?.envoltorio.closest('details')?.setAttribute('open', '')
@@ -1191,13 +1204,13 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     resumenErrores.hidden = false
     vaciarYPoner(
       resumenErrores,
-      h('h2', null, documentada ? 'No se guardó: faltan datos para que esté documentada' : 'No se guardó: revisa estos datos'),
+      h('h2', null, soloFaltan ? 'No se guardó: faltan datos para que esté documentada' : 'No se guardó: revisa estos datos'),
       h(
         'ul',
         null,
         problemas.map((p) => h('li', null, p.mensaje)),
       ),
-      documentada ? h('p', null, 'Si aún no los tienes, usa «Guardar como borrador»: quedará en Borradores, sin salir en la ficha.') : '',
+      soloFaltan ? h('p', null, 'Si aún no los tienes, usa «Guardar como borrador»: quedará en Borradores, sin salir en la ficha.') : '',
     )
     resumenErrores.focus()
   }
@@ -1220,7 +1233,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
       ir(ruta)
     } catch (err) {
-      if (err instanceof ErrorValidacion) mostrarErrores(err.problemas, modo === 'documentada')
+      if (err instanceof ErrorValidacion) mostrarErrores(err.problemas, err instanceof FaltanParaDocumentada)
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
       else avisar(`No se pudo guardar: ${err instanceof Error ? err.message : String(err)}`, 'error')
     } finally {

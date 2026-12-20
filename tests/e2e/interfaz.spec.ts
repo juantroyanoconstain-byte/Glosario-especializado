@@ -29,6 +29,25 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
   })
 
+  test('el formulario de definición lleva un solo «Cancelar», al final (la barra fija solo lleva los de guardar)', async ({ page }) => {
+    await page.goto('#/')
+    await page.goto('#/nueva')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+    // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
+    const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(cancelar).toHaveCount(1)
+    await expect(page.locator('.cancelar-al-final')).toBeVisible()
+    await expect(page.locator('.acciones-formulario').getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(0)
+    // Y funciona (es el único que se ve en el teléfono): con algo escrito, pregunta antes de descartarlo y, al
+    // descartarlo, sale del formulario.
+    await campo(page, 'termino').getByRole('combobox').fill('término ficticio a medias')
+    await cancelar.click()
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toContainText('¿Descartar lo escrito?')
+    await dialogo.getByRole('button', { name: 'Descartar' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+  })
+
   test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'escrito en el teléfono' })
     await simularVersionNueva(page)
@@ -245,6 +264,44 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
     await expect(titulo).toBeFocused()
     await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeCabecera)
   })
+
+  test('el formulario de definición lleva un solo «Cancelar», el de la barra de botones', async ({ page }) => {
+    await page.goto('#/')
+    await page.goto('#/nueva')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+    // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
+    const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(cancelar).toHaveCount(1)
+    await expect(page.locator('.acciones-formulario').getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
+    await expect(page.locator('.cancelar-al-final')).toBeHidden()
+    // Y funciona: con algo escrito, pregunta antes de descartarlo y, al descartarlo, sale del formulario.
+    await campo(page, 'termino').getByRole('combobox').fill('término ficticio a medias')
+    await cancelar.click()
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toContainText('¿Descartar lo escrito?')
+    await dialogo.getByRole('button', { name: 'Descartar' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+  })
+})
+
+// Las dos reglas que esconden un «Cancelar» u otro son justo contrarias (40rem, 640 px con la letra por defecto): a
+// cualquier ancho se ve uno solo. Aquí, a cada lado del límite. (Chromium no da anchos con decimales, como 639,9 px.)
+test.describe('Formulario de definición, a cada lado del límite entre teléfono y pantalla ancha', () => {
+  for (const { width, queSeVe } of [
+    { width: 639, queSeVe: '.cancelar-al-final' },
+    { width: 640, queSeVe: '.acciones-formulario .cancelar-en-barra' },
+  ]) {
+    test.describe(`a ${width} px de ancho`, () => {
+      test.use({ viewport: { width, height: 800 } })
+
+      test('se ve un solo «Cancelar»', async ({ page }) => {
+        await page.goto('#/nueva')
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+        await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(1)
+        await expect(page.locator(queSeVe)).toBeVisible()
+      })
+    })
+  }
 })
 
 test.describe('Avisos breves', () => {

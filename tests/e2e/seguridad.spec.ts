@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test'
-import { campo, crearDocumentada, FICTICIA, guardar, rellenarDefinicion } from './ayudas'
+import { expect, test, type Page } from '@playwright/test'
+import { campo, cargarEjemplos, crearDocumentada, FICTICIA, guardar, rellenarDefinicion } from './ayudas'
+
+/**
+ * Lo que la política de seguridad bloquea antes de pedirlo (un `fetch` o un `sendBeacon` a otro sitio) no llega a
+ * verse como petición: se anota aparte, con el evento «securitypolicyviolation» de cada documento que cargue `page`.
+ */
+async function vigilarBloqueos(page: Page): Promise<string[]> {
+  const bloqueos: string[] = []
+  await page.exposeFunction('anotarBloqueo', (texto: string) => bloqueos.push(texto))
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (e) =>
+      (window as unknown as { anotarBloqueo: (texto: string) => void }).anotarBloqueo(`${e.violatedDirective} ${e.blockedURI}`),
+    ),
+  )
+  return bloqueos
+}
 
 test.describe('Criterio 9: seguridad', () => {
   test('una cita con <b>&</b> se ve tal cual (como texto, no como código)', async ({ page }) => {
@@ -13,6 +28,9 @@ test.describe('Criterio 9: seguridad', () => {
     await rellenarDefinicion(page, { ...FICTICIA, url: 'javascript:alert(1)' })
     await guardar(page)
     await expect(campo(page, 'url').locator('.error-campo')).toHaveText('La URL debe empezar por http:// o https://.')
+    // No es que falte un dato: el resumen no lo dice, ni aconseja «Guardar como borrador» (también se rechazaría).
+    await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
+    await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
     await expect(page).toHaveURL(/#\/nueva$/)
     await page.goto('#/')
     await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0)
@@ -38,6 +56,7 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
       vistas.add(u.pathname)
       if (u.protocol !== 'data:' && u.protocol !== 'blob:' && u.origin !== origen) ajenas.push(r.url())
     })
+    const bloqueos = await vigilarBloqueos(page)
     await page.goto('./')
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
     await crearDocumentada(page)
@@ -50,5 +69,62 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     expect([...vistas].some((p) => p.endsWith('/sw.js'))).toBe(true)
     expect([...vistas].some((p) => p.endsWith('/icons/icon-512.png'))).toBe(true)
     expect(ajenas).toEqual([])
+    // Lo que la página tenga aún en cola (como el aviso de un bloqueo) llega antes de mirar.
+    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 0)))
+    expect(bloqueos).toEqual([])
+  })
+
+  test('tampoco con los ejemplos, que enlazan a otros sitios: la ficha con sus fuentes completas y la página de un autor', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const origen = new URL(baseURL ?? 'http://localhost').origin
+    const ajenas: string[] = []
+    const vistas = new Set<string>()
+    // La misma vigilancia que en la prueba anterior: el contexto ve también las peticiones del service worker.
+    context.on('request', (r) => {
+      const u = new URL(r.url())
+      vistas.add(u.pathname)
+      if (u.protocol !== 'data:' && u.protocol !== 'blob:' && u.origin !== origen) ajenas.push(r.url())
+    })
+    const bloqueos = await vigilarBloqueos(page)
+    await page.goto('./')
+    await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
+    await cargarEjemplos(page)
+
+    // La ficha de «obediencia», con las 4 fuentes completas desplegadas: cada una enlaza a otro sitio.
+    await page.goto('#/termino/obediencia')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
+    const tarjetas = page.locator('.tarjeta')
+    await expect(tarjetas).toHaveCount(4)
+    for (const resumen of await tarjetas.getByText('Ver fuente completa').all()) await resumen.click()
+    for (const fuente of await tarjetas.locator('.fuente').all()) await expect(fuente).toBeVisible()
+    const enlaces = tarjetas.locator('.fuente a.enlace-externo')
+    await expect(enlaces).toHaveCount(4)
+    for (const enlace of await enlaces.all()) {
+      await expect(enlace).toBeVisible()
+      expect(new URL((await enlace.getAttribute('href')) ?? '').origin).not.toBe(origen)
+    }
+
+    // La página de San Juan Pablo II (desde la fuente de Vita consecrata), con «Documentos que promulgó» y su
+    // definición con la fuente completa desplegada.
+    await tarjetas.filter({ hasText: 'Vita consecrata' }).locator('.fuente').getByRole('link', { name: 'San Juan Pablo II' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('San Juan Pablo II')
+    const promulgados = page.locator('.documentos-promulgados')
+    await expect(promulgados.getByRole('heading')).toHaveText('Documentos que promulgó (1)')
+    await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo de la Iglesia Católica')
+    const suya = page.locator('.definiciones-autor .tarjeta')
+    await expect(suya).toHaveCount(1)
+    await suya.getByText('Ver fuente completa').click()
+    await expect(suya.locator('.fuente a.enlace-externo')).toBeVisible()
+
+    // Se vigiló de verdad: aparecen el service worker y lo que precarga.
+    expect([...vistas].some((p) => p.endsWith('/sw.js'))).toBe(true)
+    expect([...vistas].some((p) => p.endsWith('/icons/icon-512.png'))).toBe(true)
+    expect(ajenas).toEqual([])
+    // Lo que la página tenga aún en cola (como el aviso de un bloqueo) llega antes de mirar.
+    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 0)))
+    expect(bloqueos).toEqual([])
   })
 })

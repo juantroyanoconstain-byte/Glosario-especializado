@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { crearControlActualizacion, type EstadoActualizacion } from '../../src/pwa/actualizacion'
 import { avisoDesplegado, CLAVE_PLEGADO, guardarPlegado, leerPlegado, SIETE_DIAS } from '../../src/pwa/aviso-instalar'
-import { sinConexion, type EstadoPwa } from '../../src/pwa/estado'
+import { sinConexion, TEXTO_SIN_CONEXION, type EstadoPwa } from '../../src/pwa/estado'
 import { estaInstalada, permiteAnadirAInicio } from '../../src/pwa/instalacion'
 
 /**
@@ -304,6 +304,7 @@ describe('¿está instalada?', () => {
 
 describe('indicador «Lista para usar sin conexión»', () => {
   const base: EstadoPwa = {
+    desactivada: false,
     soportado: true,
     controlada: false,
     precargaLista: false,
@@ -321,5 +322,11 @@ describe('indicador «Lista para usar sin conexión»', () => {
   })
   it('sin service worker en este navegador, lo dice', () => {
     expect(sinConexion({ ...base, soportado: false, controlada: true, precargaLista: true })).toBe('no-disponible')
+  })
+  it('con el interruptor de emergencia encendido, dice que por ahora necesita internet, pase lo que pase', () => {
+    expect(TEXTO_SIN_CONEXION.desactivada).toBe('Uso sin conexión desactivado temporalmente: por ahora necesita internet')
+    expect(sinConexion({ ...base, desactivada: true })).toBe('desactivada')
+    expect(sinConexion({ ...base, desactivada: true, controlada: true, precargaLista: true })).toBe('desactivada')
+    expect(sinConexion({ ...base, desactivada: true, soportado: false })).toBe('desactivada')
   })
 })
