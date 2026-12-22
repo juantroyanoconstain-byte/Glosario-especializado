@@ -3,6 +3,8 @@
 Quiero que construyas desde cero, en este repositorio (`Glosario-especializado`, hoy prácticamente vacío y **privado**), mi app web personal: un **glosario de términos espirituales documentados**. No soy programador: háblame en español sencillo y explícame brevemente cada decisión importante.
 
 > **Aprobado el 17-12-2026** con estas decisiones: publicación en GitHub Pages (haré público el repositorio cuando llegue el momento), los 4 ejemplos de la sección 7 y mis dispositivos: **iPhone o iPad, Android y Windows**.
+>
+> **Nota del 22-12-2026.** Desde esa fecha manda el encargo de la versión 2, `docs/prompt-v2-glosario-biblico.md`, en todo lo que contradiga a este; lo que allí no cambie, sigue valiendo. En la sección 7 se han retirado las dos citas literales de la Santa Sede (queda su referencia) y sus direcciones se escriben de forma que no se puedan pulsar.
 
 ## Resumen (lo que estoy aprobando)
 
@@ -89,8 +91,8 @@ Estas 4 citas se verificaron en su fuente el 11-12-2026. Cárgalas **literalment
 
 1. **San Benito de Nursia** (santo). *Regla*, cap. V, vv. 1–2; trad. García M. Colombás (Movimiento Apostólico Manquehue, 3.ª ed., 2008), p. 53 de la edición (p. 51 del PDF). Siglo VI. Sin clasificar; verificada. https://manquehue.org/wp-content/uploads/sites/8/2023/06/Regla-de-san-Benito-_digital.pdf — «El primer grado de humildad es la obediencia sin demora. Esta obediencia es propia de quienes nada estiman más que a Cristo.»
 2. **Santo Tomás de Aquino** (santo; Doctor de la Iglesia). *Suma Teológica*, II-II, q. 104, a. 2, respondo. c. 1271–1272 (datación según fuentes secundarias). Definición formal; *por cotejar* (la web no identifica la traducción). https://hjg.com.ar/sumat/c/c104.html — «Por tanto, la obediencia es virtud especial, y su objeto especial es el mandato tácito o expreso.»
-3. **Iglesia Católica** (organización; Magisterio). *Catecismo de la Iglesia Católica*, promulgado por san Juan Pablo II, n. 144. 11-10-1992. Acepción «obediencia de la fe». Definición formal; verificada. https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html — «Obedecer (ob-audire) en la fe es someterse libremente a la palabra escuchada, porque su verdad está garantizada por Dios, la Verdad misma.»
-4. **San Juan Pablo II** (papa; santo, canonizado el 27-04-2014). Exhortación apostólica postsinodal *Vita consecrata*, n. 91, 2.º párrafo. 25-03-1996. Enseñanza o descripción; verificada. https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html — «En efecto, la actitud del Hijo desvela el misterio de la libertad humana como camino de obediencia a la voluntad del Padre, y el misterio de la obediencia como camino para lograr progresivamente la verdadera libertad.»
+3. **Iglesia Católica** (organización; Magisterio). *Catecismo de la Iglesia Católica*, promulgado por san Juan Pablo II, n. 144. 11-10-1992. Acepción «obediencia de la fe». Definición formal; verificada. `https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html` — (la cita se retiró en la versión 2)
+4. **San Juan Pablo II** (papa; santo, canonizado el 27-04-2014). Exhortación apostólica postsinodal *Vita consecrata*, n. 91, 2.º párrafo. 25-03-1996. Enseñanza o descripción; verificada. `https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html` — (la cita se retiró en la versión 2)
 
 ## 8. Criterios de aceptación
 
