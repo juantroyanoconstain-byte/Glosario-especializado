@@ -2,7 +2,7 @@
 
 Quiero que **actualices por completo** mi app web personal (hoy en la versión 1.0.0, publicada en `https://juantroyanoconstain-byte.github.io/Glosario-especializado/`) para convertirla en un **glosario de palabras de la Biblia definidas con documentos de la Santa Sede**. No soy programador: háblame en español sencillo y explícame brevemente cada decisión importante.
 
-> **Pendiente de mi aprobación.** No ejecutes nada de este encargo hasta que yo lo apruebe y te diga cuándo empezar.
+> **Aprobado el 22-12-2026** con la opción recomendada en las nueve decisiones (A–I). **Falta que yo diga cuándo empezar:** no ejecutes nada de este encargo hasta entonces.
 
 > **Cómo leer esto.** Lo imprescindible para aprobar: el Resumen, «Decisiones que tomo al aprobar» y «Lo que me toca hacer a mí». Conviene leer también las secciones 4 (mi lista), 6 (qué garantiza el localizador y qué no) y 7 (reglas de documentación), y la lista «Consúltame antes de» de la sección 13. El resto de las secciones 1 a 9 y la 11 son el detalle. Las secciones 10, 12, 13 y 14 y los anexos son, sobre todo, instrucciones para el agente.
 
