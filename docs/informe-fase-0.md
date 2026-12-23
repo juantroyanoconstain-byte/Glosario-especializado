@@ -15,11 +15,11 @@ Esta fase solo comprueba y mide. La app que usas sigue siendo la 1.0.0 y nadie h
 
 ## 2. Lo que te pido decidir
 
-Si estás de acuerdo con todo, basta con que contestes «acepto lo recomendado». Con eso me das también permiso para crear en tu cuenta el repositorio de la página de prueba y publicarla (A) y para leer **una sola página** de la web de la Santa Sede desde las máquinas de GitHub (B). Si no, dime solo la letra que cambias. Estas letras no son las de tu encargo.
+Si estás de acuerdo con todo, basta con que contestes «acepto lo recomendado». Con eso me das también permiso para leer **una sola página** de la web de la Santa Sede desde las máquinas de GitHub (B). Si no, dime solo la letra que cambias. Estas letras no son las de tu encargo. La A ya está decidida y hecha.
 
 | | Decisión | Lo que recomiendo |
 |---|---|---|
-| A | **Dónde se publica la página de prueba** (apartado 6) | En un repositorio aparte de tu cuenta, que borras tú al terminar, con mis pasos |
+| A | **Dónde se publica la página de prueba** (apartado 6) | **Decidido el 23-12:** en un repositorio aparte de tu cuenta, que borras tú al terminar, con mis pasos. Ya está publicada |
 | B | **Las condiciones de GitHub** (apartado 4) | Seguir con prudencia y parar si GitHub pone cualquier pega. El riesgo: que limite o cierre tu cuenta, que es también la de tu app. Si no quieres correrlo, la biblioteca se pone al día solo cuando me lo pidas. El primer paso sería ver, con una sola página, si la web de la Santa Sede responde a sus máquinas |
 | C | **El diseño y el nombre de la app** (apartado 7) | El estilo de las láminas y «Glosario bíblico». Debajo del icono seguiría poniendo «Glosario» |
 | D | **Cómo se parten las palabras** ([propuesta](fase-0/palabras.md)) | Sí a las cuatro preguntas. De esto depende qué se encuentra al buscar, y cambiarlo después obliga a rehacer la biblioteca |
@@ -82,11 +82,11 @@ El detalle, con todas las tablas, está en [las medidas](fase-0/medidas.md). Los
 
 ## 6. La página de prueba
 
-Es una página pequeña que mide sola y te dice qué hacer. **No lleva ningún texto:** las bibliotecas las cargas tú. Todavía no está publicada.
+Es una página pequeña que mide sola y te dice qué hacer. **No lleva ningún texto:** las bibliotecas las cargas tú. **Está publicada desde el 23-12-2026** en un repositorio aparte de tu cuenta, `prueba-glosario`, y se retira al terminar esta fase.
 
 ![La página de prueba en el teléfono y en el computador, en claro y en oscuro](fase-0/capturas/6-pagina-de-prueba.png)
 
-Lo que supone cada opción:
+Elegiste la opción 1. Lo que suponía cada una:
 
 | | 1. Repositorio aparte (recomendada) | 2. Dentro de tu app |
 |---|---|---|
@@ -96,6 +96,16 @@ Lo que supone cada opción:
 | En contra | Tu README aconseja no publicar otros sitios en esta cuenta, porque comparten sitio con tu glosario. Aquí serían unos días | Toca la app que usas |
 | ¿Está aislada de tus datos? | No: para el navegador es el mismo sitio | No |
 | Al terminar | Borras tú el repositorio, con mis pasos | Hay que publicar otra versión para quitarla |
+
+**Cómo quedó publicada.** Hiciste público el repositorio y activaste su página. Quedó con la opción «GitHub Actions», que no publica nada por sí sola, así que añadí a ese repositorio la receta que esa opción necesita: un archivo que sube lo que hay, sin construir ni descargar nada, con las mismas piezas que publican tu glosario. La página no cambió.
+
+**Comprobado con la página ya publicada** (prueba automática en Chromium, el 23-12):
+
+- **Lo publicado es lo revisado.** Los 18 archivos son idénticos, byte a byte. No hay ninguna biblioteca ni carpeta interna a la vista, y la página no pide nada a otros sitios.
+- **El camino entero sale bien:** cargar, medir, buscar, elegir una cita de las tres maneras, hacer la copia grande, usarla sin internet y borrarlo todo. Son 19 comprobaciones, sin ningún fallo. Repetido con los tres archivos que vas a descargar tú (la biblioteca grande de las dos maneras y la muestra), tampoco falla nada.
+- **Tu glosario publicado no cambia.** En un navegador de prueba, con datos inventados y las dos páginas en el mismo sitio, sus datos quedan idénticos después de cargar las dos bibliotecas, medir, hacer la copia grande y borrarlo todo. Son 12 comprobaciones, sin ningún fallo.
+
+Lo que ya se sabía antes de publicarla:
 
 - **No toca los datos de tu glosario.** Otro revisor (un programa, no una persona) lo comprobó con la app de verdad al lado: cargó las dos bibliotecas, cerró el navegador de golpe a media carga y lo borró todo. Los datos quedaron idénticos. También encontró dos fallos graves de la página, ya corregidos.
 - **Aun así, haz antes una copia.** Comparten sitio: si el aparato se queda sin espacio, el navegador puede borrarlo todo junto. Y si en el Android o el Windows quitas un icono y te pregunta si borra los datos del sitio, di que no.
@@ -123,12 +133,13 @@ Se compararon tres estilos y ganó el que mejor enseña los lugares. Comprobado 
 | Que al sacar el texto de las páginas no se pierden palabras ni números | Prueba automática, con un segundo programa y un navegador |
 | Que el localizador encuentra todas las palabras de la muestra | Prueba automática |
 | Tamaños, tiempos y memoria de las dos maneras | Prueba automática en Chromium. **Pendiente en dispositivo real** |
-| Que las dos funcionan sin internet y con la política de seguridad de tu app | Prueba automática en Chromium, con la página sin publicar todavía. **Pendiente en dispositivo real**, con la página publicada |
+| Que lo publicado es la página revisada | Prueba automática: los 18 archivos, idénticos byte a byte |
+| Que las dos funcionan sin internet y con la política de seguridad de tu app | Prueba automática en Chromium, también con la página ya publicada. **Pendiente en dispositivo real** |
 | Descargar la biblioteca de tu almacén, cargarla y buscar sin que la página se cierre sola | **Pendiente en dispositivo real** |
 | Cuál de las tres maneras de elegir una cita es más cómoda | **Pendiente en dispositivo real** |
 | Copia grande: hacer, restaurar y fusionar | Prueba automática en Chromium. **Pendiente en dispositivo real** |
 | Enviar o guardar la copia grande desde el teléfono | **Pendiente en dispositivo real** |
-| Que los datos de tu glosario no cambian al usar la página de prueba | Prueba automática en Chromium, con la app de verdad al lado. **Pendiente en dispositivo real** |
+| Que los datos de tu glosario no cambian al usar la página de prueba | Prueba automática en Chromium, con la app de verdad al lado; repetida con las dos ya publicadas. **Pendiente en dispositivo real** |
 | Si el navegador protege los datos con la biblioteca cargada, cuánto espacio deja y, en el iPhone, si lo comparte con tu glosario | **Pendiente en dispositivo real** |
 | Marcas de «posible definición» | Prueba automática. **Falta tu opinión** |
 | Límites, precios y condiciones de GitHub | Leído en sus páginas; lo principal, dos veces |
@@ -161,7 +172,7 @@ Un programa compara cada archivo de este repositorio con todo lo leído (1 476 a
 ## 11. Qué viene ahora
 
 1. Contestas a las decisiones del apartado 2. En la conversación te doy lo que no puede ir en un informe público: el borrador de la carta al Dicasterio, la tabla completa de las fuentes fijas y ejemplos reales de cómo se cuentan los párrafos.
-2. Con tu permiso, publico la página de prueba y te doy la hoja de pasos. Puedes hacerla en varios ratos.
+2. La página de prueba ya está publicada. Haces la prueba en tus aparatos con la hoja de pasos, que está en tu almacén privado. Puedes hacerla en varios ratos.
 3. Completo este informe con tus resultados, y entonces eliges dos cosas que hoy no te pregunto: la manera de construir el localizador (A o B) y la de elegir una cita. Después borro las páginas leídas de mi carpeta de trabajo y te doy los pasos para borrar la página de prueba.
 4. Con tu visto bueno, se fusionan estos documentos (la app no cambia) y empieza la fase 1: la app nueva, vacía, con el trabajo por capítulos de Lucas.
 
