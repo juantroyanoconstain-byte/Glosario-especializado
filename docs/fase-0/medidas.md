@@ -6,7 +6,7 @@ Todo lo de esta hoja es *prueba automática* en mi computador (no en el tuyo), s
 
 ## 1. ¿Se lee bien la web?
 
-Con tu permiso se leyeron 44 páginas más (42 meditaciones y las dos de condiciones de uso), y dos veces el archivo de reglas de la web. Fueron 46 peticiones, con 3 segundos o más entre una y otra, y ningún rechazo. Lo demás ya estaba leído.
+Con tu permiso se leyeron 44 páginas más (42 meditaciones y las dos de condiciones de uso), y dos veces el archivo de reglas de la web. Fueron 46 peticiones, con 3 segundos o más entre una y otra, y ningún rechazo. Lo demás ya estaba leído, desde que preparé tu encargo (unas 1 400 páginas). Un fallo mío de entonces: el 20 de diciembre coincidieron dos programas y unas 30 de esas páginas se leyeron con menos de 2 segundos de separación. La web no rechazó ninguna, y el lector definitivo llevará un cerrojo que lo impide.
 
 | | Fuentes fijas (sin *Magnifica humanitas*) | Muestra de los Papas (con ella) |
 |---|---|---|
