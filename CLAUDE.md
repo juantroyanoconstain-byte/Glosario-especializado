@@ -82,7 +82,7 @@ Si Playwright no puede descargar su navegador, usa el Chromium ya instalado en e
 - `src/ui/`: `h.ts` (crea el DOM), `app.ts`, `rutas.ts` (rutas con `#`), `vistas/` (pantallas), `componentes/`, `estilos.css`.
 - `tests/unit/`: Vitest (`preparar.ts` carga fake-indexeddb; `ayudas*.ts`, datos ficticios). `formato-exportacion.test.ts` comprueba que el ejemplo de `docs/formato-exportacion.md` sigue siendo una copia válida.
 - `tests/e2e/`: Playwright (`sinteticos.ts` genera copias ficticias; `servidor-dos-versiones.mjs`).
-- `docs/`: los dos encargos (`prompt-v2-glosario-biblico.md`, que manda, y `prompt-mejorado.md`), `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md` y `pruebas-manuales.md`.
+- `docs/`: los dos encargos (`prompt-v2-glosario-biblico.md`, que manda, y `prompt-mejorado.md`), `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md`, `pruebas-manuales.md` y lo de la fase 0 de la versión 2: `informe-fase-0.md` y, en `fase-0/`, sus medidas y sus propuestas (no valen hasta que el dueño las apruebe).
 
 ## Reglas de documentación (sección 3 del encargo anterior; no negociables)
 
