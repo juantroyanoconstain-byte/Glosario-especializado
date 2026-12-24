@@ -1,6 +1,6 @@
 # Señales de «posible definición»: medida y propuesta
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 Fase 0, punto 5. Medido aquí el 23-12-2026, sobre la biblioteca de muestra (276 documentos). Aquí solo hay números y ejemplos inventados o genéricos.
 

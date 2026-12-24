@@ -1,8 +1,8 @@
 # Autor, tipo y fecha de las fuentes fijas
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
-Son los 20 documentos de las fuentes fijas y las dos cartas que abren el Catecismo. La tabla la he preparado leyendo las páginas oficiales; ninguna llama «autor» a nadie. **Nada vale hasta que tú lo apruebes.** La tabla completa, con el sitio donde figura cada dato, te la doy en la conversación: lleva títulos largos que no deben estar en este repositorio.
+Son los 20 documentos de las fuentes fijas y las dos cartas que abren el Catecismo. La tabla la he preparado leyendo las páginas oficiales; ninguna llama «autor» a nadie. **Quedó decidida el 24-12-2026 por encargo tuyo, con lo que recomiendo en cada pregunta; puedes cambiar lo que quieras.** La tabla completa, con el sitio donde figura cada dato, te la doy en la conversación: lleva títulos largos que no deben estar en este repositorio.
 
 «—» quiere decir que la página no lo dice y propongo dejarlo vacío. Los números entre paréntesis son las preguntas de abajo.
 

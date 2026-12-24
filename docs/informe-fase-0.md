@@ -1,40 +1,44 @@
 # Informe de la fase 0: comprobar antes de construir
 
-23 de diciembre de 2026 · versión 2 del glosario · **Provisional: faltan tus pruebas en el iPhone o iPad, el Android y el Windows.**
+24 de diciembre de 2026 · versión 2 del glosario · **Cerrada sin tus pruebas en el iPhone o iPad, el Android y el Windows.**
 
 Esta fase solo comprueba y mide. La app que usas sigue siendo la 1.0.0 y nadie ha tocado tus datos.
+
+**Cómo se cierra.** El 24-12-2026, cuando te dije lo que faltaba, me contestaste «Llévalo tú» y me diste el visto bueno para construir la versión nueva. Por eso las decisiones del apartado 2 quedan tomadas con lo que yo recomendaba, menos dos: una necesita un sí tuyo expreso, y la otra la eliges tú en la fase 2. **Las pruebas en tus aparatos no se hicieron:** nada de este informe está probado en un iPhone, un iPad, un Android o un Windows, ni en el navegador Safari. Lo que dependía de ellas se verá con la app de verdad, en la fase 2 y en la 5.
 
 ## 1. En pocas palabras
 
 - **Se puede hacer.** En mi computador, con una biblioteca de prueba (inventada) del tamaño que calculaba tu encargo, encontrar todos los lugares de una palabra tarda entre 12 y 21 milésimas de segundo. La búsqueda más lenta, de dos palabras y nada más abrir, tardó 279. El objetivo era menos de 300.
 - **No se escapa nada de lo leído.** En los 276 documentos de la muestra, el localizador encuentra todas las palabras del texto que enseña un navegador. Las que la propia web escribe mal son otra cosa ([medidas](fase-0/medidas.md), punto 1).
 - **La biblioteca entera pesará entre 80 y 90 MB** y traerá unos 221 000 lugares, según la muestra.
-- **Recomiendo la manera más sencilla de construir el localizador** (la «manera B», sin piezas ajenas), salvo que tu iPhone diga otra cosa.
-- **Hay una duda que no es técnica:** las condiciones de GitHub no dicen con claridad si se pueden usar sus máquinas para leer otra web cada semana. El riesgo me parece bajo, pero podría afectar a tu cuenta: lo decides tú (apartado 4).
-- **Falta ver en tus aparatos** los tiempos, la memoria, el espacio, si dejan proteger los datos y si se puede enviar una copia grande. Lo demás que falta está en el apartado 10.
+- **El localizador se construirá de la manera más sencilla** (la «manera B», sin piezas ajenas). En mi computador, la diferencia de velocidad con la otra no se nota. Si en la fase 2 tu iPhone dijera otra cosa, se puede cambiar.
+- **Hay una duda que no es técnica, y sigue sin decidir:** las condiciones de GitHub no dicen con claridad si se pueden usar sus máquinas para leer otra web cada semana. El riesgo me parece bajo, pero podría afectar a tu cuenta. Mientras no digas un sí claro, no se lee nada desde allí (apartado 4).
+- **No se ha visto en tus aparatos** nada de esto: los tiempos, la memoria, el espacio, si dejan proteger los datos y si se puede enviar una copia grande. Lo demás que falta está en el apartado 10.
 
-## 2. Lo que te pido decidir
+## 2. Lo que queda decidido
 
-Si estás de acuerdo con todo, basta con que contestes «acepto lo recomendado». Con eso me das también permiso para leer **una sola página** de la web de la Santa Sede desde las máquinas de GitHub (B). Si no, dime solo la letra que cambias. Estas letras no son las de tu encargo. La A ya está decidida y hecha.
+Me encargaste decidir a mí (24-12-2026). Todo queda como yo lo recomendaba, menos dos cosas que siguen sin decidir: la letra B y la forma de elegir una cita (última fila). **Nada de esto es definitivo:** si algo no te convence, dime la letra y lo cambio. Las que más cuesta cambiar después son la D y la E, porque obligan a rehacer la biblioteca; hasta la fase 2 no cuesta nada. Estas letras no son las de tu encargo.
 
-| | Decisión | Lo que recomiendo |
+| | Decisión | Cómo queda |
 |---|---|---|
-| A | **Dónde se publica la página de prueba** (apartado 6) | **Decidido el 23-12:** en un repositorio aparte de tu cuenta, que borras tú al terminar, con mis pasos. Ya está publicada |
-| B | **Las condiciones de GitHub** (apartado 4) | Seguir con prudencia y parar si GitHub pone cualquier pega. El riesgo: que limite o cierre tu cuenta, que es también la de tu app. Si no quieres correrlo, la biblioteca se pone al día solo cuando me lo pidas. El primer paso sería ver, con una sola página, si la web de la Santa Sede responde a sus máquinas |
-| C | **El diseño y el nombre de la app** (apartado 7) | El estilo de las láminas y «Glosario bíblico». Debajo del icono seguiría poniendo «Glosario» |
-| D | **Cómo se parten las palabras** ([propuesta](fase-0/palabras.md)) | Sí a las cuatro preguntas. De esto depende qué se encuentra al buscar, y cambiarlo después obliga a rehacer la biblioteca |
-| E | **Cómo se cuentan los párrafos** ([regla](fase-0/regla-parrafos.md)) | Aprobar la regla, sus cuatro excepciones y quitar las 60 llamadas de nota repetidas de *Dilexi te* |
-| F | **Autor, tipo y fecha de las fuentes fijas** ([tabla](fase-0/fuentes-fijas.md)) | Lo que propone la tabla. Son nueve preguntas; las de más peso, que el autor del Catecismo sea «Iglesia Católica» y su fecha, el 15-08-1997 |
-| G | **Errores de la propia web** ([medidas](fase-0/medidas.md), punto 1) | Enseñar el texto como está, pero encontrar también la palabra bien escrita; quitar las «Â» que sobran; avisar del número que falta |
+| A | **Dónde se publica la página de prueba** (apartado 6) | Lo decidiste tú el 23-12: en un repositorio aparte de tu cuenta. Retirada el 24-12 |
+| B | **Las condiciones de GitHub** (apartado 4) | **Sin decidir: necesita un sí tuyo expreso,** porque el riesgo es para tu cuenta, que es también la de tu app. Mientras tanto no se lee nada de la web de la Santa Sede desde las máquinas de GitHub, y la biblioteca se pondrá al día solo cuando me lo pidas. Te lo preguntaré en la fase 2 |
+| C | **El diseño y el nombre de la app** (apartado 7) | El estilo de las láminas y «Glosario bíblico». Debajo del icono seguirá poniendo «Glosario» |
+| D | **Cómo se parten las palabras** ([propuesta](fase-0/palabras.md)) | Sí a las cuatro preguntas. De esto depende qué se encuentra al buscar |
+| E | **Cómo se cuentan los párrafos** ([regla](fase-0/regla-parrafos.md)) | La regla y sus cuatro excepciones, y fuera las 60 llamadas de nota repetidas de *Dilexi te* |
+| F | **Autor, tipo y fecha de las fuentes fijas** ([tabla](fase-0/fuentes-fijas.md)) | Lo que propone la tabla. Lo de más peso: el autor del Catecismo es «Iglesia Católica» y su fecha, el 15-08-1997 |
+| G | **Errores de la propia web** ([medidas](fase-0/medidas.md), punto 1) | Se enseña el texto como está, pero se encuentra también la palabra bien escrita; se quitan las «Â» que sobran; se avisa del número que falta |
 | H | **Las marcas de «posible definición»** ([lista](fase-0/senales.md)) | La lista nueva. «Está en el título del documento» se dice una vez, junto al documento, y no en cada lugar |
 | I | **El reparto de la biblioteca** ([partes](fase-0/partes.md)) | 60 partes: 4 de fuentes fijas, 4 de encíclicas y exhortaciones, y una por Papa y año para todo lo demás. Así, para ponerte al día bajarás casi siempre una sola, de unos 2 MB |
-| J | **Qué pasa con cada cosa de la versión 1** ([tabla](fase-0/pantallas-version-1.md)) | Lo que dice la tabla. No se pierde ningún dato. Son cinco preguntas, y una es el nombre de la app |
-| K | **Los límites que vigilarán las pruebas** ([objetivos](fase-0/objetivos.md) y [la copia](fase-0/copia.md)) | Los de la lista. Los 15 MB de la copia son un objetivo para 5 000 definiciones, no un tope: con más, pesará más. Y que la app sepa también hacerla comprimida |
-| L | **Dos permisos para el control de textos** (apartado 9) | Admitir los nombres de los meses y cinco títulos, que no son texto copiado |
+| J | **Qué pasa con cada cosa de la versión 1** ([tabla](fase-0/pantallas-version-1.md)) | Lo que dice la tabla. No se pierde ningún dato |
+| K | **Los límites que vigilarán las pruebas** ([objetivos](fase-0/objetivos.md) y [la copia](fase-0/copia.md)) | Los de la lista. Los 15 MB de la copia son un objetivo para 5 000 definiciones, no un tope: con más, pesará más. La app sabrá también hacerla comprimida |
+| L | **Dos permisos para el control de textos** (apartado 9) | Admitidos los nombres de los meses y cinco títulos, que no son texto copiado |
+| — | **La manera de construir el localizador** (apartado 3) | La «manera B», que no tiene que ver con la letra B de esta tabla |
+| — | **La forma de elegir una cita** | Sin decidir: la eliges en la fase 2, cuando puedas probar las tres en la app de verdad |
 
-**Dime también** si te llegó un correo de GitHub titulado «Prueba: así te avisará tu almacén si algo falla», y si en tu cuenta de GitHub hay una tarjeta guardada.
+**Las meditaciones de 2020.** Tu encargo dejaba esta pregunta para ti: las de 2013 a 2019 que he leído son crónicas de *L'Osservatore Romano*; las de 2020, no: su página las titula homilía del Papa. Las de 2020 saldrán también como «meditación diaria», pero sin la marca de crónica.
 
-**Y una pregunta que tu encargo dejaba para ti:** las meditaciones de 2013 a 2019 que he leído son crónicas de *L'Osservatore Romano*; las de 2020, no: su página las titula homilía del Papa. Si no me dices otra cosa, las de 2020 saldrán también como «meditación diaria», pero sin la marca de crónica.
+**Dos cosas que solo sabes tú,** y que te preguntaré en la fase 2 porque antes no hacen falta: si te llegó un correo de GitHub titulado «Prueba: así te avisará tu almacén si algo falla», y si en tu cuenta de GitHub hay una tarjeta guardada.
 
 ## 3. Lo que he medido
 
@@ -43,9 +47,9 @@ Si estás de acuerdo con todo, basta con que contestes «acepto lo recomendado»
 | ¿Se lee bien la web? | Sí. En 276 documentos no falta ninguna palabra. Los números oficiales están todos menos uno: la página en español de *Christus Dominus* no trae el n.º 41 |
 | ¿Se encuentra todo? | Sí. Busqué las 42 853 palabras distintas de la muestra, una por una, y no falta ninguna del texto |
 | ¿Cuántos lugares saldrán? | Con la biblioteca entera, unos 3 para «ocular», 330 para «castidad», 9 500 para «gracia» y 54 000 para «Dios» |
-| ¿Qué manera de construir el localizador? | La B busca en 12 a 21 milésimas de segundo; la A, en 3 a 33. En mi computador no se nota la diferencia, y la B es más sencilla. Falta verlo en el tuyo y en tu iPhone |
+| ¿Qué manera de construir el localizador? | La B busca en 12 a 21 milésimas de segundo; la A, en 3 a 33. En mi computador no se nota la diferencia, y la B es más sencilla: se construye la B. En tus aparatos no se ha medido |
 | ¿Caben tus decisiones? | Sí, pero justo. Con 5 000 definiciones y 300 000 lugares decididos, la copia pesa 14,3 MB. Se hace en 0,5 segundos y se restaura en 3,7 |
-| ¿Sirven las marcas de «posible definición»? | Para ordenar, sí: encuentran 8 de cada 10 definiciones. Nunca ocultan un lugar. **Falta tu opinión:** en la página de prueba hay 40 lugares para que contestes |
+| ¿Sirven las marcas de «posible definición»? | Para ordenar, sí: encuentran 8 de cada 10 definiciones. Nunca ocultan un lugar. Tu opinión no se llegó a recoger: podrás darla en la fase 2, viendo las marcas en la app |
 | ¿Sirve GitHub para el almacén? | Sí, y gratis. La duda es de condiciones (apartado 4) |
 | ¿Se pueden pulsar las direcciones de los documentos? | No, con formato de código |
 | ¿Tardará más en abrirse la app? | Puede que algo más: con tus datos al máximo, solo leerlos cuesta 0,35 segundos. La 1.0.0 se abre en 0,1 a 0,4 con 5 000 definiciones; para la nueva propongo un límite de 1 segundo (letra K) |
@@ -69,6 +73,8 @@ El detalle, con todas las tablas, está en [las medidas](fase-0/medidas.md). Los
 | 2. Preguntar antes | Con una cuenta gratuita solo se puede en un foro público y en inglés. Una respuesta de foro orienta, pero no obliga a nadie |
 | 3. Sin automatismo | Desaparece la duda, porque las páginas se leen fuera de GitHub. El almacén solo guarda, y la biblioteca se pone al día cuando tú me lo pides |
 
+**Cómo queda hoy:** no has elegido, así que vale la opción 3, que es la que no tiene esa duda. Te lo preguntaré en la fase 2, que es cuando hace falta.
+
 ## 5. Lo que cambia respecto a tu encargo
 
 | Decía el encargo | Lo que he visto |
@@ -77,12 +83,13 @@ El detalle, con todas las tablas, está en [las medidas](fase-0/medidas.md). Los
 | La manera A obliga a ampliar la política de seguridad | En Chromium, no |
 | GitHub regala minutos | Regala dinero de uso |
 | Abrir la app no tardará más que hoy | No lo puedo asegurar, porque se probará con diez veces más términos. Propongo un límite de 1 segundo |
-| La biblioteca de muestra, como descarga privada de tu almacén | Desde aquí no puedo crear esas descargas. Te la dejo en un sitio temporal de tu almacén, que se borra al terminar; en la fase 2 las creará el propio almacén |
+| La biblioteca de muestra, como descarga privada de tu almacén | Desde aquí no puedo crear esas descargas. La dejé en un sitio temporal de tu almacén privado. Sigue ahí, porque desde aquí no puedo borrarlo (apartado 11); en la fase 2 las creará el propio almacén |
+| La fase terminaba con tus pruebas en los tres aparatos y con tu repaso de las marcas de «posible definición» | No se hicieron: la fase se cerró por encargo tuyo. Se verá con la app de verdad, en las fases 2 y 5 |
 | Cada lugar de un documento con la palabra en el título lleva su marca | Propongo ponerla una sola vez: en «Iglesia» marcaría la mitad de los lugares |
 
 ## 6. La página de prueba
 
-Es una página pequeña que mide sola y te dice qué hacer. **No lleva ningún texto:** las bibliotecas las cargas tú. **Está publicada desde el 23-12-2026** en un repositorio aparte de tu cuenta, `prueba-glosario`, y se retira al terminar esta fase.
+Era una página pequeña que medía sola y decía qué hacer. **No llevaba ningún texto:** las bibliotecas las cargaba quien la usara. Estuvo publicada del 23 al 24-12-2026 en un repositorio aparte de tu cuenta, `prueba-glosario`. **Ya está retirada:** en su lugar hay un aviso de dos líneas, sin ningún programa. En un aparato donde la hubieras abierto puede seguir saliendo la página antigua; más abajo te digo qué hacer. Para que desaparezca del todo de internet, borra ese repositorio cuando quieras, con los pasos que te doy en la conversación.
 
 ![La página de prueba en el teléfono y en el computador, en claro y en oscuro](fase-0/capturas/6-pagina-de-prueba.png)
 
@@ -102,15 +109,17 @@ Elegiste la opción 1. Lo que suponía cada una:
 **Comprobado con la página ya publicada** (prueba automática en Chromium, el 23-12):
 
 - **Lo publicado es lo revisado.** Los 18 archivos son idénticos, byte a byte. No hay ninguna biblioteca ni carpeta interna a la vista, y la página no pide nada a otros sitios.
-- **El camino entero sale bien:** cargar, medir, buscar, elegir una cita de las tres maneras, hacer la copia grande, usarla sin internet y borrarlo todo. Son 19 comprobaciones, sin ningún fallo. Repetido con los tres archivos que vas a descargar tú (la biblioteca grande de las dos maneras y la muestra), tampoco falla nada.
+- **El camino entero sale bien:** cargar, medir, buscar, elegir una cita de las tres maneras, hacer la copia grande, usarla sin internet y borrarlo todo. Son 19 comprobaciones, sin ningún fallo. Repetido con los tres archivos que ibas a descargar tú (la biblioteca grande de las dos maneras y la muestra), tampoco falla nada.
 - **Tu glosario publicado no cambia.** En un navegador de prueba, con datos inventados y las dos páginas en el mismo sitio, sus datos quedan idénticos después de cargar las dos bibliotecas, medir, hacer la copia grande y borrarlo todo. Son 12 comprobaciones, sin ningún fallo.
 
 Lo que ya se sabía antes de publicarla:
 
 - **No toca los datos de tu glosario.** Otro revisor (un programa, no una persona) lo comprobó con la app de verdad al lado: cargó las dos bibliotecas, cerró el navegador de golpe a media carga y lo borró todo. Los datos quedaron idénticos. También encontró dos fallos graves de la página, ya corregidos.
-- **Aun así, haz antes una copia.** Comparten sitio: si el aparato se queda sin espacio, el navegador puede borrarlo todo junto. Y si en el Android o el Windows quitas un icono y te pregunta si borra los datos del sitio, di que no.
-- **En el iPhone,** según una guía de Google (Apple no lo aclara), cada icono de la pantalla de inicio guarda lo suyo aparte: allí la prueba no compartiría espacio con tu glosario. Se confirmará en el tuyo.
-- **Lo que guarda** se borra con su botón «Borrar todo lo de la prueba». Por si algo quedara, la fase 1 lo limpiará por estos nombres: las bases de datos `prueba-fase0-biblioteca` y `prueba-fase0-copia`; la carpeta privada `.prueba-fase0-sqlite`; en el almacén local, `prueba-fase0-resultados` y `prueba-fase0-resultados-en-curso`; las cachés que empiezan por `prueba-fase0-pagina-`; y el programa que la abre sin internet («service worker»), en la carpeta `/prueba-glosario/`.
+- **Compartía sitio con tu glosario.** Por eso la hoja de pasos pedía hacer antes una copia: si un aparato se queda sin espacio, el navegador puede borrarlo todo junto.
+- **En el iPhone,** según una guía de Google (Apple no lo aclara), cada icono de la pantalla de inicio guarda lo suyo aparte: allí la prueba no compartiría espacio con tu glosario. No se ha confirmado en el tuyo.
+- **Lo que guardaba.** Si llegaste a abrirla en algún aparato, puede haber dejado algo guardado. La app de la fase 1 lo borrará sola al abrirse, sin tocar nada más, buscándolo por estos nombres: las bases de datos `prueba-fase0-biblioteca` y `prueba-fase0-copia`; la carpeta privada `.prueba-fase0-sqlite`; en el almacén local, `prueba-fase0-resultados` y `prueba-fase0-resultados-en-curso`; las cachés que empiezan por `prueba-fase0-pagina-`; y el programa que la abre sin internet («service worker»), en la carpeta `/prueba-glosario/`.
+- **Si la abriste en algún aparato,** allí puede seguir saliendo la página antigua en vez del aviso, porque quedó guardada para usarse sin internet. Si la ves, pulsa su botón «Borrar todo lo de la prueba»: borra todo lo de la lista anterior, y la próxima vez verás el aviso. Si no haces nada, lo borrará la app de la fase 1. Esto lo sé por cómo está hecha la página; no está probado en tus aparatos.
+- **Si quitas el icono de la página de prueba y el aparato te pregunta si borra también los datos del sitio, di que no:** son también los de tu glosario.
 
 ## 7. El diseño
 
@@ -141,25 +150,32 @@ Se compararon tres estilos y ganó el que mejor enseña los lugares. Comprobado 
 | Enviar o guardar la copia grande desde el teléfono | **Pendiente en dispositivo real** |
 | Que los datos de tu glosario no cambian al usar la página de prueba | Prueba automática en Chromium, con la app de verdad al lado; repetida con las dos ya publicadas. **Pendiente en dispositivo real** |
 | Si el navegador protege los datos con la biblioteca cargada, cuánto espacio deja y, en el iPhone, si lo comparte con tu glosario | **Pendiente en dispositivo real** |
-| Marcas de «posible definición» | Prueba automática. **Falta tu opinión** |
+| Marcas de «posible definición» | Prueba automática. Tu opinión no se recogió: podrás darla en la fase 2 |
+| Que la página de prueba está retirada | Prueba automática en Chromium, con la página publicada: sale el aviso, no hay ningún programa y las piezas antiguas ya no están. En un aparato que la hubiera abierto antes, **pendiente en dispositivo real** |
+| Que en mi carpeta de trabajo no queda texto de las fuentes | Prueba automática: un programa la repasó archivo por archivo (apartado 9) |
 | Límites, precios y condiciones de GitHub | Leído en sus páginas; lo principal, dos veces |
 | Direcciones que no se pueden pulsar | Revisado en navegador de escritorio |
 | Diseño | Prueba automática y revisado en navegador de escritorio. **Pendiente en dispositivo real** |
+
+Donde dice «pendiente en dispositivo real», no se ha probado en ninguno de tus aparatos.
 
 ## 9. Control de textos
 
 Un programa compara cada archivo de este repositorio con todo lo leído (1 476 archivos, 5,4 millones de palabras) y busca series de 8 o más palabras iguales.
 
 - **Páginas leídas o bibliotecas dentro del repositorio:** 0.
-- **Series sin justificar:** 0, contando ya con los dos permisos que te pido abajo.
-- **Las dos citas de los ejemplos** siguen, como estaba previsto, en `src/datos/ejemplos.ts`, `tests/unit/ejemplos.test.ts` y `tests/e2e/consulta.spec.ts`. Desaparecen en la fase 1.
+- **Series sin justificar:** 0, contando con los dos permisos de abajo.
+- **Las dos citas de los ejemplos** siguen, como estaba previsto, en `src/datos/ejemplos.ts`, `tests/unit/ejemplos.test.ts` y `tests/e2e/consulta.spec.ts` (8 series, todas de esas dos citas). Desaparecen en la fase 1.
 
-**Dos permisos que te pido,** porque si no el control los confundiría con texto copiado: la lista de los doce meses (está en `src/dominio/fechas.ts`) y estos cinco títulos: «Catecismo de la Iglesia Católica», «Compendio del Catecismo de la Iglesia Católica», «Compendio de la Doctrina Social de la Iglesia», «Fundamentos y principios de la Doctrina Social de la Iglesia» y «Sagrada Biblia. Versión oficial de la Conferencia Episcopal Española».
+**Al cerrar la fase (24-12-2026)** borré de mi carpeta de trabajo las páginas leídas, la biblioteca de muestra y todo lo demás que llevaba texto de las fuentes. Otro programa lo comprobó después, archivo por archivo: antes señalaba 2 076 archivos; ahora señala 12, todos explicados: la lista de las direcciones leídas, cuatro tablas de compatibilidad de navegadores, cuatro copias de la lista de los libros de la Biblia y tres copias de los archivos de los ejemplos, con sus dos citas de siempre. Ningún otro lleva texto de las fuentes. En tu almacén privado quedan guardadas las huellas de lo leído: un número por cada serie de 8 palabras, del que no se puede sacar ningún texto. Con ellas el control sigue funcionando.
+
+**Dos permisos, admitidos el 24-12-2026 por encargo tuyo,** porque si no el control los confundiría con texto copiado: la lista de los doce meses (está en `src/dominio/fechas.ts`) y estos cinco títulos: «Catecismo de la Iglesia Católica», «Compendio del Catecismo de la Iglesia Católica», «Compendio de la Doctrina Social de la Iglesia», «Fundamentos y principios de la Doctrina Social de la Iglesia» y «Sagrada Biblia. Versión oficial de la Conferencia Episcopal Española».
 
 ## 10. Lo que no he podido comprobar
 
-- **Nada de Safari, del iPhone, del Android ni del Windows.** Aquí solo hay Chromium.
-- **Si la web de la Santa Sede responde a las máquinas de GitHub.** No lo pruebo hasta que decidas la letra B.
+- **Nada de Safari, del iPhone o iPad, del Android ni del Windows.** Aquí solo hay Chromium, y tus pruebas con la página de prueba no se hicieron.
+- **Tu opinión** sobre las marcas de «posible definición» y sobre la forma de elegir una cita.
+- **Si la web de la Santa Sede responde a las máquinas de GitHub.** No se prueba hasta que decidas la letra B.
 - **Si te llega el aviso** cuando algo falle en tu almacén.
 - **El recuento de las listas oficiales** (15 184 documentos) no se ha repetido: serían otras 800 páginas. Se repite en la fase 3.
 - **557 meditaciones** siguen sin leer.
@@ -171,9 +187,9 @@ Un programa compara cada archivo de este repositorio con todo lo leído (1 476 a
 
 ## 11. Qué viene ahora
 
-1. Contestas a las decisiones del apartado 2. En la conversación te doy lo que no puede ir en un informe público: el borrador de la carta al Dicasterio, la tabla completa de las fuentes fijas y ejemplos reales de cómo se cuentan los párrafos.
-2. La página de prueba ya está publicada. Haces la prueba en tus aparatos con la hoja de pasos, que está en tu almacén privado. Puedes hacerla en varios ratos.
-3. Completo este informe con tus resultados, y entonces eliges dos cosas que hoy no te pregunto: la manera de construir el localizador (A o B) y la de elegir una cita. Después borro las páginas leídas de mi carpeta de trabajo y te doy los pasos para borrar la página de prueba.
-4. Con tu visto bueno, se fusionan estos documentos (la app no cambia) y empieza la fase 1: la app nueva, vacía, con el trabajo por capítulos de Lucas.
+1. En la conversación te di (24-12-2026) lo que no puede ir en un informe público: el borrador de la carta al Dicasterio, la tabla completa de las fuentes fijas y ejemplos reales de cómo se cuentan los párrafos. **La carta la envías tú,** cuando quieras: hace falta antes de la fase 3.
+2. **Falta un paso tuyo:** aprobar el pull request de esta fase, que solo lleva estos documentos. Tu visto bueno para construir no lo sustituye, porque cada fusión vuelve a publicar la app. Esta vez la app no cambia.
+3. Empieza la fase 1, para la que ya tengo tu visto bueno: la app nueva, vacía, con el trabajo por capítulos de Lucas. No se publica nada hasta que apruebes su pull request. Antes de pedírtelo te lo repetiré: un aparato que abra la versión nueva ya no podrá volver a la anterior con sus datos, salvo empezando de nuevo y restaurando una copia hecha antes.
+4. Cuando quieras, y sin prisa, borra dos cosas que ya no hacen falta y que yo no puedo borrar desde aquí: el repositorio `prueba-glosario` y, en tu almacén privado, el sitio temporal `entrega-fase-0`, donde dejé las tres bibliotecas de la prueba. Te doy los pasos en la conversación.
 
-Los programas de esta fase están guardados en tu almacén privado, sin textos de las fuentes.
+Los programas de esta fase están guardados en tu almacén privado; con ellos no va ningún texto de las fuentes. Lo único con texto real que queda allí es la biblioteca de muestra, en el sitio temporal `entrega-fase-0` (punto 4). Las páginas leídas y la biblioteca de muestra se borraron de mi carpeta de trabajo el 24-12-2026 (apartado 9).

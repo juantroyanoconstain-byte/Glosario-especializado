@@ -1,8 +1,8 @@
 # Cómo se cuentan los párrafos (regla, versión 1)
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
-Fase 0 · 23-12-2026 · Para que la apruebes. Una vez aprobada no cambia sin tu permiso.
+Fase 0 · 23-12-2026 · Quedó fijada el 24-12-2026 por encargo tuyo, con lo que yo recomendaba. Ya no cambia sin tu permiso.
 
 **Para qué sirve:** muchos documentos de los Papas no llevan números. Para poder decir «párrafo 5» y que tú, mirando la página oficial, llegues al mismo sitio, hace falta una regla que diga qué cuenta y qué no. Los ejemplos de aquí son inventados; los reales te los enseño aparte, en la conversación.
 
@@ -62,4 +62,4 @@ Fase 0 · 23-12-2026 · Para que la apruebes. Una vez aprobada no cambia sin tu 
 - **En 65 de los 255 documentos papales de la muestra, dos personas podrían contar distinto** si no conocen la regla (por ejemplo, ante unos versos en varias líneas). En 33 de ellos hay números impresos, así que el error no pasaría de ese número. Por eso la app te enseñará siempre cómo empieza el párrafo, junto a «párrafo 5».
 - Una segunda revisión, que no hizo una persona, contó 14 documentos por su cuenta: 12 le salieron igual. De los otros dos, uno era un fallo del programa (corregido) y el otro, la duda de las listas que aclara el punto 2.
 - **Todavía no la ha probado ninguna persona.** Cuando quieras, cuenta tú uno o dos y dime si te sale igual.
-- Las 21 fuentes fijas se cuentan hoy casi igual: 38 líneas (firmas centradas y rótulos en cursiva) se ajustarán a la regla cuando la apruebes.
+- Las 21 fuentes fijas se cuentan hoy casi igual: 38 líneas (firmas centradas y rótulos en cursiva) se ajustarán a la regla en la fase 2.

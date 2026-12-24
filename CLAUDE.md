@@ -13,11 +13,21 @@ todo lo que el nuevo no cambie. Aquí solo se resume; para el detalle, y ante cu
 - **Dónde estamos:** el código publicado sigue siendo la versión 1.0.0, y lo que esta guía dice más abajo de la
   app, de sus datos y de sus reglas describe esa versión. La fase 0 solo comprueba y mide: no toca el código de
   la app ni sus pruebas. Cada fase que cambie una regla pone al día esta guía en su mismo pull request.
+- **Cómo se cerró la fase 0** (24-12-2026): el dueño encargó decidir a quien trabajaba entonces aquí («Llévalo
+  tú») y dio el visto bueno para construir. Ese encargo valió solo para las decisiones abiertas de ese informe:
+  las listas de «Consulta al dueño antes de» siguen enteras (también fusionar en `main`). Lo decidido está en el
+  apartado 2 de `docs/informe-fase-0.md`. Siguen sin decidir dos cosas: leer la web de la Santa Sede desde las
+  máquinas de GitHub (la letra B de ese informe, que no es la «manera B» del localizador; necesita un sí expreso
+  suyo y, mientras tanto, no se hace) y la forma de elegir una cita (la elige él en la fase 2). Las pruebas en
+  sus aparatos no se hicieron: nada está probado en iPhone, iPad, Android ni Windows. La página de prueba se
+  retiró.
 - **Reglas del encargo nuevo que ya valen** (secciones 5, 10 y 13):
   - Ni el texto de la Biblia ni el de los documentos de la Santa Sede entran en este repositorio, en el sitio
     publicado, en los pull requests, en los informes, en los mensajes de commit, en los registros ni en las
-    capturas: nunca una serie de 8 o más palabras seguidas (salvo los títulos de documentos de la lista de
-    excepciones que aprueba el dueño). Antes de cada commit se comprueba con un programa, no a ojo.
+    capturas: nunca una serie de 8 o más palabras seguidas (salvo las excepciones admitidas, que solo se añaden
+    preguntando al dueño; hoy, cinco títulos y la lista de los doce meses, admitidas por encargo suyo el
+    24-12-2026: apartado 9 del informe de la fase 0). Antes de cada commit se comprueba con un programa, no a
+    ojo.
     Excepción hasta la fase 1: las dos citas de los 4 ejemplos, que siguen en `src/datos/ejemplos.ts`,
     `tests/unit/ejemplos.test.ts` y `tests/e2e/consulta.spec.ts`.
   - Las direcciones de documentos de la Santa Sede solo van en la documentación técnica (y, desde la fase 2, en
@@ -82,7 +92,7 @@ Si Playwright no puede descargar su navegador, usa el Chromium ya instalado en e
 - `src/ui/`: `h.ts` (crea el DOM), `app.ts`, `rutas.ts` (rutas con `#`), `vistas/` (pantallas), `componentes/`, `estilos.css`.
 - `tests/unit/`: Vitest (`preparar.ts` carga fake-indexeddb; `ayudas*.ts`, datos ficticios). `formato-exportacion.test.ts` comprueba que el ejemplo de `docs/formato-exportacion.md` sigue siendo una copia válida.
 - `tests/e2e/`: Playwright (`sinteticos.ts` genera copias ficticias; `servidor-dos-versiones.mjs`).
-- `docs/`: los dos encargos (`prompt-v2-glosario-biblico.md`, que manda, y `prompt-mejorado.md`), `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md`, `pruebas-manuales.md` y lo de la fase 0 de la versión 2: `informe-fase-0.md` y, en `fase-0/`, sus medidas y sus propuestas (no valen hasta que el dueño las apruebe).
+- `docs/`: los dos encargos (`prompt-v2-glosario-biblico.md`, que manda, y `prompt-mejorado.md`), `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md`, `pruebas-manuales.md` y lo de la fase 0 de la versión 2: `informe-fase-0.md` y, en `fase-0/`, sus medidas y sus propuestas (decididas el 24-12-2026 por encargo del dueño, con lo que se recomendaba, menos la letra B del informe, que no es la «manera B» del localizador; la función que parte las palabras y la regla para contar párrafos ya no cambian sin consultarle).
 
 ## Reglas de documentación (sección 3 del encargo anterior; no negociables)
 

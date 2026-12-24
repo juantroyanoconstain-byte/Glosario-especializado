@@ -1,6 +1,6 @@
 # La copia y tus decisiones: medidas y propuesta
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 Todo está **medido aquí** el 23-12-2026, en Chromium 158 de Playwright y con datos inventados. **Nada se ha probado todavía en un teléfono ni en Safari.** La máquina hacía otros trabajos a la vez, así que los tiempos pueden bailar un poco.
 

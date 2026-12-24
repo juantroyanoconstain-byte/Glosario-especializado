@@ -1,6 +1,6 @@
 # Las medidas de la fase 0
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 Todo lo de esta hoja es *prueba automática* en mi computador (no en el tuyo), salvo donde se dice otra cosa. Las velocidades son del navegador Chromium, que es la base de Chrome y de Edge. En otras tandas, con el computador ocupado, casi todo tardó alrededor del doble.
 
@@ -64,7 +64,7 @@ Medidas con la misma biblioteca de prueba: 15 203 documentos y 395 594 lugares. 
 | En dos pestañas a la vez | No: solo en una | Sí |
 | Con un archivo dañado, un corte o el navegador cerrado de golpe | Lo resiste | Lo resiste |
 
-**Recomiendo la B:** no trae piezas ajenas que vigilar, ocupa menos y funciona en varias pestañas. La A busca más rápido, pero en mi computador no se nota. **En tus aparatos puede ser distinto,** sobre todo en el iPhone: allí el navegador no deja medir la memoria, y la prueba es que la página no se cierre sola. Un detalle en contra de la B: al bajar muy deprisa por una lista enorme, alguna fila sale un instante con «…» mientras llega su texto; con la A, no. Además, en Safari hay fallos denunciados que afectan a las dos; el de la A está confirmado y el de la B no lo han podido repetir. Por eso se prueban ambas antes de que elijas.
+**Recomiendo la B:** no trae piezas ajenas que vigilar, ocupa menos y funciona en varias pestañas. La A busca más rápido, pero en mi computador no se nota. **En tus aparatos puede ser distinto,** sobre todo en el iPhone: allí el navegador no deja medir la memoria, y la prueba es que la página no se cierre sola. Un detalle en contra de la B: al bajar muy deprisa por una lista enorme, alguna fila sale un instante con «…» mientras llega su texto; con la A, no. Además, en Safari hay fallos denunciados que afectan a las dos; el de la A está confirmado y el de la B no lo han podido repetir. Por eso iban a probarse las dos en tus aparatos antes de elegir. No se llegó a hacer, y se construye la B (apartado 2 del informe).
 
 Lo que pedía comprobar el encargo:
 
@@ -86,7 +86,7 @@ Con datos inventados del tamaño máximo previsto: 5 000 términos, 20 000 vers�
 | 0,5 segundos | 3,7 segundos (4,1 si ya hay datos) | 1,5 segundos | 1 segundo |
 
 - **La copia pesa 14,3 MB** (5,2 comprimida). El objetivo era 15, así que cabe, pero justo: con 6 000 definiciones se pasaría. De esos 14,3, tus decisiones sobre los lugares son 3,2. Aparte, las tres copias internas ocupan 15,5 MB.
-- **Restaurar es lo que va más justo:** con el computador ocupado llegó a 8 segundos. En un teléfono puede pasar de 10; por eso se prueba.
+- **Restaurar es lo que va más justo:** con el computador ocupado llegó a 8 segundos. En un teléfono puede pasar de 10: se medirá en el tuyo con la app de verdad.
 - **Memoria:** 331 MB en una operación, y hasta 860 si se hacen todas seguidas. Hay que ver si el iPhone lo aguanta.
 - Otro revisor puso a prueba la fusión con 24 000 historias inventadas de varios aparatos. Aguanta, pero encontró siete fallos en el programa de ensayo (no en tu app) que la fase 1 tiene que evitar. Están en [el detalle](copia.md), cada uno con su regla.
 
@@ -95,11 +95,11 @@ Con datos inventados del tamaño máximo previsto: 5 000 términos, 20 000 vers�
 - Las reglas del encargo marcaban 19 de cada 45 definiciones; las nuevas, 43 de cada 45. Los lugares marcados suben poco: de 156 a 178, de un total de 1 745.
 - **Esa cifra es optimista,** porque las reglas se afinaron mirando esas palabras. Con palabras nuevas encuentran **8 de cada 10** definiciones: es lo que cabe esperar.
 - Por eso las marcas solo ordenan. Nunca ocultan un lugar, y uno sin marca puede ser la mejor definición.
-- Quién decidió qué era una definición: programas, no personas. De los 75 lugares que juzgaron dos por separado, coincidieron en 69. **Falta tu opinión:** en la página de prueba hay 40 lugares para que contestes.
+- Quién decidió qué era una definición: programas, no personas. De los 75 lugares que juzgaron dos por separado, coincidieron en 69. **Tu opinión no se llegó a recoger:** podrás darla en la fase 2, viendo las marcas en la app.
 - **«castidad»** sale en 35 lugares del Catecismo (14 marcados) y en 12 de su Compendio (4 marcados).
 - **Falta resolver la velocidad:** calcular las marcas de una lista como la de «Dios» (unos 54 000 lugares) costaría unos 2 segundos en mi computador, y más en un teléfono. La fase 2 tendrá que hacerlo sin parar la pantalla.
 
 ## 7. ¿Se pueden pulsar las direcciones?
 
-- En los documentos, con formato de código, **no**. *Revisado en navegador de escritorio, y como si fuera un iPhone y un Android.*
+- En los documentos, con formato de código, **no**. *Revisado en navegador de escritorio, también imitando en el computador un iPhone y un Android.*
 - En los archivos de programa, la página de GitHub no las vuelve pulsables, pero uno de sus servicios para programadores sí. Por eso la lista de direcciones del programa lector irá en tu almacén privado, como decía el encargo.

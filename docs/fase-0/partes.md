@@ -1,6 +1,6 @@
 # Cómo se reparte la biblioteca en partes
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 Fase 0 · 23-12-2026 · Para que la confirmes. Los tamaños son **estimaciones**: salen de las listas oficiales ya leídas (15 184 documentos papales en español) y de lo que ocupa la biblioteca de muestra, que sí está hecha con texto real.
 

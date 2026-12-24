@@ -1,8 +1,8 @@
 # Versión 1 → versión 2: qué pasa con cada pantalla, cada filtro y cada dato
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
-Fase 0 · 22-12-2026 · Para que la confirmes (la pide el encargo en sus líneas 94 y 339). **Mientras no des el visto bueno, no se mantiene ni se quita nada.**
+Fase 0 · 22-12-2026 · La pide el encargo en sus líneas 94 y 339. **Quedó como aquí se recomienda, por encargo tuyo del 24-12-2026.**
 
 ## Cómo leerla
 

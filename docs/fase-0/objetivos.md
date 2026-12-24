@@ -1,6 +1,6 @@
 # Los objetivos, en números
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 Tu encargo pedía que ningún objetivo quedara en «con fluidez» o «no empeora». Esta es la lista, con el límite que comprobará una prueba en cada versión. Todo está medido con el navegador Chromium de este computador, así que **ninguno de estos números vale todavía para tus aparatos.**
 

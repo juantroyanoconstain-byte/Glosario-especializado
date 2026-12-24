@@ -1,6 +1,6 @@
 # Cómo parte la app el texto en palabras: propuesta para tu aprobación
 
-*Anexo del [informe de la fase 0](../informe-fase-0.md).*
+*Anexo del [informe de la fase 0](../informe-fase-0.md). Esta hoja se escribió para preguntarte. El 24-12-2026 me encargaste decidir a mí, así que cada pregunta de abajo queda contestada con lo que recomiendo en ella (apartado 2 del informe). Puedes cambiar lo que quieras.*
 
 La app necesita una regla fija para decidir dónde empieza y acaba cada palabra. La misma regla se usa al
 preparar la biblioteca, al buscar y al comparar tus citas. **Una vez aprobada, cambiarla obliga a rehacer la
@@ -106,4 +106,4 @@ El punto « · » separa los trozos. Las tres últimas columnas las ha comprobad
   Chrome), con esos textos y parte de las páginas guardadas (323 950 textos, 3 780 629 palabras y números) y con
   265 536 textos de prueba (200 000 de ellos al azar).
 - *Sin comprobar:* Safari y Firefox, y tus tres aparatos. La función está hecha para no depender del navegador y
-  lleva una autocomprobación que la app hará al abrirse; se verá en la página de prueba.
+  lleva una autocomprobación que la app hará al abrirse; se verá en la app, en la fase 2.
