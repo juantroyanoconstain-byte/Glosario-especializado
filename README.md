@@ -255,7 +255,8 @@ Antes de cualquier cambio de dirección, haz una copia en la antigua e impórtal
 - [docs/formato-exportacion.md](docs/formato-exportacion.md): formato del archivo de copia.
 - [docs/pruebas-manuales.md](docs/pruebas-manuales.md): pruebas a mano en iPhone o iPad, Android y Windows.
 - [docs/informe-verificacion.md](docs/informe-verificacion.md): cotejo de los 4 ejemplos con su fuente.
-- [docs/prompt-mejorado.md](docs/prompt-mejorado.md): el encargo aprobado (la especificación).
+- [docs/prompt-v2-glosario-biblico.md](docs/prompt-v2-glosario-biblico.md): el encargo de la versión 2 (glosario bíblico con localizador de fuentes), aprobado el 22-12-2026 y en construcción por fases. La app publicada sigue siendo la versión 1.
+- [docs/prompt-mejorado.md](docs/prompt-mejorado.md): el encargo de la versión 1 (la especificación de la app tal como está hoy).
 
 Para comprobarlo todo con una sola orden (tipos, pruebas unitarias, build y pruebas en el navegador):
 

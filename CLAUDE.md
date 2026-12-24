@@ -1,7 +1,53 @@
 # Glosario espiritual: guía para agentes
 
-Resumen para trabajar en este repositorio. Manda la especificación aprobada, `docs/prompt-mejorado.md`:
-aquí solo se resume; para el detalle, y ante cualquier choque, vale lo que diga ella.
+Resumen para trabajar en este repositorio. **Manda el encargo de la versión 2, `docs/prompt-v2-glosario-biblico.md`**
+(aprobado el 22-12-2026; se ejecuta por fases). El encargo anterior, `docs/prompt-mejorado.md`, sigue valiendo en
+todo lo que el nuevo no cambie. Aquí solo se resume; para el detalle, y ante cualquier choque, valen ellos
+(primero el nuevo).
+
+## Versión 2, en construcción
+
+- **Qué será:** un glosario de palabras de la Biblia (empezando por Lucas) definidas con citas literales de
+  documentos de la Santa Sede, con una «biblioteca de fuentes» privada que el dueño carga en cada aparato y un
+  «localizador» que enseña todos los lugares donde aparece una palabra. Fases 0 a 5 (sección 11 del encargo nuevo).
+- **Dónde estamos:** el código publicado sigue siendo la versión 1.0.0, y lo que esta guía dice más abajo de la
+  app, de sus datos y de sus reglas describe esa versión. La fase 0 solo comprueba y mide: no toca el código de
+  la app ni sus pruebas. Cada fase que cambie una regla pone al día esta guía en su mismo pull request.
+- **Cómo se cerró la fase 0** (24-12-2026): el dueño encargó decidir a quien trabajaba entonces aquí («Llévalo
+  tú») y dio el visto bueno para construir. Ese encargo valió solo para las decisiones abiertas de ese informe:
+  las listas de «Consulta al dueño antes de» siguen enteras (también fusionar en `main`). Lo decidido está en el
+  apartado 2 de `docs/informe-fase-0.md`. Siguen sin decidir dos cosas: leer la web de la Santa Sede desde las
+  máquinas de GitHub (la letra B de ese informe, que no es la «manera B» del localizador; necesita un sí expreso
+  suyo y, mientras tanto, no se hace) y la forma de elegir una cita (la elige él en la fase 2). Las pruebas en
+  sus aparatos no se hicieron: nada está probado en iPhone, iPad, Android ni Windows. La página de prueba se
+  retiró.
+- **Reglas del encargo nuevo que ya valen** (secciones 5, 10 y 13):
+  - Ni el texto de la Biblia ni el de los documentos de la Santa Sede entran en este repositorio, en el sitio
+    publicado, en los pull requests, en los informes, en los mensajes de commit, en los registros ni en las
+    capturas: nunca una serie de 8 o más palabras seguidas (salvo las excepciones admitidas, que solo se añaden
+    preguntando al dueño; hoy, cinco títulos y la lista de los doce meses, admitidas por encargo suyo el
+    24-12-2026: apartado 9 del informe de la fase 0). Antes de cada commit se comprueba con un programa, no a
+    ojo.
+    Excepción hasta la fase 1: las dos citas de los 4 ejemplos, que siguen en `src/datos/ejemplos.ts`,
+    `tests/unit/ejemplos.test.ts` y `tests/e2e/consulta.spec.ts`.
+  - Las direcciones de documentos de la Santa Sede solo van en la documentación técnica (y, desde la fase 2, en
+    la configuración del programa lector) y siempre en formato de código, para que no se puedan pulsar; nunca en
+    títulos o descripciones de pull requests, comentarios ni mensajes de commit. Las de los ejemplos y sus
+    pruebas desaparecen en la fase 1.
+  - No se lee de forma automática la web de la Santa Sede ni la de la Conferencia Episcopal sin permiso expreso
+    del dueño. Cuando se lea: una página cada 2 segundos o más, nunca varias a la vez, nunca desde la
+    integración continua de este repositorio, y sin esquivar un rechazo (se para y se avisa).
+  - Las páginas leídas y cualquier biblioteca con texto real viven solo en la carpeta de trabajo temporal o en
+    el almacén privado del dueño; los programas que las manejan se niegan a escribir dentro de este repositorio.
+  - Los datos de prueba son siempre ficticios: «biblioteca de prueba» con la marca «de prueba» y direcciones
+    de `fuentes.invalid`; en las pruebas no hay ninguna dirección del servidor real.
+  - Consulta al dueño, además de lo que dice «Forma de trabajar», antes de: crear repositorios; cualquier
+    lectura automática de esas dos webs o cambiar su ritmo; cambiar la política de seguridad de contenido;
+    cambiar, una vez aprobadas, la función que parte las palabras o la regla para contar párrafos; añadir una
+    excepción al control de fragmentos o reescribir el historial; y cualquier cosa que lleve texto de las
+    fuentes o de la Biblia a un sitio que no sea uno de sus aparatos, su almacén privado o la carpeta de trabajo.
+  - El informe de cada fase lleva capturas en teléfono y computador, en claro y en oscuro, siempre con datos
+    ficticios.
 
 ## El proyecto
 
@@ -46,9 +92,9 @@ Si Playwright no puede descargar su navegador, usa el Chromium ya instalado en e
 - `src/ui/`: `h.ts` (crea el DOM), `app.ts`, `rutas.ts` (rutas con `#`), `vistas/` (pantallas), `componentes/`, `estilos.css`.
 - `tests/unit/`: Vitest (`preparar.ts` carga fake-indexeddb; `ayudas*.ts`, datos ficticios). `formato-exportacion.test.ts` comprueba que el ejemplo de `docs/formato-exportacion.md` sigue siendo una copia válida.
 - `tests/e2e/`: Playwright (`sinteticos.ts` genera copias ficticias; `servidor-dos-versiones.mjs`).
-- `docs/`: la especificación, `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md` y `pruebas-manuales.md`.
+- `docs/`: los dos encargos (`prompt-v2-glosario-biblico.md`, que manda, y `prompt-mejorado.md`), `formato-exportacion.md`, `informe-verificacion.md`, `mantenimiento.md`, `pruebas-manuales.md` y lo de la fase 0 de la versión 2: `informe-fase-0.md` y, en `fase-0/`, sus medidas y sus propuestas (decididas el 24-12-2026 por encargo del dueño, con lo que se recomendaba, menos la letra B del informe, que no es la «manera B» del localizador; la función que parte las palabras y la regla para contar párrafos ya no cambian sin consultarle).
 
-## Reglas de documentación (sección 3; no negociables)
+## Reglas de documentación (sección 3 del encargo anterior; no negociables)
 
 - Una definición solo está **documentada** si tiene: término; autor (persona u organización); obra con su tipo de documento; cita literal; localización exacta (número, capítulo y versículos, cuestión y artículo, canon, página…); fecha del texto (propia o de su obra; desconocida solo si se marca a propósito); y dónde consultarla: una URL que lleve al texto citado (con fecha de consulta) o una edición identificada, impresa o digital (editorial y año), con la página; si no tiene páginas fijas, el capítulo, la sección o la posición; en audio o video, el minuto.
 - Si falta algo, se guarda como **borrador** en «Borradores», indicando qué falta, y NO se muestra en la ficha del término. Un término sin ninguna definición documentada no sale en el índice A–Z, sino en «Borradores» con el aviso «sin definiciones documentadas». El buscador también encuentra los borradores, pero aparte y marcados como «Borrador». Si se manda a la papelera la última definición documentada de un término, la app avisa.
@@ -58,7 +104,7 @@ Si Playwright no puede descargar su navegador, usa el Chromium ya instalado en e
 - **Estado de verificación**: «Verificada» (exige fecha y «Cotejada con»), «Por cotejar» o «Sin verificar» (por defecto). No es lo mismo que «Borradores»: una definición completa «Por cotejar» SÍ se muestra en la ficha, con su estado a la vista.
 - La app NO genera ni sugiere definiciones, ni ordena autores por autoridad doctrinal. Tú NO inventas citas, fechas, números, ediciones ni URL, ni redactas contenido doctrinal; los datos de prueba son claramente ficticios.
 
-## Estructura de los datos (sección 4; en el código, `src/dominio/tipos.ts`)
+## Estructura de los datos (sección 4 del encargo anterior; en el código, `src/dominio/tipos.ts`)
 
 - Cada registro lleva identificador único, fecha de creación, fecha del último cambio y, si está en la papelera, fecha de borrado (`id`, `creadoEn`, `actualizadoEn`, `borradoEn`): así se pueden fusionar copias sin duplicar ni resucitar lo borrado.
 - **Término**: nombre y variantes (otras grafías, el término en latín…).
@@ -67,7 +113,7 @@ Si Playwright no puede descargar su navegador, usa el Chromium ya instalado en e
 - **Edición o traducción** (opcional; puede haber varias por obra): traductor, editorial, lugar, año y URL.
 - **Definición**: término; acepción (opcional); obra; edición usada (opcional); cita; texto en idioma original (opcional); localización; página; fecha propia (opcional, cuando no coincide con la de la obra; si existe, es la que se muestra); clase (definición formal, enseñanza o descripción, o sin clasificar); URL concreta (si falta, vale la de la edición usada y, si tampoco la tiene, la de la obra: `urlEfectiva`, en `src/dominio/validacion.ts`); fecha de consulta (por defecto, hoy); tomada de (opcional); estado, fecha de verificación, cotejada con y nota de verificación; mi nota; y preferida (como máximo una por término y acepción: al marcar otra, se desmarca la anterior).
 
-## Forma de trabajar (secciones 6 y 9)
+## Forma de trabajar (secciones 6 y 9 del encargo anterior; sección 13 del nuevo)
 
 - Trabaja en tu propia rama, con commits pequeños en español, y abre un pull request que explique al dueño cómo revisarlo y aprobarlo.
 - Consulta al dueño antes de: fusionar en `main`; tocar ajustes del repositorio en GitHub (visibilidad o Pages: dale los pasos); añadir dependencias de ejecución distintas de Dexie, MiniSearch y lo que necesite vite-plugin-pwa (hoy, `workbox-window`), o servicios externos; cambiar la estructura de los datos con riesgo de perderlos.
