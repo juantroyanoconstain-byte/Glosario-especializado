@@ -11,7 +11,6 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { campoFecha, casilla } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
 import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
@@ -32,6 +31,7 @@ import {
   resolverObra,
   yaGuardado,
 } from '../formulario/guardar'
+import { seccionMasDatos } from '../formulario/mas-datos'
 import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
 import { seccionVerificacion } from '../formulario/verificacion'
@@ -87,7 +87,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const cambio = () => borrador.cambio()
 
   const f = crearFormulario(repo, s, cambio)
-  const { campos, registrar, texto, datalists } = f
+  const { campos, datalists } = f
   const edicion = parteEdicion(f)
 
   const termino = parteTermino(f)
@@ -144,43 +144,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     seccionCita(f),
     seccionConsulta(f, edicion.zona),
     verificacion,
-    h(
-      'details',
-      { class: 'seccion plegable', 'data-seccion': 'mas' },
-      h('summary', null, 'Más datos'),
-      registrar(
-        'fechaPropia',
-        campoFecha({
-          leyenda: 'Fecha propia de esta cita (opcional)',
-          valor: s.fechaPropia,
-          permitirVacia: true,
-          ayuda: 'Solo si no coincide con la de la obra; si la pones, es la que se muestra.',
-          nombre: 'fechaPropia',
-          alCambiar: (v) => {
-            s.fechaPropia = v
-            cambio()
-          },
-        }),
-      ),
-      texto('textoOriginal', 'Texto en el idioma original (opcional)', { multilinea: true, filas: 3 }),
-      texto('miNota', 'Mi nota (opcional)', {
-        multilinea: true,
-        filas: 3,
-        ayuda: 'Tus comentarios o paráfrasis. Nunca se copian con la cita.',
-      }),
-      registrar(
-        'preferida',
-        casilla({
-          etiqueta: 'Preferida para este término (y acepción)',
-          valor: s.preferida,
-          ayuda: 'Sale primero en la ficha. Si otra era la preferida, deja de serlo.',
-          alCambiar: (v) => {
-            s.preferida = v
-            cambio()
-          },
-        }),
-      ),
-    ),
+    seccionMasDatos(f),
     h('div', { class: 'acciones acciones-formulario' }, botonGuardar, botonBorrador, botonCancelar),
     botonCancelarFinal,
   )
