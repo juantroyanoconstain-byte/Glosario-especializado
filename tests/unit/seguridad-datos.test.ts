@@ -9,12 +9,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos, versionInstalada } from '../../src/datos/apertura'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { leerCopiaObjeto, textoCopia, type Copia } from '../../src/datos/copias'
-import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
 import { MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import { AJUSTE, Repositorio, type Incidencia } from '../../src/datos/repositorio'
+import { ID_FUENTES } from '../e2e/sinteticos'
 import { definicionVacia, obraFicticia } from './ayudas'
+import { cargarCuatroFuentes } from './ayudas-repositorio'
 
 const conexion = (nombre: string) => (Dexie as unknown as { connections: Dexie[] }).connections.find((d) => d.name === nombre)!
 
@@ -566,13 +567,13 @@ describe('recordatorio de copia y deshacer', () => {
     expect(repo.ajuste<number>(AJUSTE.ultimoCambio)).toBeGreaterThan(antes)
   })
 
-  it('con los ejemplos (uno borrado definitivamente y otro en la papelera), reemplazar y deshacer deja todo igual, también al reabrir', async () => {
+  it('con cuatro definiciones (una borrada definitivamente y otra en la papelera), reemplazar y deshacer deja todo igual, también al reabrir', async () => {
     const nombre = nombreNuevo('exacto')
     const repo = await abrir(nombre)
-    await repo.cargarEjemplos()
-    await repo.mandarAPapelera('definiciones', ID_EJEMPLOS.defVita)
+    await cargarCuatroFuentes(repo)
+    await repo.mandarAPapelera('definiciones', ID_FUENTES.defExhortacion)
     await repo.vaciarPapelera()
-    await repo.mandarAPapelera('definiciones', ID_EJEMPLOS.defTomas)
+    await repo.mandarAPapelera('definiciones', ID_FUENTES.defTratado)
     await repo.guardarAjuste(AJUSTE.ultimaCopia, 123)
     const antes = sinFecha(repo)
     const otro = await abrir()

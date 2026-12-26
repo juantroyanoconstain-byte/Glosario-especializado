@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  cargarEjemplos,
   crearDocumentada,
   descargarCopia,
   elegirCopia,
@@ -435,9 +434,9 @@ test.describe('«Deshacer la última importación» deshace la que nombra el di�
     await expect(page.locator('.recuentos li').first()).toHaveText('1 término')
     const dialogo = await pedirDeshacer(page, 'copia-a.json')
 
-    // Otra pestaña carga los ejemplos: esta se entera (detrás del diálogo ya cuenta 2 términos).
+    // Otra pestaña guarda una definición de otro término: esta se entera (detrás del diálogo ya cuenta 2 términos).
     const otra = await context.newPage()
-    await cargarEjemplos(otra)
+    await crearDocumentada(otra, { obra: 'Tratado Inventado de Otra Pestaña', autor: 'Autora Ficticia de Otra Pestaña' })
     await expect(page.locator('.recuentos li').first()).toHaveText('2 términos')
     await expect(dialogo).not.toContainText('Ojo:')
     await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
@@ -450,6 +449,6 @@ test.describe('«Deshacer la última importación» deshace la que nombra el di�
     await expect(page.getByRole('dialog')).toContainText('Ojo: después de importar hiciste otros cambios')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await page.goto('#/')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['obediencia', 'término de la copia A ficticio'])
+    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de prueba'])
   })
 })

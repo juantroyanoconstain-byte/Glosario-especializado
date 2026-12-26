@@ -6,7 +6,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { crearCopia, FORMATO, leerCopia, textoCopia, VERSION_ESQUEMA } from '../../src/datos/copias'
-import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
 import { estadoDesdeDatos, fuentesDe } from '../../src/datos/estado'
 import { TABLAS } from '../../src/dominio/tipos'
 import { estaDocumentada } from '../../src/dominio/validacion'
@@ -63,12 +62,11 @@ describe('el ejemplo de docs/formato-exportacion.md', () => {
     for (const d of vivas) expect(estaDocumentada(d, fuentes), `«${d.id}» no está documentada`).toBe(true)
   })
 
-  it('es claramente ficticio: no usa los identificadores de los ejemplos reales y sus enlaces son de .invalid', () => {
+  it('es claramente ficticio: no usa identificadores como los de los ejemplos de la versión 1 y sus enlaces son de .invalid', () => {
     const { datos } = copiaLeida()
-    const reales = new Set<string>(Object.values(ID_EJEMPLOS))
     const ids = [...TABLAS.flatMap((t) => datos[t].map((r) => r.id)), ...datos.marcas.map((m) => m.id)]
     for (const id of ids) {
-      expect(reales.has(id), `«${id}» es de los ejemplos reales`).toBe(false)
+      expect(id.startsWith('ejemplo-'), `«${id}» es como los de los ejemplos de la versión 1`).toBe(false)
       expect(id.startsWith('ficticio-'), `«${id}» debería empezar por «ficticio-»`).toBe(true)
     }
     const enlaces = [...datos.obras, ...datos.ediciones, ...datos.definiciones].map((r) => r.url).filter(Boolean)

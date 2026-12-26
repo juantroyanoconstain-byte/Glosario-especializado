@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { RUTA_BASE } from '../../ruta-base.ts'
-import { borrarDefinicionDe, campo, cargarEjemplos, crearDocumentada, importarFusionando, vaciarPapelera } from './ayudas'
-import { copiaConTerminos } from './sinteticos'
+import { borrarDefinicionDe, campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, vaciarPapelera } from './ayudas'
+import { copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, TERMINO_FUENTES } from './sinteticos'
 
 /**
  * Criterio 8: el aviso «Hay una versión nueva — Actualizar» nunca recarga con un formulario a medias.
@@ -56,8 +56,8 @@ async function sinRecargar(page: Page): Promise<boolean | undefined> {
   return page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar)
 }
 
-/** «Editar término» del ejemplo «obediencia» (hay que cargar antes los ejemplos). */
-const EDITAR_OBEDIENCIA = '#/editar/terminos/ejemplo-termino-obediencia'
+/** «Editar término» de «palabra ficticia» (hay que traer antes las cuatro fuentes ficticias). */
+const EDITAR_PALABRA = `#/editar/terminos/${ID_FUENTES.termino}`
 const variantes = (page: Page) => page.getByLabel('Variantes (una por línea)')
 
 const ESPERANDO_FORMULARIO = 'Primero guarda o cancela el formulario: la app se actualizará sola al salir de él.'
@@ -85,8 +85,8 @@ const FORMULARIOS = [
     nombre: '«Editar término»',
     titulo: 'Editar término',
     abrir: async (page: Page) => {
-      await cargarEjemplos(page)
-      await page.goto(EDITAR_OBEDIENCIA)
+      await cargarCuatroFuentes(page)
+      await page.goto(EDITAR_PALABRA)
     },
     campo: variantes,
     texto: 'variante a medias (ficticia)',
@@ -110,8 +110,8 @@ test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
 
   test('en un formulario de edición SIN cambios, «Actualizar» recarga en el acto', async ({ page }) => {
     await abrirVersionA(page)
-    await cargarEjemplos(page)
-    await page.goto(EDITAR_OBEDIENCIA)
+    await cargarCuatroFuentes(page)
+    await page.goto(EDITAR_PALABRA)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar término')
     await publicarVersionB(page)
     const recarga = page.waitForEvent('load')
@@ -153,8 +153,8 @@ test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
     await otra.goto('./')
     await expect(otra.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
 
-    await cargarEjemplos(page)
-    await page.goto(EDITAR_OBEDIENCIA)
+    await cargarCuatroFuentes(page)
+    await page.goto(EDITAR_PALABRA)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar término')
     await variantes(page).fill('variante a medias (ficticia)')
     await marcarSinRecargar(page)
@@ -274,7 +274,7 @@ function comprobarQueHayDeTodo(v: Volcado): void {
   expect(Object.keys(datos).sort()).toEqual(['ajustes', 'autores', 'definiciones', 'ediciones', 'marcas', 'obras', 'terminos'])
   for (const [tabla, { valores }] of Object.entries(datos)) expect(valores.length, `filas de «${tabla}»`).toBeGreaterThan(0)
   const terminos = (datos['terminos']?.valores ?? []).map((t) => (t as { nombre: string }).nombre)
-  expect(terminos).toEqual(expect.arrayContaining(['obediencia', TERMINO_PROPIO, TERMINO_PAPELERA, TERMINO_IMPORTADO]))
+  expect(terminos).toEqual(expect.arrayContaining([TERMINO_FUENTES, TERMINO_PROPIO, TERMINO_PAPELERA, TERMINO_IMPORTADO]))
   // La instantánea que guardó la importación, en la base local aparte.
   const instantaneas = v.bases['glosario-espiritual-instantaneas']?.almacenes ?? {}
   expect(instantaneas['instantaneas']?.valores).toHaveLength(1)
@@ -388,7 +388,6 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
 
     // a) La versión A, normal y lista sin conexión, con datos de todo tipo (ficticios) y un formulario a medias.
     await abrirVersionA(page)
-    await cargarEjemplos(page)
     await crearDocumentada(page, {
       termino: TERMINO_PROPIO,
       obra: 'Obra Ficticia del Interruptor',
@@ -404,8 +403,9 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     })
     await borrarDefinicionDe(page, 'termino-de-prueba-para-la-papelera')
     await vaciarPapelera(page)
-    // Antes de importar, la app guarda una instantánea en su base local aparte.
-    await importarFusionando(page, copiaConTerminos([TERMINO_IMPORTADO]))
+    // Una copia de otro aparato, con las cuatro fuentes ficticias y un término más. Antes de importarla, la app guarda
+    // una instantánea en su base local aparte.
+    await importarFusionando(page, juntarCopias(copiaCuatroFuentes(), copiaConTerminos([TERMINO_IMPORTADO])))
     // El aviso de instalar, plegado con su botón, y el recordatorio de copia, pospuesto con «Ahora no» (ese botón solo
     // sale a los 7 días: se anota como lo haría él, un día más tarde).
     await page.getByRole('button', { name: 'Plegar aviso' }).click()
@@ -448,7 +448,7 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     // Y se ven en la app: el término en la A–Z y, en el formulario, lo que se estaba escribiendo.
     await page.goto('#/')
     await expect(page.locator('.estado-sin-conexion')).toHaveText(DESACTIVADO)
-    for (const termino of ['obediencia', TERMINO_PROPIO, TERMINO_IMPORTADO]) {
+    for (const termino of [TERMINO_FUENTES, TERMINO_PROPIO, TERMINO_IMPORTADO]) {
       await expect(page.locator('.lista-terminos a', { hasText: termino })).toHaveCount(1)
     }
     await page.goto('#/nueva')

@@ -11,7 +11,7 @@ describe('Mensajes breves: cuánto se ven antes de cerrarse solos', () => {
   })
 
   it('nunca menos del mínimo que se pida', () => {
-    expect(duracionAviso('Ejemplos cargados.', 12_000)).toBe(12_000)
+    expect(duracionAviso('Cambios guardados.', 12_000)).toBe(12_000)
   })
 })
 

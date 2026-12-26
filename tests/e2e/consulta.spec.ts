@@ -1,15 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
-import { campo, cargarEjemplos, guardar, importarFusionando } from './ayudas'
-import { consultasSinteticas, copiaConTerminos, copiaSintetica } from './sinteticos'
+import { campo, cargarCuatroFuentes, cargarEjemplos, guardar, importarFusionando } from './ayudas'
+import { consultasSinteticas, copiaConTerminos, copiaSintetica, ID_FUENTES } from './sinteticos'
 
-/** Referencias breves de los 4 ejemplos, en orden cronológico y con las fechas tal como se introdujeron. */
+/** Referencias breves de las cuatro fuentes ficticias, en orden cronológico y con las fechas tal como se introdujeron. */
 const REFERENCIAS = [
-  '— San Benito de Nursia, Regla, cap. V, vv. 1–2 (s. VI)',
-  '— Santo Tomás de Aquino, Suma Teológica, II-II, q. 104, a. 2, respondo (c. 1271–1272)',
-  '— Iglesia Católica, Catecismo de la Iglesia Católica, n. 144 (1992)',
-  '— San Juan Pablo II, Vita consecrata, n. 91, 2.º párrafo (1996)',
+  '— Autor Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI)',
+  '— Autora Ficticia Medieval, Tratado Inventado, II-II, q. 10, a. 3, respuesta (c. 1301–1305)',
+  '— Organización Ficticia, Catecismo Inventado, n. 144 (1950)',
+  '— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)',
 ]
-const [BENITO = '', TOMAS = '', CATECISMO = '', JUAN_PABLO = ''] = REFERENCIAS
+const [REGLA = '', TRATADO = '', CATECISMO = '', EXHORTACION = ''] = REFERENCIAS
 
 const referencias = (page: Page) => page.locator('.tarjeta .referencia')
 /** Las marcas «★ Preferida» de las tarjetas: como mucho una por término y acepción. */
@@ -21,9 +21,10 @@ async function abrirSeccion(page: Page, seccion: string): Promise<void> {
   if (!(await d.evaluate((x) => (x as HTMLDetailsElement).open))) await d.locator('summary').click()
 }
 
-async function abrirObediencia(page: Page): Promise<void> {
-  await page.goto('#/termino/obediencia')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
+/** La ficha del término de las cuatro fuentes ficticias. */
+async function abrirPalabra(page: Page): Promise<void> {
+  await page.goto('#/termino/palabra-ficticia')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
 }
 
 async function filtrar(page: Page, filtro: string, opcion: string): Promise<void> {
@@ -41,6 +42,19 @@ async function buscar(page: Page, texto: string): Promise<void> {
 const grupo = (page: Page, nombre: string) => page.locator(`.grupo-resultados[data-grupo="${nombre}"]`)
 
 test.describe('Criterio 10 y ejemplos', () => {
+  /** Referencias breves de los 4 ejemplos, en orden cronológico. */
+  const REFERENCIAS_EJEMPLOS = [
+    '— San Benito de Nursia, Regla, cap. V, vv. 1–2 (s. VI)',
+    '— Santo Tomás de Aquino, Suma Teológica, II-II, q. 104, a. 2, respondo (c. 1271–1272)',
+    '— Iglesia Católica, Catecismo de la Iglesia Católica, n. 144 (1992)',
+    '— San Juan Pablo II, Vita consecrata, n. 91, 2.º párrafo (1996)',
+  ]
+
+  async function abrirObediencia(page: Page): Promise<void> {
+    await page.goto('#/termino/obediencia')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
+  }
+
   test('«Cargar ejemplos» añade los 4 una sola vez y no sobrescribe lo que cambié', async ({ page }) => {
     await cargarEjemplos(page)
     // Cambio mi nota en uno de ellos: volver a cargar los ejemplos no debe tocarla.
@@ -54,7 +68,7 @@ test.describe('Criterio 10 y ejemplos', () => {
     await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
     await expect(page.locator('.avisos')).toContainText('Ya tenías todos los ejemplos: no se cambió nada.')
     await abrirObediencia(page)
-    await expect(referencias(page)).toHaveText(REFERENCIAS)
+    await expect(referencias(page)).toHaveText(REFERENCIAS_EJEMPLOS)
     await page.locator('.tarjeta').first().getByText('Ver fuente completa').click()
     await expect(page.locator('.tarjeta').first().locator('.mi-nota')).toHaveText('Nota personal inventada para la prueba.')
   })
@@ -76,104 +90,106 @@ test.describe('Criterio 10 y ejemplos', () => {
 
 test.describe('Criterio 2: orden', () => {
   test('cronológico con las fechas tal cual, inverso y la preferida primero', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
-    // Los ejemplos se cargan ya en orden cronológico. Al recargar, llegan de la base por orden de identificador
-    // (Catecismo, Regla, Suma Teológica, Vita consecrata): si se ven en orden cronológico, es por sus fechas.
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
+    // En la copia importada y, al recargar, en la base van por orden de identificador (catecismo, exhortación, regla,
+    // tratado): si se ven en orden cronológico, es por sus fechas.
+    await expect(referencias(page)).toHaveText(REFERENCIAS)
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
     await expect(referencias(page)).toHaveText(REFERENCIAS)
 
     await page.getByLabel('Orden').selectOption({ label: 'De la más reciente a la más antigua' })
     await expect(referencias(page)).toHaveText([...REFERENCIAS].reverse())
 
-    // Marco como preferida la del Catecismo: sale primero en los dos órdenes.
-    await page.goto('#/definicion/ejemplo-definicion-catecismo-144')
+    // Marco como preferida la del catecismo: sale primero en los dos órdenes.
+    await page.goto(`#/definicion/${ID_FUENTES.defCatecismo}`)
     await abrirSeccion(page, 'mas')
     await page.getByLabel('Preferida para este término (y acepción)').check()
     await guardar(page)
-    await expect(page).toHaveURL(/#\/termino\/obediencia/)
-    await abrirObediencia(page)
+    await expect(page).toHaveURL(/#\/termino\/palabra-ficticia/)
+    await abrirPalabra(page)
     // El orden elegido se recuerda mientras sigo en el mismo término.
     await expect(page.getByLabel('Orden')).toHaveValue('inverso')
     // También en orden inverso, la preferida sigue primera y con su marca, y es la única que la lleva.
     await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
-    await expect(referencias(page)).toHaveText([CATECISMO, JUAN_PABLO, TOMAS, BENITO])
+    await expect(referencias(page)).toHaveText([CATECISMO, EXHORTACION, TRATADO, REGLA])
     await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
-    await expect(referencias(page)).toHaveText([CATECISMO, BENITO, TOMAS, JUAN_PABLO])
+    await expect(referencias(page)).toHaveText([CATECISMO, REGLA, TRATADO, EXHORTACION])
     await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
   })
 })
 
 test.describe('Criterio 3: elegir por autor', () => {
-  test('«San Juan Pablo II» muestra solo Vita consecrata con su fuente, y su página lista aparte el Catecismo', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
+  test('«Papa Ficticio» muestra solo su exhortación con su fuente, y su página lista aparte el catecismo que promulgó', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
     await expect(page.locator('.selector-autor .chip')).toHaveText([
       'Todas (4)',
-      'San Benito de Nursia · s. VI',
-      'Santo Tomás de Aquino · c. 1271–1272',
-      'Iglesia Católica · 1992',
-      'San Juan Pablo II · 1996',
+      'Autor Ficticio Antiguo · s. VI',
+      'Autora Ficticia Medieval · c. 1301–1305',
+      'Organización Ficticia · 1950',
+      'Papa Ficticio · 1975',
     ])
 
-    await page.getByRole('link', { name: 'San Juan Pablo II · 1996' }).click()
-    await expect(page).toHaveURL(/\?autor=ejemplo-autor-juan-pablo-ii$/)
-    await expect(referencias(page)).toHaveText([JUAN_PABLO])
+    await page.getByRole('link', { name: 'Papa Ficticio · 1975' }).click()
+    await expect(page).toHaveURL(new RegExp(`\\?autor=${ID_FUENTES.papa}$`))
+    await expect(referencias(page)).toHaveText([EXHORTACION])
     // Con su fuente completa, ya desplegada.
     const fuente = page.locator('.tarjeta .fuente')
     await expect(fuente).toBeVisible()
-    await expect(fuente).toContainText('Exhortación apostólica postsinodal')
-    await expect(fuente).toContainText('25 de marzo de 1996')
-    await expect(fuente).toContainText('consultado el 17-12-2026')
-    // Su enlace lleva al texto citado: la URL de esta definición, tal cual está en src/datos/ejemplos.ts.
-    const urlVita = 'https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html'
-    await expect(fuente.getByRole('link', { name: urlVita, exact: true })).toHaveAttribute('href', urlVita)
-    await expect(page.getByRole('link', { name: 'San Juan Pablo II · 1996' })).toHaveAttribute('aria-current', 'true')
+    await expect(fuente).toContainText('Exhortación apostólica')
+    await expect(fuente).toContainText('3 de marzo de 1975')
+    await expect(fuente).toContainText('consultado el 02-01-2026')
+    // Su enlace lleva al texto citado: la URL de esta definición, y no la general de la obra.
+    const urlCitada = 'https://ejemplo.invalid/exhortacion-inventada/91'
+    await expect(fuente.getByRole('link', { name: urlCitada, exact: true })).toHaveAttribute('href', urlCitada)
+    await expect(fuente.locator('a.enlace-externo')).toHaveCount(1)
+    await expect(page.getByRole('link', { name: 'Papa Ficticio · 1975' })).toHaveAttribute('aria-current', 'true')
 
-    await page.getByRole('link', { name: 'Ver la página de San Juan Pablo II' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('San Juan Pablo II')
-    await expect(page.locator('.definiciones-autor .referencia')).toHaveText([JUAN_PABLO])
+    await page.getByRole('link', { name: 'Ver la página de Papa Ficticio' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Papa Ficticio')
+    await expect(page.locator('.definiciones-autor .referencia')).toHaveText([EXHORTACION])
     const promulgados = page.locator('.documentos-promulgados')
     await expect(promulgados.getByRole('heading')).toHaveText('Documentos que promulgó (1)')
     await expect(promulgados.locator('.documento-promulgado')).toHaveCount(1)
-    await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo de la Iglesia Católica')
+    await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo Inventado')
   })
 
-  test('«Iglesia Católica» muestra solo el Catecismo', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
-    await page.getByRole('link', { name: 'Iglesia Católica · 1992' }).click()
+  test('«Organización Ficticia» muestra solo su catecismo', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
+    await page.getByRole('link', { name: 'Organización Ficticia · 1950' }).click()
     await expect(referencias(page)).toHaveText([CATECISMO])
     await page.getByRole('link', { name: 'Todas (4)' }).click()
     await expect(referencias(page)).toHaveText(REFERENCIAS)
   })
 
   test('desde la fuente completa se llega a la página del autor y de quien promulgó', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
-    const catecismo = page.locator('.tarjeta').filter({ hasText: 'Catecismo de la Iglesia Católica' })
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
+    const catecismo = page.locator('.tarjeta').filter({ hasText: 'Catecismo Inventado' })
     await catecismo.getByText('Ver fuente completa').click()
-    await catecismo.locator('.fuente').getByRole('link', { name: 'San Juan Pablo II' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('San Juan Pablo II')
+    await catecismo.locator('.fuente').getByRole('link', { name: 'Papa Ficticio' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Papa Ficticio')
   })
 })
 
 test.describe('Criterio 4: filtros', () => {
-  test('«Papa» → Juan Pablo II; «Santo» → Benito, Tomás y Juan Pablo II; «Siglo XX» → Catecismo y Juan Pablo II', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
+  test('«Papa» → la exhortación; «Santo» → la regla, el tratado y la exhortación; «Siglo XX» → el catecismo y la exhortación', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
 
     await filtrar(page, 'tipoAutor', 'Papa')
-    await expect(referencias(page)).toHaveText([JUAN_PABLO])
+    await expect(referencias(page)).toHaveText([EXHORTACION])
     await filtrar(page, 'tipoAutor', 'Santo/a')
-    await expect(referencias(page)).toHaveText([BENITO, TOMAS, JUAN_PABLO])
+    await expect(referencias(page)).toHaveText([REGLA, TRATADO, EXHORTACION])
     await filtrar(page, 'tipoAutor', 'Todos')
 
     await filtrar(page, 'siglo', 'Siglo XX')
-    await expect(referencias(page)).toHaveText([CATECISMO, JUAN_PABLO])
+    await expect(referencias(page)).toHaveText([CATECISMO, EXHORTACION])
     await expect(page.locator('.estado-lista')).toHaveText('Se muestran 2 de 4 definiciones.')
 
     // Dos filtros a la vez y ninguna coincidencia: se avisa y se pueden quitar.
@@ -185,35 +201,35 @@ test.describe('Criterio 4: filtros', () => {
   })
 
   test('filtros por tipo de documento y por clase', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
     await filtrar(page, 'tipoDocumento', 'Catecismo')
     await expect(referencias(page)).toHaveText([CATECISMO])
     await filtrar(page, 'tipoDocumento', 'Todos')
     await filtrar(page, 'clase', 'Definición formal')
-    await expect(referencias(page)).toHaveText([TOMAS, CATECISMO])
+    await expect(referencias(page)).toHaveText([TRATADO, CATECISMO])
   })
 })
 
 test.describe('Criterio 5: búsqueda', () => {
   test('mayúsculas, tildes y autores', async ({ page }) => {
-    await cargarEjemplos(page)
+    await cargarCuatroFuentes(page)
     await page.goto('#/')
-    for (const texto of ['OBEDIENCIA', 'obediéncia']) {
+    for (const texto of ['PALABRA', 'palábra']) {
       await buscar(page, texto)
-      await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['obediencia'])
+      await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['palabra ficticia'])
     }
-    await buscar(page, 'aquino')
-    await expect(grupo(page, 'autores')).toContainText('Santo Tomás de Aquino')
-    await expect(grupo(page, 'definiciones').locator('.resultado-referencia')).toHaveText([TOMAS])
+    await buscar(page, 'medieval')
+    await expect(grupo(page, 'autores')).toContainText('Autora Ficticia Medieval')
+    await expect(grupo(page, 'definiciones').locator('.resultado-referencia')).toHaveText([TRATADO])
     // Elegir el resultado lleva a la ficha con ese autor ya elegido.
     await grupo(page, 'definiciones').getByRole('link').click()
-    await expect(page).toHaveURL(/#\/termino\/obediencia\?autor=ejemplo-autor-tomas-de-aquino$/)
-    await expect(referencias(page)).toHaveText([TOMAS])
+    await expect(page).toHaveURL(new RegExp(`#/termino/palabra-ficticia\\?autor=${ID_FUENTES.medieval}$`))
+    await expect(referencias(page)).toHaveText([TRATADO])
     // Al volver a Inicio se recuerda la búsqueda.
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio' }).click()
-    await expect(page.getByLabel('Buscar')).toHaveValue('aquino')
-    await expect(grupo(page, 'autores')).toContainText('Santo Tomás de Aquino')
+    await expect(page.getByLabel('Buscar')).toHaveValue('medieval')
+    await expect(grupo(page, 'autores')).toContainText('Autora Ficticia Medieval')
   })
 
   test('«oracion», «pingüino» y «ano»; los borradores aparte; la ñ después de la n', async ({ page }) => {
@@ -344,14 +360,14 @@ test.describe('Copiar o compartir la cita', () => {
   test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
   test('copia la cita breve o completa, sin «Mi nota»', async ({ page }) => {
-    await cargarEjemplos(page)
-    await page.goto('#/definicion/ejemplo-definicion-catecismo-144')
+    await cargarCuatroFuentes(page)
+    await page.goto(`#/definicion/${ID_FUENTES.defCatecismo}`)
     await abrirSeccion(page, 'mas')
     await campo(page, 'miNota').getByRole('textbox').fill('Nota personal inventada que no debe copiarse.')
     await guardar(page)
     await expect(page).toHaveURL(/#\/termino\//)
-    await abrirObediencia(page)
-    const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Catecismo de la Iglesia Católica' })
+    await abrirPalabra(page)
+    const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Catecismo Inventado' })
 
     await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
     const dialogo = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
@@ -360,21 +376,21 @@ test.describe('Copiar o compartir la cita', () => {
     await expect(page.locator('.avisos')).toContainText('Cita copiada (formato breve).')
     const breve = await page.evaluate(() => navigator.clipboard.readText())
     expect(breve).toBe(
-      '«Obedecer (ob-audire) en la fe es someterse libremente a la palabra escuchada, porque su verdad está garantizada por Dios, la Verdad misma.» — Iglesia Católica, Catecismo de la Iglesia Católica, n. 144 (1992).',
+      '«Cita inventada del catecismo (de mentira): con ella se prueba que la app copia bien lo que se le escribe, y nada más.» — Organización Ficticia, Catecismo Inventado, n. 144 (1950).',
     )
 
     await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
     await dialogo.getByLabel(/Completa/).check()
-    await expect(dialogo.locator('.vista-previa')).toContainText('Promulgado por: San Juan Pablo II.')
+    await expect(dialogo.locator('.vista-previa')).toContainText('Promulgado por: Papa Ficticio.')
     await dialogo.getByRole('button', { name: 'Copiar', exact: true }).click()
     const completa = await page.evaluate(() => navigator.clipboard.readText())
     expect(completa).toBe(
       [
-        '«Obedecer (ob-audire) en la fe es someterse libremente a la palabra escuchada, porque su verdad está garantizada por Dios, la Verdad misma.»',
-        '— Iglesia Católica, Catecismo de la Iglesia Católica (Catecismo; 11 de octubre de 1992), n. 144.',
-        'Acepción: obediencia de la fe.',
-        'Promulgado por: San Juan Pablo II.',
-        'https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html (consultado el 17-12-2026).',
+        '«Cita inventada del catecismo (de mentira): con ella se prueba que la app copia bien lo que se le escribe, y nada más.»',
+        '— Organización Ficticia, Catecismo Inventado (Catecismo; 1950), n. 144.',
+        'Acepción: sentido ficticio.',
+        'Promulgado por: Papa Ficticio.',
+        'https://ejemplo.invalid/catecismo-inventado/144 (consultado el 02-01-2026).',
       ].join('\n'),
     )
     expect(breve + completa).not.toContain('Nota personal')

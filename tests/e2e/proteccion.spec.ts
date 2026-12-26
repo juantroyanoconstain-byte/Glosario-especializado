@@ -11,6 +11,7 @@ import {
   borrarDatosDelSitio,
   borrarDefinicionDe,
   campo,
+  cargarCuatroFuentes,
   compartidos,
   crearDocumentada,
   descargarCopia,
@@ -438,9 +439,9 @@ test.describe('Enviar o guardar en Archivos (Web Share)', () => {
     await simularCompartir(page, { aceptaJson: false })
     await crearDocumentada(page)
     await page.goto('#/ajustes')
-    // Un cambio con Ajustes abierto: el archivo preparado se rehace con los datos de ahora.
-    await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
-    await expect(page.locator('.avisos')).toContainText('Ejemplos cargados')
+    // Un cambio con Ajustes abierto (llegan 4 definiciones de una copia, sin salir de la pantalla): el archivo
+    // preparado se rehace con los datos de ahora.
+    await cargarCuatroFuentes(page)
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     await expect(page.locator('.avisos')).toContainText(/Copia enviada o guardada: glosario-\d{4}-\d{2}-\d{2}\.txt\./)
     const [envio] = await compartidos(page)

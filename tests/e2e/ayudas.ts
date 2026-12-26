@@ -3,6 +3,7 @@
  */
 import { expect, type Download, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { copiaCuatroFuentes } from './sinteticos'
 
 export interface DatosFormulario {
   termino: string
@@ -113,6 +114,11 @@ export async function importarFusionando(page: Page, texto: string): Promise<voi
   await elegirCopia(page, texto)
   await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
   await expect(page.locator('.informe')).toContainText('Fusión terminada')
+}
+
+/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Ajustes. */
+export async function cargarCuatroFuentes(page: Page): Promise<void> {
+  await importarFusionando(page, copiaCuatroFuentes())
 }
 
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
