@@ -1,4 +1,4 @@
-import './ui/estilos.css'
+import './ui/estilos/indice.css'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'
 import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'

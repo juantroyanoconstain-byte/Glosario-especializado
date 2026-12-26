@@ -1,0 +1,1816 @@
+/*
+ * Las piezas que usan todas las pantallas. Cada una dice para qué es; ninguna depende de la pantalla donde esté.
+ *
+ * Un estado se dice siempre con palabras, además del color y del dibujo. Lo que se toca mide al menos 44 px (--toque).
+ */
+
+/* --- Botones ---------------------------------------------------------------- */
+
+/* El normal lleva borde. Uno .primario por pantalla: el paso siguiente. */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e2);
+  min-height: var(--toque);
+  padding: var(--e2) var(--e4);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.boton.primario {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+/* Borra o quita algo */
+.boton.peligro {
+  border-color: var(--mal);
+  color: var(--mal);
+}
+
+/* Destacado, sin llegar a primario: lo que se hace a menudo en esa fila */
+.boton.suave {
+  border-color: var(--acento-suave);
+  background: var(--acento-suave);
+  color: var(--acento);
+}
+
+/* Sin borde: acciones secundarias, y volver */
+.boton.llano {
+  padding-inline: var(--e2);
+  border-color: transparent;
+  background: none;
+  color: var(--acento);
+}
+
+.boton.llano.peligro {
+  color: var(--mal);
+}
+
+.boton.ancho {
+  width: 100%;
+}
+
+.boton.boton-pequeno {
+  padding-inline: var(--e3);
+  font-size: var(--t-menor);
+}
+
+/* Mientras hace algo no se puede volver a pulsar: se apaga, pero se sigue leyendo. */
+.boton:disabled {
+  border-color: var(--linea);
+  background: var(--hundido);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+.boton.llano:disabled {
+  border-color: transparent;
+  background: none;
+}
+
+/* Solo un dibujo. Lleva siempre aria-label. (.boton-icono: el de cerrar un mensaje, que es una «×».) */
+.solo-icono,
+.boton-icono {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--toque);
+  height: var(--toque);
+  border-radius: var(--r2);
+  color: var(--tinta-2);
+  cursor: pointer;
+}
+
+.boton-icono {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.solo-icono:disabled {
+  color: var(--control);
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Un botón que parece un enlace, dentro de un texto o de un formulario */
+.boton-enlace {
+  min-height: var(--toque);
+  color: var(--acento);
+  font-size: var(--t-dato);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.fila-botones,
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.fila-botones > .crece {
+  flex: 1 1 auto;
+}
+
+/* Un botón llano al principio de un renglón: su texto, en línea con lo de encima */
+:is(.fila-botones, .acciones) > .boton.llano:first-child {
+  margin-left: calc(-1 * var(--e2));
+}
+
+/* --- Campos ----------------------------------------------------------------- */
+
+/* Etiqueta, ayuda, control y error, por este orden (src/ui/componentes/campos.ts) */
+.campo {
+  min-width: 0;
+}
+
+.campo + .campo {
+  margin-top: var(--e4);
+}
+
+.campo > label,
+.campo > legend,
+.rotulo {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* «(obligatorio)», «(opcional)» */
+.obligatorio,
+.rotulo small {
+  color: var(--tinta-2);
+  font-size: var(--t-minimo);
+  font-weight: 400;
+}
+
+.ayuda {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  line-height: 1.4;
+}
+
+.campo > .ayuda {
+  margin-bottom: 0.375rem;
+}
+
+/* La que va detrás del control (algo que se sabe al escribir), pegada a él */
+.campo > :is(input, select, textarea, .entrada) ~ .ayuda {
+  margin-block: 0.375rem 0;
+}
+
+.error,
+.error-campo {
+  color: var(--mal);
+  font-size: var(--t-menor);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.error-campo {
+  margin-top: 0.375rem;
+}
+
+:where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--toque) + 2px); /* el borde, aparte */
+  padding: var(--e2) var(--e3);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  color: var(--tinta);
+  /* Con menos de 16 px, el iPhone amplía la página al escribir. */
+  font-size: max(16px, var(--t-base));
+  line-height: 1.35;
+}
+
+:where(input, textarea)::placeholder {
+  color: var(--tinta-2);
+  opacity: 1;
+}
+
+:where(textarea) {
+  display: block;
+  min-height: 4.5rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+/* La flecha se dibuja con dos trazos en un degradado: así toma el color del tema sin necesitar una imagen. */
+:where(select) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.375rem;
+  background-image:
+    linear-gradient(45deg, transparent 41%, var(--acento) 41%, var(--acento) 59%, transparent 59%),
+    linear-gradient(-45deg, transparent 41%, var(--acento) 41%, var(--acento) 59%, transparent 59%);
+  background-position:
+    right 1.125rem center,
+    right 0.8125rem center;
+  background-repeat: no-repeat;
+  background-size: 0.375rem 0.375rem;
+  cursor: pointer;
+}
+
+/* El iPhone centra la fecha y no la deja encoger. */
+:where(input[type='date']) {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
+:where(input[type='date'])::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+/* El calendario, en su color (Chrome lo pinta oscuro también en el tema oscuro si no sabe cuál es) */
+:where(input[type='file']) {
+  max-width: 100%;
+  min-height: var(--toque);
+  font-size: var(--t-dato);
+}
+
+:is(input, select, textarea):focus-visible {
+  border-color: var(--acento);
+  border-radius: var(--r2);
+  outline: 2px solid var(--acento);
+  outline-offset: 0;
+}
+
+[aria-invalid='true'] {
+  border-color: var(--mal);
+}
+
+:is(input:not([type='checkbox'], [type='radio']), select, textarea)[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--mal);
+}
+
+:where(input, select, textarea):disabled {
+  border-color: var(--linea);
+  background-color: var(--hundido);
+  color: var(--tinta-2);
+  cursor: default;
+}
+
+/* Un número corto (el día, el año, la página) y los campos que van en un renglón */
+input.corto {
+  width: 5.25rem;
+}
+
+.campo.en-linea {
+  display: inline-flex;
+  flex-direction: column;
+  margin-top: 0;
+  vertical-align: bottom;
+}
+
+/* La caja con un dibujo dentro: el buscador, o un campo con un botón para borrar */
+.entrada {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--e2);
+  min-width: 0;
+  min-height: var(--toque);
+  padding-inline: var(--e3);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  cursor: text;
+}
+
+.entrada:focus-within {
+  border-color: var(--acento);
+  outline: 2px solid var(--acento);
+}
+
+.entrada > .i {
+  color: var(--tinta-2);
+}
+
+.entrada > :is(input, textarea) {
+  flex: 1;
+  width: 100%;
+  min-height: var(--toque);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+}
+
+.entrada > .solo-icono {
+  margin-right: calc(-1 * var(--e3));
+}
+
+/* La «×» de los buscadores de Chrome y Safari, más grande que la suya */
+:where(input[type='search']) {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+:where(input[type='search'])::-webkit-search-cancel-button {
+  width: 1.25rem;
+  height: 1.25rem;
+  cursor: pointer;
+}
+
+/* --- Casillas y opciones ----------------------------------------------------- */
+
+/* El cuadrito (o el círculo) se dibuja aquí: igual en todos los aparatos. */
+input:is([type='checkbox'], [type='radio']) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  border: 1.5px solid var(--control);
+  border-radius: var(--r1);
+  background: var(--superficie);
+  cursor: pointer;
+}
+
+input:is([type='checkbox'], [type='radio'])::before {
+  content: '';
+  width: 0.8125rem;
+  height: 0.8125rem;
+  background: var(--sobre-acento);
+  clip-path: polygon(13% 45%, 2% 57%, 39% 92%, 98% 22%, 86% 11%, 38% 67%);
+  transform: scale(0);
+}
+
+input[type='radio'],
+input[type='radio']:focus-visible {
+  border-radius: 50%;
+}
+
+input[type='radio']::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  clip-path: none;
+}
+
+input:is([type='checkbox'], [type='radio']):checked {
+  border-color: var(--acento);
+  background: var(--acento);
+}
+
+input:is([type='checkbox'], [type='radio']):checked::before {
+  transform: none;
+}
+
+input:is([type='checkbox'], [type='radio']):focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+input[type='checkbox']:focus-visible {
+  border-radius: var(--r1);
+}
+
+input:is([type='checkbox'], [type='radio'])[aria-invalid='true'] {
+  border-color: var(--mal);
+}
+
+input:is([type='checkbox'], [type='radio']):disabled {
+  border-color: var(--control);
+  background: var(--hundido);
+  cursor: default;
+}
+
+input:is([type='checkbox'], [type='radio']):disabled:checked::before {
+  background: var(--tinta-2);
+}
+
+/* Una casilla o una opción con su texto; todo el renglón se toca */
+.casilla > label,
+.opcion > label,
+label.opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--toque);
+  margin: 0;
+  padding-block: var(--e1);
+  font-size: var(--t-dato);
+  font-weight: 400;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.casilla > :is(.ayuda, .error-campo),
+.opcion > .ayuda {
+  margin: -0.375rem 0 var(--e2) calc(1.375rem + 0.625rem);
+}
+
+label.opcion > span {
+  display: block;
+}
+
+label.opcion :is(strong, .ayuda) {
+  display: block;
+}
+
+.casilla + .casilla {
+  margin-top: 0;
+}
+
+/* Una opción en forma de pastilla: elegir de una tira. Botón con aria-pressed, enlace con aria-current o casilla. */
+.pastilla,
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--e2);
+  max-width: 100%;
+  min-height: var(--toque);
+  padding: var(--e1) 0.875rem;
+  border: 1px solid var(--control);
+  border-radius: var(--rr);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.pastilla:focus-visible,
+.chip:focus-visible {
+  border-radius: var(--rr);
+}
+
+/* Cuántos hay de cada una */
+.pastilla > .n,
+.chip > .n {
+  color: var(--tinta-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pastilla:is([aria-pressed='true'], [aria-current]:not([aria-current='false'])),
+.chip[aria-current='true'] {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 700;
+}
+
+:is(.pastilla, .chip):is([aria-pressed='true'], [aria-current='true']) > .n {
+  color: inherit;
+}
+
+/* La grande lleva una casilla o un círculo dentro, y puede llevar una segunda línea (small) */
+.pastilla.grande,
+.pastilla.grande:focus-visible {
+  padding: var(--e1) 0.625rem;
+  border-radius: var(--r2);
+}
+
+.pastilla.grande:has(:checked) {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.pastilla.grande:has(:focus-visible) {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.pastilla.grande input:focus-visible {
+  outline: 0;
+}
+
+.pastilla.grande b {
+  display: block;
+  font: 600 var(--t-base) / 1.25 var(--lectura);
+}
+
+.pastilla.grande small {
+  display: block;
+  color: var(--tinta-2);
+}
+
+/* Varias en fila: nunca se cortan por el borde, saltan de renglón */
+.tira,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+
+.tira > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* Las letras de la A a la Z, o los números de los versículos: cuadros iguales en una rejilla */
+.letras,
+.numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--toque), 1fr));
+  gap: var(--e1);
+}
+
+.letra,
+.numeros a {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: var(--toque);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  color: var(--acento);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.letra {
+  font: 600 var(--t-base) / 1 var(--lectura);
+}
+
+/* --- Etiquetas, marcas y números --------------------------------------------- */
+
+/* Una palabra en una pastilla pequeña. Sin más, es neutra; si falta algo o hay que mirarlo, .pendiente. */
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  max-width: 100%;
+  padding: 0.0625rem 0.5625rem;
+  border: 1px solid var(--linea);
+  border-radius: 0.75rem; /* redonda del todo con un renglón; con dos, un recuadro suave */
+  background: var(--hundido);
+  color: var(--tinta-2);
+  font: 600 var(--t-minimo) / 1.45 var(--letra);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.etiqueta:is(.pendiente, .sin-documentar, .estado-por-cotejar) {
+  border-color: var(--ojo-suave);
+  background: var(--ojo-suave);
+  color: var(--ojo);
+}
+
+.etiqueta.preferida {
+  border-color: var(--acento-suave);
+  background: var(--acento-suave);
+  color: var(--acento);
+}
+
+.etiqueta.estado-verificada {
+  color: var(--bien);
+}
+
+.etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* Un estado: su dibujo y sus palabras (src/ui/componentes/marca.ts). Varios seguidos, en ul.marcas. */
+.marca,
+.marcas > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  line-height: 1.4;
+}
+
+.marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1875rem var(--e4);
+}
+
+:is(.marca, .marcas > li) > .i {
+  margin-top: 0.1563rem;
+}
+
+.bien,
+.marca.bien,
+.marcas > .bien {
+  color: var(--bien);
+}
+
+.ojo,
+.marca.ojo,
+.marcas > .ojo {
+  color: var(--ojo);
+}
+
+.mal,
+.marca.mal,
+.marcas > .mal {
+  color: var(--mal);
+}
+
+/* El número de un lugar («n.º 12»): firme, si es el oficial del documento; a trazos, si es un párrafo contado aquí. */
+.num {
+  display: inline-block;
+  padding: 0 0.4375rem;
+  border: 1.5px solid var(--tinta-2);
+  border-radius: var(--r1);
+  color: var(--tinta);
+  font: 700 var(--t-menor) / 1.45 var(--letra);
+  white-space: nowrap;
+}
+
+.num.contado {
+  border: 1.5px dashed var(--control);
+  font-weight: 500;
+}
+
+/* --- Los dos datos de un término, siempre con sus palabras ------------------- */
+
+/* Círculo vacío, nada aún; a medias, empezado; lleno con su signo, hecho (src/ui/svg.ts) */
+.figura {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: var(--control);
+  stroke-width: 1.75;
+}
+
+.figura:is(.media, .llena) {
+  stroke: var(--acento);
+}
+
+.figura .relleno {
+  fill: var(--acento);
+  stroke: none;
+}
+
+.figura .signo {
+  stroke: var(--sobre-acento);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.0625rem var(--e3);
+  color: var(--tinta-2);
+  font-size: var(--t-minimo);
+  line-height: 1.4;
+}
+
+.datos > span {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.3125rem;
+}
+
+.datos .figura {
+  margin-top: 0.125rem;
+}
+
+.datos .si {
+  color: var(--tinta);
+}
+
+/* Cuánto va hecho de un total. Al lado van siempre las cifras. */
+.medidor {
+  display: block;
+  width: 100%;
+  height: 0.3125rem;
+  border-radius: var(--rr);
+  background: var(--riel);
+  overflow: hidden;
+}
+
+.medidor rect {
+  fill: var(--acento);
+}
+
+/* --- Listas y cajas ---------------------------------------------------------- */
+
+/* Una caja blanca para agrupar algo */
+.caja {
+  padding: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+}
+
+/* Una caja con renglones. Las de hoy (términos, resultados, papelera…) tienen el mismo aspecto. */
+.lista,
+.lista-terminos,
+.lista-resultados,
+.lista-papelera,
+.lista-sin-definiciones {
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+:is(.lista, .lista-terminos, .lista-resultados, .lista-papelera, .lista-sin-definiciones) > li + li {
+  border-top: 1px solid var(--linea);
+}
+
+/* Un renglón que lleva a otro sitio (src/ui/componentes/fila-enlace.ts): dibujo, texto con su detalle, cifra y flecha */
+.enlace-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  width: 100%;
+  min-height: var(--toque);
+  padding: 0.375rem var(--e3) 0.375rem var(--e4);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.enlace-fila > :first-child:not(svg),
+.enlace-fila > svg + span {
+  flex: 1;
+  min-width: 0;
+}
+
+.enlace-fila small {
+  display: block;
+  color: var(--tinta-2);
+}
+
+.enlace-fila b {
+  font-variant-numeric: tabular-nums;
+}
+
+.enlace-fila > .nr {
+  color: var(--acento);
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+.enlace-fila > .i:first-child {
+  color: var(--tinta-2);
+}
+
+.enlace-fila > .i:last-child {
+  color: var(--control);
+}
+
+/* Avisos de la página de inicio: hay que mirarlos */
+.lista-avisos .enlace-fila > .i:first-child {
+  color: var(--ojo);
+}
+
+/* El renglón de un término: su nombre y, debajo, cómo va */
+.termino {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem var(--e2);
+  min-height: 3.5rem;
+  padding: 0.5rem var(--e3) 0.5625rem var(--e4);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.termino-nombre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--e2);
+  font: 600 var(--t-lugar) / 1.35 var(--lectura);
+  overflow-wrap: anywhere;
+}
+
+.termino-nombre small {
+  color: var(--tinta-2);
+  font: 400 var(--t-minimo) / 1.35 var(--letra);
+}
+
+.termino > .datos {
+  grid-column: 1;
+}
+
+.termino > .i {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--control);
+}
+
+/* El que se está viendo al lado: solo hay «al lado» en el computador. */
+@media (min-width: 64em) {
+  .termino.elegido {
+    background: var(--acento-suave);
+    box-shadow: inset 4px 0 var(--acento);
+  }
+}
+
+/* Con sitio de sobra (un computador), el nombre y sus datos en columnas, alineados de un término a otro */
+@container (min-width: 42rem) {
+  .lista-ancha .termino {
+    grid-template-columns: minmax(0, 1fr) 10.5rem 11.5rem 1rem;
+    gap: 0 var(--e3);
+  }
+
+  .lista-ancha .termino > .datos {
+    display: contents;
+  }
+
+  .lista-ancha .termino > .datos > span {
+    font-size: var(--t-menor);
+    line-height: 1.35;
+  }
+
+  .lista-ancha .termino > .i {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+
+/* «Mostrar más», al final de una lista larga (src/ui/componentes/por-tramos.ts) */
+.mostrar-mas {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--e2);
+}
+
+/* Un trozo de la pantalla con su título. Vale en la hoja y de borde a borde. */
+.tramo {
+  margin-top: var(--e5);
+  padding-inline: max(0rem, var(--margen-izq) - var(--lado-izq)) max(0rem, var(--margen-der) - var(--lado-der));
+}
+
+.tramo > h2 {
+  margin-bottom: var(--e2);
+  font-size: var(--t-base);
+}
+
+.tramo > .nota-tramo {
+  margin-bottom: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+/* Cosas una debajo de otra, con el mismo aire */
+.pila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e3);
+}
+
+/* Un título dentro de la pantalla en la letra de la app (el de un formulario) */
+.titulo {
+  font: 700 var(--t-titulo) / 1.25 var(--letra);
+  letter-spacing: 0;
+}
+
+/* Las viñetas, solo donde la lista es un texto */
+.vinetas,
+.recuentos,
+.faltan,
+.contenido-candidato,
+.lista-documentos,
+.riesgos ul,
+.resumen-errores ul,
+.resumen-copia ul,
+.informe ul,
+.bloque > ul:not([class]) {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+
+:is(.vinetas, .recuentos, .faltan, .contenido-candidato, .lista-documentos, .riesgos ul, .resumen-errores ul, .resumen-copia ul, .informe ul, .bloque > ul:not([class])) > li::marker {
+  color: var(--control);
+}
+
+/* --- Bloques de una pantalla y textos señalados ------------------------------ */
+
+.bloque {
+  padding: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+}
+
+/* Un sitio que espera algo (el resultado de importar…) no deja hueco mientras está vacío. */
+.bloque > div:empty {
+  margin-top: 0;
+}
+
+/* Algo que conviene saber antes de seguir */
+.nota {
+  padding: var(--e3) var(--e4);
+  border-radius: var(--r2);
+  background: var(--ojo-suave);
+  font-size: var(--t-dato);
+}
+
+/* Una aclaración con su dibujo, sin caja */
+.nota-linea {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.nota-linea > .i {
+  margin-top: 0.1875rem;
+}
+
+/* Lo que pasó al hacer algo largo (importar una copia), o lo que lleva dentro un archivo */
+.informe,
+.resumen-copia {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--hundido);
+  font-size: var(--t-dato);
+}
+
+:where(.bloque, .nota, .informe, .resumen-copia, .caja, .dialogo, .dialogo-texto) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
+:where(.bloque, .caja) > :where(h2 + *, h3 + *) {
+  margin-top: var(--e2);
+}
+
+:where(.bloque, .caja) > :where(* + h3) {
+  margin-top: var(--e5);
+}
+
+/* --- Avisos en la pantalla y estados: mirar, error, cargando, vacío ----------- */
+
+/* Un recado con su dibujo: lo que hay que mirar; con .mal, lo que falló (src/ui/componentes/estados.ts) */
+.recado {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--e1) var(--e3);
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+}
+
+/* A la altura del primer renglón: 20 px de dibujo; el título mide lo mismo y un párrafo, algo más. */
+.recado > .i {
+  margin-top: 0.1rem;
+  color: var(--ojo);
+}
+
+.recado > .i:has(+ :is(h2, h3)) {
+  margin-top: 0;
+}
+
+.recado :is(h2, h3) {
+  font-size: var(--t-dato);
+}
+
+.recado p {
+  color: var(--tinta-2);
+}
+
+.recado > :nth-child(n + 3) {
+  grid-column: 2;
+}
+
+.recado > .boton {
+  justify-self: start;
+}
+
+/* Con algo de aire, si el botón tiene borde */
+.recado > :is(.boton:not(.llano), .fila-botones) {
+  margin-top: var(--e1);
+}
+
+/* Sin borde: su texto, en línea con el de encima (también si baja de renglón) */
+.recado > .boton.llano,
+.recado > .fila-botones > .boton.llano {
+  margin-left: calc(-1 * var(--e2));
+}
+
+.recado .medidor {
+  margin-block: var(--e2);
+}
+
+.recado.bien > .i {
+  color: var(--bien);
+}
+
+.recado.mal {
+  border-color: var(--mal);
+  background: var(--mal-suave);
+}
+
+.recado.mal :is(h2, h3),
+.recado.mal > .i {
+  color: var(--mal);
+}
+
+.recado.mal p {
+  color: var(--tinta);
+}
+
+/* Todavía no hay nada: qué es esto y qué se puede hacer */
+.vacio {
+  display: grid;
+  justify-items: center;
+  gap: var(--e2);
+  padding: var(--e6) var(--e5);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+p.vacio {
+  display: block;
+}
+
+.vacio > .i {
+  width: 2rem;
+  height: 2rem;
+  color: var(--control);
+  stroke-width: 1.5;
+}
+
+.vacio :is(h2, h3) {
+  color: var(--tinta);
+  font: 600 var(--t-titulo) / 1.3 var(--lectura);
+}
+
+.vacio > * {
+  margin-top: 0; /* el aire lo pone la rejilla */
+}
+
+.vacio p {
+  max-width: 26rem;
+  text-wrap: balance;
+}
+
+.vacio .fila-botones {
+  justify-content: center;
+}
+
+.vacio > :is(.boton, .fila-botones) {
+  margin-top: var(--e2);
+}
+
+/* Cargando. Sale solo si tarda: si es un momento, no parpadea. */
+.cargando {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e3);
+  padding: var(--e6) var(--e5);
+  color: var(--tinta-2);
+  animation: aparecer 0.01s 0.3s both;
+}
+
+.cargando > .giro {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 3px solid var(--riel);
+  border-top-color: var(--acento);
+  border-radius: 50%;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* --- Lo que se despliega ------------------------------------------------------ */
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  min-height: var(--toque);
+  color: var(--acento);
+  font-size: var(--t-dato);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* La punta de flecha, si no lleva ya un dibujo: hacia abajo cerrado, hacia arriba abierto */
+summary:not(:has(> svg))::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem var(--e1) 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+details[open] > summary:not(:has(> svg))::after {
+  margin-top: 0.25rem;
+  transform: rotate(-135deg);
+}
+
+details[open] > summary > .gira {
+  transform: rotate(180deg);
+}
+
+/* Lo de dentro, en una caja hundida (si no son campos de un formulario) */
+.plegable-dentro {
+  display: grid;
+  gap: var(--e3);
+  padding: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--hundido);
+  font-size: var(--t-dato);
+}
+
+/* --- La tarjeta de una definición --------------------------------------------- */
+
+/*
+ * La cita manda: grande y en la letra de lectura. Debajo, de dónde es; al pie, lo que se puede hacer. El margen lo lleva
+ * cada cosa de dentro, para que la línea del pie llegue de borde a borde.
+ */
+.tarjeta {
+  --dentro: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+}
+
+.tarjeta > * {
+  padding-inline: var(--dentro);
+}
+
+.tarjeta > * + * {
+  margin-top: var(--e3);
+}
+
+.tarjeta > .referencia + :is(.marcas, .etiquetas) {
+  margin-top: var(--e2);
+}
+
+.tarjeta > :first-child {
+  padding-top: var(--e4);
+}
+
+.tarjeta > :last-child:not(.acciones, footer) {
+  padding-bottom: var(--e4);
+}
+
+.lista-definiciones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e3);
+}
+
+.tarjeta-termino {
+  font: 600 var(--t-lugar) / 1.35 var(--lectura);
+}
+
+.cita {
+  font: 400 var(--t-cita) / 1.5 var(--lectura);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* La comilla de abrir, fuera de la línea del texto */
+.tarjeta > .cita {
+  text-indent: -0.42em;
+}
+
+/* Una cita corta en una lista */
+.cita-breve {
+  font: 400 var(--t-lectura) / 1.5 var(--lectura);
+  overflow-wrap: anywhere;
+}
+
+/* Lo que se saltó: «[…]» */
+.corte {
+  color: var(--tinta-2);
+}
+
+.referencia {
+  font-size: var(--t-dato);
+  line-height: 1.5;
+}
+
+.referencia b {
+  font-weight: 600;
+}
+
+/* La segunda línea de la referencia: la colección, la fecha y la clase */
+.referencia > .mas-datos {
+  display: block;
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  line-height: 1.4;
+}
+
+/* Lo que escribió el dueño: aparte de la cita, y se nota */
+.mi-nota {
+  display: block;
+  padding: var(--e2) var(--e3);
+  border-left: 3px solid var(--riel);
+  background: var(--hundido);
+  font-size: var(--t-dato);
+  white-space: pre-line;
+}
+
+.mi-nota > b {
+  display: block;
+  color: var(--tinta-2);
+  font-size: var(--t-minimo);
+}
+
+.tarjeta > .mi-nota {
+  margin-inline: var(--dentro);
+  padding-inline: var(--e3);
+}
+
+/* El pie: las acciones, sin borde, para que no compitan con la cita */
+.tarjeta > :is(.acciones, footer) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+  padding-inline: calc(var(--dentro) - var(--e3));
+  border-top: 1px solid var(--linea);
+}
+
+.tarjeta > :is(.acciones, footer) > .boton {
+  gap: 0.3125rem;
+  margin: 0;
+  padding-inline: var(--e2);
+  border-color: transparent;
+  background: none;
+  color: var(--acento);
+  font-size: var(--t-menor);
+}
+
+.tarjeta > :is(.acciones, footer) > .boton.peligro {
+  color: var(--mal);
+}
+
+.tarjeta > :is(.acciones, footer) > .solo-icono:last-child {
+  margin-left: auto;
+}
+
+@container (min-width: 40rem) {
+  .tarjeta {
+    --dentro: var(--e5);
+  }
+
+  .tarjeta > :is(.acciones, footer) {
+    justify-content: flex-start;
+    gap: 0 var(--e2);
+    padding-inline: calc(var(--dentro) - var(--e2));
+  }
+}
+
+/* En un teléfono estrecho, las palabras bastan: así caben en un renglón. */
+@container (max-width: 23.4rem) {
+  .tarjeta > :is(.acciones, footer) > .boton > .i {
+    display: none;
+  }
+}
+
+/* La fuente completa: cada dato con su nombre, en renglones */
+.fuente {
+  font-size: var(--t-dato);
+}
+
+.fuente > dt {
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--linea);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.fuente > dd {
+  padding-bottom: 0.4375rem;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 30rem) {
+  .fuente {
+    display: grid;
+    grid-template-columns: minmax(8.25rem, 11rem) minmax(0, 1fr);
+  }
+
+  .fuente > :is(dt, dd) {
+    padding-block: 0.4375rem;
+    border-top: 1px solid var(--linea);
+  }
+
+  .fuente > dt {
+    padding-right: var(--e3);
+  }
+}
+
+.texto-original {
+  white-space: pre-line;
+}
+
+.enlace-externo {
+  overflow-wrap: anywhere;
+}
+
+/* --- Formularios --------------------------------------------------------------- */
+
+.formulario,
+.formulario > * + * {
+  margin-top: var(--e5);
+}
+
+.formulario > .campo + .campo {
+  margin-top: var(--e4);
+}
+
+/* Un apartado del formulario: su título y sus campos */
+.seccion > legend,
+.seccion > summary {
+  color: var(--tinta);
+  font-size: var(--t-lugar);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:where(.seccion, .obra-nueva, .edicion-nueva, .zona-obra, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
+:where(.seccion, .obra-nueva, .edicion-nueva) > .campo + .campo {
+  margin-top: var(--e4);
+}
+
+/* El apartado que se despliega: de lado a lado, con una línea encima */
+details.seccion {
+  border-top: 1px solid var(--linea);
+}
+
+details.seccion > summary {
+  justify-content: space-between;
+  min-height: 3.25rem;
+}
+
+.formulario > details.seccion + details.seccion {
+  margin-top: 0;
+}
+
+details.seccion[open] {
+  padding-bottom: var(--e2);
+}
+
+/* Qué falta o qué está mal, todo junto y arriba */
+.resumen-errores {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--mal);
+  border-radius: var(--r2);
+  background: var(--mal-suave);
+  font-size: var(--t-dato);
+}
+
+.resumen-errores h2 {
+  margin-bottom: var(--e1);
+  color: var(--mal);
+  font-size: var(--t-dato);
+}
+
+/*
+ * La barra de guardar. En el teléfono va encima de la de navegar, como una sola; si hay poca altura no se queda fija
+ * (--fija, en variables.css). La página deja siempre sitio para lo que tapa: scroll-padding, en base.css.
+ */
+.acciones-formulario {
+  position: var(--fija);
+  bottom: var(--pie);
+  z-index: 15;
+  margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+  padding-block: 0.625rem calc(0.625rem + var(--pie-seguro));
+  padding-inline: max(var(--margen-izq), var(--lado-izq)) max(var(--margen-der), var(--lado-der));
+  border-top: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+/* En un teléfono, los botones llenan la barra y nunca pasan a dos renglones: si no caben, se parte su texto. */
+.acciones-formulario > .boton {
+  flex: 1 1 auto;
+  padding-inline: var(--e2);
+}
+
+.acciones-formulario {
+  flex-wrap: nowrap;
+}
+
+/* Con la letra muy grande en un teléfono estrecho sí, porque ni así caben. */
+@container (max-width: 18rem) {
+  .acciones-formulario {
+    flex-wrap: wrap;
+  }
+
+  .acciones-formulario > .boton {
+    flex-basis: 0;
+  }
+}
+
+@container (min-width: 36rem) {
+  .acciones-formulario > .boton {
+    flex: 0 1 auto;
+    padding-inline: var(--e4);
+  }
+
+  .acciones-formulario > .peligro {
+    margin-left: auto;
+  }
+}
+
+/*
+ * En pantallas estrechas, «Cancelar» va al final del formulario y la barra solo lleva los botones de guardar.
+ * «Estrechas» es justo lo contrario de la regla de abajo: así ningún ancho, tampoco uno con decimales (con zoom, p. ej.
+ * 639,9 px), enseña los dos «Cancelar».
+ */
+@media not all and (min-width: 40rem) {
+  .acciones-formulario > .cancelar-en-barra {
+    display: none;
+  }
+}
+
+@media (min-width: 40rem) {
+  .formulario > .cancelar-al-final {
+    display: none;
+  }
+}
+
+/* --- Diálogos ------------------------------------------------------------------- */
+
+/* Se desplaza por dentro: nunca es más alto que la pantalla. */
+.dialogo {
+  width: min(32rem, 100% - 2 * var(--margen));
+  max-width: none;
+  max-height: calc(100vh - 2 * var(--margen));
+  max-height: calc(100dvh - 2 * var(--margen));
+  padding: var(--e5);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra-flotante);
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Un nombre de archivo largo y sin espacios se corta donde haga falta, sin salirse en un teléfono. */
+  overflow-wrap: anywhere;
+}
+
+.dialogo::backdrop {
+  background: var(--velo);
+}
+
+.dialogo > h2 {
+  font-size: var(--t-titulo);
+}
+
+.dialogo > .acciones {
+  margin-top: var(--e5);
+}
+
+/* --- Mensajes breves («Definición guardada») -------------------------------------- */
+
+/* Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. */
+.avisos {
+  position: fixed;
+  right: max(var(--e3), env(safe-area-inset-right));
+  bottom: calc(var(--pie) + var(--pie-seguro) + var(--e3));
+  left: max(var(--e3), env(safe-area-inset-left));
+  z-index: 40;
+  display: grid;
+  gap: var(--e2);
+  max-width: 32rem;
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+/*
+ * En los formularios salen arriba, para no tapar la barra de guardar; salvo si arriba hay un aviso de que no se puede
+ * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso.
+ */
+body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
+  top: calc(var(--alto-aviso) + var(--e3) + env(safe-area-inset-top));
+  bottom: auto;
+}
+
+/* Los de un diálogo van dentro de él: los de la página quedarían detrás del fondo, sin responder. */
+.avisos-dialogo {
+  display: grid;
+  gap: var(--e2);
+}
+
+/* Vacía no ocupa sitio, pero no se oculta: así el lector de pantalla la tiene en cuenta y anuncia lo que llegue. */
+.avisos-dialogo:empty {
+  margin: 0;
+}
+
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e2);
+  padding: 0.1875rem 0.1875rem 0.1875rem var(--e3);
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--acento);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  line-height: 1.4;
+  box-shadow: var(--sombra-flotante);
+  pointer-events: auto;
+}
+
+.aviso > p {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.aviso-exito {
+  border-left-color: var(--bien);
+}
+
+.aviso-error {
+  border-color: var(--mal);
+  background: var(--mal-suave);
+}
+
+.avisos-dialogo > .aviso {
+  box-shadow: none;
+}
+
+/* --- Los avisos que se quedan arriba hasta que se resuelven ------------------------ */
+
+.aviso-fijo {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r3);
+  background: var(--superficie);
+  font-size: var(--t-dato);
+}
+
+:where(.aviso-fijo, .riesgos, .botones-copia) > :where(* + *) {
+  margin-top: var(--e2);
+}
+
+.aviso-prueba {
+  border-color: var(--ojo-suave);
+  background: var(--ojo-suave);
+}
+
+/* Un renglón de texto y su botón al lado, si cabe */
+.aviso-actualizacion,
+.aviso-incidencia,
+.aviso-instalar.plegado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e4);
+}
+
+:is(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > * {
+  margin-top: 0;
+}
+
+:is(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > p {
+  flex: 1 1 14rem;
+}
+
+.aviso-actualizacion {
+  border-color: var(--acento-suave);
+  background: var(--acento-suave);
+}
+
+.aviso-incidencia {
+  border-color: var(--mal);
+  background: var(--mal-suave);
+  font-weight: 600;
+}
+
+/* Con los datos borrados lleva más cosas (texto, botones de copia con su ayuda y «Recargar»): una debajo de otra. */
+.aviso-incidencia.datos-desaparecidos {
+  display: block;
+}
+
+.aviso-incidencia.datos-desaparecidos > * + * {
+  margin-top: var(--e3);
+}
+
+.aviso-incidencia .ayuda {
+  font-weight: 400;
+}
+
+/* Lo que pasó con lo que se intentaba («No se guardó.»…): dentro del aviso y al principio, sin tapar sus botones. */
+.aviso-incidencia > .error-incidencia {
+  flex-basis: 100%;
+  color: var(--mal);
+  font-weight: 700;
+}
+
+/* Vacía no ocupa sitio, pero no se oculta: así se anuncia lo que llegue. */
+.aviso-incidencia.datos-desaparecidos > .avisos-incidencia:empty {
+  margin-top: 0;
+}
+
+.mensaje-exito {
+  color: var(--bien);
+}
+
+/* La app los enfoca para que se lean en voz alta, y se ve: es adonde lleva un error. */
+.aviso-fijo:focus-visible {
+  border-radius: var(--r3);
+}
+
+/* --- Con el ratón encima ------------------------------------------------------------ */
+
+/* Solo con ratón: en una pantalla táctil, el color se quedaría puesto después de tocar. */
+@media (hover: hover) {
+  .boton:not(:disabled):hover {
+    background: var(--hundido);
+  }
+
+  .boton.primario:not(:disabled):hover {
+    border-color: var(--acento-fuerte);
+    background: var(--acento-fuerte);
+  }
+
+  .boton.suave:not(:disabled):hover {
+    border-color: var(--acento);
+    background: var(--acento-suave);
+  }
+
+  .boton.peligro:not(:disabled):hover {
+    background: var(--mal-suave);
+  }
+
+  .boton.llano:not(:disabled):hover,
+  .tarjeta > :is(.acciones, footer) > .boton:not(:disabled):hover {
+    background: var(--acento-suave);
+  }
+
+  .boton.llano.peligro:not(:disabled):hover,
+  .tarjeta > :is(.acciones, footer) > .boton.peligro:not(:disabled):hover {
+    background: var(--mal-suave);
+  }
+
+  :is(.solo-icono, .boton-icono):not(:disabled):hover {
+    background: var(--fondo);
+  }
+
+  .aviso-error > .boton-icono:hover {
+    background: var(--superficie);
+  }
+
+  .enlace-fila:hover,
+  .termino:not(.elegido):hover {
+    background: var(--hundido);
+  }
+
+  .letra:hover,
+  .numeros a:hover,
+  :is(.pastilla, .chip):not([aria-pressed='true'], [aria-current='true']):hover {
+    background: var(--acento-suave);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .boton,
+  .solo-icono,
+  .enlace-fila,
+  .termino,
+  .letra,
+  .pastilla,
+  .chip {
+    transition: background-color 0.12s;
+  }
+
+  .gira,
+  summary::after {
+    transition: transform 0.15s;
+  }
+
+  .cargando > .giro {
+    animation: girar 0.8s linear infinite;
+  }
+}
+
+/* --- Columnas muy estrechas o letra muy grande ---------------------------------------- */
+
+/* Lo que iba al lado pasa debajo, para que ninguna palabra se parta. */
+@container (max-width: 19rem) {
+  .enlace-fila {
+    padding-inline: var(--e2);
+    gap: var(--e2);
+  }
+
+  .enlace-fila > .nr {
+    white-space: normal;
+  }
+
+  .termino {
+    padding-inline: var(--e2);
+  }
+}
+
+/* --- Colores forzados (el contraste alto de Windows) ----------------------------------- */
+
+/* Aquí manda la paleta de la persona; solo hay que cuidar que lo marcado se siga viendo marcado. */
+@media (forced-colors: active) {
+  input:is([type='checkbox'], [type='radio']),
+  select {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+
+  input:is([type='checkbox'], [type='radio'])::before {
+    content: none;
+  }
+
+  .medidor {
+    border: 1px solid CanvasText;
+  }
+
+  .medidor rect {
+    fill: Highlight;
+  }
+
+  .figura {
+    stroke: CanvasText;
+  }
+
+  .figura .relleno {
+    fill: CanvasText;
+  }
+
+  .figura .signo {
+    stroke: Canvas;
+  }
+
+  /* Sin color de fondo, lo elegido lleva un marco por dentro. */
+  .pastilla:is([aria-pressed='true'], [aria-current]:not([aria-current='false'])),
+  .pastilla.grande:has(:checked),
+  .chip[aria-current='true'],
+  .termino.elegido,
+  .nav a[aria-current],
+  .nav-principal a[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  :is(.pastilla, .chip, .termino, .nav a, .nav-principal a):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  mark {
+    background: Mark;
+    color: MarkText;
+  }
+
+  .aviso,
+  .dialogo {
+    border: 2px solid CanvasText;
+  }
+}

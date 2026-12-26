@@ -1,0 +1,136 @@
+/* Glosario: el buscador, los resultados y los términos de la A a la Z. */
+
+.busqueda > label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+/* Cuántos resultados hay. Guarda su sitio para que lo de abajo no salte al escribir. */
+.estado-busqueda {
+  min-height: 1.4em;
+  margin-top: var(--e1);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  line-height: 1.4;
+}
+
+/* Cada letra (o cada clase de resultado), con sus renglones debajo */
+.grupo-letra,
+.grupo-resultados {
+  margin-top: var(--e5);
+}
+
+.grupo-letra > h2 {
+  margin-bottom: var(--e2);
+  font: 600 var(--t-titulo) / 1.25 var(--lectura);
+}
+
+.grupo-resultados > h2 {
+  margin-bottom: var(--e2);
+  font-size: var(--t-base);
+}
+
+/* Un término y cuántas definiciones tiene */
+.lista-terminos > li {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  padding-right: var(--e4);
+}
+
+.lista-terminos > li > a {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6875rem 0 0.6875rem var(--e4);
+  color: var(--tinta);
+  font: 600 var(--t-lugar) / 1.35 var(--lectura);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.cuenta {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  white-space: nowrap;
+}
+
+/* Un resultado: el término y, si es una cita, el trozo que coincide y de dónde es */
+.lista-resultados > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--e2);
+}
+
+.lista-resultados > li > a {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--toque);
+  padding: 0.6875rem var(--e4);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.lista-resultados > li > a:not(:has(*)),
+.resultado-termino {
+  font: 600 var(--t-lugar) / 1.35 var(--lectura);
+  overflow-wrap: anywhere;
+}
+
+.lista-resultados > li > :is(.cuenta, .etiqueta) {
+  margin-right: var(--e4);
+}
+
+.resultado-definicion .resultado-termino,
+.resultado-autor .resultado-termino {
+  display: block;
+}
+
+.resultado-cita {
+  display: -webkit-box;
+  margin-block: var(--e1);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font: 400 var(--t-base) / 1.5 var(--lectura);
+  overflow-wrap: anywhere;
+}
+
+.resultado-referencia {
+  display: block;
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  line-height: 1.4;
+}
+
+@media (hover: hover) {
+  :is(.lista-terminos, .lista-resultados) > li:hover {
+    background: var(--hundido);
+  }
+}
+
+/* La lista de términos al lado de la ficha (computador): el buscador, y las letras como rótulos de lado a lado */
+.lista-lado > .entrada {
+  margin: var(--e3);
+}
+
+.lista-lado h2 {
+  padding: var(--e1) var(--e4);
+  border-block: 1px solid var(--linea);
+  background: var(--hundido);
+  color: var(--tinta-2);
+  font: 600 var(--t-dato) / 1.4 var(--lectura);
+}
+
+.lista-lado li + li {
+  border-top: 1px solid var(--linea);
+}
+
+.lista-lado .termino > .i {
+  display: none;
+}

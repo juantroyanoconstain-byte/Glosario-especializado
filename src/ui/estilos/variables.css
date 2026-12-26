@@ -1,0 +1,230 @@
+/*
+ * Sistema de diseño · colores, letras, tamaños y espacios.
+ *
+ * Es el único archivo con colores escritos a mano: los demás usan siempre estas variables. Lo comprueba
+ * tests/unit/estilos.test.ts, que mide también que cada texto se lea sobre su fondo.
+ *
+ * El color: azul, lo que se toca; verde, hecho; ámbar, falta algo o hay que mirarlo; rojo, un error o algo que borra;
+ * amarillo, la palabra buscada.
+ * La letra: lo que está escrito en las fuentes (las citas) y los términos, en Literata; lo que dice la app, en
+ * Source Sans 3.
+ */
+
+:root {
+  color-scheme: light;
+
+  --letra: 'Source Sans 3', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --lectura: 'Literata', Georgia, 'Noto Serif', serif;
+
+  /*
+   * Tamaños de letra. Ninguno baja de 0,875rem.
+   * Los grandes llevan un tope (en cqi: el ancho de la columna donde están) que solo se nota con la letra muy ampliada
+   * en un teléfono estrecho: así una palabra larga cabe sin partirse, y siguen siendo mayores que el texto normal.
+   */
+  --t-termino: min(2.25rem, max(11.25cqi, 1.25rem)); /* el nombre de un término en su ficha y el título de cada pantalla */
+  --t-cita: min(1.375rem, max(7cqi, 1.0625rem)); /* la cita, que es la protagonista de la ficha */
+  --t-titulo: min(1.375rem, max(8cqi, 1.125rem)); /* un título dentro de la pantalla */
+  --t-lectura: min(1.1875rem, max(6cqi, 1.0625rem)); /* una cita corta: en una lista, en un formulario */
+  --t-lugar: 1.125rem; /* el nombre de un término en una lista */
+  --t-base: 1.0625rem; /* lo normal, y lo que se escribe */
+  --t-dato: 1rem;
+  --t-menor: 0.9375rem;
+  --t-minimo: 0.875rem;
+
+  /*
+   * Espacios: 4 · 8 · 12 · 16 · 24 · 32. Los tres mayores no crecen con la letra más de lo que admite la pantalla: en un
+   * teléfono con la letra al doble, el sitio es para el texto.
+   */
+  --e1: 0.25rem;
+  --e2: 0.5rem;
+  --e3: 0.75rem;
+  --e4: min(1rem, 5vw);
+  --e5: min(1.5rem, 7.5vw);
+  --e6: min(2rem, 10vw);
+
+  /* Esquinas: de una casilla, de un botón, de una tarjeta y de una pastilla */
+  --r1: 0.375rem;
+  --r2: 0.625rem;
+  --r3: 0.875rem;
+  --rr: 99rem;
+
+  /* Lo que se toca mide al menos 44 × 44 px, también con la letra del navegador pequeña. */
+  --toque: clamp(44px, 2.75rem, 14vw);
+
+  /* El margen de la pantalla. A los lados, nunca menos que el hueco de la cámara (teléfono tumbado). */
+  --margen: min(1rem, 5vw);
+  --margen-izq: max(var(--margen), env(safe-area-inset-left));
+  --margen-der: max(var(--margen), env(safe-area-inset-right));
+
+  /* Colores, en claro */
+  --fondo: #f3f2ee; /* la página */
+  --superficie: #fff; /* tarjetas, listas y barras */
+  --hundido: #faf9f6; /* algo dentro de una tarjeta */
+  --linea: #dfdcd4; /* separa; no hace falta verla para entender nada */
+  --riel: #d5d1c7; /* lo que falta de una barra de avance */
+  --control: #7e7a71; /* borde de lo que se toca o se rellena */
+  --tinta: #1d2026;
+  --tinta-2: #55575d; /* lo secundario */
+  --acento: #1f4b84;
+  --acento-fuerte: #173a68; /* el acento con el ratón encima */
+  --acento-suave: #e6edf6;
+  --sobre-acento: #fff;
+  --palabra: #ffe28a;
+  --sobre-palabra: #2b2100;
+  --bien: #1c6440;
+  --ojo: #84480b;
+  --ojo-suave: #fbeedb;
+  --mal: #a3271f;
+  --mal-suave: #fbe9e6;
+  --sombra-alta: 0 -6px 20px rgb(29 32 38 / 0.1); /* de una barra de abajo */
+  --sombra-flotante: 0 8px 28px rgb(29 32 38 / 0.18); /* de lo que flota: un diálogo, un mensaje breve */
+}
+
+/*
+ * El oscuro, dos veces y siempre igual: si lo pide el aparato (salvo que en Ajustes se haya elegido el claro) y si se
+ * elige en Ajustes. CSS no tiene otra manera de decirlo una sola vez que entiendan todos los navegadores.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) {
+    color-scheme: dark;
+    --fondo: #111419;
+    --superficie: #191d24;
+    --hundido: #15191f;
+    --linea: #2d333d;
+    --riel: #3f4753;
+    --control: #848b96;
+    --tinta: #ece9e2;
+    --tinta-2: #b0b2b6;
+    --acento: #9cc1f0;
+    --acento-fuerte: #bcd6f7;
+    --acento-suave: #1f2e43;
+    --sobre-acento: #0c1a2a;
+    --palabra: #6d5510;
+    --sobre-palabra: #fff4d0;
+    --bien: #86d3a8;
+    --ojo: #f0ba7d;
+    --ojo-suave: #362815;
+    --mal: #f5a59b;
+    --mal-suave: #3d1f1c;
+    --sombra-alta: 0 -6px 24px rgb(0 0 0 / 0.5);
+    --sombra-flotante: 0 8px 32px rgb(0 0 0 / 0.6);
+  }
+}
+
+:root[data-tema='oscuro'] {
+  color-scheme: dark;
+  --fondo: #111419;
+  --superficie: #191d24;
+  --hundido: #15191f;
+  --linea: #2d333d;
+  --riel: #3f4753;
+  --control: #848b96;
+  --tinta: #ece9e2;
+  --tinta-2: #b0b2b6;
+  --acento: #9cc1f0;
+  --acento-fuerte: #bcd6f7;
+  --acento-suave: #1f2e43;
+  --sobre-acento: #0c1a2a;
+  --palabra: #6d5510;
+  --sobre-palabra: #fff4d0;
+  --bien: #86d3a8;
+  --ojo: #f0ba7d;
+  --ojo-suave: #362815;
+  --mal: #f5a59b;
+  --mal-suave: #3d1f1c;
+  --sombra-alta: 0 -6px 24px rgb(0 0 0 / 0.5);
+  --sombra-flotante: 0 8px 32px rgb(0 0 0 / 0.6);
+}
+
+/* Lo que oscurece la página detrás de un diálogo. Va aparte: en algunos navegadores ese fondo no hereda de :root. */
+:root,
+::backdrop {
+  --velo: rgb(15 18 24 / 0.5);
+}
+
+/* La letra más grande que se elige en Ajustes. Todo se mide en rem, así que crece todo a la vez. */
+:root[data-letra='grande'] {
+  font-size: 112.5%;
+}
+
+:root[data-letra='muy-grande'] {
+  font-size: 125%;
+}
+
+/*
+ * Lo que ocupan las barras fijas, en un solo sitio: lo usan la propia barra, el hueco del final de la página, los
+ * mensajes breves y el sitio donde se para lo que recibe el foco (para que ninguna barra lo tape).
+ */
+:root {
+  --alto-aviso: 0rem; /* una tira fija arriba del todo, si la hay */
+  --alto-cabecera: 3.5rem; /* la barra de arriba de cada pantalla */
+  --alto-barra: min(3.75rem, 20vw); /* la de navegar: con la letra al doble no crece más de lo que necesita */
+  --pie: 0rem; /* lo que tapa abajo la de navegar */
+  --pie-seguro: env(safe-area-inset-bottom); /* el borde de abajo del teléfono, si no lo cubre ya la de navegar */
+  --pie-fijo: 0rem; /* lo que ocupa, encima de ella, la de guardar */
+  --fija: sticky; /* si la de arriba y la de guardar se quedan a la vista al bajar */
+}
+
+:root:has(.acciones-formulario) {
+  --pie-fijo: 4.5rem;
+}
+
+/* En el teléfono y la tableta, la de navegar está abajo; en el computador, a un lado. */
+@media (max-width: 63.99em) {
+  :root:has(.nav) {
+    --pie: calc(var(--alto-barra) + env(safe-area-inset-bottom));
+    --pie-seguro: 0rem;
+  }
+}
+
+/* Tableta y computador */
+@media (min-width: 40em) {
+  :root {
+    --margen: 1.5rem;
+  }
+}
+
+@media (min-width: 64em) {
+  :root {
+    --t-cita: min(1.4375rem, max(7cqi, 1.0625rem));
+  }
+}
+
+/*
+ * Poca altura (un teléfono tumbado, o la letra al doble): la barra de arriba y la de guardar no se quedan fijas, para no
+ * tapar lo que se lee o se escribe. Las medidas en em de estas condiciones cuentan la letra del navegador, pero no la
+ * que se elige en Ajustes: por eso esa lleva las suyas.
+ */
+@media (max-height: 30em) {
+  :root {
+    --fija: static;
+    --alto-cabecera: 0rem;
+  }
+
+  :root:has(.acciones-formulario) {
+    --pie-fijo: 0rem;
+  }
+}
+
+@media (max-height: 34em) {
+  :root[data-letra='grande'] {
+    --fija: static;
+    --alto-cabecera: 0rem;
+    --pie-fijo: 0rem;
+  }
+}
+
+@media (max-height: 38em) {
+  :root[data-letra='muy-grande'] {
+    --fija: static;
+    --alto-cabecera: 0rem;
+    --pie-fijo: 0rem;
+  }
+}
+
+/* Teléfono tumbado: la de navegar es más baja (el icono y su palabra van en un renglón). */
+@media (max-height: 30em) and (min-width: 35em) and (max-width: 63.99em) {
+  :root {
+    --alto-barra: 2.75rem;
+  }
+}

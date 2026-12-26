@@ -1,0 +1,19 @@
+/* Ajustes: el aspecto, la protección de los datos y lo que ocupa la app. */
+
+.vista-ajustes > .bloque {
+  margin-top: var(--e4);
+}
+
+:where(.zona-proteccion, .vista-ajustes > .bloque > div:not([class])) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
+.vista-ajustes .estado-proteccion,
+.vista-ajustes .espacio-usado {
+  font-size: var(--t-dato);
+}
+
+/* Se enfoca para que se lea en voz alta lo que contestó el navegador; no se toca. */
+.estado-proteccion:focus {
+  outline: none;
+}
