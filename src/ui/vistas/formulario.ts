@@ -35,10 +35,10 @@ import {
   aplicarFormulario,
   FaltanParaDocumentada,
   resolverObra,
-  terminoPorNombre,
   yaGuardado,
 } from '../formulario/guardar'
 import { parteObra } from '../formulario/obra'
+import { parteTermino } from '../formulario/termino'
 import { h, vaciarYPoner } from '../h'
 import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
@@ -91,34 +91,10 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const cambio = () => borrador.cambio()
 
   const f = crearFormulario(repo, s, cambio)
-  const { campos, registrar, texto, datalists, idListaTerminos } = f
+  const { campos, registrar, texto, datalists } = f
   const edicion = parteEdicion(f)
 
-  // --- Término -------------------------------------------------------------
-  const pistaTermino = h('p', { class: 'ayuda', 'aria-live': 'polite' })
-  const pintarPistaTermino = () => {
-    const t = terminoPorNombre(repo.estado, s.termino)
-    if (!limpiar(s.termino)) pistaTermino.textContent = ''
-    else if (t) {
-      const n = indice(repo).documentadasPor.get(t.id)?.length ?? 0
-      pistaTermino.textContent = `Término registrado: «${t.nombre}» (${n} ${n === 1 ? 'definición documentada' : 'definiciones documentadas'}).`
-    } else pistaTermino.textContent = `Se creará el término nuevo «${limpiar(s.termino)}».`
-  }
-  const campoTermino = campoTexto({
-    etiqueta: 'Término',
-    valor: s.termino,
-    obligatorio: true,
-    lista: idListaTerminos,
-    ayuda: 'Por ejemplo: testigo. Si ya existe, se usa el registrado.',
-    nombre: 'termino',
-    alCambiar: (v) => {
-      s.termino = v
-      pintarPistaTermino()
-      cambio()
-    },
-  })
-  campoTermino.envoltorio.appendChild(pistaTermino)
-  pintarPistaTermino()
+  const termino = parteTermino(f)
 
   const obra = parteObra(f, edicion.pintar)
 
@@ -236,13 +212,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     { class: 'formulario', novalidate: true },
     datalists,
     resumenErrores,
-    h(
-      'fieldset',
-      { class: 'seccion' },
-      h('legend', null, 'Término'),
-      registrar('termino', campoTermino),
-      texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «testigo en un juicio».' }),
-    ),
+    termino.seccion(),
     obra.seccion(),
     h(
       'fieldset',
