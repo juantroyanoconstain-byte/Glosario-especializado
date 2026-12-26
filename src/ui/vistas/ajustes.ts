@@ -4,7 +4,6 @@ import { leerCopia, type Copia } from '../../datos/copias'
 import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados'
 import { enPapelera as enPapeleraDe, recuentos, vivos } from '../../datos/estado'
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
-import { consultarProteccion, pedirPersistencia, suscribirProteccion, tamanoLegible, type EstadoProteccion } from '../../datos/proteccion'
 import { hayCambiosSinCopiar } from '../../datos/recordatorio'
 import { AJUSTE, type InformeImportacion, type InformeRestauracion, type Repositorio, type UltimaImportacion } from '../../datos/repositorio'
 import { crearReloj } from '../../datos/reloj'
@@ -16,6 +15,7 @@ import { botonesCopia } from '../componentes/exportar'
 import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
+import { seccionProteccion } from '../secciones/proteccion'
 import { fechaHora, plural } from '../texto'
 import {
   enumerar,
@@ -221,20 +221,6 @@ function textoResumen(r: ResumenInstantanea): string {
   return `${partes.join(', ')} y ${plural(r.papelera, 'elemento', 'elementos')} en la papelera.`
 }
 
-function textoProteccion(e: EstadoProteccion): string {
-  if (e.persistente === true)
-    return 'El navegador ha aceptado conservar los datos de esta app: no debería borrarlos por su cuenta aunque le falte espacio. Aun así, se pierden si borras los datos del navegador o quitas la app, así que sigue haciendo copias.'
-  if (e.persistente === false)
-    return 'El navegador no se ha comprometido a conservar los datos: si le falta espacio, podría borrarlos. Haz copias a menudo.'
-  return 'Este navegador no informa de si conservará los datos. Haz copias a menudo.'
-}
-
-function textoEspacio(e: EstadoProteccion): string {
-  if (e.uso === null) return 'El navegador no informa del espacio que usa la app.'
-  const cuota = e.cuota ? ` El navegador calcula que podría usar hasta unos ${tamanoLegible(e.cuota)}, pero no lo garantiza.` : ''
-  return `Espacio usado por la app y tus datos: unos ${tamanoLegible(e.uso)}.${cuota}`
-}
-
 const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Obra' }
 const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'obras' }
 
@@ -368,36 +354,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
   // --- Hacer una copia ---
   const copia = botonesCopia(repo)
 
-  // --- Protección de los datos (persist y estimate) ---
-  const zonaProteccion = h('div', { class: 'zona-proteccion' })
-  let turnoProteccion = 0
-  let firmaProteccion = ''
-  const pedirProteccion = async () => {
-    const r = await pedirPersistencia()
-    if (r === true) avisar('El navegador ha aceptado conservar los datos.', 'exito')
-    else if (r === false)
-      avisar('El navegador no lo ha aceptado por ahora. Puede depender de si la app está instalada o de cuánto la usas. Sigue haciendo copias.', 'info')
-    else avisar('El navegador no ha contestado. Sigue haciendo copias.', 'info')
-  }
-  const pintarProteccion = async () => {
-    const turno = ++turnoProteccion
-    const e = await consultarProteccion()
-    if (!activa || turno !== turnoProteccion) return
-    const firma = JSON.stringify([e.sePuedePedir, e.persistente, e.uso === null ? null : tamanoLegible(e.uso), e.cuota === null ? null : tamanoLegible(e.cuota)])
-    if (firma === firmaProteccion) return
-    firmaProteccion = firma
-    pintarSinPerderFoco(zonaProteccion, () =>
-      vaciarYPoner(
-        zonaProteccion,
-        h('p', { class: 'estado-proteccion', tabindex: '-1', 'data-foco': '' }, textoProteccion(e)),
-        h('p', { class: 'espacio-usado' }, textoEspacio(e)),
-        e.sePuedePedir && e.persistente !== true
-          ? h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'boton', onclick: () => void pedirProteccion() }, 'Pedir al navegador que los conserve'))
-          : null,
-      ),
-    )
-  }
-  const dejarProteccion = suscribirProteccion(() => void pintarProteccion())
+  const proteccion = seccionProteccion()
 
   // --- Instantáneas: «Deshacer la última importación» y «Restaurar instantánea» ---
   const zonaDeshacer = h('div', { class: 'zona-deshacer' })
@@ -800,7 +757,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     pintarDuplicados()
     copia.refrescar()
     void pintarInstantaneas()
-    void pintarProteccion()
+    proteccion.refrescar?.()
   }
   pintarDatos()
 
@@ -822,7 +779,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       if (importacion.pantalla === mostrarResultado) importacion.pantalla = null
       indicador.destruir()
       dejarPwa()
-      dejarProteccion()
+      proteccion.destruir?.()
     },
     el: h(
       'section',
@@ -851,17 +808,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         h('div', { class: 'acciones' }, entradaArchivo, h('label', { for: idArchivo, class: 'boton' }, 'Elegir archivo de copia…')),
         zonaImportacion,
       ),
-      h(
-        'section',
-        { class: 'bloque proteccion' },
-        h('h2', null, 'Protección de tus datos'),
-        zonaProteccion,
-        h(
-          'p',
-          { class: 'ayuda' },
-          'Pase lo que pase, la única protección segura es tener copias recientes fuera de este dispositivo.',
-        ),
-      ),
+      proteccion.el,
       h(
         'section',
         { class: 'bloque' },
