@@ -1,10 +1,8 @@
-import { hoyISO } from '../../dominio/fechas'
 import { clave, limpiar } from '../../dominio/normalizar'
 import {
   NOMBRE_CLASE,
   type ClaseDefinicion,
   type Definicion,
-  type EstadoVerificacion,
   type Id,
 } from '../../dominio/tipos'
 import type { Problema } from '../../dominio/validacion'
@@ -18,7 +16,7 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
+import { campoFecha, casilla, grupoRadios } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
 import { crearFormulario } from '../formulario/comun'
 import { parteEdicion } from '../formulario/edicion'
@@ -39,6 +37,7 @@ import {
 } from '../formulario/guardar'
 import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
+import { seccionVerificacion } from '../formulario/verificacion'
 import { h, vaciarYPoner } from '../h'
 import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
@@ -98,76 +97,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
 
   const obra = parteObra(f, edicion.pintar)
 
-  // --- Verificación ------------------------------------------------------------
-  const zonaVerificacion = h('div', { class: 'zona-verificacion' })
-  const pintarVerificacion = () => {
-    vaciarYPoner(
-      zonaVerificacion,
-      registrar(
-        'estado',
-        grupoRadios<EstadoVerificacion>({
-          leyenda: 'Estado de verificación',
-          nombre: 'estado',
-          opciones: [
-            { valor: 'sin-verificar', etiqueta: 'Sin verificar', ayuda: 'Aún no la comparé con la fuente.' },
-            { valor: 'por-cotejar', etiqueta: 'Por cotejar', ayuda: 'Pendiente de comparar con el original o con la edición.' },
-            { valor: 'verificada', etiqueta: 'Verificada', ayuda: 'La comparé palabra por palabra con la fuente.' },
-          ],
-          valor: s.estado,
-          alCambiar: (v) => {
-            s.estado = v
-            if (v === 'verificada' && !s.fechaVerificacion) s.fechaVerificacion = hoyISO()
-            cambio()
-            pintarVerificacion()
-          },
-        }),
-      ),
-      s.estado === 'verificada'
-        ? [
-            registrar(
-              'fechaVerificacion',
-              campoTexto({
-                etiqueta: 'Fecha del cotejo',
-                tipo: 'date',
-                valor: s.fechaVerificacion,
-                nombre: 'fechaVerificacion',
-                alCambiar: (v) => {
-                  s.fechaVerificacion = v
-                  cambio()
-                },
-              }),
-            ),
-            registrar(
-              'cotejadaCon',
-              campoTexto({
-                etiqueta: 'Cotejada con',
-                valor: s.cotejadaCon,
-                ayuda: 'Con qué la comparaste: la edición impresa, el PDF, la página web…',
-                nombre: 'cotejadaCon',
-                alCambiar: (v) => {
-                  s.cotejadaCon = v
-                  cambio()
-                },
-              }),
-            ),
-          ]
-        : '',
-      registrar(
-        'notaVerificacion',
-        campoTexto({
-          etiqueta: 'Nota de verificación (opcional)',
-          valor: s.notaVerificacion,
-          multilinea: true,
-          filas: 2,
-          alCambiar: (v) => {
-            s.notaVerificacion = v
-            cambio()
-          },
-        }),
-      ),
-    )
-  }
-  pintarVerificacion()
+  const verificacion = seccionVerificacion(f)
 
   const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
   /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
@@ -258,7 +188,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
         ayuda: 'Libro, página o web de donde copiaste la cita, si no la tomaste del original.',
       }),
     ),
-    h('details', { class: 'seccion plegable', 'data-seccion': 'verificacion' }, h('summary', null, 'Verificación'), zonaVerificacion),
+    verificacion,
     h(
       'details',
       { class: 'seccion plegable', 'data-seccion': 'mas' },
