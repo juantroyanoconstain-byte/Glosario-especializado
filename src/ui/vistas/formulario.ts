@@ -1,7 +1,11 @@
+/**
+ * Pantalla de «Añadir definición» y «Editar definición»: recupera lo que quedara a medio escribir, monta las partes del
+ * formulario y lo guarda. Cada parte está en su archivo, en src/ui/formulario/ (lo que comparten, en comun.ts).
+ */
 import { clave } from '../../dominio/normalizar'
 import type { Definicion, Id } from '../../dominio/tipos'
 import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
-import { AJUSTE } from '../../datos/repositorio'
+import { AJUSTE, type Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
 import {
   avisoRecuperado,
@@ -25,12 +29,7 @@ import {
   type Anotado,
   type EstadoFormulario,
 } from '../formulario/estado'
-import {
-  aplicarFormulario,
-  FaltanParaDocumentada,
-  resolverObra,
-  yaGuardado,
-} from '../formulario/guardar'
+import { aplicarFormulario, FaltanParaDocumentada, resolverObra, yaGuardado } from '../formulario/guardar'
 import { seccionMasDatos } from '../formulario/mas-datos'
 import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
@@ -42,28 +41,36 @@ import type { Contexto, Vista } from './tipos'
 export { conLoGuardado, formularioDe, formularioRecuperado, formularioVacio, recuperarFormulario, type EstadoFormulario } from '../formulario/estado'
 export { aplicarFormulario, FaltanParaDocumentada, resolverObra, yaGuardado } from '../formulario/guardar'
 
-// ---------------------------------------------------------------------------
-// Pantalla
-// ---------------------------------------------------------------------------
+/** Lo que se ve si la definición que se quería editar no está (o está en la papelera). */
+function definicionNoEncontrada(repo: Repositorio, idDefinicion: Id): Vista {
+  // Si quedó algo escrito aquí sin guardar, qué pasa con ello (ver notaDeLoAnotado).
+  const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
+  const nota = notaDeLoAnotado(repo.estado, 'definiciones', idDefinicion, idDefinicion, hayImportacion)
+  return {
+    titulo: 'Definición no encontrada',
+    el: h(
+      'section',
+      null,
+      h('h1', { tabindex: '-1' }, 'Definición no encontrada'),
+      h('p', null, 'Puede que se haya borrado o que esté en la papelera.'),
+      nota ? h('p', null, nota) : '',
+      h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
+    ),
+  }
+}
+
+/** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
+function dondeEsta(repo: Repositorio, def: Definicion): { ruta: Ruta; documentada: boolean } {
+  const termino = repo.estado.terminos.get(def.terminoId)
+  const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
+  return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
+}
 
 export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoInicial?: Id): Vista {
   const { repo } = ctx
   const existente = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
   if (idDefinicion && (!existente || existente.borradoEn !== null)) {
-    // Si quedó algo escrito aquí sin guardar, qué pasa con ello (ver notaDeLoAnotado).
-    const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
-    const nota = notaDeLoAnotado(repo.estado, 'definiciones', idDefinicion, idDefinicion, hayImportacion)
-    return {
-      titulo: 'Definición no encontrada',
-      el: h(
-        'section',
-        null,
-        h('h1', { tabindex: '-1' }, 'Definición no encontrada'),
-        h('p', null, 'Puede que se haya borrado o que esté en la papelera.'),
-        nota ? h('p', null, nota) : '',
-        h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
-      ),
-    }
+    return definicionNoEncontrada(repo, idDefinicion)
   }
 
   const claveBorrador = idDefinicion ?? 'nueva'
@@ -87,21 +94,14 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const cambio = () => borrador.cambio()
 
   const f = crearFormulario(repo, s, cambio)
-  const edicion = parteEdicion(f)
-
+  // El término, la obra y la verificación se crean antes que las demás secciones, aunque luego cada una va en su sitio:
+  // de ese orden salen los identificadores de los campos (ver idUnico, en h.ts).
   const termino = parteTermino(f)
-
+  const edicion = parteEdicion(f)
   const obra = parteObra(f, edicion.pintar)
-
   const verificacion = seccionVerificacion(f)
-
   const errores = parteErrores(f)
-  /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
-  const dondeEsta = (def: Definicion): { ruta: Ruta; documentada: boolean } => {
-    const termino = repo.estado.terminos.get(def.terminoId)
-    const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
-    return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
-  }
+
   // Lo recuperado en «Añadir definición» que ya se había guardado antes (y no está igual): se cambia esa misma.
   const guardadaAntes = !existente && recuperado ? repo.estado.definiciones.get(recuperado.s.ids.definicion) : undefined
   const aviso = recuperado
@@ -123,7 +123,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
           'div',
           { class: 'nota' },
           h('p', null, 'Lo que estabas escribiendo la última vez ya se había guardado: no hace falta volver a guardarlo.'),
-          h('p', null, h('a', { href: enlace(dondeEsta(yaEstaba).ruta) }, 'Ver la definición')),
+          h('p', null, h('a', { href: enlace(dondeEsta(repo, yaEstaba).ruta) }, 'Ver la definición')),
         )
       : ''
 
@@ -162,7 +162,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
         aplicarFormulario(e, reloj, base && idDefinicion ? conLoGuardado(e, idDefinicion, base, s) : s, idDefinicion, modo),
       )
       borrador.borrar()
-      const { ruta, documentada } = dondeEsta(def)
+      const { ruta, documentada } = dondeEsta(repo, def)
       if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
       else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
       ir(ruta)
