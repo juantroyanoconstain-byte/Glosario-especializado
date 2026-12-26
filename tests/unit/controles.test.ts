@@ -165,6 +165,7 @@ describe('Controles · direcciones: se encuentran escritas de cualquier forma', 
     ['en base64', `const d = 'data:text/plain;base64,${enBase64(`Ver ${DIRECCION} y nada más`)}'`],
     ['en base64 con «_» en vez de «/»', `const d = '${EN_BASE64_CON_BARRA.replaceAll('/', '_')}'`],
     ['en base64 pegado a otra cosa', `const d = 'sha512-${enBase64(DIRECCION)}'`],
+    ['en base64 cortado en dos líneas', `const d = \`${enBase64(DIRECCION).slice(0, 28)}\n${enBase64(DIRECCION).slice(28)}\``],
     ['en base64 dentro de base64', `const d = '${enBase64(`capa ${enBase64(`Ver ${DIRECCION}`)} fin`)}'`],
     ['en base64 con \\/', `{"d":"${EN_BASE64_CON_BARRA.replaceAll('/', '\\/')}"}`],
     ['en base64, con las letras de dos en dos bytes', `const d = '${Buffer.from(DIRECCION, 'utf16le').toString('base64')}'`],
@@ -252,12 +253,12 @@ describe('Controles · direcciones: dónde pueden estar', () => {
     })
   })
 
-  it('en el nombre de un archivo o de una carpeta, como las deja un programa que copia webs', () => {
-    const raiz = proyecto({ [`docs/${SEDE}/inventada/nota.md`]: 'Nada.\n' }, { [`${CEE}/biblia.svg`]: '<svg></svg>' })
-    expect(avisosPorArchivo(raiz)).toEqual({
-      [`docs/${SEDE}/inventada/nota.md`]: ['direcciones'],
-      [`dist/${CEE}/biblia.svg`]: ['direcciones'],
-    })
+  it('ni en el nombre de un archivo o de una carpeta, como lo deja un programa que guarda páginas', () => {
+    const nombres = [`${SEDE}/inventada/nota.md`, `${SEDE}_inventada_nota.md`, `${SEDE.replaceAll('.', '_')}.md`, `${CEE}.md`]
+    const raiz = proyecto(Object.fromEntries(nombres.map((n) => [`docs/${n}`, 'Nada.\n'])), { [`${CEE}/biblia.svg`]: '<svg></svg>' })
+    expect(avisosPorArchivo(raiz)).toEqual(
+      Object.fromEntries([...nombres.map((n) => `docs/${n}`), `dist/${CEE}/biblia.svg`].map((r) => [r, ['direcciones']])),
+    )
   })
 
   it('las de la Conferencia Episcopal: en la tabla de libros, en la app construida y en docs/ con formato de código', () => {

@@ -224,6 +224,12 @@ const SERVIDORES = [
   ],
 ]
 
+/** Una de las dos webs en el nombre de un archivo o de una carpeta, como la deja un programa que guarda páginas. */
+export const WEB_EN_UN_NOMBRE = new RegExp(
+  String.raw`(?:vatican${L}*[._-]va|conferenciaepiscopal[._-]es)(?![\p{L}\p{N}])`,
+  'iu',
+)
+
 /** Carpetas de la web de la Santa Sede donde están sus documentos. */
 const CARPETAS = 'content|archive|holy_father|roman_curia|news_services|liturgical_year|jubilee_2000|libreria_editrice'
 
@@ -245,8 +251,8 @@ const RUTA_SUELTA = new RegExp(
   'giu',
 )
 
-/** Un tramo largo en base64 (dentro van, por ejemplo, las imágenes y los mapas de código incrustados). */
-const BASE64 = /[A-Za-z0-9+/_-]{24,}={0,2}/g
+/** Un tramo largo en base64, en una línea o en varias (así van las imágenes y los mapas de código incrustados). */
+const BASE64 = /[A-Za-z0-9+/_-]{24,}(?:\r?\n[ \t]*[A-Za-z0-9+/_-]{4,})*={0,2}/g
 
 /**
  * Lo que esconden los tramos en base64 de un texto. No sabe dónde empieza cada uno, así que prueba los cuatro comienzos.

@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { claseDe, problemasDelArchivo } from './archivos.mjs'
-import { buscar, buscarDirecciones, vistas } from './direcciones.mjs'
+import { buscar, buscarDirecciones, vistas, WEB_EN_UN_NOMBRE } from './direcciones.mjs'
 import { comoSeVe } from './markdown.mjs'
 
 /** @typedef {'direcciones' | 'archivos' | 'build'} Control */
@@ -150,8 +150,8 @@ function revisar({ ruta, bytes, problema, nota }, enBuild) {
     avisos.push({ control, archivo, ...donde, regla: nota ? `${regla} (${nota})` : regla })
   }
 
-  if (buscarDirecciones(vistas(archivo)).some((d) => d.conRuta)) {
-    avisar('direcciones', 'el nombre del archivo o de su carpeta es una dirección de una de las dos webs')
+  if (WEB_EN_UN_NOMBRE.test(ruta)) {
+    avisar('direcciones', 'el nombre del archivo o de su carpeta lleva el de una de las dos webs')
   }
   if (problema !== undefined) avisar('archivos', problema)
   if (bytes === undefined) return avisos
@@ -189,6 +189,6 @@ function revisar({ ruta, bytes, problema, nota }, enBuild) {
     if (lugar === 'codigo') return undefined
     return lugar === 'fuera'
       ? `${de} sin formato de código, y GitHub la haría pulsable: ponla entre comillas invertidas, en una sola línea`
-      : `${de} que GitHub podría hacer pulsable: más arriba hay HTML, una comilla invertida suelta o un bloque sin cerrar`
+      : `${de} que GitHub podría hacer pulsable: antes hay HTML, un «$», una comilla invertida suelta o un bloque sin cerrar`
   }
 }
