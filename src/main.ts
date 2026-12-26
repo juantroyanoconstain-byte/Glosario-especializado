@@ -1,4 +1,5 @@
 import './ui/estilos.css'
+import { limpiarRestosFase0 } from './datos/limpieza-fase0'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'
 import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'
@@ -37,6 +38,11 @@ function pedirProteccionTrasGuardar(repo: Repositorio): void {
 function alTerminarDeCargar(fn: () => void): void {
   if (document.readyState === 'complete') fn()
   else window.addEventListener('load', fn, { once: true })
+}
+
+/** Con la pantalla ya pintada: después del siguiente dibujo del navegador (con la página oculta, cuando se vea). */
+function despuesDePintar(fn: () => void): void {
+  window.requestAnimationFrame(() => window.setTimeout(fn, 0))
 }
 
 /** Una pantalla sencilla (sin la app) con un título, unos párrafos y «Recargar». */
@@ -84,6 +90,9 @@ async function iniciar(): Promise<void> {
     const { explicacion, detalle } = textoErrorApertura(err)
     pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, detalle) : null)
   }
+  // Lo que dejara en este aparato la página de prueba de la fase 0: se borra en silencio y sin que nadie lo espere.
+  // También si el glosario no se pudo abrir: si es por falta de espacio, quizá lo ocupe justo eso.
+  despuesDePintar(() => void limpiarRestosFase0())
 }
 
 void iniciar()
