@@ -1,6 +1,5 @@
-import { clave, limpiar } from '../../dominio/normalizar'
+import { clave } from '../../dominio/normalizar'
 import type { Definicion, Id } from '../../dominio/tipos'
-import type { Problema } from '../../dominio/validacion'
 import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
 import { AJUSTE } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
@@ -16,6 +15,7 @@ import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
 import { seccionConsulta } from '../formulario/consulta'
 import { parteEdicion } from '../formulario/edicion'
+import { parteErrores } from '../formulario/errores'
 import {
   conLoGuardado,
   formularioDe,
@@ -35,7 +35,7 @@ import { seccionMasDatos } from '../formulario/mas-datos'
 import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
 import { seccionVerificacion } from '../formulario/verificacion'
-import { h, vaciarYPoner } from '../h'
+import { h } from '../h'
 import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
 
@@ -87,7 +87,6 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const cambio = () => borrador.cambio()
 
   const f = crearFormulario(repo, s, cambio)
-  const { campos, datalists } = f
   const edicion = parteEdicion(f)
 
   const termino = parteTermino(f)
@@ -96,7 +95,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
 
   const verificacion = seccionVerificacion(f)
 
-  const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  const errores = parteErrores(f)
   /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
   const dondeEsta = (def: Definicion): { ruta: Ruta; documentada: boolean } => {
     const termino = repo.estado.terminos.get(def.terminoId)
@@ -137,8 +136,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const form = h(
     'form',
     { class: 'formulario', novalidate: true },
-    datalists,
-    resumenErrores,
+    f.datalists,
+    errores.resumen,
     termino.seccion(),
     obra.seccion(),
     seccionCita(f),
@@ -149,51 +148,6 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     botonCancelarFinal,
   )
   obra.pintar()
-
-  const limpiarErrores = () => {
-    for (const c of campos.values()) c.mostrarError(null)
-    resumenErrores.hidden = true
-    resumenErrores.replaceChildren()
-  }
-
-  const ENFOQUE: Record<string, string> = {
-    autor: 'autor',
-    tipoDocumento: 'tipoDocumento',
-    fecha: 'fechaPropia',
-    consulta: 'url',
-    titulo: 'obra',
-  }
-
-  // `soloFaltan`: lo único que impide guardarla es lo que falta para que esté documentada (como borrador sí se guardaría).
-  const mostrarErrores = (problemas: Problema[], soloFaltan: boolean) => {
-    limpiarErrores()
-    const r = resolverObra(repo.estado, s)
-    for (const p of problemas) {
-      let destino = p.campo as string
-      if (r.tipo === 'nueva' && p.campo === 'fecha') destino = 'fechaObra'
-      if (r.tipo === 'existente' && (p.campo === 'autor' || p.campo === 'tipoDocumento')) destino = 'obra'
-      // A la edición nueva le falta la editorial o el año: el error va junto al primero de los dos que esté vacío.
-      if (p.campo === 'edicion' && s.edicion === 'nueva') {
-        if (!limpiar(s.edicionNueva.editorial)) destino = 'edicion-editorial'
-        else if (!limpiar(s.edicionNueva.anio)) destino = 'edicion-anio'
-      }
-      const c = campos.get(destino) ?? campos.get(ENFOQUE[p.campo] ?? '') ?? campos.get('obra')
-      c?.mostrarError(p.mensaje)
-      c?.envoltorio.closest('details')?.setAttribute('open', '')
-    }
-    resumenErrores.hidden = false
-    vaciarYPoner(
-      resumenErrores,
-      h('h2', null, soloFaltan ? 'No se guardó: faltan datos para que esté documentada' : 'No se guardó: revisa estos datos'),
-      h(
-        'ul',
-        null,
-        problemas.map((p) => h('li', null, p.mensaje)),
-      ),
-      soloFaltan ? h('p', null, 'Si aún no los tienes, usa «Guardar como borrador»: quedará en Borradores, sin salir en la ficha.') : '',
-    )
-    resumenErrores.focus()
-  }
 
   let guardando = false
   const enviar = async (modo: 'documentada' | 'borrador') => {
@@ -213,7 +167,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
       ir(ruta)
     } catch (err) {
-      if (err instanceof ErrorValidacion) mostrarErrores(err.problemas, err instanceof FaltanParaDocumentada)
+      if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
       else avisar(`No se pudo guardar: ${err instanceof Error ? err.message : String(err)}`, 'error')
     } finally {
