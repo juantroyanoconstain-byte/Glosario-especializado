@@ -1,10 +1,5 @@
 import { clave, limpiar } from '../../dominio/normalizar'
-import {
-  NOMBRE_CLASE,
-  type ClaseDefinicion,
-  type Definicion,
-  type Id,
-} from '../../dominio/tipos'
+import type { Definicion, Id } from '../../dominio/tipos'
 import type { Problema } from '../../dominio/validacion'
 import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
 import { AJUSTE } from '../../datos/repositorio'
@@ -16,8 +11,9 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { campoFecha, casilla, grupoRadios } from '../componentes/campos'
+import { campoFecha, casilla } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
+import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
 import { parteEdicion } from '../formulario/edicion'
 import {
@@ -144,34 +140,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     resumenErrores,
     termino.seccion(),
     obra.seccion(),
-    h(
-      'fieldset',
-      { class: 'seccion' },
-      h('legend', null, 'Cita'),
-      texto('cita', 'Cita literal', {
-        multilinea: true,
-        filas: 5,
-        obligatorio: true,
-        ayuda: 'Copiada palabra por palabra, sin comillas. Marca los cortes con […] y los añadidos entre corchetes.',
-      }),
-      texto('localizacion', 'Localización exacta', {
-        obligatorio: true,
-        ayuda: 'Número, capítulo y versículos, cuestión y artículo, canon… p. ej. «n. 144» o «II-II, q. 104, a. 2».',
-      }),
-      texto('pagina', 'Página', { ayuda: 'En la edición usada. Si no hay páginas fijas: capítulo, sección o posición; en audio o video, el minuto.' }),
-      registrar(
-        'clase',
-        grupoRadios<ClaseDefinicion>({
-          leyenda: 'Clase',
-          opciones: (['formal', 'ensenanza', 'sin'] as const).map((c) => ({ valor: c, etiqueta: NOMBRE_CLASE[c] })),
-          valor: s.clase,
-          alCambiar: (v) => {
-            s.clase = v
-            cambio()
-          },
-        }),
-      ),
-    ),
+    seccionCita(f),
     h(
       'details',
       { class: 'seccion plegable', 'data-seccion': 'consulta' },
