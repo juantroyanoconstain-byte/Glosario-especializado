@@ -103,7 +103,7 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
 }
 
-/** El término de las cuatro fuentes ficticias y su enlace (`#/termino/palabra-ficticia`). */
+/** El término de las cuatro fuentes ficticias y el enlace («slug») de su ficha. */
 export const TERMINO_FUENTES = 'palabra ficticia'
 export const SLUG_FUENTES = 'palabra-ficticia'
 

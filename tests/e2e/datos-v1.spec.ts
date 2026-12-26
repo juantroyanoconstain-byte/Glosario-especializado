@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { copiaV1, formulariosV1, huellasV1, ponerLoDeLaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia, guardar } from './ayudas'
+import { campo, descargarCopia, guardar, irA } from './ayudas'
 
 /**
  * Un navegador en el que estuvo la versión 1.0.0 (sus datos congelados: tests/datos/v1, con su LEEME.md), abierto con
@@ -31,6 +31,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
       'término traído del teléfono ficticio',
       'vocablo imaginario',
     ]
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a')).toHaveText(terminos)
     await page.reload()
     await expect(page.locator('.lista-terminos a')).toHaveText(terminos)
@@ -44,9 +45,9 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
   }) => {
     const { terminos, definiciones } = huellasV1().vi
     const [primera = '', segunda = ''] = definiciones
-    const ficha = `#/termino/${terminos[0]}`
+    const [termino = ''] = terminos
     const tarjeta = (id: string) => page.locator(`.tarjeta[data-definicion="${id}"]`)
-    await page.goto(ficha)
+    await irA(page, { termino })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra de ejemplo inventada')
     await expect(page.locator('.tarjeta')).toHaveCount(4)
     for (const id of definiciones) await expect(tarjeta(id)).toContainText('texto de relleno sin contenido real')
@@ -65,7 +66,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(page.locator('.tarjeta')).toHaveCount(3)
     await expect(tarjeta(primera)).toContainText('cambiada por mí')
     await expect(tarjeta(segunda)).toHaveCount(0)
-    await page.goto('#/papelera')
+    await irA(page, 'papelera')
     await expect(page.locator('.lista-papelera li', { hasText: 'Cita inventada de ejemplo dos' })).toHaveCount(1)
   })
 
@@ -74,7 +75,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     const aviso = page.getByText('Se recuperó lo que estabas escribiendo la última vez.')
 
     // «Añadir definición».
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     await expect(aviso).toBeVisible()
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('término escrito a medias ficticio')
@@ -85,7 +86,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(campo(page, 'localizacion').getByRole('textbox')).toHaveValue('cap. a medias')
 
     // «Editar definición»: lo cambiado a medias, sobre lo que hay guardado.
-    await page.goto(`#/definicion/${edicionDeDefinicion.definicion}`)
+    await irA(page, { definicion: edicionDeDefinicion.definicion })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
     await expect(aviso).toBeVisible()
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('palabra ficticia')
@@ -94,7 +95,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(campo(page, 'miNota').getByRole('textbox', { includeHidden: true })).toHaveValue('Nota inventada escrita a medias.')
 
     // «Editar autor».
-    await page.goto(`#/editar/autores/${edicionDeAutor.autor}`)
+    await irA(page, { editar: 'autores', id: edicionDeAutor.autor })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar autor u organización')
     await expect(aviso).toBeVisible()
     await expect(page.getByLabel('Nombre')).toHaveValue('Autora Ficticia Medieval')
