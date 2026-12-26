@@ -8,3 +8,34 @@ blob-report/
 .vite/
 *.log
 .DS_Store
+
+# Páginas leídas de las dos webs y archivos de biblioteca: solo van en los aparatos del dueño y en su almacén privado
+# (encargo de la versión 2, sección 10). Si alguno entra a la fuerza, «npm run controles» falla.
+paginas-leidas/
+/bibliotecas/
+*vatican*/
+*conferenciaepiscopal*/
+*.biblioteca
+*.jsonl
+*.ndjson
+*.sqlite
+*.sqlite3
+*.db
+*.bin
+*.gz
+*.tgz
+*.br
+*.zst
+*.xz
+*.bz2
+*.lz4
+*.zip
+*.7z
+*.rar
+*.tar
+*.htm
+*.mht
+*.mhtml
+*.warc
+*.pdf
+*.epub

@@ -616,3 +616,30 @@ describe('Controles · la orden «npm run controles»', () => {
     expect(stdout).toContain('/nota.md')
   })
 })
+
+describe('.gitignore: páginas leídas y archivos de biblioteca (sección 10 del encargo)', () => {
+  /** De estas rutas, las que ignora el .gitignore del proyecto. */
+  const ignoradas = (rutas: string[]): string[] => {
+    const raiz = proyecto({ '.gitignore': readFileSync(path.join(RAIZ, '.gitignore')) }, null)
+    const { stdout } = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: raiz, input: rutas.join('\n'), encoding: 'utf8' })
+    return stdout.split('\n').filter(Boolean)
+  }
+
+  it('las deja fuera, estén donde estén', () => {
+    const rutas = [
+      ...DE_BIBLIOTECA_O_PAGINA.map((t) => `algo.${t}`),
+      ...DE_BIBLIOTECA_O_PAGINA.map((t) => `public/dentro/algo.${t}`),
+      'paginas-leidas/pagina.html', 'tests/paginas-leidas/pagina.json', 'bibliotecas/parte.json',
+      `${SEDE}/inventada/pagina.html`, `docs/${CEE}/biblia.html`,
+    ]
+    expect(ignoradas(rutas)).toEqual(rutas)
+  })
+
+  it('no se lleva por delante los archivos del programa que hablen de ellas', () => {
+    expect(ignoradas([
+      'src/datos/biblioteca.ts', 'src/ui/vistas/biblioteca.ts', 'src/biblioteca/partes.ts', 'tests/unit/biblioteca.test.ts',
+      'docs/formato-biblioteca.md', 'scripts/lector/paginas.mjs', 'tests/datos/v1/copia.json', 'index.html', 'public/favicon.svg',
+      'src/datos/bd.ts', 'scripts/controles.mjs',
+    ])).toEqual([])
+  })
+})
