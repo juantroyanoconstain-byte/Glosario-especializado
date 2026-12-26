@@ -1,9 +1,7 @@
-import { fechaCorta, hoyISO } from '../../dominio/fechas'
+import { hoyISO } from '../../dominio/fechas'
 import { clave, limpiar } from '../../dominio/normalizar'
 import {
   NOMBRE_CLASE,
-  NOMBRE_CLASE_AUTOR,
-  type ClaseAutor,
   type ClaseDefinicion,
   type Definicion,
   type EstadoVerificacion,
@@ -35,13 +33,12 @@ import {
 } from '../formulario/estado'
 import {
   aplicarFormulario,
-  autorPorNombre,
   FaltanParaDocumentada,
   resolverObra,
   terminoPorNombre,
   yaGuardado,
-  yaGuardadoDe,
 } from '../formulario/guardar'
+import { parteObra } from '../formulario/obra'
 import { h, vaciarYPoner } from '../h'
 import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
@@ -94,7 +91,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const cambio = () => borrador.cambio()
 
   const f = crearFormulario(repo, s, cambio)
-  const { campos, registrar, texto, listas, idListaTerminos, idListaObras, idListaAutores, idListaTipos, datalists } = f
+  const { campos, registrar, texto, datalists, idListaTerminos } = f
   const edicion = parteEdicion(f)
 
   // --- Término -------------------------------------------------------------
@@ -123,299 +120,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   campoTermino.envoltorio.appendChild(pistaTermino)
   pintarPistaTermino()
 
-  // --- Obra (y su autor) ---------------------------------------------------
-  const zonaObra = h('div', { class: 'zona-obra' })
-
-  const pintarAutorNuevo = (contenedor: HTMLElement) => {
-    const zonaAutor = h('div', { class: 'zona-autor' })
-    const textoAutorNuevo = h('p', { class: 'ayuda' })
-    let firmaAutor: string | null = null
-    // Solo se vuelve a pintar si cambia lo que hay que mostrar (sin autor, autor registrado o autor nuevo).
-    const pintar = () => {
-      // El autor nuevo de este formulario, si ya se guardó, no es otro «registrado»: se sigue editando aquí.
-      const a = autorPorNombre(repo.estado, s.autor, s.ids.autor)
-      textoAutorNuevo.textContent = yaGuardadoDe(repo.estado, 'autores', s.ids.autor)
-        ? `El autor nuevo «${limpiar(s.autor)}» ya se había guardado: al guardar, queda como lo ves aquí.`
-        : `Se creará el autor nuevo «${limpiar(s.autor)}».`
-      const firma = !limpiar(s.autor) ? 'vacio' : a ? `e:${a.id}` : 'nuevo'
-      if (firma === firmaAutor) return
-      firmaAutor = firma
-      if (!limpiar(s.autor)) {
-        vaciarYPoner(zonaAutor, h('p', { class: 'ayuda' }, 'Sin autor, la definición quedará en Borradores.'))
-      } else if (a) {
-        vaciarYPoner(
-          zonaAutor,
-          h('p', { class: 'ayuda' }, `Autor registrado: ${a.nombre}${a.tipos.length ? ` (${a.tipos.join(', ')})` : ''}.`),
-        )
-      } else {
-        vaciarYPoner(
-          zonaAutor,
-          textoAutorNuevo,
-          registrar(
-            'autorClase',
-            grupoRadios<ClaseAutor>({
-              leyenda: '¿Es una persona o una organización?',
-              opciones: [
-                { valor: 'persona', etiqueta: NOMBRE_CLASE_AUTOR.persona },
-                { valor: 'organizacion', etiqueta: NOMBRE_CLASE_AUTOR.organizacion },
-              ],
-              valor: s.autorClase,
-              alCambiar: (v) => {
-                s.autorClase = v
-                cambio()
-              },
-            }),
-          ),
-          h(
-            'fieldset',
-            { class: 'campo tipos' },
-            h('legend', null, 'Tipos (puedes marcar varios)'),
-            h(
-              'div',
-              { class: 'opciones-tipos' },
-              listas.tiposAutor.map((tipo) =>
-                casilla({
-                  etiqueta: tipo,
-                  valor: s.autorTipos.includes(tipo),
-                  alCambiar: (marcado) => {
-                    s.autorTipos = marcado ? [...s.autorTipos, tipo] : s.autorTipos.filter((x) => x !== tipo)
-                    cambio()
-                  },
-                }).envoltorio,
-              ),
-            ),
-          ),
-        )
-      }
-    }
-    const campoAutor = campoTexto({
-      etiqueta: 'Autor (persona u organización)',
-      valor: s.autor,
-      lista: idListaAutores,
-      ayuda: 'El nombre tal como quieres verlo, p. ej. «San Juan Pablo II» o «Iglesia Católica».',
-      nombre: 'autor',
-      alCambiar: (v) => {
-        s.autor = v
-        pintar()
-        cambio()
-      },
-    })
-    pintar()
-    contenedor.append(registrar('autor', campoAutor), zonaAutor)
-  }
-
-  const textoObraNueva = h('p', { class: 'ayuda' })
-  let firmaObra: string | null = null
-  // Solo se vuelve a pintar si cambia lo que hay que mostrar; mientras se escribe el título,
-  // los campos de la obra nueva no se tocan (así no se pierde el foco ni lo escrito).
-  const pintarObra = () => {
-    const r = resolverObra(repo.estado, s)
-    // La obra registrada que se reconoce se recuerda por su identificador (ver EstadoFormulario.obraElegida).
-    if (r.tipo === 'existente') s.obraElegida = r.obra.id
-    textoObraNueva.textContent = yaGuardadoDe(repo.estado, 'obras', s.ids.obra)
-      ? `La obra nueva «${limpiar(s.obra)}» ya se había guardado: al guardar, queda con los datos que ves aquí.`
-      : `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`
-    const firma =
-      r.tipo === 'existente'
-        ? `e:${r.obra.id}:${r.hayOtras}`
-        : r.tipo === 'varias'
-          ? `v:${r.obras.map((o) => o.id).join(',')}`
-          : r.tipo === 'nueva'
-            ? `n:${r.hayParecidas}`
-            : 'vacia'
-    if (firma === firmaObra) return
-    firmaObra = firma
-    if (r.tipo === 'vacia') {
-      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Escribe el título de la obra de donde sale la cita. Si ya está registrada, no tendrás que repetir sus datos.'))
-    } else if (r.tipo === 'existente') {
-      const o = r.obra
-      const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
-      vaciarYPoner(
-        zonaObra,
-        h(
-          'div',
-          { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
-          h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
-          h(
-            'p',
-            null,
-            [autor?.nombre ?? 'sin autor', o.tipoDocumento || 'sin tipo de documento', o.fecha ? fechaCorta(o.fecha) : 'sin fecha']
-              .filter(Boolean)
-              .join(' · '),
-          ),
-          h(
-            'p',
-            { class: 'acciones' },
-            h('a', { href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
-            h(
-              'button',
-              {
-                type: 'button',
-                class: 'boton-enlace',
-                onclick: () => {
-                  s.obraElegida = 'nueva'
-                  s.edicion = ''
-                  cambio()
-                  pintarObra()
-                },
-              },
-              'Es otra obra con el mismo título',
-            ),
-          ),
-        ),
-      )
-    } else if (r.tipo === 'varias') {
-      vaciarYPoner(
-        zonaObra,
-        registrar(
-          'obraElegida',
-          grupoRadios({
-            leyenda: 'Hay varias obras con ese título: ¿cuál es?',
-            opciones: [
-              ...r.obras.map((o) => ({
-                valor: o.id,
-                etiqueta: `${o.titulo} — ${(o.autorId && repo.estado.autores.get(o.autorId)?.nombre) || 'sin autor'}${o.fecha ? ` (${fechaCorta(o.fecha)})` : ''}`,
-              })),
-              { valor: 'nueva', etiqueta: 'Ninguna: es otra obra' },
-            ],
-            valor: s.obraElegida,
-            alCambiar: (v) => {
-              s.obraElegida = v
-              s.edicion = ''
-              cambio()
-              pintarObra()
-            },
-          }),
-        ),
-      )
-    } else {
-      const nueva = h('div', { class: 'obra-nueva' })
-      nueva.append(
-        textoObraNueva,
-        r.hayParecidas
-          ? h(
-              'p',
-              null,
-              h(
-                'button',
-                {
-                  type: 'button',
-                  class: 'boton-enlace',
-                  onclick: () => {
-                    s.obraElegida = ''
-                    cambio()
-                    pintarObra()
-                  },
-                },
-                'Usar la obra ya registrada con este título',
-              ),
-            )
-          : '',
-      )
-      pintarAutorNuevo(nueva)
-      nueva.append(
-        registrar(
-          'tipoDocumento',
-          campoTexto({
-            etiqueta: 'Tipo de documento',
-            valor: s.tipoDocumento,
-            lista: idListaTipos,
-            ayuda: 'Encíclica, Catecismo, Regla, Tratado, Homilía… (elige de la lista o escribe otro).',
-            nombre: 'tipoDocumento',
-            alCambiar: (v) => {
-              s.tipoDocumento = v
-              cambio()
-            },
-          }),
-        ),
-        registrar(
-          'fechaObra',
-          campoFecha({
-            leyenda: 'Fecha del texto',
-            valor: s.fechaObra,
-            permitirVacia: true,
-            ayuda: 'Con la precisión que conozcas. Si no se sabe, elige «Desconocida (a propósito)».',
-            nombre: 'fechaObra',
-            alCambiar: (v) => {
-              s.fechaObra = v
-              cambio()
-            },
-          }),
-        ),
-        registrar(
-          'notaFechaObra',
-          campoTexto({
-            etiqueta: '¿De dónde sale esa fecha? (opcional)',
-            valor: s.notaFechaObra,
-            ayuda: 'Por ejemplo: «datación según fuentes secundarias».',
-            alCambiar: (v) => {
-              s.notaFechaObra = v
-              cambio()
-            },
-          }),
-        ),
-        registrar(
-          'urlObra',
-          campoTexto({
-            etiqueta: 'Enlace general de la obra (opcional)',
-            valor: s.urlObra,
-            tipo: 'url',
-            modoEntrada: 'url',
-            nombre: 'urlObra',
-            alCambiar: (v) => {
-              s.urlObra = v
-              cambio()
-            },
-          }),
-        ),
-        h(
-          'details',
-          { class: 'mas' },
-          h('summary', null, 'Más datos de la obra (opcional)'),
-          registrar(
-            'promulgadoPor',
-            campoTexto({
-              etiqueta: 'Promulgado por',
-              valor: s.promulgadoPor,
-              lista: idListaAutores,
-              ayuda: 'Por ejemplo, el Catecismo lo promulgó san Juan Pablo II.',
-              alCambiar: (v) => {
-                s.promulgadoPor = v
-                cambio()
-              },
-            }),
-          ),
-          registrar(
-            'idiomaObra',
-            campoTexto({
-              etiqueta: 'Idioma original',
-              valor: s.idiomaObra,
-              alCambiar: (v) => {
-                s.idiomaObra = v
-                cambio()
-              },
-            }),
-          ),
-        ),
-      )
-      vaciarYPoner(zonaObra, nueva)
-    }
-    edicion.pintar()
-  }
-
-  const campoObra = campoTexto({
-    etiqueta: 'Obra',
-    valor: s.obra,
-    lista: idListaObras,
-    ayuda: 'Título del documento o libro, p. ej. «Regla» o «Catecismo».',
-    nombre: 'obra',
-    alCambiar: (v) => {
-      s.obra = v
-      s.obraElegida = ''
-      pintarObra()
-      cambio()
-    },
-  })
+  const obra = parteObra(f, edicion.pintar)
 
   // --- Verificación ------------------------------------------------------------
   const zonaVerificacion = h('div', { class: 'zona-verificacion' })
@@ -538,7 +243,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       registrar('termino', campoTermino),
       texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «testigo en un juicio».' }),
     ),
-    h('fieldset', { class: 'seccion' }, h('legend', null, 'Obra y autor'), registrar('obra', campoObra), zonaObra),
+    obra.seccion(),
     h(
       'fieldset',
       { class: 'seccion' },
@@ -624,7 +329,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     h('div', { class: 'acciones acciones-formulario' }, botonGuardar, botonBorrador, botonCancelar),
     botonCancelarFinal,
   )
-  pintarObra()
+  obra.pintar()
 
   const limpiarErrores = () => {
     for (const c of campos.values()) c.mostrarError(null)
