@@ -1,0 +1,150 @@
+{
+  "queEs": "Qué registros llevan cada huella de la versión 1.0.0 (i a x). Ver LEEME.md.",
+  "generado": {
+    "commit": "3373961e3fc8701d4f8548b19e22533a40d2066c",
+    "versionApp": "1.0.0",
+    "navegador": "Chromium 158.0.8127.88 (Playwright)",
+    "zonaHoraria": "UTC",
+    "diasFicticios": {
+      "telefono": "2026-01-10T18:00:00Z",
+      "uno": "2026-01-05T10:00:00Z",
+      "dos": "2026-01-06T10:00:00Z",
+      "tres": "2026-01-12T16:00:00Z",
+      "cuatro": "2026-01-13T10:00:00Z",
+      "cinco": "2026-01-20T16:30:00Z",
+      "seis": "2026-01-27T10:00:00Z",
+      "siete": "2026-02-03T10:00:00Z"
+    }
+  },
+  "archivoDeLaCopia": "glosario-2026-02-03.json",
+  "huellas": {
+    "i": {
+      "termino": "f919b863-c787-4caa-814c-6c7f57fdc793",
+      "definicionBorradaAManoAntes": "68434793-02d4-49fe-8289-baba6ad78935",
+      "definicionesArrastradas": [
+        "8d8332ba-c5bf-44dd-9e61-d4e32b3e2bb1",
+        "c47889cc-ea89-4e24-94ff-5bd6354be2b6"
+      ]
+    },
+    "ii": {
+      "termino": "063fa821-ec98-46f6-aeec-810b47451e2e",
+      "definicionRestaurada": "66b251f8-30d4-43bb-b430-772e6a439c98",
+      "definicionQueSigueEnLaPapelera": "dc6cc001-719b-489d-b139-6474ccf7095e"
+    },
+    "iii": {
+      "borradosDelTodo": {
+        "definiciones": [
+          "11cc6526-d615-485a-a3d7-268725fa8298",
+          "17147fab-14e2-4ebe-8148-f5fb65103fdc"
+        ],
+        "ediciones": [
+          "b9efd86b-f5ec-4af9-87b1-0b9bb099c7a2"
+        ],
+        "obras": [
+          "fd6ebe44-5c30-499a-bda6-3e55dd7187c2"
+        ],
+        "autores": [
+          "5983b577-008e-4f76-9d7b-ef2f2e646852"
+        ],
+        "terminos": [
+          "0a3d4c39-97f8-482b-adc2-53e8ec6446f1"
+        ]
+      },
+      "terminoQueSeQuedoSinDefiniciones": "6059fcc7-5f97-4052-b52f-58eaf4a11c4f",
+      "despues": {
+        "definicionSuelta": "9dd25877-1d20-4430-931c-d9f488b5f4ad",
+        "obra": "23c540c7-1494-409b-9b38-e19a1d6e4428",
+        "edicionDeEsaObra": "d32eb590-d067-46e1-b4cc-90c875d4272a",
+        "definicionDeEsaObra": "158d43d5-3a9a-40c0-8c3f-d5fa16f18db7"
+      }
+    },
+    "iv": {
+      "autores": {
+        "seQueda": "4adfdbc5-a74a-4e9b-9955-c59eed9c0db8",
+        "aLaPapelera": "7d82f442-7442-46c9-860d-0bab1841f94e",
+        "aviso": "Unidos: «Autora Ficticia Repetida» recibió 1 obra; 1 autor fue a la papelera. También recibió el tipo: Santo/a."
+      },
+      "obras": {
+        "seQueda": "f5094e84-0896-424d-89c6-30bf8f2a4032",
+        "aLaPapelera": "fb18b865-de6b-43ef-ac60-7518d617fc7c",
+        "definicionEnLaPapeleraAlUnir": "fba27988-3a26-4417-bec2-db4815f23a2a",
+        "definicionesVivasQueCambiaronDeObra": [
+          "253f344d-6c7b-413e-abf9-1888aca95141",
+          "a6818cdc-2c26-4a8b-bb91-41d2d6c18531",
+          "9bb7c8d0-2f44-4d67-8e0a-7c0017bc4011"
+        ],
+        "edicionQueCambioDeObra": "29366fe3-780a-4ab2-b238-ff1eba1e933b",
+        "aviso": "Unidas: «Sermón Inventado Repetido» recibió 3 definiciones y 1 edición; 1 obra fue a la papelera. 4 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el tipo de documento «Sermón» en vez de «Homilía». 4 definiciones de la otra obra (1 está en la papelera) pasan a mostrar su fecha (marzo de 1850) como propia de la cita."
+      }
+    },
+    "v": {
+      "definicion": "c02118a2-9c67-40fe-8bdc-622638a4904c",
+      "fechaVerificacion": "2026-01-05",
+      "editadaEl": "2026-01-27T10:00:00.245Z"
+    },
+    "vi": {
+      "terminos": [
+        "ejemplo-termino-obediencia"
+      ],
+      "autores": [
+        "ejemplo-autor-benito-de-nursia",
+        "ejemplo-autor-tomas-de-aquino",
+        "ejemplo-autor-iglesia-catolica",
+        "ejemplo-autor-juan-pablo-ii"
+      ],
+      "obras": [
+        "ejemplo-obra-regla",
+        "ejemplo-obra-suma-teologica",
+        "ejemplo-obra-catecismo",
+        "ejemplo-obra-vita-consecrata"
+      ],
+      "ediciones": [
+        "ejemplo-edicion-regla-2008"
+      ],
+      "definiciones": [
+        "ejemplo-definicion-regla-5",
+        "ejemplo-definicion-suma-104-2",
+        "ejemplo-definicion-catecismo-144",
+        "ejemplo-definicion-vita-consecrata-91"
+      ]
+    },
+    "vii": {
+      "instantaneas": [
+        {
+          "id": "cb7af6f5-6af6-4997-8332-fe9fc2752285",
+          "motivo": "importar",
+          "detalle": "Antes de importar «glosario-2026-01-12.json» (Reemplazar)"
+        },
+        {
+          "id": "eccbccd4-1f5e-4a89-8d94-993a0c1c8742",
+          "motivo": "restaurar",
+          "detalle": "Antes de deshacer la importación de «glosario-2026-01-12.json»"
+        },
+        {
+          "id": "4be81dbc-6df9-433c-ad78-39c5a5082cfe",
+          "motivo": "importar",
+          "detalle": "Antes de importar «copia-con-ejemplos-inventados.json» (Fusionar)"
+        }
+      ]
+    },
+    "viii": {
+      "seQueda": "9b090a54-efce-4565-bb3a-846f20b1e1b9",
+      "aLaPapelera": "1158be80-df06-4585-9f3f-6ef800166e91",
+      "definicionQueCambioDeTermino": "a6818cdc-2c26-4a8b-bb91-41d2d6c18531",
+      "preferidaQueSeQuedo": "dd8c4113-76de-43cd-8a0e-dd07d718bfef",
+      "aviso": "Unidos: «vocablo imaginario» recibió 1 definición; 1 término fue a la papelera."
+    },
+    "ix": {
+      "terminos": [
+        "3b5c24b1-3ee0-4814-8cb1-e601325b3a61",
+        "2f9fc912-f05d-49f4-8e35-df3160b8f370"
+      ],
+      "definicionDelQueLlegoDelTelefono": "9bb7c8d0-2f44-4d67-8e0a-7c0017bc4011"
+    },
+    "x": {
+      "termino": "3b5c24b1-3ee0-4814-8cb1-e601325b3a61",
+      "preferidaEnLaPapelera": "9dd25877-1d20-4430-931c-d9f488b5f4ad",
+      "preferidaViva": "6de27e89-3299-4127-9853-bdeae64f3237"
+    }
+  }
+}
