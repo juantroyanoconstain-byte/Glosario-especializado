@@ -2,6 +2,8 @@
 
 **Recotejo hecho el 17-12-2026, hacia las 17:07 (hora UTC).**
 
+> **Nota del 22-12-2026 (versión 2).** Este informe es de la versión 1. Al empezar la versión 2 solo se ha cambiado su forma: las direcciones de la web de la Santa Sede van escritas de manera que no se puedan pulsar y se ha retirado una frase copiada de uno de sus documentos (encargo nuevo, `docs/prompt-v2-glosario-biblico.md`, secciones 2 y 5). Los resultados del cotejo no cambian.
+
 ## Resultado
 
 Las 4 citas **coinciden palabra por palabra** con su fuente. No cambia ninguna palabra: solo el formato.
@@ -60,24 +62,24 @@ Los 4 enlaces respondieron sin error (código HTTP 200).
 
 ### 3. Iglesia Católica — *Catecismo de la Iglesia Católica*, n. 144
 
-- **Enlace:** https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html
+- **Enlace:** `https://www.vatican.va/archive/catechism_sp/p1s1c3a1_sp.html`
 - **Fechas de consulta y de cotejo:** según el encargo, se verificó en su fuente el 11-12-2026; la recotejé el 17-12-2026. En la app lleva el 17-12-2026 como «Fecha de consulta» y como «Fecha del cotejo».
 - **Resultado:** coincide palabra por palabra.
 - **Diferencias de formato:**
   - la página está en ISO-8859-1;
   - los acentos vienen como entidades HTML («est&aacute;»);
   - «ob-audire» va en cursiva.
-- **Ubicación:** «Artículo 1 – Creo – I. La obediencia de la fe», número 144.
+- **Ubicación:** artículo 1, apartado I («La obediencia de la fe»), número 144.
 - **Estado cargado:** verificada, cotejada con ese mismo enlace.
 - **Dudas:** ninguna.
 
 ### 4. San Juan Pablo II — *Vita consecrata*, n. 91, 2.º párrafo
 
-- **Enlace:** https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html
+- **Enlace:** `https://www.vatican.va/content/john-paul-ii/es/apost_exhortations/documents/hf_jp-ii_exh_25031996_vita-consecrata.html`
 - **Fechas de consulta y de cotejo:** según el encargo, se verificó en su fuente el 11-12-2026; la recotejé el 17-12-2026. En la app lleva el 17-12-2026 como «Fecha de consulta» y como «Fecha del cotejo».
 - **Resultado:** coincide palabra por palabra.
 - **Diferencias de formato:** ninguna relevante, más allá de las etiquetas HTML.
-- **Fecha del texto:** la página cierra con «Dado en Roma, junto a san Pedro, el 25 de marzo […] del año 1996».
+- **Fecha del texto:** la página cierra con el lugar y la fecha: Roma, 25 de marzo de 1996 (la frase literal se retiró de este informe en la versión 2).
 - **Estado cargado:** verificada, cotejada con ese mismo enlace.
 - **Dudas:** la canonización de san Juan Pablo II (27-04-2014), que guardé como nota de fechas del autor (lo explico al final).
 
