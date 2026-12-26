@@ -1,0 +1,167 @@
+/**
+ * La regla de «la otra forma»: el plural de una palabra en singular y el singular de una en plural.
+ *
+ * La regla mira solo cómo termina la palabra, así que a veces calla pudiendo proponer y a veces se equivoca. Aquí está
+ * escrito también eso, con su nombre («silencio conocido», «fallo conocido»): no es lo que se quiere, es lo que hace hoy.
+ * Si un día cambia, estas pruebas lo dirán y habrá que corregir lo que se le cuenta al dueño.
+ */
+import { describe, expect, it } from 'vitest'
+import { ARTICULOS_Y_PREPOSICIONES, CORRIENTES, otraForma, SIN_OTRA_FORMA } from '../../src/dominio/biblia/formas'
+
+/** Lo que propone, como en la tabla del plan: «oculares?» si va sin marcar y «—» si no propone nada. */
+function propone(palabra: string): string {
+  const forma = otraForma(palabra)
+  return forma ? forma.texto + (forma.segura ? '' : '?') : '—'
+}
+
+/** La tabla de 40 palabras del plan de la fase 1, entera y en su orden. */
+const TABLA: readonly (readonly [palabra: string, propuesta: string])[] = [
+  ['testigo', 'testigos'], ['testigos', 'testigo'], ['ocular', 'oculares?'], ['oculares', 'ocular'],
+  ['palabra', 'palabras'], ['cielos', 'cielo'], ['corazón', 'corazones'], ['corazones', 'corazón'],
+  ['nación', 'naciones'], ['luz', 'luces'], ['voces', 'voz'], ['raíces', 'raíz'],
+  ['señal', 'señales'], ['ángeles', 'ángel'], ['fiel', 'fieles'], ['ciudad', 'ciudades'],
+  ['verdades', 'verdad'], ['virtud', 'virtudes'], ['pastores', 'pastor'], ['temor', 'temores'],
+  ['hombres', 'hombre'], ['noches', 'noche'], ['jóvenes', 'joven'], ['joven', '—'],
+  ['vírgenes', 'virgen'], ['orden', '—'], ['pan', 'panes?'], ['panes', 'pan'],
+  ['mujer', 'mujeres?'], ['altar', 'altares?'], ['mes', '—'], ['dioses', '—'],
+  ['rey', 'reyes'], ['leyes', 'ley'], ['sedes', 'sed'], ['dulces', 'dulce'],
+  ['clases', '—'], ['crisis', '—'], ['dijo', 'dijos'], ['escribir', 'escribires?'],
+]
+
+/** De esas 40, las que calla pudiendo proponer, y lo que podría proponer. */
+const CALLA = new Map([['joven', 'jóvenes'], ['orden', 'órdenes'], ['mes', 'meses'], ['dioses', 'dios'], ['clases', 'clase']])
+
+/** De esas 40, las que falla, y lo que sería lo correcto. Los verbos no tienen otra forma: la regla no los distingue. */
+const FALLA = new Map([['sedes', 'sede'], ['dijo', '—'], ['escribir', '—']])
+
+describe('la tabla de 40 palabras del plan', () => {
+  for (const [palabra, propuesta] of TABLA) {
+    const titulo = CALLA.has(palabra)
+      ? `silencio conocido: de «${palabra}» no propone nada, y podría proponer «${CALLA.get(palabra)}»`
+      : FALLA.has(palabra)
+        ? `fallo conocido: ${palabra} → ${propuesta} (lo correcto: ${FALLA.get(palabra)})`
+        : `${palabra} → ${propuesta}`
+    it(titulo, () => {
+      expect(propone(palabra)).toBe(propuesta)
+      // Que nadie apunte como fallo o silencio algo que ya está bien.
+      expect(propuesta).not.toBe(CALLA.get(palabra) ?? FALLA.get(palabra))
+    })
+  }
+
+  it('son 40: 32 bien, 5 calla y 3 falla, una de ellas sin marcar', () => {
+    const palabras = TABLA.map(([palabra]) => palabra)
+    expect(new Set(palabras).size).toBe(40)
+    expect(palabras.filter((p) => !CALLA.has(p) && !FALLA.has(p))).toHaveLength(32)
+    expect(palabras.filter((p) => CALLA.has(p) && propone(p) === '—')).toHaveLength(5)
+    expect(palabras.filter((p) => FALLA.has(p)).map(propone)).toEqual(['sed', 'dijos', 'escribires?'])
+  })
+})
+
+describe('cada fila de la regla', () => {
+  /** «monte → montes, …»: cada palabra con lo que se propone de ella. */
+  function comprueba(ejemplos: string): void {
+    const pares = ejemplos.split(', ').map((ejemplo) => ejemplo.split(' → '))
+    expect(pares.map(([palabra]) => `${palabra} → ${propone(palabra!)}`)).toEqual(pares.map((par) => par.join(' → ')))
+  }
+
+  it('acaba en -a, -e, -o o -u: añade una s', () => {
+    comprueba('lámpara → lámparas, monte → montes, tesoro → tesoros, espíritu → espíritus, mundo → mundos, lindo → lindos')
+  })
+  it('acaba en -z, o en vocal + ces: una por la otra', () => {
+    comprueba('cruz → cruces, cruces → cruz, feliz → felices, felices → feliz, peces → pez, maíces → maíz')
+  })
+  it('acaba en vocal + l, -or, -dad, -tad, -ud o vocal + y: añade -es', () => {
+    comprueba('árbol → árboles, baúl → baúles, señor → señores, humildad → humildades, voluntad → voluntades, salud → saludes, ley → leyes, buey → bueyes, cuy → cuyes')
+  })
+  it('acaba en -ón o -ín: añade -es y pierde la tilde', () => {
+    comprueba('perdón → perdones, bendición → bendiciones, jardín → jardines, guión → guiones')
+  })
+  it('acaba en -as o -os: quita la s', () => {
+    comprueba('ovejas → oveja, caminos → camino, días → día, últimos → último')
+  })
+  it('acaba en -es tras vocal + n, l, r o y, o en -ades, -edes o -udes: quita -es y ajusta la tilde', () => {
+    comprueba('imágenes → imagen, órdenes → orden, leones → león, jardines → jardín, capitanes → capitán, bienes → bien, dones → don, trenes → tren')
+    comprueba('árboles → árbol, baúles → baúl, soles → sol, lugares → lugar, mártires → mártir, bueyes → buey, voluntades → voluntad, paredes → pared, saludes → salud')
+  })
+  it('las demás que acaban en -es: quita la s', () => {
+    comprueba('montes → monte, padres → padre, calles → calle, torres → torre, nobles → noble, grandes → grande, llaves → llave, lances → lance')
+  })
+  it('acaba en -ar, -er o -ir, o es de una sílaba y acaba en -n: añade -es, sin marcar', () => {
+    comprueba('lugar → lugares?, poder → poderes?, mártir → mártires?, fin → fines?, bien → bienes?, tren → trenes?, guion → guiones?')
+  })
+
+  it.each([
+    ['mayúscula inicial: un nombre propio', 'Testigo Testigos Ángeles Ñandúes TESTIGOS'],
+    ['vocal final con tilde', 'salió vendrá café rubí tabú'],
+    ['-ses', 'frases meses toses'],
+    ['-mente, -ando, -endo', 'claramente hablando viendo'],
+    ['-amos, -emos', 'andamos íbamos vemos'],
+    ['menos de 3 letras', 'fe as no'],
+    ['una lista corta', 'lunes entonces gracias doce'],
+    ['otros finales', 'crisis virus jamás taxi capitán almacén atún pared reloj récord récords bíceps club oír'],
+  ])('lo demás, nada: %s', (_motivo, palabras) => {
+    for (const palabra of palabras.split(' ')) expect(otraForma(palabra), palabra).toBeNull()
+  })
+})
+
+describe('fuera de la tabla', () => {
+  it('calla también en -imos sin tilde (casi siempre un verbo) y en -íes y -úes: ahí la regla propondría algo que no existe', () => {
+    for (const palabra of ['vivimos', 'dijimos', 'primos', 'rubíes', 'tabúes']) expect(otraForma(palabra), palabra).toBeNull()
+  })
+
+  it.each([
+    ['dios', 'dio', '—'], ['hay', 'hayes', '—'], ['eres', 'er', '—'], ['tenía', 'tenías', '—'], ['quieres', 'quier', '—'],
+    ['aires', 'air', 'aire'], ['enlaces', 'enlaz', 'enlace'], ['relojes', 'reloje', 'reloj'], ['regímenes', 'regimen', 'régimen'], ['carácter', 'carácteres?', 'caracteres'],
+  ])('fallo conocido: %s → %s (lo correcto: %s)', (palabra, propuesta) => {
+    expect(propone(palabra)).toBe(propuesta)
+  })
+})
+
+describe('entradas difíciles', () => {
+  it('con las tildes aparte (NFD) da lo mismo, y siempre las devuelve juntas', () => {
+    for (const [palabra] of TABLA) {
+      expect(otraForma(palabra.normalize('NFD')), palabra).toEqual(otraForma(palabra))
+      const texto = otraForma(palabra.normalize('NFD'))?.texto ?? ''
+      expect(texto).toBe(texto.normalize('NFC'))
+    }
+  })
+
+  it('la ñ y la ü son letras como las demás', () => {
+    expect(['niña', 'señores', 'riñón', 'riñones', 'pingüino', 'cigüeñas'].map(propone)).toEqual(['niñas', 'señor', 'riñones', 'riñón', 'pingüinos', 'cigüeña'])
+  })
+
+  it('lo que no es una palabra corriente en español no tiene otra forma', () => {
+    for (const raro of ['', ' ', 'a', '—', '¿?', '12', '3a', 'testigo ocular', ' testigo', 'testigo\u200b', 'físico-químico', 'l’astro', 'çedilla', 'όνομα', '\ud83d']) {
+      expect(otraForma(raro), JSON.stringify(raro)).toBeNull()
+    }
+  })
+
+  it('las palabras de las tres listas no tienen otra forma', () => {
+    for (const palabra of [...ARTICULOS_Y_PREPOSICIONES, ...CORRIENTES, ...SIN_OTRA_FORMA]) expect(otraForma(palabra), palabra).toBeNull()
+  })
+
+  it('una «palabra» de 100 000 letras no la atasca', () => {
+    const inicio = performance.now()
+    for (const larga of ['a'.repeat(100_000), 'gui'.repeat(33_333) + 'nes', 'b'.repeat(99_998) + 'es', 'ab'.repeat(50_000) + 'r']) otraForma(larga)
+    expect(performance.now() - inicio).toBeLessThan(1000)
+  })
+})
+
+describe('las listas de palabras', () => {
+  const LISTAS = { ARTICULOS_Y_PREPOSICIONES, CORRIENTES, SIN_OTRA_FORMA }
+
+  it('no se repite ninguna palabra, ni en una lista ni de una a otra, y todas están en minúsculas y con las tildes juntas', () => {
+    const todas = Object.values(LISTAS).flatMap((lista) => [...lista])
+    expect(new Set(todas).size).toBe(todas.length)
+    for (const palabra of todas) expect(palabra).toMatch(/^[a-zñáéíóú]+$/)
+  })
+
+  it('las tildes cuentan: «el» es un artículo y «él» un pronombre; «té», «dé» y «sé» no están', () => {
+    expect([ARTICULOS_Y_PREPOSICIONES.has('el'), ARTICULOS_Y_PREPOSICIONES.has('él'), CORRIENTES.has('él'), CORRIENTES.has('el')]).toEqual([true, false, true, false])
+    for (const palabra of ['té', 'dé', 'sé']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
+  })
+
+  it('no están «bien», «mal», «mañana» ni «solo», que pueden ser lo que se busca, ni los verbos', () => {
+    for (const palabra of ['bien', 'mal', 'mañana', 'solo', 'hay', 'es', 'son']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
+  })
+})
