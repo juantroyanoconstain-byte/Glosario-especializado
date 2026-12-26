@@ -65,7 +65,7 @@ describe('cada fila de la regla', () => {
   }
 
   it('acaba en -a, -e, -o o -u: añade una s', () => {
-    comprueba('lámpara → lámparas, monte → montes, tesoro → tesoros, espíritu → espíritus, mundo → mundos, lindo → lindos')
+    comprueba('lámpara → lámparas, monte → montes, tesoro → tesoros, espíritu → espíritus, mundo → mundos, lindo → lindos, cementerio → cementerios, mandolina → mandolinas')
   })
   it('acaba en -z, o en vocal + ces: una por la otra', () => {
     comprueba('cruz → cruces, cruces → cruz, feliz → felices, felices → feliz, peces → pez, maíces → maíz')
@@ -74,14 +74,22 @@ describe('cada fila de la regla', () => {
     comprueba('árbol → árboles, baúl → baúles, señor → señores, humildad → humildades, voluntad → voluntades, salud → saludes, ley → leyes, buey → bueyes, cuy → cuyes')
   })
   it('acaba en -ón o -ín: añade -es y pierde la tilde', () => {
-    comprueba('perdón → perdones, bendición → bendiciones, jardín → jardines, guión → guiones')
+    comprueba('perdón → perdones, bendición → bendiciones, jardín → jardines, guión → guiones, judión → judiones, soldadín → soldadines')
   })
   it('acaba en -as o -os: quita la s', () => {
-    comprueba('ovejas → oveja, caminos → camino, días → día, últimos → último')
+    comprueba('ovejas → oveja, caminos → camino, días → día, famosos → famoso, animosos → animoso')
+    comprueba('últimos → último, próximos → próximo, décimos → décimo, máximos → máximo, íntimos → íntimo')
   })
   it('acaba en -es tras vocal + n, l, r o y, o en -ades, -edes o -udes: quita -es y ajusta la tilde', () => {
-    comprueba('imágenes → imagen, órdenes → orden, leones → león, jardines → jardín, capitanes → capitán, bienes → bien, dones → don, trenes → tren')
+    comprueba('imágenes → imagen, órdenes → orden, gérmenes → germen, volúmenes → volumen, bienes → bien, dones → don, trenes → tren')
+    comprueba('leones → león, jardines → jardín, capitanes → capitán, almacenes → almacén, atunes → atún, canciones → canción')
     comprueba('árboles → árbol, baúles → baúl, soles → sol, lugares → lugar, mártires → mártir, bueyes → buey, voluntades → voluntad, paredes → pared, saludes → salud')
+  })
+  it('donde dice «vocal» vale cualquiera, con tilde o sin ella (palabras inventadas)', () => {
+    for (const v of 'aeiouáéíóú') {
+      comprueba(`tam${v}l → tam${v}les, tam${v}y → tam${v}yes`)
+      comprueba(`tam${v}ces → tam${v}z, tam${v}les → tam${v}l, tam${v}res → tam${v}r, tam${v}yes → tam${v}y`)
+    }
   })
   it('las demás que acaban en -es: quita la s', () => {
     comprueba('montes → monte, padres → padre, calles → calle, torres → torre, nobles → noble, grandes → grande, llaves → llave, lances → lance')
@@ -98,7 +106,7 @@ describe('cada fila de la regla', () => {
     ['-amos, -emos', 'andamos íbamos vemos'],
     ['menos de 3 letras', 'fe as no'],
     ['una lista corta', 'lunes entonces gracias doce'],
-    ['otros finales', 'crisis virus jamás taxi capitán almacén atún pared reloj récord récords bíceps club oír'],
+    ['otros finales', 'crisis virus jamás taxi capitán almacén belén atún pared reloj récord récords bíceps club oír están juntan ínterin'],
   ])('lo demás, nada: %s', (_motivo, palabras) => {
     for (const palabra of palabras.split(' ')) expect(otraForma(palabra), palabra).toBeNull()
   })
@@ -131,7 +139,7 @@ describe('entradas difíciles', () => {
   })
 
   it('lo que no es una palabra corriente en español no tiene otra forma', () => {
-    for (const raro of ['', ' ', 'a', '—', '¿?', '12', '3a', 'testigo ocular', ' testigo', 'testigo\u200b', 'físico-químico', 'l’astro', 'çedilla', 'όνομα', '\ud83d']) {
+    for (const raro of ['', ' ', 'a', '—', '¿?', '12', '3a', 'testigo ocular', ' testigo', 'testigo\u200b', 'físico-químico', 'l’astro', 'çedilla', 'brrn', 'όνομα', '\ud83d']) {
       expect(otraForma(raro), JSON.stringify(raro)).toBeNull()
     }
   })

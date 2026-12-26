@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buscarLibro, existeRef, LIBROS, primeroDe, siguiente, urlOficial, versiculosDe, type Libro, type Ref } from '../../src/dominio/biblia/libros'
-import { FICTICIO_A, FICTICIOS } from './ayudas-biblia'
+import { FICTICIO_A, FICTICIO_B, FICTICIOS } from './ayudas-biblia'
 
 /** Un libro inventado con esos capítulos, para probar cómo se leen. */
 const conCapitulos = (...capitulos: string[]): readonly Libro[] => [{ ...FICTICIO_A, capitulos }]
@@ -68,6 +68,7 @@ describe('capítulos con letras o saltos', () => {
     expect(versiculosDe('ficticio-a', 1, FICTICIOS)?.join(' ')).toBe('1 2 3 3a 3b 3c 4 5 6 7 8 9 11 12 13 14 15 16 17 18 19 20')
     expect(versiculosDe('ficticio-a', 2, FICTICIOS)?.join(' ')).toBe('1a 1b 1 2 3 4 5')
     expect(versiculosDe('ficticio-a', 1, conCapitulos('5,1-2,7a,3'))?.join(' ')).toBe('5 1 2 7a 3')
+    expect(versiculosDe('ficticio-a', 1, conCapitulos('1-1,2a-2a'))?.join(' ')).toBe('1 2a')
   })
 
   it('un salto o una letra que no están no existen', () => {
@@ -148,6 +149,12 @@ describe('la página oficial', () => {
     expect(urlOficial('ficticio-a', 1, FICTICIOS)).toEqual(esperado)
     expect(urlOficial('ficticio-a', 2, FICTICIOS)).toEqual(esperado)
     expect(urlOficial('ficticio-a', 3, FICTICIOS)).toBeNull()
+  })
+
+  it('un libro sin números todavía, pero con su dirección comprobada, sí tiene botón', () => {
+    const web = { url: 'https://biblia.invalid/b/', ancla: 'pagina' } as const
+    expect(urlOficial('ficticio-b', 3, [{ ...FICTICIO_B, web }])).toEqual({ url: 'https://biblia.invalid/b/' })
+    expect(urlOficial('ficticio-b', 0, [{ ...FICTICIO_B, web }])).toBeNull()
   })
 
   it('sin dirección comprobada no hay botón, y no se deduce del nombre ni del identificador', () => {

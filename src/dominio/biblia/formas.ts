@@ -100,5 +100,5 @@ const TILDE = '\u0301'
 /** Quita la tilde y deja la ñ y la ü: «corazón» → «corazon». */
 const sinTilde = (s: string): string => s.normalize('NFD').replaceAll(TILDE, '').normalize('NFC')
 
-/** Pone la tilde en la última vocal: «corazon» → «corazón». */
-const conTildeAlFinal = (s: string): string => s.replace(/[aeiou](?=[^aeiou]*$)/, (vocal) => (vocal + TILDE).normalize('NFC'))
+/** Pone la tilde en la vocal de delante de la n final: «corazon» → «corazón». */
+const conTildeAlFinal = (s: string): string => s.replace(/[aeiou](?=n$)/, (vocal) => (vocal + TILDE).normalize('NFC'))

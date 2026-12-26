@@ -75,6 +75,7 @@ describe('leer', () => {
   it.each([
     'Lucas', 'Lucas 1', 'Lucas 1,', 'Lucas ,2', 'Lucas 1.2', 'Lucas 1 2', 'Lucas 1;2', 'Lucas 1,2-4', 'Lucas 1,2–4', 'Lucas 1-2,3', 'Lucas 1,2-2,1', 'Lucas 1,2.4',
     'Lucas 1,2,3', 'Lucas 1,2 y 3', 'Lucas 1,2 a', 'Lucas 1,2ab', 'Lucas -1,2', 'Lucas 1,-2', 'Lucas I,2', '1,2 Lucas', '1 2,3', 'dos palabras', '¿?', '12',
+    'Lucas 1a 2,3', 'Lucas, capítulo 1,2', 'Lucas: capítulo 1,2',
   ])('«%s» no se entiende: ni intervalos, ni varios versículos, ni otros signos', (texto) => {
     const aviso = `No se entiende «${texto}». Escribe el libro, el capítulo y un solo versículo: por ejemplo, «Lucas 1,2».`
     expect(leerRef(texto)).toEqual({ ref: null, aviso })
@@ -83,6 +84,12 @@ describe('leer', () => {
 
   it('sin nada escrito, dice qué hay que escribir', () => {
     for (const nada of ['', '  ', '\u200b\n']) expect(lee(nada)).toBe('Escribe el libro, el capítulo y el versículo: por ejemplo, «Lucas 1,2».')
+  })
+
+  it('de lo que no se entiende, el aviso enseña como mucho 40 letras', () => {
+    const cuarenta = 'ab'.repeat(20)
+    expect(lee(cuarenta)).toContain(`«${cuarenta}».`)
+    expect(lee(`${cuarenta}c`)).toContain(`«${cuarenta}…».`)
   })
 
   it('un texto larguísimo se rechaza en el acto y el aviso solo enseña el principio', () => {
@@ -141,6 +148,7 @@ describe('avisar de lo que no existe', () => {
     const aviso = (libro: string) => `La app no tiene ningún libro llamado «${libro}». Escribe el nombre completo, sin abreviaturas: por ejemplo, «Lucas 1,2».`
     expect(lee('Lc 1,2')).toBe(aviso('Lc'))
     expect(lee('Lc. 1,2', 'lucas')).toBe(aviso('Lc.'))
+    expect(lee('L 1,2')).toBe(aviso('L'))
     expect(lee('Libro Inexistente 1,2')).toBe(aviso('Libro Inexistente'))
     // La tabla de verdad no conoce los libros inventados.
     expect(leerRef('Libro Ficticio A 1,2').aviso).toBe(aviso('Libro Ficticio A'))
@@ -193,6 +201,11 @@ describe('ordenar', () => {
   it('las que no existen (de una copia de otra versión) van al final, sin perderse', () => {
     const refs = [...DESCONOCIDAS, ref('ficticio-a', 2, '5'), ref('lucas', 24, '53'), ref('lucas', 1, '1')]
     expect(desordenar(refs).sort((a, b) => compararRefs(a, b, TODOS))).toEqual([ref('lucas', 1, '1'), ref('lucas', 24, '53'), ref('ficticio-a', 2, '5'), ...DESCONOCIDAS])
+  })
+
+  it('un versículo estropeado va detrás de los que llevan número', () => {
+    const refs = ['x', '81', '-3', '100', '!x'].map((v) => ref('lucas', 1, v))
+    expect(refs.sort((a, b) => compararRefs(a, b)).map((r) => r.versiculo)).toEqual(['81', '100', '!x', '-3', 'x'])
   })
 
   it('es un orden de verdad: no depende de cómo lleguen, y solo empatan las iguales', () => {
