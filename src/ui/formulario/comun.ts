@@ -1,6 +1,8 @@
 /**
  * Lo que comparten las partes de «Añadir definición» y «Editar definición» (en esta carpeta, una por archivo). La
- * pantalla (vistas/formulario.ts) lo crea una vez, al abrirse, y se lo da a cada una.
+ * pantalla (vistas/formulario.ts) lo crea una vez, al abrirse, y se lo da a cada una. Las `seccion…` devuelven su
+ * sección ya montada; las `parte…`, un objeto con sus elementos y, si hace falta, cómo repintarse (y, si montan su
+ * sección más tarde, `seccion`, que se llama una sola vez).
  */
 import { comparar } from '../../dominio/normalizar'
 import type { Listas } from '../../dominio/tipos'
