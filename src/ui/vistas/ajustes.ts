@@ -1,13 +1,11 @@
 import { recuentos } from '../../datos/estado'
-import { hayCambiosSinCopiar } from '../../datos/recordatorio'
 import { AJUSTE } from '../../datos/repositorio'
 import { estadoPwa, suscribirPwa } from '../../pwa/estado'
-import { botonesCopia } from '../componentes/exportar'
 import { indice } from '../consultas'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
+import { seccionCopia } from '../secciones/copia'
 import { seccionDuplicados } from '../secciones/duplicados'
-import { importarCopia } from '../secciones/importar'
 import { seccionInstantaneas } from '../secciones/instantaneas'
 import { seccionProteccion } from '../secciones/proteccion'
 import { fechaHora, plural } from '../texto'
@@ -17,10 +15,7 @@ import type { Contexto, Vista } from './tipos'
 export function vistaAjustes(ctx: Contexto): Vista {
   const { repo } = ctx
 
-  const importacion = importarCopia(ctx)
-
-  // --- Hacer una copia ---
-  const copia = botonesCopia(repo)
+  const copia = seccionCopia(ctx)
 
   const proteccion = seccionProteccion()
 
@@ -30,7 +25,6 @@ export function vistaAjustes(ctx: Contexto): Vista {
 
   // --- Partes que se actualizan solas al cambiar los datos ---
   const zonaDatos = h('div')
-  const zonaUltimaCopia = h('p', { class: 'ultima-copia' })
   const zonaPapelera = h('div')
   const zonaAcerca = h('div')
 
@@ -38,7 +32,6 @@ export function vistaAjustes(ctx: Contexto): Vista {
     const r = recuentos(repo.estado)
     const ind = indice(repo)
     const nDocumentadas = [...ind.documentadasPor.values()].reduce((n, l) => n + l.length, 0)
-    const ultimaCopia = repo.ajuste<number>(AJUSTE.ultimaCopia)
     const ultimoCambio = repo.ajuste<number>(AJUSTE.ultimoCambio)
     vaciarYPoner(
       zonaDatos,
@@ -51,21 +44,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         h('li', null, `${plural(r.obras, 'obra', 'obras')} y ${plural(r.ediciones, 'edición', 'ediciones')}`),
       ),
     )
-    vaciarYPoner(
-      zonaUltimaCopia,
-      ultimaCopia
-        ? `Última copia: ${fechaHora(ultimaCopia)}. ${
-            hayCambiosSinCopiar({
-              ultimaCopia,
-              ultimoCambio: ultimoCambio ?? null,
-              ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
-              ahora: Date.now(),
-            })
-              ? 'Hay cambios posteriores a esa copia.'
-              : 'No hay cambios desde entonces.'
-          }`
-        : `Aún no has hecho ninguna copia${ultimoCambio ? ' de tus datos' : ''}.`,
-    )
+    copia.refrescarUltimaCopia()
     vaciarYPoner(
       zonaPapelera,
       h(
@@ -81,7 +60,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       ultimoCambio ? h('p', { class: 'ayuda' }, `Último cambio: ${fechaHora(ultimoCambio)}.`) : '',
     )
     duplicados.refrescar?.()
-    copia.refrescar()
+    copia.refrescarBotones()
     instantaneas.refrescar?.()
     proteccion.refrescar?.()
   }
@@ -102,7 +81,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     alCambiarDatos: pintarDatos,
     destruir: () => {
       instantaneas.destruir?.()
-      importacion.destruir()
+      copia.destruir?.()
       indicador.destruir()
       dejarPwa()
       proteccion.destruir?.()
@@ -118,19 +97,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
         zonaDatos,
         h('p', { class: 'ayuda' }, 'Tus datos se guardan solo en este dispositivo, en este navegador. No hay cuentas ni nube.'),
       ),
-      h(
-        'section',
-        { class: 'bloque' },
-        h('h2', null, 'Copias de seguridad'),
-        zonaUltimaCopia,
-        h(
-          'p',
-          { class: 'ayuda' },
-          'La copia es un archivo de texto sin cifrar: guárdalo en un lugar de confianza. Sirve también para pasar tus datos a otro dispositivo (impórtalo allí con «Fusionar»).',
-        ),
-        copia.el,
-        importacion.elementos,
-      ),
+      copia.el,
       proteccion.el,
       instantaneas.el,
       h(
