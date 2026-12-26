@@ -268,8 +268,10 @@ async function conObraRegistrada(page: Page, titulo: string, d: Partial<DatosFor
 
 /** El cuadro donde se escribe el dato. */
 const cuadroDeTexto = (c: Locator) => c.locator('input, textarea')
-/** En una fecha o un grupo de opciones, el que se marca como no válido es el grupo entero. */
-const elGrupo = (c: Locator) => c
+/** En una fecha, lo primero que se elige en ella (siempre está; el día, el mes o el año, según cuál sea). */
+const suPrecision = (c: Locator) => c.getByRole('combobox', { name: 'Precisión' })
+/** En un grupo de opciones, cada una de ellas: un grupo no puede estar «no válido», y nadie lo oiría. */
+const susOpciones = (c: Locator) => c.getByRole('radio')
 
 interface CasoFaltante {
   /** Qué falta (empieza el título de la prueba). */
@@ -284,6 +286,8 @@ interface CasoFaltante {
   campo: (page: Page) => Locator
   /** Lo que queda marcado como no válido (aria-invalid) en ese campo. */
   cuadro: (campo: Locator) => Locator
+  /** Cuántos son (si no, uno). */
+  cuadros?: number
   /** El término de la definición (si no, el de FICTICIA). */
   termino?: string
   /**
@@ -348,7 +352,7 @@ const CASOS: CasoFaltante[] = [
     rellenar: (page) => rellenarDefinicion(page, { ...FICTICIA, anio: '' }),
     mensaje: FALTA.fecha,
     campo: (page) => campo(page, 'fechaObra'),
-    cuadro: elGrupo,
+    cuadro: suPrecision,
   },
   {
     falta: 'sin dónde consultarla (ni URL ni edición)',
@@ -453,7 +457,7 @@ const CASOS: CasoFaltante[] = [
     },
     mensaje: FALTA.fecha,
     campo: (page) => campo(page, 'fechaPropia'),
-    cuadro: elGrupo,
+    cuadro: suPrecision,
     previos: 1,
   },
   // Con una edición ya registrada, sus datos tampoco están en el formulario (se cambian en «Editar edición»): el
@@ -471,7 +475,8 @@ const CASOS: CasoFaltante[] = [
     },
     mensaje: FALTA.edicion,
     campo: (page) => campo(page, 'edicion'),
-    cuadro: elGrupo,
+    cuadro: susOpciones,
+    cuadros: 3, // «No indicar edición», la registrada y «Otra edición (nueva)»
     previos: 1,
   },
 ]
@@ -486,8 +491,14 @@ test.describe('Criterio 1: si falta un dato obligatorio, no se guarda nada y el 
       const junto = c.campo(page)
       await expect(junto.locator('.error-campo')).toHaveText(c.mensaje)
       await expect(junto.locator('.error-campo')).toBeVisible()
-      await expect(c.cuadro(junto)).toHaveAttribute('aria-invalid', 'true')
-      await expect(page.locator('[aria-invalid="true"]')).toHaveCount(1)
+      const cuantos = c.cuadros ?? 1
+      await expect(c.cuadro(junto)).toHaveCount(cuantos)
+      for (const uno of await c.cuadro(junto).all()) {
+        await expect(uno).toHaveAttribute('aria-invalid', 'true')
+        // Con el foco en él, se lee el error (y, detrás, su ayuda, si la tiene).
+        await expect(uno).toHaveAccessibleDescription(new RegExp(`^${c.mensaje.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+      }
+      await expect(page.locator('[aria-invalid="true"]')).toHaveCount(cuantos)
       // Ni un mensaje de error más en la página, tampoco donde no se marca aria-invalid (el recuadro de la edición
       // nueva tiene su propio mensaje de error).
       await expect(page.locator('.error-campo:not([hidden])')).toHaveCount(1)
