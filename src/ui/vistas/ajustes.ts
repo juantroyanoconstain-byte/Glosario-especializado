@@ -1,16 +1,18 @@
-import { estadoPwa, suscribirPwa } from '../../pwa/estado'
-import { h, vaciarYPoner } from '../h'
-import { enlace } from '../rutas'
+import { h } from '../h'
 import { seccionAcerca } from '../secciones/acerca'
 import { seccionCopia } from '../secciones/copia'
 import { seccionDuplicados } from '../secciones/duplicados'
+import { seccionInstalacion } from '../secciones/instalacion'
 import { seccionInstantaneas } from '../secciones/instantaneas'
 import { seccionPapelera } from '../secciones/papelera'
 import { seccionProteccion } from '../secciones/proteccion'
 import { seccionTusDatos } from '../secciones/tus-datos'
-import { indicadorSinConexion } from './instalar'
 import type { Contexto, Vista } from './tipos'
 
+/**
+ * Ajustes: solo pone sus secciones, una debajo de otra, y les dice cuándo cambian los datos y cuándo se sale. Lo que
+ * hace cada una está en su archivo, en ../secciones/.
+ */
 export function vistaAjustes(ctx: Contexto): Vista {
   const copia = seccionCopia(ctx)
   const proteccion = seccionProteccion()
@@ -20,6 +22,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
   const papelera = seccionPapelera(ctx)
   const acerca = seccionAcerca(ctx)
 
+  // --- Partes que se actualizan solas al cambiar los datos ---
   const pintarDatos = () => {
     tusDatos.refrescar?.()
     copia.refrescarUltimaCopia()
@@ -32,15 +35,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
   }
   pintarDatos()
 
-  const indicador = indicadorSinConexion()
-  const zonaInstalacion = h('div')
-  const pintarInstalacion = () =>
-    vaciarYPoner(
-      zonaInstalacion,
-      h('p', null, estadoPwa().instalada ? 'La estás usando como app instalada.' : 'La estás usando en el navegador, sin instalar.'),
-    )
-  pintarInstalacion()
-  const dejarPwa = suscribirPwa(pintarInstalacion)
+  const instalacion = seccionInstalacion()
 
   return {
     titulo: 'Ajustes',
@@ -48,8 +43,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
     destruir: () => {
       instantaneas.destruir?.()
       copia.destruir?.()
-      indicador.destruir()
-      dejarPwa()
+      instalacion.destruir?.()
       proteccion.destruir?.()
     },
     el: h(
@@ -60,14 +54,7 @@ export function vistaAjustes(ctx: Contexto): Vista {
       copia.el,
       proteccion.el,
       instantaneas.el,
-      h(
-        'section',
-        { class: 'bloque instalacion' },
-        h('h2', null, 'Instalar y usar sin conexión'),
-        zonaInstalacion,
-        indicador.el,
-        h('div', { class: 'acciones' }, h('a', { class: 'boton', href: enlace({ vista: 'instalar' }) }, 'Cómo instalar')),
-      ),
+      instalacion.el,
       papelera.el,
       duplicados.el,
       acerca.el,
