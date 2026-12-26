@@ -567,7 +567,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     valor: s.termino,
     obligatorio: true,
     lista: idListaTerminos,
-    ayuda: 'Por ejemplo: obediencia. Si ya existe, se usa el registrado.',
+    ayuda: 'Por ejemplo: testigo. Si ya existe, se usa el registrado.',
     nombre: 'termino',
     alCambiar: (v) => {
       s.termino = v
@@ -863,7 +863,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     etiqueta: 'Obra',
     valor: s.obra,
     lista: idListaObras,
-    ayuda: 'Título del documento o libro: Vita consecrata, Suma Teológica, Regla…',
+    ayuda: 'Título del documento o libro, p. ej. «Regla» o «Catecismo».',
     nombre: 'obra',
     alCambiar: (v) => {
       s.obra = v
@@ -1080,7 +1080,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       { class: 'seccion' },
       h('legend', null, 'Término'),
       registrar('termino', campoTermino),
-      texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «obediencia de la fe».' }),
+      texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «testigo en un juicio».' }),
     ),
     h('fieldset', { class: 'seccion' }, h('legend', null, 'Obra y autor'), registrar('obra', campoObra), zonaObra),
     h(
