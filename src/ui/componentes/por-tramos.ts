@@ -1,0 +1,143 @@
+import { h, idUnico } from '../h'
+
+export interface OpcionesTramos<T> {
+  /** Todo lo que hay que enseñar, en su orden. */
+  datos: readonly T[]
+  /**
+   * Pinta un elemento, normalmente su `<li>`. Si lo que devuelve ya está puesto en algún sitio (p. ej., en el grupo de su
+   * letra, que `pintar` va añadiendo a la lista), se queda ahí; si no, va al final de la lista.
+   */
+  pintar: (dato: T, indice: number) => HTMLElement
+  /** Dónde van. Si no se dice, en una `<ul class="lista">`. */
+  lista?: HTMLElement
+  /** Cuántos se pintan cada vez. */
+  tramo?: number
+  /** El índice hasta el que se pinta ya, si se vuelve a un sitio de la lista (ver `pintarHasta`). */
+  hasta?: number
+}
+
+export interface ListaPorTramos {
+  /** La lista con su botón, para poner en la pantalla. */
+  el: HTMLElement
+  /** Cuántos hay pintados. Para volver al mismo sitio, se guarda al salir de la pantalla. */
+  readonly pintados: number
+  /** Pinta de golpe hasta el elemento de ese índice (y no menos de lo que ya hay) y lo devuelve, si existe. */
+  pintarHasta(indice: number): HTMLElement | null
+  /** Al salir de la pantalla: deja de mirar cuándo se llega abajo. */
+  destruir(): void
+}
+
+/** Cuántos caben de sobra en la pantalla más alta: el primer tramo la llena y no se nota que falta el resto. */
+export const TRAMO = 80
+
+/** Cuánto antes de llegar abajo se pinta el tramo siguiente: casi una pantalla. */
+const AL_ACERCARSE = '0px 0px 80% 0px'
+
+/** Hasta dónde se pinta: un tramo más de lo que hay o, si se pide un índice más lejano, hasta el final del suyo. */
+export function finDeTramo(op: { total: number; pintados: number; tramo: number; hasta?: number }): number {
+  const pedidos = Math.min(op.hasta ?? -1, op.total - 1) + 1
+  const fin = pedidos > op.pintados ? Math.ceil(pedidos / op.tramo) * op.tramo : op.pintados + op.tramo
+  return Math.min(op.total, fin)
+}
+
+const ENFOCABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]'
+
+/** Lleva el foco a lo primero que se puede tocar de un elemento o, si no hay nada, a él mismo. */
+function enfocar(el: HTMLElement): void {
+  const destino = el.matches(ENFOCABLE) ? el : el.querySelector<HTMLElement>(ENFOCABLE)
+  if (!destino) el.tabIndex = -1
+  // Ya está a la vista (sale donde estaba el botón): la página no tiene que moverse.
+  ;(destino ?? el).focus({ preventScroll: true })
+}
+
+/**
+ * Una lista larga que se pinta por tramos: con miles de términos, ponerlos todos de una vez tarda y atasca el teléfono.
+ *
+ * El tramo siguiente se pinta solo un poco antes de llegar abajo. El botón «Mostrar más» hace lo mismo y funciona
+ * siempre: con el teclado, con un lector de pantalla o si el navegador no sabe avisar de que se ha llegado abajo.
+ *
+ * El foco no se pierde: si se pulsa el botón, pasa al primero de los nuevos (que sale en su sitio); si se llega bajando,
+ * no se mueve de donde está. Y con el foco en el botón no se pinta nada solo: los nuevos saldrían antes de él y quien va
+ * con el teclado se los saltaría.
+ */
+export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos {
+  const total = op.datos.length
+  const tramo = Math.max(1, op.tramo ?? TRAMO)
+  const lista = op.lista ?? h('ul', { class: 'lista' })
+  const elementos: HTMLElement[] = []
+
+  const idCuenta = idUnico('tramos')
+  const cuenta = h('span', { class: 'muda', id: idCuenta })
+  const boton = h('button', { type: 'button', class: 'boton llano', 'aria-describedby': idCuenta }, 'Mostrar más')
+  const pie = h('div', { class: 'mostrar-mas' }, cuenta, boton)
+
+  const pintarSiguientes = (hasta?: number): void => {
+    const fin = finDeTramo({ total, pintados: elementos.length, tramo, ...(hasta === undefined ? {} : { hasta }) })
+    // De una sola vez: el navegador coloca la página una vez, no una por elemento.
+    const nuevos = document.createDocumentFragment()
+    for (let i = elementos.length; i < fin; i++) {
+      const el = op.pintar(op.datos[i] as T, i)
+      if (!el.parentNode) nuevos.appendChild(el)
+      elementos.push(el)
+    }
+    lista.appendChild(nuevos)
+    cuenta.textContent = `Se ven ${elementos.length.toLocaleString('es')} de ${total.toLocaleString('es')}`
+    if (elementos.length >= total) {
+      destruir()
+      pie.remove()
+    }
+  }
+
+  // Avisa cuando falta poco (menos de una pantalla) para llegar al botón.
+  const vigia =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(
+          (entradas) => {
+            if (!entradas.some((e) => e.isIntersecting) || document.activeElement === boton) return
+            pintarSiguientes()
+            vigilar()
+          },
+          // El segundo es para una lista que se desplaza por su cuenta, como la de al lado de la ficha en un computador.
+          { rootMargin: AL_ACERCARSE, scrollMargin: AL_ACERCARSE },
+        )
+      : null
+  /** Al salir de la pantalla con el foco en el botón, Chrome avisa de que lo pierde: ya no hay que volver a mirar. */
+  let fuera = false
+  /** Solo avisa cuando algo cambia: si tras pintar un tramo el botón sigue cerca, hay que volver a preguntar. */
+  const vigilar = (): void => {
+    vigia?.unobserve(pie)
+    if (!fuera && elementos.length < total) vigia?.observe(pie)
+  }
+  const destruir = (): void => {
+    fuera = true
+    vigia?.disconnect()
+  }
+
+  boton.addEventListener('click', () => {
+    const desde = elementos.length
+    pintarSiguientes()
+    const primero = elementos[desde]
+    if (primero) enfocar(primero)
+    vigilar()
+  })
+  boton.addEventListener('blur', vigilar)
+
+  const el = h('div', { class: 'por-tramos' }, lista, pie)
+  pintarSiguientes(op.hasta)
+  vigilar()
+
+  return {
+    el,
+    get pintados() {
+      return elementos.length
+    },
+    pintarHasta(indice) {
+      if (indice >= elementos.length && elementos.length < total) {
+        pintarSiguientes(indice)
+        vigilar()
+      }
+      return elementos[indice] ?? null
+    },
+    destruir,
+  }
+}
