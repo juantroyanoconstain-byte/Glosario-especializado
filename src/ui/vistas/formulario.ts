@@ -1,6 +1,6 @@
 import { describirEdicion } from '../../dominio/cita'
 import { fechaCorta, hoyISO } from '../../dominio/fechas'
-import { clave, comparar, limpiar } from '../../dominio/normalizar'
+import { clave, limpiar } from '../../dominio/normalizar'
 import {
   NOMBRE_CLASE,
   NOMBRE_CLASE_AUTOR,
@@ -22,8 +22,9 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { campoFecha, campoTexto, casilla, grupoRadios, type Campo } from '../componentes/campos'
+import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
+import { crearFormulario } from '../formulario/comun'
 import {
   conLoGuardado,
   formularioDe,
@@ -43,7 +44,7 @@ import {
   yaGuardado,
   yaGuardadoDe,
 } from '../formulario/guardar'
-import { h, idUnico, vaciarYPoner } from '../h'
+import { h, vaciarYPoner } from '../h'
 import { enlace, ir, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
 
@@ -94,25 +95,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const borrador = llevarBorradorLocal(claveBorrador, (): Anotado => (base ? { ...s, base } : s), recuperado !== null)
   const cambio = () => borrador.cambio()
 
-  const campos = new Map<string, Campo>()
-
-  const listas = repo.listas
-  const idListaTerminos = idUnico('lista-terminos')
-  const idListaObras = idUnico('lista-obras')
-  const idListaAutores = idUnico('lista-autores')
-  const idListaTipos = idUnico('lista-tipos')
-  const nombresUnicos = (xs: string[]) => [...new Set(xs)].sort(comparar)
-  const datalists = [
-    h('datalist', { id: idListaTerminos }, nombresUnicos(vivos(repo.estado, 'terminos').map((t) => t.nombre)).map((n) => h('option', { value: n }))),
-    h('datalist', { id: idListaObras }, nombresUnicos(vivos(repo.estado, 'obras').map((o) => o.titulo)).map((n) => h('option', { value: n }))),
-    h('datalist', { id: idListaAutores }, nombresUnicos(vivos(repo.estado, 'autores').map((a) => a.nombre)).map((n) => h('option', { value: n }))),
-    h('datalist', { id: idListaTipos }, listas.tiposDocumento.map((n) => h('option', { value: n }))),
-  ]
-
-  const registrar = (nombre: string, c: Campo) => {
-    campos.set(nombre, c)
-    return c.envoltorio
-  }
+  const { campos, registrar, texto, listas, idListaTerminos, idListaObras, idListaAutores, idListaTipos, datalists } = crearFormulario(repo, s, cambio)
 
   // --- Término -------------------------------------------------------------
   const pistaTermino = h('p', { class: 'ayuda', 'aria-live': 'polite' })
@@ -577,22 +560,6 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     )
   }
   pintarVerificacion()
-
-  // --- Resto de campos -------------------------------------------------------
-  const texto = (nombre: keyof EstadoFormulario & string, etiqueta: string, extra: Partial<Parameters<typeof campoTexto>[0]> = {}) =>
-    registrar(
-      nombre,
-      campoTexto({
-        etiqueta,
-        valor: String(s[nombre] ?? ''),
-        nombre,
-        ...extra,
-        alCambiar: (v) => {
-          ;(s as unknown as Record<string, unknown>)[nombre] = v
-          cambio()
-        },
-      }),
-    )
 
   const resumenErrores = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
   /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
