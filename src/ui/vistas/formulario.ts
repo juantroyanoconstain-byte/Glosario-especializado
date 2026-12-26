@@ -1,4 +1,3 @@
-import { describirEdicion } from '../../dominio/cita'
 import { fechaCorta, hoyISO } from '../../dominio/fechas'
 import { clave, limpiar } from '../../dominio/normalizar'
 import {
@@ -11,7 +10,6 @@ import {
   type Id,
 } from '../../dominio/tipos'
 import type { Problema } from '../../dominio/validacion'
-import { vivos } from '../../datos/estado'
 import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
 import { AJUSTE } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
@@ -25,6 +23,7 @@ import {
 import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
 import { crearFormulario } from '../formulario/comun'
+import { parteEdicion } from '../formulario/edicion'
 import {
   conLoGuardado,
   formularioDe,
@@ -32,7 +31,6 @@ import {
   recuperarFormulario,
   visible,
   type Anotado,
-  type EdicionNueva,
   type EstadoFormulario,
 } from '../formulario/estado'
 import {
@@ -95,7 +93,9 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const borrador = llevarBorradorLocal(claveBorrador, (): Anotado => (base ? { ...s, base } : s), recuperado !== null)
   const cambio = () => borrador.cambio()
 
-  const { campos, registrar, texto, listas, idListaTerminos, idListaObras, idListaAutores, idListaTipos, datalists } = crearFormulario(repo, s, cambio)
+  const f = crearFormulario(repo, s, cambio)
+  const { campos, registrar, texto, listas, idListaTerminos, idListaObras, idListaAutores, idListaTipos, datalists } = f
+  const edicion = parteEdicion(f)
 
   // --- Término -------------------------------------------------------------
   const pistaTermino = h('p', { class: 'ayuda', 'aria-live': 'polite' })
@@ -125,7 +125,6 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
 
   // --- Obra (y su autor) ---------------------------------------------------
   const zonaObra = h('div', { class: 'zona-obra' })
-  const zonaEdicion = h('div', { class: 'zona-edicion' })
 
   const pintarAutorNuevo = (contenedor: HTMLElement) => {
     const zonaAutor = h('div', { class: 'zona-autor' })
@@ -401,7 +400,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       )
       vaciarYPoner(zonaObra, nueva)
     }
-    pintarEdicion()
+    edicion.pintar()
   }
 
   const campoObra = campoTexto({
@@ -417,78 +416,6 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       cambio()
     },
   })
-
-  // --- Edición ---------------------------------------------------------------
-  const pintarEdicionNueva = (): HTMLElement => {
-    const en = s.edicionNueva
-    const texto = (etiqueta: string, k: keyof EdicionNueva, ayuda?: string, tipo?: 'url') =>
-      registrar(
-        k === 'url' ? 'urlEdicion' : `edicion-${k}`,
-        campoTexto({
-          etiqueta,
-          valor: en[k],
-          ayuda,
-          tipo,
-          modoEntrada: tipo === 'url' ? 'url' : undefined,
-          nombre: k === 'url' ? 'urlEdicion' : undefined,
-          alCambiar: (v) => {
-            en[k] = v
-            cambio()
-          },
-        }),
-      )
-    const zona = h(
-      'div',
-      { class: 'edicion-nueva', 'data-campo': 'edicionNueva' },
-      texto('Título de la edición (si difiere)', 'titulo'),
-      texto('Traductor', 'traductor'),
-      texto('Editorial', 'editorial'),
-      texto('Lugar', 'lugar'),
-      texto('Año de la edición', 'anio'),
-      texto('Otros datos', 'detalles', 'Número de edición, tomo… p. ej. «3.ª ed.».'),
-      texto('Enlace de la edición (opcional)', 'url', undefined, 'url'),
-    )
-    const error = h('p', { class: 'error-campo', hidden: true })
-    zona.appendChild(error)
-    campos.set('edicionNueva', {
-      envoltorio: zona,
-      control: zona,
-      mostrarError: (m) => {
-        error.textContent = m ?? ''
-        error.hidden = !m
-      },
-    })
-    return zona
-  }
-
-  function pintarEdicion(): void {
-    const r = resolverObra(repo.estado, s)
-    if (r.tipo === 'vacia' || r.tipo === 'varias') {
-      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Primero indica la obra.'))
-      return
-    }
-    // La edición nueva de este formulario, si ya se guardó, no sale entre las registradas: es la «nueva».
-    const ediciones =
-      r.tipo === 'existente' ? vivos(repo.estado, 'ediciones').filter((x) => x.obraId === r.obra.id && x.id !== s.ids.edicion) : []
-    if (s.edicion && s.edicion !== 'nueva' && !ediciones.some((x) => x.id === s.edicion)) s.edicion = ''
-    const radios = grupoRadios({
-      leyenda: 'Edición o traducción que usaste',
-      nombre: 'edicion',
-      ayuda: 'Necesaria si no hay enlace: con editorial, año y página.',
-      opciones: [
-        { valor: '', etiqueta: 'No indicar edición' },
-        ...ediciones.map((x) => ({ valor: x.id, etiqueta: describirEdicion(x) })),
-        { valor: 'nueva', etiqueta: ediciones.length ? 'Otra edición (nueva)' : 'Añadir la edición que usé' },
-      ],
-      valor: s.edicion,
-      alCambiar: (v) => {
-        s.edicion = v
-        cambio()
-        pintarEdicion()
-      },
-    })
-    vaciarYPoner(zonaEdicion, registrar('edicion', radios), s.edicion === 'nueva' ? pintarEdicionNueva() : '')
-  }
 
   // --- Verificación ------------------------------------------------------------
   const zonaVerificacion = h('div', { class: 'zona-verificacion' })
@@ -651,7 +578,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
         ayuda: 'Si lo dejas vacío, vale el de la edición o el de la obra.',
       }),
       texto('fechaConsulta', 'Fecha de consulta', { tipo: 'date' }),
-      zonaEdicion,
+      edicion.zona,
       texto('tomadaDe', 'Tomada de (si es de segunda mano)', {
         ayuda: 'Libro, página o web de donde copiaste la cita, si no la tomaste del original.',
       }),
