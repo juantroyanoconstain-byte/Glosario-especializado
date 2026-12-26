@@ -18,10 +18,10 @@ export function dondeSeguir(
 ): Ref | 'todos-terminados' | null {
   if (!posicion || !existeRef(posicion, libros)) return null
   const { libro } = posicion
-  const hechos = new Set(terminados.filter((t) => t.libro === libro).map((t) => t.capitulo))
-  if (!hechos.has(posicion.capitulo)) return posicion
+  const acabados = new Set(terminados.filter((t) => t.libro === libro).map((t) => t.capitulo))
+  if (!acabados.has(posicion.capitulo)) return posicion
   for (let capitulo = 1; versiculosDe(libro, capitulo, libros); capitulo++) {
-    if (!hechos.has(capitulo)) return primeroDe(libro, capitulo, libros)
+    if (!acabados.has(capitulo)) return primeroDe(libro, capitulo, libros)
   }
   return 'todos-terminados'
 }

@@ -58,11 +58,11 @@ describe('dónde seguir', () => {
   })
 
   it('terminando cada capítulo al llegar a su final, «Seguir» lleva por los 24 en orden', () => {
-    const hechos: { libro: string; capitulo: number }[] = []
+    const acabados: { libro: string; capitulo: number }[] = []
     let donde: ReturnType<typeof dondeSeguir> = lucas(1, '80')
     for (const capitulo of DEL_1_AL_24) {
-      hechos.push({ libro: 'lucas', capitulo })
-      donde = dondeSeguir(donde === 'todos-terminados' ? null : donde, hechos)
+      acabados.push({ libro: 'lucas', capitulo })
+      donde = dondeSeguir(donde === 'todos-terminados' ? null : donde, acabados)
       expect(donde).toEqual(capitulo < 24 ? lucas(capitulo + 1, '1') : 'todos-terminados')
     }
   })
