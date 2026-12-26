@@ -15,6 +15,7 @@ import { campoFecha, casilla } from '../componentes/campos'
 import { indice, slugDe } from '../consultas'
 import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
+import { seccionConsulta } from '../formulario/consulta'
 import { parteEdicion } from '../formulario/edicion'
 import {
   conLoGuardado,
@@ -141,22 +142,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     termino.seccion(),
     obra.seccion(),
     seccionCita(f),
-    h(
-      'details',
-      { class: 'seccion plegable', 'data-seccion': 'consulta' },
-      h('summary', null, 'Dónde consultarla'),
-      h('p', { class: 'ayuda' }, 'Hace falta un enlace que lleve al texto citado (con su fecha de consulta) o una edición con editorial, año y página.'),
-      texto('url', 'Enlace concreto de la cita', {
-        tipo: 'url',
-        modoEntrada: 'url',
-        ayuda: 'Si lo dejas vacío, vale el de la edición o el de la obra.',
-      }),
-      texto('fechaConsulta', 'Fecha de consulta', { tipo: 'date' }),
-      edicion.zona,
-      texto('tomadaDe', 'Tomada de (si es de segunda mano)', {
-        ayuda: 'Libro, página o web de donde copiaste la cita, si no la tomaste del original.',
-      }),
-    ),
+    seccionConsulta(f, edicion.zona),
     verificacion,
     h(
       'details',
