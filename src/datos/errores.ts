@@ -54,7 +54,7 @@ export const MENSAJE_CONEXION_PERDIDA = `Se perdió la conexión con el almacena
 
 export const MENSAJE_VERSION_NUEVA = `La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: ${LO_ESCRITO_SE_CONSERVA}.`
 
-/** No habla de lo escrito: sale también donde no se escribe nada (la papelera, «Cargar ejemplos», la copia…). */
+/** No habla de lo escrito: sale también donde no se escribe nada (la papelera, «Unir», la copia…). */
 export const MENSAJE_SIN_ESPACIO = 'No queda espacio en este dispositivo para guardar. Libera espacio y vuelve a intentarlo.'
 
 export const MENSAJE_CAMBIO_AJENO =

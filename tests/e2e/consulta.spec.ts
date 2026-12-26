@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { campo, cargarCuatroFuentes, cargarEjemplos, guardar, importarFusionando } from './ayudas'
+import { campo, cargarCuatroFuentes, crearDocumentada, descargarCopia, guardar, importarFusionando } from './ayudas'
 import { consultasSinteticas, copiaConTerminos, copiaSintetica, ID_FUENTES } from './sinteticos'
 
 /** Referencias breves de las cuatro fuentes ficticias, en orden cronológico y con las fechas tal como se introdujeron. */
@@ -41,50 +41,38 @@ async function buscar(page: Page, texto: string): Promise<void> {
 
 const grupo = (page: Page, nombre: string) => page.locator(`.grupo-resultados[data-grupo="${nombre}"]`)
 
-test.describe('Criterio 10 y ejemplos', () => {
-  /** Referencias breves de los 4 ejemplos, en orden cronológico. */
-  const REFERENCIAS_EJEMPLOS = [
-    '— San Benito de Nursia, Regla, cap. V, vv. 1–2 (s. VI)',
-    '— Santo Tomás de Aquino, Suma Teológica, II-II, q. 104, a. 2, respondo (c. 1271–1272)',
-    '— Iglesia Católica, Catecismo de la Iglesia Católica, n. 144 (1992)',
-    '— San Juan Pablo II, Vita consecrata, n. 91, 2.º párrafo (1996)',
-  ]
+test.describe('Empieza vacía', () => {
+  test('una instalación nueva no trae nada: Inicio enseña «Primeros pasos», que se van con la primera definición', async ({ page }) => {
+    await page.goto('./')
+    const pasos = page.locator('.primeros-pasos')
+    await expect(pasos.getByRole('heading', { level: 2 })).toHaveText('Primeros pasos')
+    await expect(pasos).toContainText('Aún no hay términos con definiciones documentadas.')
+    await expect(page.locator('.lista-terminos a')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Borradores (0)' })).toBeVisible()
+    // No ofrece cargar nada de ejemplo, ni aquí ni en Ajustes.
+    await expect(page.getByRole('button', { name: /ejemplo/i })).toHaveCount(0)
 
-  async function abrirObediencia(page: Page): Promise<void> {
-    await page.goto('#/termino/obediencia')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
-  }
+    // «Primeros pasos» lleva a Ajustes, donde está el botón que dice; allí no hay nada guardado.
+    await pasos.getByRole('link', { name: 'Ajustes' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '0 términos',
+      '0 definiciones documentadas y 0 en borrador',
+      '0 autores y organizaciones',
+      '0 obras y 0 ediciones',
+    ])
+    await expect(page.getByText('Elegir archivo de copia…', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /ejemplo/i })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /ejemplo/i })).toHaveCount(0)
+    // Tampoco en la papelera ni como borrado: la copia sale vacía del todo.
+    const { datos } = JSON.parse((await descargarCopia(page)).texto) as { datos: Record<string, unknown[]> }
+    expect(datos).toEqual({ terminos: [], autores: [], obras: [], ediciones: [], definiciones: [], marcas: [] })
 
-  test('«Cargar ejemplos» añade los 4 una sola vez y no sobrescribe lo que cambié', async ({ page }) => {
-    await cargarEjemplos(page)
-    // Cambio mi nota en uno de ellos: volver a cargar los ejemplos no debe tocarla.
-    await page.goto('#/definicion/ejemplo-definicion-regla-5')
-    await abrirSeccion(page, 'mas')
-    await campo(page, 'miNota').getByRole('textbox').fill('Nota personal inventada para la prueba.')
-    await guardar(page)
-    await expect(page).toHaveURL(/#\/termino\//)
-
-    await page.goto('#/ajustes')
-    await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
-    await expect(page.locator('.avisos')).toContainText('Ya tenías todos los ejemplos: no se cambió nada.')
-    await abrirObediencia(page)
-    await expect(referencias(page)).toHaveText(REFERENCIAS_EJEMPLOS)
-    await page.locator('.tarjeta').first().getByText('Ver fuente completa').click()
-    await expect(page.locator('.tarjeta').first().locator('.mi-nota')).toHaveText('Nota personal inventada para la prueba.')
-  })
-
-  test('un ejemplo en la papelera no se restaura al volver a cargarlos', async ({ page }) => {
-    await cargarEjemplos(page)
-    await abrirObediencia(page)
-    await page.locator('.tarjeta').filter({ hasText: 'Vita consecrata' }).getByRole('button', { name: 'Borrar' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.locator('.tarjeta')).toHaveCount(3)
-
-    await page.goto('#/ajustes')
-    await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
-    await expect(page.locator('.avisos')).toContainText('No se cargó lo que está en la papelera')
-    await abrirObediencia(page)
-    await expect(page.locator('.tarjeta')).toHaveCount(3)
+    // Con la primera definición documentada, Inicio pasa a enseñar la A–Z.
+    await crearDocumentada(page)
+    await page.goto('#/')
+    await expect(page.locator('.lista-terminos a')).toHaveText(['término de prueba'])
+    await expect(pasos).toHaveCount(0)
   })
 })
 

@@ -5,7 +5,6 @@ import { abrirBaseDatos } from './apertura'
 import { NOMBRE_BD, type BaseDatos } from './bd'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, type Copia } from './copias'
 import { posiblesDuplicados } from './duplicados'
-import { insertarEjemplos, type InformeEjemplos } from './ejemplos'
 import {
   conReintentos,
   ErrorCambioAjeno,
@@ -739,19 +738,6 @@ export class Repositorio {
       const { nuevo, informe } = unir(this.#estado, tabla, conservar, otros, this.#reloj)
       await this.#confirmar(nuevo)
       return informe
-    })
-  }
-
-  /**
-   * Carga los 4 ejemplos verificados: solo añade los que no existan; nunca sobrescribe ni restaura nada.
-   * Devuelve también cuántos grupos de posibles duplicados hay después.
-   */
-  cargarEjemplos(): Promise<InformeEjemplos & { duplicados: number }> {
-    return this.#encolar(async () => {
-      const nuevo = clonarEstado(this.#estado)
-      const informe = insertarEjemplos(nuevo, this.#reloj)
-      await this.#confirmar(nuevo)
-      return { ...informe, duplicados: posiblesDuplicados(nuevo).length }
     })
   }
 

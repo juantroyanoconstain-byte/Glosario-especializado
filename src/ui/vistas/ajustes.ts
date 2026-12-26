@@ -12,7 +12,6 @@ import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '.
 import { estadoPwa, suscribirPwa } from '../../pwa/estado'
 import { avisar, confirmar } from '../avisos'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
-import { botonCargarEjemplos, TEXTO_EJEMPLOS } from '../componentes/ejemplos'
 import { botonesCopia } from '../componentes/exportar'
 import { indice } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
@@ -888,13 +887,6 @@ export function vistaAjustes(ctx: Contexto): Vista {
       ),
       h('section', { class: 'bloque' }, h('h2', null, 'Papelera'), zonaPapelera),
       h('section', { class: 'bloque' }, tituloDuplicados, zonaDuplicados),
-      h(
-        'section',
-        { class: 'bloque ejemplos' },
-        h('h2', null, 'Ejemplos'),
-        h('p', { class: 'ayuda' }, TEXTO_EJEMPLOS),
-        h('div', { class: 'acciones' }, botonCargarEjemplos(repo)),
-      ),
       h('section', { class: 'bloque' }, h('h2', null, 'Acerca de'), zonaAcerca),
     ),
   }

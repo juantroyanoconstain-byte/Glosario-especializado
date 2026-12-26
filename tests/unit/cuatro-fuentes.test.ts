@@ -3,16 +3,18 @@
  * (copiaCuatroFuentes, en tests/e2e/sinteticos.ts): están documentadas, dan sus referencias exactas y cubren lo que
  * esas pruebas necesitan.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { leerCopia } from '../../src/datos/copias'
 import { estadoDesdeDatos, fuentesDe } from '../../src/datos/estado'
 import { posiblesDuplicados } from '../../src/datos/duplicados'
+import type { Repositorio } from '../../src/datos/repositorio'
 import { citaBreve, citaCompleta } from '../../src/dominio/cita'
 import { sigloDe, valorOrden } from '../../src/dominio/fechas'
 import { comparar, slug } from '../../src/dominio/normalizar'
 import { TABLAS, type Definicion } from '../../src/dominio/tipos'
 import { autorDe, erroresDefinicion, estaDocumentada, fechaEfectiva, obraDe, urlEfectiva } from '../../src/dominio/validacion'
 import { copiaCuatroFuentes, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from '../e2e/sinteticos'
+import { abrir, cargarCuatroFuentes, limpiarTrasPrueba } from './ayudas-repositorio'
 
 const I = ID_FUENTES
 
@@ -71,10 +73,10 @@ describe('Las cuatro fuentes ficticias', () => {
     expect(datos.terminos.map((t) => t.nombre)).toEqual([TERMINO_FUENTES])
     expect(slug(TERMINO_FUENTES)).toBe(SLUG_FUENTES)
     expect(definiciones.map((d) => d.id).sort()).toEqual([...CRONOLOGICO].sort())
-    // Con identificadores que no se confunden con los de los ejemplos de la versión 1 ni entre sí.
+    // Con identificadores «prueba-…», que no se confunden con los que ponía la versión 1 ni entre sí.
     const ids = TABLAS.flatMap((t) => datos[t].map((r) => r.id))
     expect([...ids].sort()).toEqual(Object.values(ID_FUENTES).sort())
-    for (const id of ids) expect(id.startsWith('ejemplo-'), id).toBe(false)
+    for (const id of ids) expect(id.startsWith('prueba-'), id).toBe(true)
     for (const { url } of [...datos.obras, ...datos.ediciones, ...datos.definiciones])
       if (url) expect(new URL(url).hostname, url).toBe('ejemplo.invalid')
     expect(posiblesDuplicados(e)).toEqual([])
@@ -131,5 +133,60 @@ describe('Las cuatro fuentes ficticias', () => {
     expect(cumplen((d) => d.estado === 'por-cotejar')).toEqual([I.defTratado])
     expect(cumplen((d) => obraDe(d, f)?.promulgadoPorId === I.papa)).toEqual([I.defCatecismo])
     expect(cumplen((d) => d.acepcion !== '')).toEqual([I.defCatecismo])
+  })
+})
+
+describe('Traer otra vez las cuatro fuentes ficticias', () => {
+  afterEach(limpiarTrasPrueba)
+
+  const conCuatroFuentes = async () => {
+    const repo = await abrir()
+    await cargarCuatroFuentes(repo)
+    return repo
+  }
+  /** Todos los registros guardados, por su identificador. */
+  const registros = (repo: Repositorio) => Object.fromEntries(TABLAS.flatMap((t) => [...repo.estado[t].values()].map((r) => [r.id, r] as const)))
+
+  it('no duplica nada ni sobrescribe lo que cambié', async () => {
+    const repo = await conCuatroFuentes()
+    const d = repo.estado.definiciones.get(I.defExhortacion)!
+    await repo.guardar('definiciones', d.id, { ...d, miNota: 'Nota ficticia mía' })
+    const antes = registros(repo)
+    expect(Object.keys(antes).sort()).toEqual(Object.values(ID_FUENTES).sort())
+    await cargarCuatroFuentes(repo)
+    expect(registros(repo)).toEqual(antes)
+    expect(repo.estado.definiciones.get(d.id)?.miNota).toBe('Nota ficticia mía')
+  })
+
+  it('no restaura lo que está en la papelera, ni lo que depende de ello', async () => {
+    const repo = await conCuatroFuentes()
+    await repo.mandarAPapelera('definiciones', I.defRegla)
+    await repo.mandarAPapelera('obras', I.regla)
+    const antes = registros(repo)
+    // (La edición de esa obra se fue con ella.)
+    for (const id of [I.defRegla, I.regla, I.edicionRegla]) expect(antes[id]?.borradoEn, id).not.toBeNull()
+    await cargarCuatroFuentes(repo)
+    expect(registros(repo)).toEqual(antes)
+  })
+
+  it('tampoco vuelve a crear lo que se borró definitivamente (vaciando la papelera)', async () => {
+    const repo = await conCuatroFuentes()
+    await repo.mandarAPapelera('definiciones', I.defExhortacion)
+    await repo.vaciarPapelera()
+    expect(repo.estado.definiciones.has(I.defExhortacion)).toBe(false)
+    expect(repo.estado.marcas.has(I.defExhortacion)).toBe(true)
+    await cargarCuatroFuentes(repo)
+    expect(repo.estado.definiciones.has(I.defExhortacion)).toBe(false)
+    expect(repo.estado.marcas.has(I.defExhortacion)).toBe(true)
+    expect(repo.estado.definiciones.size).toBe(3)
+  })
+
+  it('si ya tengo un término «Palabra ficticia» propio, sale como posible duplicado', async () => {
+    const repo = await abrir()
+    const propio = await repo.guardar('terminos', null, { nombre: 'Palabra ficticia', variantes: [] })
+    await cargarCuatroFuentes(repo)
+    const grupos = posiblesDuplicados(repo.estado)
+    expect(grupos.map((g) => g.tabla)).toEqual(['terminos'])
+    expect([...(grupos[0]?.ids ?? [])].sort()).toEqual([I.termino, propio.id].sort())
   })
 })

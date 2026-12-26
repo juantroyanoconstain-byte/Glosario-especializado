@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { copiaV1, formulariosV1, huellasV1, ponerLoDeLaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia } from './ayudas'
+import { campo, descargarCopia, guardar } from './ayudas'
 
 /**
  * Un navegador en el que estuvo la versión 1.0.0 (sus datos congelados: tests/datos/v1, con su LEEME.md), abierto con
@@ -13,14 +13,14 @@ function contenidoDe(copia: object): object {
   return resto
 }
 
-test.describe('Lo que dejó la versión 1.0.0', () => {
+test.describe('Lo de la versión 1 sigue tras actualizar', () => {
   test.beforeEach(async ({ page }) => {
     await ponerLoDeLaV1(page)
     await page.goto('./')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   })
 
-  test('sigue entero: se ve en la A–Z, también tras recargar, y «Descargar copia» da lo mismo que daba la 1.0.0', async ({ page }) => {
+  test('todos los términos siguen en la A–Z, también tras recargar, y «Descargar copia» da lo mismo que daba la 1.0.0', async ({ page }) => {
     const terminos = [
       'palabra de ejemplo inventada',
       'palabra ficticia',
@@ -39,12 +39,34 @@ test.describe('Lo que dejó la versión 1.0.0', () => {
     expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1()))
   })
 
-  test('los registros con identificadores «ejemplo-…» siguen en su ficha, con sus cuatro definiciones', async ({ page }) => {
+  test('los registros «ejemplo-…» que hubiera se quedan hasta que los borre yo: siguen en su ficha, lo que cambie en ellos se conserva y el que borre no vuelve', async ({
+    page,
+  }) => {
     const { terminos, definiciones } = huellasV1().vi
-    await page.goto(`#/termino/${terminos[0]}`)
+    const [primera = '', segunda = ''] = definiciones
+    const ficha = `#/termino/${terminos[0]}`
+    const tarjeta = (id: string) => page.locator(`.tarjeta[data-definicion="${id}"]`)
+    await page.goto(ficha)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra de ejemplo inventada')
-    await expect(page.locator('.tarjeta')).toHaveCount(definiciones.length)
-    for (const id of definiciones) await expect(page.locator(`.tarjeta[data-definicion="${id}"]`)).toContainText('texto de relleno sin contenido real')
+    await expect(page.locator('.tarjeta')).toHaveCount(4)
+    for (const id of definiciones) await expect(tarjeta(id)).toContainText('texto de relleno sin contenido real')
+
+    // Cambio uno y mando otro a la papelera.
+    await tarjeta(primera).getByRole('link', { name: 'Editar' }).click()
+    await campo(page, 'cita').getByRole('textbox').fill('Cita inventada de ejemplo, cambiada por mí.')
+    await guardar(page)
+    await expect(tarjeta(primera)).toContainText('cambiada por mí')
+    await tarjeta(segunda).getByRole('button', { name: 'Borrar' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.locator('.tarjeta')).toHaveCount(3)
+
+    // Al volver a abrir la app, sigue todo como lo dejé.
+    await page.reload()
+    await expect(page.locator('.tarjeta')).toHaveCount(3)
+    await expect(tarjeta(primera)).toContainText('cambiada por mí')
+    await expect(tarjeta(segunda)).toHaveCount(0)
+    await page.goto('#/papelera')
+    await expect(page.locator('.lista-papelera li', { hasText: 'Cita inventada de ejemplo dos' })).toHaveCount(1)
   })
 
   test('los tres formularios que se quedaron a medias se recuperan al volver a su pantalla', async ({ page }) => {
