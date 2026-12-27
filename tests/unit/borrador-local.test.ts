@@ -182,7 +182,7 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
   it('si está en la papelera, se conserva: vuelve al restaurarlo', () => {
     anotar({ nombre: 'escrito ficticio' })
     expect(nota(enLaPapelera(), true)).toBe(
-      'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».',
+      'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».',
     )
     expect(anotado()).not.toBeNull()
   })
@@ -197,7 +197,7 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
     anotar({ nombre: 'escrito ficticio' })
     const texto = nota(conSuMarca(), true)
     expect(texto).toBe(
-      'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».',
+      'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».',
     )
     expect(texto).not.toContain('ya no se puede recuperar')
     expect(anotado()).not.toBeNull()
@@ -205,7 +205,7 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
 
   it('si no está entre los datos por otra cosa (la marca es de otra tabla o no hay), se conserva por si vuelve', () => {
     const porSiVuelve =
-      'Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
+      'Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
     anotar({ nombre: 'escrito ficticio' })
     expect(nota(estadoVacio())).toBe(porSiVuelve)
     expect(nota(conSuMarca('obras'))).toBe(porSiVuelve)

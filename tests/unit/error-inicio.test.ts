@@ -44,7 +44,7 @@ describe('si el glosario no se puede abrir al arrancar, se dice el motivo y qué
 
   it('sin espacio al abrir o actualizar la base', () => {
     const texto = textoErrorApertura(sinEspacio())
-    expect(texto.explicacion).toMatch(/No queda espacio en este dispositivo.*Libera espacio/)
+    expect(texto.explicacion).toMatch(/No queda espacio en este aparato.*Libera espacio/)
     expect(texto.explicacion).not.toMatch(PRIVADA)
   })
 

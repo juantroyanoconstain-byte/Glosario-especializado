@@ -425,7 +425,7 @@ test.describe('Una definición que ya no está: qué pasa con lo escrito sin gua
     await abrir(page, editar, 'No encontrado')
     await expect(page.getByText('Esa definición no existe o está en la papelera.')).toBeVisible()
     await expect(
-      page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'),
+      page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'),
     ).toBeVisible()
 
     // Al restaurarla, vuelve lo escrito.
@@ -452,7 +452,7 @@ test.describe('Una definición que ya no está: qué pasa con lo escrito sin gua
 
 /** Lo que se dice de lo escrito si se borró definitivamente y hay una importación que deshacer. */
 const BORRADA_AL_IMPORTAR =
-  'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
+  'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
 
 type Editar = Extract<Destino, { editar: string }>
 /** Lo que tiene anotado en este dispositivo esa pantalla «Editar…» (null si nada). */
@@ -614,7 +614,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
 
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
-    await expect(page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo.')).toBeVisible()
+    await expect(page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato.')).toBeVisible()
 
     await irA(page, 'papelera')
     await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
@@ -689,7 +689,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
 
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(
-      page.getByText('Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'),
+      page.getByText('Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'),
     ).toBeVisible()
     await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
 
