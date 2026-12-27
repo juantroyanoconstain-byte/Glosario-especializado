@@ -401,6 +401,14 @@ describe('Con un aparato que sigue en la versión 1', () => {
     expect(donde(juntar(c, desdeV1(cambiada)))).toBe('t3')
   })
 
+  it('ni el que tenía antes de cambiarla vuelve al quitarle el que se quedó con el de ahora', () => {
+    // En la versión 1, d1 pasa de t1 a t2, y las dos copias se importan. Ya en la 2, t2 se une a t3, se le pone t4 y se le quita t3.
+    const c = juntar(desdeV1(v1), desdeV1(trasV1(v1, [50, corregir('definiciones', 'd1', {}, { t2: false })])))
+    const conT4 = tras(c, [100, unirTerminos('t3', ['t2'])], [110, gestoDe(crear('terminos', 't4', { nombre: 'palabra ficticia cuatro' }))], [120, poner('d1', 't4')])
+    expect(donde(conT4)).toBe('t3 y t4')
+    expect(donde(tras(conT4, [130, quitar('d1', 't3')]))).toBe('t4')
+  })
+
   it('cambia allí una definición de término, y en la versión 2 esos dos se unen: se ve en el que queda, se una antes o después de importar', () => {
     const alli = desdeV1(trasV1(v1, [50, corregir('definiciones', 'd1', {}, { t3: false })]))
     const aqui = tras(desdeV1(v1), [100, poner('d1', 't2')], [120, quitar('d1', 't2')])

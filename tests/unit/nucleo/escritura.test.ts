@@ -313,6 +313,18 @@ describe('Lo que arrastra cualquier gesto', () => {
       }
     })
 
+    it('ni al pasarla a otro término en el que lo fue: allí vuelve sin la marca, y aquí no sale la otra', () => {
+      const conT3 = {
+        ...base,
+        terminos: new Map(base.terminos).set('t3', termino('t3')),
+        enlaces: new Map(base.enlaces).set('d2~t3', enlace('d2', 't3', { ...quitado, preferida: true, preferidaEn: 40 })),
+      }
+      const pasarla: Cosas = { enlaces: { 'd2~t1': { existe: { borrado: true, nombre: '' } }, 'd2~t3': { existe: { borrado: false, nombre: '' } } } }
+      const { cambios, calculo } = hacer(conT3, escribe(pasarla))
+      expect(cambios).toMatchObject({ 'enlaces:d2~t3': SIN_PREFERIDA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t2', 't3']])
+    })
+
     it('ni en otra acepción, si es ella la que cambia', () => {
       const { cambios, calculo } = hacer(base, escribe({ contenido: { 'definiciones:d1': { acepcion: 'otra' } } }))
       expect(cambios).toMatchObject({ 'enlaces:d1~t1': SIN_PREFERIDA })
