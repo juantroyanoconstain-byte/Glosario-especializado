@@ -1,0 +1,20 @@
+/** Sacar algo de la papelera: desde ella o con el «Deshacer» del mensaje que sale al mandarlo. */
+import type { Id, Tabla } from '../dominio/tipos'
+import type { Repositorio } from '../datos/repositorio'
+import { avisar, type AccionAviso } from './avisos'
+
+/** Lo devuelve a los datos con lo que se fue con él (las definiciones de su término…) y lo dice. */
+export async function restaurar(repo: Repositorio, tabla: Tabla, id: Id): Promise<void> {
+  try {
+    const { avisos } = await repo.restaurar(tabla, id)
+    avisar(['Restaurado.', ...avisos].join(' '), 'exito')
+  } catch (err) {
+    avisar(err instanceof Error ? err.message : String(err), 'error')
+  }
+}
+
+/** El botón del mensaje «Enviado a la papelera.». */
+export const deshacerBorrado = (repo: Repositorio, tabla: Tabla, id: Id): AccionAviso => ({
+  texto: 'Deshacer',
+  alPulsar: () => void restaurar(repo, tabla, id),
+})

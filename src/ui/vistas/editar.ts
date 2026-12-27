@@ -29,6 +29,7 @@ import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRad
 import { sigueExistiendo, slugDe } from '../consultas'
 import { h, idUnico, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
+import { deshacerBorrado } from '../restaurar'
 import { enlace, type Ruta, type TablaEditable } from '../rutas'
 import { vistaNoEncontrada } from './termino'
 import type { Contexto, Vista } from './tipos'
@@ -178,7 +179,7 @@ async function mandarAPapelera(
   try {
     await repo.mandarAPapelera(tabla, id)
     borrador.borrar()
-    avisar('Enviado a la papelera.', 'exito')
+    avisar('Enviado a la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
     return true
   } catch (err) {
     avisar(err instanceof ErrorOperacion ? err.message : String(err), 'error')
@@ -226,7 +227,9 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
         id,
         '¿Mandar el término a la papelera?',
         n
-          ? `Se mandarán a la papelera «${t.nombre}» y sus ${n} ${n === 1 ? 'definición' : 'definiciones'}. Al restaurar el término, vuelven con él.`
+          ? n === 1
+            ? `Se mandarán a la papelera «${t.nombre}» y su definición. Al restaurar el término, vuelve con él.`
+            : `Se mandarán a la papelera «${t.nombre}» y sus ${n} definiciones. Al restaurar el término, vuelven con él.`
           : `Se mandará «${t.nombre}» a la papelera.`,
       ),
   })

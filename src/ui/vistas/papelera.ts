@@ -4,6 +4,7 @@ import type { Registro, Tabla } from '../../dominio/tipos'
 import { avisar, confirmar } from '../avisos'
 import { barraDeMas } from '../componentes/barra'
 import { h } from '../h'
+import { restaurar } from '../restaurar'
 import { fechaDia } from '../texto'
 import type { Contexto, Vista } from './tipos'
 
@@ -23,15 +24,6 @@ export function vistaPapelera(ctx: Contexto): Vista {
     .map((t) => ({ tabla: t, items: (enPapelera(e, t) as Registro[]).sort((a, b) => (b.borradoEn ?? 0) - (a.borradoEn ?? 0)) }))
     .filter((g) => g.items.length > 0)
   const total = grupos.reduce((n, g) => n + g.items.length, 0)
-
-  const restaurar = async (tabla: Tabla, id: string) => {
-    try {
-      const { avisos } = await repo.restaurar(tabla, id)
-      avisar(['Restaurado.', ...avisos].join(' '), 'exito')
-    } catch (err) {
-      avisar(err instanceof Error ? err.message : String(err), 'error')
-    }
-  }
 
   const vaciar = async () => {
     const ok = await confirmar({
@@ -88,7 +80,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
                       { 'data-registro': r.id },
                       h('span', null, descripcion(g.tabla, r)),
                       h('span', { class: 'ayuda' }, ` — borrado el ${fechaDia(r.borradoEn ?? 0)} `),
-                      h('button', { type: 'button', class: 'boton', onclick: () => void restaurar(g.tabla, r.id) }, 'Restaurar'),
+                      h('button', { type: 'button', class: 'boton', onclick: () => void restaurar(repo, g.tabla, r.id) }, 'Restaurar'),
                     ),
                   ),
                 ),

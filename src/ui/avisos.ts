@@ -1,6 +1,7 @@
 import { MENSAJE_CONEXION_PERDIDA, MENSAJE_DATOS_DESAPARECIDOS, MENSAJE_VERSION_NUEVA } from '../datos/errores'
 import type { Incidencia } from '../datos/repositorio'
-import { h, type Hijo } from './h'
+import { h, idUnico, type Hijo } from './h'
+import { buscarPorSenas, senasDe, type Senas } from './senas'
 
 let region: HTMLElement | null = null
 
@@ -27,11 +28,12 @@ export function zonaAvisosIncidencia(): HTMLElement {
   return h('div', { class: 'avisos-incidencia', role: 'status', 'aria-live': 'polite' })
 }
 
-/** Dónde va un mensaje: dentro del diálogo abierto (el de encima), si lo hay; si no, en la zona de la página. */
+/** El diálogo abierto (el de encima, si hay varios). Lo que queda fuera de él no responde. */
+const dialogoAbierto = (): HTMLDialogElement | null => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1) ?? null
+
+/** Dónde va un mensaje: dentro del diálogo abierto, si lo hay; si no, en la zona de la página. */
 function zonaDeAvisos(): HTMLElement | null {
-  if (typeof document === 'undefined') return region
-  const abiertos = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
-  const dialogo = abiertos[abiertos.length - 1]
+  const dialogo = typeof document === 'undefined' ? null : dialogoAbierto()
   if (!dialogo) return region
   let zona = dialogo.querySelector<HTMLElement>('.avisos-dialogo')
   if (!zona) {
@@ -74,7 +76,7 @@ export function errorDentroDelAviso(incidencia: Incidencia, texto: string): stri
  * anuncia igual (role=alert). Devuelve false si no hay tal aviso.
  */
 function avisarDentroDeLaIncidencia(texto: string, enfocar: boolean): boolean {
-  if (typeof document === 'undefined' || document.querySelector('dialog[open]')) return false
+  if (typeof document === 'undefined' || dialogoAbierto()) return false
   const aviso = document.querySelector<HTMLElement>('.aviso-incidencia')
   if (!aviso) return false
   // El aviso dice cuál es (data-incidencia, ver avisos-fijos.ts). Solo se ve el último error.
@@ -92,7 +94,7 @@ function avisarDentroDeLaIncidencia(texto: string, enfocar: boolean): boolean {
  * los botones no se mueven solos. No se lleva el foco. Devuelve false si no hay tal sitio.
  */
 function avisarEnElAvisoDeArriba(texto: string, tipo: TipoAviso): boolean {
-  if (typeof document === 'undefined' || document.querySelector('dialog[open]')) return false
+  if (typeof document === 'undefined' || dialogoAbierto()) return false
   const zona = document.querySelector<HTMLElement>('.aviso-incidencia .avisos-incidencia')
   if (!zona) return false
   zona.replaceChildren(h('p', { class: `mensaje-incidencia mensaje-${tipo}` }, texto))
@@ -173,7 +175,124 @@ function cerrarSolo(aviso: HTMLElement, ms: number): void {
   seguir()
 }
 
+// --- El foco: al pasar a un mensaje, al cerrarlo y al salir de él ---
+
+/** Dónde estaba el foco antes de pasar a los mensajes. */
+interface SitioDelFoco {
+  el: HTMLElement
+  /** Por si mientras tanto se vuelve a pintar la pantalla. */
+  senas: Senas
+  /** Lo que lo envuelve, de dentro afuera: por si ya no está. */
+  dentroDe: HTMLElement[]
+}
+
+let antesDelMensaje: SitioDelFoco | null = null
+
+const esDeUnMensaje = (el: Element): boolean => el.closest('.aviso') !== null
+
+/** Apunta dónde estaba el foco. De un mensaje a otro no cuenta: se vuelve a donde se estaba antes de todos. */
+function apuntarFoco(el: EventTarget | null): void {
+  if (el instanceof HTMLElement && esDeUnMensaje(el)) return
+  antesDelMensaje = null
+  if (!(el instanceof HTMLElement) || el === document.body) return
+  const dentroDe: HTMLElement[] = []
+  for (let p = el.parentElement; p; p = p.parentElement) dentroDe.push(p)
+  antesDelMensaje = { el, senas: senasDe(el, document.body), dentroDe }
+}
+
+/**
+ * Devuelve el foco a donde estaba antes de pasar a los mensajes, sin mover la página. Si aquello ya no está, a lo más
+ * cercano que quede: lo mismo, pintado otra vez; el título del apartado en el que estaba; o el de la pantalla.
+ */
+function volverAlFoco(): void {
+  const sitio = antesDelMensaje
+  antesDelMensaje = null
+  const enfocar = (el: HTMLElement | null | undefined): boolean => {
+    el?.focus({ preventScroll: true })
+    return el != null && document.activeElement === el
+  }
+  if (enfocar(sitio?.el) || enfocar(sitio && buscarPorSenas(sitio.senas, document.body))) return
+  for (const caja of [...(sitio?.dentroDe ?? []), dialogoAbierto(), document.querySelector('#contenido')]) {
+    const titulo = caja?.isConnected ? caja.querySelector<HTMLElement>('h1, h2, h3') : null
+    if (titulo && !titulo.hasAttribute('tabindex')) titulo.tabIndex = -1
+    if (enfocar(titulo)) return
+  }
+}
+
+/** Lo ha cerrado la persona, con «×» o con su botón: el foco no se pierde con él. */
+function cerrar(aviso: HTMLElement): void {
+  const activo = document.activeElement
+  // Safari no le da el foco a un botón al pulsarlo, pero sí se lo quita a lo que lo tenía.
+  const seQuedaSinFoco = !activo || activo === document.body || aviso.contains(activo)
+  aviso.remove()
+  if (seQuedaSinFoco) volverAlFoco()
+}
+
+const esTab = (ev: KeyboardEvent): boolean => ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey
+
+let esperandoTab: AbortController | null = null
+
+/**
+ * Deja a mano del teclado un mensaje con botón. Está al final de la página: para cuando se llegara a él recorriéndola, ya
+ * se habría ido. Por eso, el primer Tab después de que salga lleva a su botón y, al pasar del último, se sigue por donde
+ * se iba (con Mayúsculas y Tab, desde el primero, se vuelve a donde se estaba). Si antes se escribe o se toca algo, ya no:
+ * se está a otra cosa, y el mensaje queda en su sitio, al final.
+ */
+function ponerAMano(aviso: HTMLElement): void {
+  esperandoTab?.abort()
+  esperandoTab = new AbortController()
+  const { signal } = esperandoTab
+  const dejar = () => esperandoTab?.abort()
+  const botones = [...aviso.querySelectorAll('button')]
+  let seSalto = false
+  document.addEventListener('input', dejar, { signal })
+  document.addEventListener('pointerdown', dejar, { signal })
+  document.addEventListener(
+    'keydown',
+    (ev) => {
+      if (!esTab(ev)) return
+      dejar()
+      if (ev.shiftKey || ev.defaultPrevented || !aviso.isConnected || dialogoAbierto()) return
+      ev.preventDefault()
+      seSalto = true
+      botones[0]?.focus()
+    },
+    { signal },
+  )
+  aviso.addEventListener('keydown', (ev) => {
+    if (!seSalto || !esTab(ev) || document.activeElement !== (ev.shiftKey ? botones[0] : botones.at(-1))) return
+    seSalto = false
+    volverAlFoco()
+    if (ev.shiftKey) {
+      ev.preventDefault()
+      return
+    }
+    // El navegador sigue desde ahí. Si aquello era lo último de la página, lo siguiente sería otra vez este mensaje, y no
+    // se saldría nunca de él: por esta vez, se lo salta.
+    for (const b of botones) b.tabIndex = -1
+    window.setTimeout(() => {
+      for (const b of botones) b.removeAttribute('tabindex')
+    })
+  })
+}
+
+/** Lo que se puede hacer desde un mensaje. */
+export interface AccionAviso {
+  /** Lo que dice su botón: «Deshacer». */
+  texto: string
+  /** El mensaje ya está cerrado, y el foco, donde estaba. Si no se puede hacer, que lo diga con otro mensaje. */
+  alPulsar: () => void
+}
+
+/** Lo menos que se ve un mensaje con botón: hay que leerlo, decidirse y llegar a él. */
+const MINIMO_CON_ACCION = 10_000
+
 export interface OpcionesAviso {
+  /**
+   * Un botón en el propio mensaje, casi siempre «Deshacer». No es para los errores: con un aviso de arriba de que hay que
+   * recargar, van dentro de él y sin botón (no se puede guardar nada).
+   */
+  accion?: AccionAviso
   /** Lo menos que se ve un mensaje que se cierra solo (ver duracionAviso). */
   minimo?: number
   /**
@@ -191,14 +310,14 @@ export interface OpcionesAviso {
 
 /**
  * Muestra un mensaje breve. Los de error no se cierran solos, solo con «×»: dicen algo que hay que leer y quizá
- * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`).
- * Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver avisarDentroDeLaIncidencia), y
- * también lo que se pida con `enElAvisoDeArriba`.
+ * hacer. Los demás se cierran solos al cabo de un rato que depende de lo largo que sea el texto (al menos `minimo`), pero
+ * no mientras tengan el foco o el ratón. Con un aviso de arriba de que hay que recargar, los errores van dentro de él (ver
+ * avisarDentroDeLaIncidencia), y también lo que se pida con `enElAvisoDeArriba`.
  */
 export function avisar(
   texto: string,
   tipo: TipoAviso = 'info',
-  { minimo = DURACION_MINIMA, enfocar = true, enElAvisoDeArriba = false }: OpcionesAviso = {},
+  { accion, minimo = accion ? MINIMO_CON_ACCION : DURACION_MINIMA, enfocar = true, enElAvisoDeArriba = false }: OpcionesAviso = {},
 ): void {
   if (tipo === 'error' && avisarDentroDeLaIncidencia(texto, enfocar)) return
   if (tipo !== 'error' && enElAvisoDeArriba && avisarEnElAvisoDeArriba(texto, tipo)) return
@@ -207,19 +326,52 @@ export function avisar(
     console.log(texto)
     return
   }
-  const aviso = h(
+  const aviso: HTMLElement = h(
     'div',
     { class: `aviso aviso-${tipo}` },
-    h('p', null, texto),
-    h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar aviso', onclick: () => aviso.remove() }, '×'),
+    accion
+      ? h(
+          'div',
+          { class: 'aviso-con-accion' },
+          h('p', null, texto),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'boton llano',
+              onclick: () => {
+                cerrar(aviso)
+                accion.alPulsar()
+              },
+            },
+            accion.texto,
+          ),
+        )
+      : h('p', null, texto),
+    h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar aviso', onclick: () => cerrar(aviso) }, '×'),
   )
+  // (Al volver de otra ventana, el foco no viene de ningún sitio: sigue valiendo lo apuntado.)
+  aviso.addEventListener('focusin', (ev) => {
+    if (ev.relatedTarget) apuntarFoco(ev.relatedTarget)
+  })
+  aviso.addEventListener('pointerdown', () => apuntarFoco(document.activeElement))
   zona.appendChild(aviso)
-  // Como máximo dos avisos a la vista: se va el más antiguo, y antes uno que no sea de error.
-  while (zona.children.length > 2) {
-    const anteriores = [...zona.children].slice(0, -1)
-    ;(anteriores.find((a) => !a.classList.contains('aviso-error')) ?? anteriores[0])?.remove()
-  }
+  hacerSitio(zona)
+  if (accion && zona === region) ponerAMano(aviso)
   if (tipo !== 'error') cerrarSolo(aviso, duracionAviso(texto, minimo))
+}
+
+/**
+ * Como máximo dos mensajes a la vista: se va el más antiguo, y antes uno que no sea de error. Nunca el que se está leyendo o
+ * se va a pulsar (tiene el foco o el ratón): si no queda otro que quitar, siguen los tres.
+ */
+function hacerSitio(zona: HTMLElement): void {
+  const avisos = [...zona.children]
+  const esError = (a: Element) => a.classList.contains('aviso-error')
+  const seUsa = (a: Element) => a.matches(':hover') || a.contains(document.activeElement)
+  const anteriores = avisos.slice(0, -1)
+  const sobran = anteriores.every(esError) ? anteriores : anteriores.filter((a) => !esError(a))
+  if (avisos.length > 2) sobran.find((a) => !seUsa(a))?.remove()
 }
 
 /**
@@ -248,7 +400,7 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
       resolver(window.confirm(`${op.titulo}\n\n${typeof op.texto === 'string' ? op.texto : ''}`))
       return
     }
-    const idTitulo = `dlg-${Date.now()}`
+    const idTitulo = idUnico('dialogo')
     dialogo.className = 'dialogo'
     dialogo.setAttribute('aria-labelledby', idTitulo)
     const terminar = (valor: boolean) => {

@@ -1771,14 +1771,18 @@ details.seccion[open] {
 
 /* --- Mensajes breves («Definición guardada») -------------------------------------- */
 
-/* Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. */
+/*
+ * Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. El
+ * que llega se pone encima: el que ya estaba no se mueve, y su botón no se escapa justo al ir a pulsarlo.
+ */
 .avisos {
   position: fixed;
   right: var(--margen-der);
   bottom: calc(var(--pie) + var(--pie-seguro) + var(--e3));
   left: var(--margen-izq);
   z-index: 40;
-  display: grid;
+  display: flex;
+  flex-direction: column-reverse;
   gap: var(--e2);
   max-width: 32rem;
   margin-inline: auto;
@@ -1800,6 +1804,7 @@ details.seccion[open] {
 body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   top: calc(var(--alto-aviso) + var(--e3) + env(safe-area-inset-top));
   bottom: auto;
+  flex-direction: column;
 }
 
 /* Los de un diálogo van dentro de él: los de la página quedarían detrás del fondo, sin responder. */
@@ -1824,11 +1829,27 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   pointer-events: auto;
 }
 
-.aviso > p {
+.aviso > p,
+.aviso-con-accion > p {
   flex: 1;
   min-width: 0;
   padding-block: 0.6875rem;
   overflow-wrap: anywhere;
+}
+
+/* Con botón («Deshacer»): al lado del texto o, si no cabe, debajo */
+.aviso-con-accion {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  column-gap: var(--e2);
+  min-width: 0;
+}
+
+.aviso-con-accion > p {
+  flex: 1 1 8rem;
 }
 
 .aviso-exito {
