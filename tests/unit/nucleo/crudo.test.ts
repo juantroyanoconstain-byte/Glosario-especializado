@@ -220,4 +220,9 @@ describe('La fecha más alta de lo guardado, de la que parte el reloj', () => {
   it('sin datos, cero', () => {
     expect(fechaMasAlta(crudoVacio())).toBe(0)
   })
+
+  it('por larga que sea la lista de una marca', () => {
+    const con = Object.fromEntries(Array.from({ length: 200_000 }, (_, i) => [`d${i}`, i]))
+    expect(fechaMasAlta(crudoCon({ marcas: [marca('terminos', 't1', 10, { con })] }))).toBe(199_999)
+  })
 })

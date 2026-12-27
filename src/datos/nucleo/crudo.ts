@@ -208,6 +208,9 @@ export function fechaMasAlta(c: Crudo): number {
   for (const d of c.definiciones.values()) mirar(d.contenidoEn)
   for (const t of APUNTES) for (const a of (c[t] as ReadonlyMap<string, Apunte>).values()) mirar(a.actualizadoEn, a.borradoEn)
   for (const l of c.enlaces.values()) mirar(l.preferidaEn, l.segunV1)
-  for (const m of c.marcas.values()) mirar(m.borradoEn, m.actualizadoEn, ...Object.values(m.con ?? {}))
+  for (const m of c.marcas.values()) {
+    mirar(m.borradoEn, m.actualizadoEn)
+    for (const existeEn of Object.values(m.con ?? {})) mirar(existeEn)
+  }
   return alta
 }
