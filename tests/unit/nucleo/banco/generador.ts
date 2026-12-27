@@ -36,7 +36,7 @@ interface Opciones {
   chocan?: number
 }
 
-/** Los de las tandas con las que se midió el diseño, con sus mismas semillas, y uno más para los empates. */
+/** Los de las tandas con las que se midió el diseño, con sus mismas semillas; y tres más, para los empates y para lo que choca. */
 export const PERFILES = {
   general: { desde: 1, pesos: 'mixtos' },
   dias: { desde: 11001, pesos: 'mixtos', dias: true },
@@ -54,6 +54,8 @@ export const PERFILES = {
   'solo-nuevos-vaciados': { desde: 110001, pesos: 'vaciados', v1: 0, dias: true },
   'solo-nuevos-uniones': { desde: 120001, pesos: 'uniones', v1: 0, dias: true },
   empates: { desde: 130001, pesos: 'mixtos', v1: 0, parados: true, chocan: 0.3 },
+  choques: { desde: 140001, pesos: 'mixtos', v1: 0.3, chocan: 0.35 },
+  'choques-dias': { desde: 150001, pesos: 'mixtos', v1: 0.3, dias: true, chocan: 0.35 },
 } as const satisfies Record<string, Opciones>
 export type Perfil = keyof typeof PERFILES
 
@@ -105,6 +107,8 @@ interface Mirada {
   autorDe(obraId: Id): Id | null
   /** Definiciones que guardan una obra o una edición que no se ve. */
   sinReferencia: Id[]
+  /** Las que se habían quedado sin ningún término y se ven en uno de los que tenían. */
+  devueltas: Enlazado[]
   acepcionDe(definicionId: Id): string
   /** «termino~resto» de los versículos, y las dos puntas de las expresiones. */
   versiculos: [Id, string][]
@@ -125,17 +129,19 @@ function mirar(a: Aparato): Mirada {
     ...aLaVista.definiciones.flatMap((id) => [tablas.definiciones.get(id)!.obraId, tablas.definiciones.get(id)!.edicionId]),
     ...aLaVista.obras.flatMap((id) => [tablas.obras.get(id)!.autorId, tablas.obras.get(id)!.promulgadoPorId]),
   ])
+  const enlaces = suyos('en:').map(([k, como]) => ({ definicion: punta(k)[0], termino: punta(k)[1], preferida: como === 'preferida' }))
   return {
     version: a.version,
     aLaVista,
     sinUsar: (tabla) => aLaVista[tabla].filter((id) => !usados.has(id)),
     enLaPapelera: porTabla(['papelera']),
     enUso: TABLAS.flatMap((tabla) => usadas[tabla].map((id) => ({ tabla, id }))),
-    enlaces: suyos('en:').map(([k, como]) => ({ definicion: punta(k)[0], termino: punta(k)[1], preferida: como === 'preferida' })),
+    enlaces,
     edicionesDe: (obraId) => aLaVista.ediciones.filter((id) => tablas.ediciones.get(id)?.obraId === obraId),
     obrasDe: (autorId) => aLaVista.obras.filter((id) => tablas.obras.get(id)!.autorId === autorId || tablas.obras.get(id)!.promulgadoPorId === autorId),
     autorDe: (obraId) => tablas.obras.get(obraId)?.autorId ?? null,
     sinReferencia: a.version === 1 ? [] : aLaVista.definiciones.filter((id) => a.calculo.derivado.referenciasVacias.has(`definiciones:${id}`)),
+    devueltas: a.version === 1 ? [] : enlaces.filter((l) => a.calculo.derivado.devueltos.has(`${l.definicion}~${l.termino}`)),
     acepcionDe: (id) => tablas.definiciones.get(id)?.acepcion ?? '',
     versiculos: suyos('versiculo:').map(([k]) => punta(k)),
     expresiones: suyos('expresion:').map(([k]) => punta(k)),
@@ -338,6 +344,14 @@ function dirigida(mesa: Mesa): Pedido | null {
       ]),
       2,
     ],
+    [
+      m.devueltas.flatMap(({ definicion: id, termino, preferida }): (Pedido | null)[] => [
+        algo(az, m.aLaVista.terminos.filter((t) => t !== termino), (t) => ({ op: 'terminos', id, poner: [t], quitar: [] })),
+        { op: 'preferida', id, termino, si: !preferida },
+        { op: 'mandar', tabla: 'terminos', id: termino },
+      ]),
+      2,
+    ],
     [[...conEdiciones.map((id): Pedido => ({ op: 'mandar', tabla: 'obras', id })), ...DOCUMENTOS.flatMap((tabla) => m.enLaPapelera[tabla].map((id): Pedido => ({ op: 'restaurar', tabla, id })))], 1.5],
     [
       memoria.uniones.flatMap(({ queda, otro }): (Pedido | null)[] => {
@@ -414,11 +428,12 @@ function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => I
         otro: [az.prob(0.5) ? crearDefinicion(x, { obraId: obra }) : { op: 'crear', tabla: 'ediciones', id: nuevo('e'), campos: { obraId: obra, titulo: 'Edición Ficticia 5' } }],
       }
     },
-    // Los dos dicen de qué término es una definición, y no dicen lo mismo.
+    // Los dos dicen de qué término es una definición, y no dicen lo mismo; o uno se la quita a uno que el otro une a otro.
     () => {
       const l = algoDe(az, enlaces.filter((e) => e.termino !== x && e.termino !== y))
       if (!l || !x || !y) return null
-      return { uno: [cambiarElTermino(uno, l.definicion, x, l.termino)], otro: [az.prob(0.3) && otro.version === 2 ? marcar(l, !l.preferida) : cambiarElTermino(otro, l.definicion, y, l.termino)] }
+      const deLa2 = otro.version === 2 ? [marcar(l, !l.preferida), unir(y, l.termino)] : []
+      return { uno: [cambiarElTermino(uno, l.definicion, x, l.termino)], otro: [az.elige([cambiarElTermino(otro, l.definicion, y, l.termino), ...deLa2])] }
     },
   ]
   const conLas2: (() => Choque | null)[] = [
@@ -446,6 +461,15 @@ function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => I
     // Unen los mismos dos al revés, o el mismo a dos distintos.
     () => (x && y ? { uno: [unir(x, y)], otro: [unir(y, x)], luego: () => ({ op: 'restaurar', tabla: 'terminos', id: az.elige([x, y]) }) } : null),
     () => (x && y && z ? { uno: [unir(y, x)], otro: [unir(z, x)], luego: () => az.elige<Pedido>([{ op: 'restaurar', tabla: 'terminos', id: x }, unir(z, y)]) } : null),
+    // Una definición está en los dos que uno une, y el otro la quita del que queda; o la quita quien une otro a ese, y le llega por un tercero.
+    () => {
+      const dos = dosDe((a, b) => a.definicion === b.definicion)
+      const medio = dos && comunes('terminos').find((t) => t !== dos[0].termino && t !== dos[1].termino)
+      if (!dos) return null
+      const [llega, queda] = [dos[0].termino, dos[1].termino]
+      if (!medio || az.prob(0.5)) return { uno: [quitar(dos[1])], otro: [unir(queda, llega)] }
+      return { uno: [unir(queda, medio), quitar(dos[1])], otro: [unir(medio, llega)] }
+    },
     // Lo ponen y lo quitan, o lo ponen de las dos formas.
     () => {
       if (!x) return null
@@ -534,9 +558,26 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
     for (const [de, a] of az.prob(0.5) ? [[uno, otro], [otro, uno]] as const : [[uno, otro]] as const) {
       copiar(de)
       emitir({ que: 'importar', aparato: a, copia: `${mundo.copias.size}` })
-      const pedido = az.prob(0.4) ? c.luego?.(mirar(mundo.aparatos[a]!)) : null
+      const pedido = az.prob(0.6) ? c.luego?.(mirar(mundo.aparatos[a]!)) : null
       if (pedido) emitir({ que: 'gesto', aparato: a, pedido })
     }
+    return true
+  }
+
+  /** Uno manda a la papelera un término, el otro lo recibe, y los dos la vacían: en la suya cada uno ve también lo que le había puesto él. */
+  const vaciarLosDos = (uno: number, otro: number): boolean => {
+    const [m, n] = [mirar(mundo.aparatos[uno]!), mirar(mundo.aparatos[otro]!)]
+    const id = algoDe(az, m.aLaVista.terminos.filter((t) => n.aLaVista.terminos.includes(t)))
+    if (uno === otro || !id) return false
+    const suya = (): Pedido => ({ op: 'crear', tabla: 'definiciones', id: nuevo('d'), campos: { cita: cita(az) }, en: { [id]: false } })
+    if (az.prob(0.5)) emitir({ que: 'gesto', aparato: uno, pedido: suya() })
+    emitir({ que: 'gesto', aparato: otro, pedido: suya() })
+    emitir({ que: 'gesto', aparato: uno, pedido: { op: 'mandar', tabla: 'terminos', id } })
+    copiar(uno)
+    emitir({ que: 'importar', aparato: otro, copia: `${mundo.copias.size}` })
+    for (const aparato of [uno, otro]) emitir({ que: 'gesto', aparato, pedido: { op: 'vaciar' } })
+    copiar(otro)
+    emitir({ que: 'importar', aparato: uno, copia: `${mundo.copias.size}` })
     return true
   }
 
@@ -557,7 +598,7 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
     }
     else if (x < P_COPIAR) copiar(aparato)
     else if (x < P_COPIAR + P_IMPORTAR + (o.pesos === 'uniones' ? 0.08 : 0)) importar(aparato)
-    else if (!az.prob(o.chocan ?? P_CHOCAR) || !chocar(aparato, az.entero(cuantos))) jugar(aparato)
+    else if (!az.prob(o.chocan ?? P_CHOCAR) || !(az.prob(0.1) ? vaciarLosDos : chocar)(aparato, az.entero(cuantos))) jugar(aparato)
   }
   return { historia, mundo }
 }
