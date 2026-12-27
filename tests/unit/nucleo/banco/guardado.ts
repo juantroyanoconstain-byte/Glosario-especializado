@@ -69,8 +69,10 @@ export function cambiosDe(antes: Crudo, despues: Crudo): Cambio[] {
   return cambios
 }
 
-export const textoDe = (c: Crudo): string =>
-  texto(TODAS_LAS_TABLAS.map((tabla) => [...filas(c, tabla)].sort(([a], [b]) => (a < b ? -1 : 1))))
+/** Todo lo guardado, en un texto que no depende del orden de las filas. */
+export const textoDe = unaVez((c: Crudo): string =>
+  TODAS_LAS_TABLAS.map((tabla) => [...filas(c, tabla)].map(([id, fila]) => `${id} ${texto(fila)}`).sort().join('\n')).join('\n\n'),
+)
 
 /** Cómo está una ficha en lo guardado, según el apartado 1 de DATOS-v2.md. */
 export function comoEsta(c: Crudo, tabla: Tabla, id: Id): 'viva' | 'papelera' | 'tapada' | 'vaciada' | 'ausente' {

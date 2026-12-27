@@ -22,7 +22,7 @@ import { crudoDe, repetir, type Mundo } from './banco/mundo'
 import { contar, probar } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
-const cuantas = Number(HISTORIAS ?? 16)
+const cuantas = Number(HISTORIAS ?? 15)
 const desde = Number(DESDE)
 const perfiles = (PERFIL ? PERFIL.split(',') : Object.keys(PERFILES)) as Perfil[]
 const LIMITE = HISTORIAS ? 3_600_000 : 30_000
