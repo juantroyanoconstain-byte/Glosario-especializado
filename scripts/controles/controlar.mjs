@@ -7,6 +7,9 @@
  * lo que parezca otra cosa: el JavaScript de dist/ lleva bytes nulos y un buscador corriente se lo saltaría.
  *
  * Si no puede mirar algo, eso también es un aviso: nunca da por bueno lo que no ha visto.
+ *
+ * Lo que entra en un commit y se quita en otro ya no está ahí, pero al subirlo queda a la vista de todos en el historial,
+ * y de él no se borra sin reescribirlo. Eso lo mira aparte `controlarCommits`, antes de subir.
  */
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
@@ -60,15 +63,69 @@ export function controlar(raiz) {
   return { avisos, revisados: { proyecto: delProyecto.length, build: deLaBuild.length } }
 }
 
+/**
+ * Lo mismo, con los commits que aún no se han subido: todo lo que cada uno añade o cambia, aunque otro lo quite después,
+ * y sus mensajes. Las reglas son las de hoy.
+ * @param {string} raiz la carpeta del proyecto
+ * @param {string} tramo cómo se le dice a git qué commits son: «origin/main..HEAD»
+ * @returns {{ avisos: Aviso[], revisados: { commits: number, archivos: number } }}
+ */
+export function controlarCommits(raiz, tramo) {
+  const git = gitEn(raiz)
+  /** @type {string[]} */
+  let commits = []
+  try {
+    commits = git('rev-list', '--reverse', '--end-of-options', tramo, '--').toString('utf8').split('\n').filter(Boolean)
+  } catch {
+    // Sin commits: lo dice el aviso de abajo.
+  }
+  if (commits.length === 0) {
+    const regla = 'git no da ningún commit en ese tramo: no se ha revisado nada'
+    return { avisos: [{ control: 'archivos', archivo: tramo, regla }], revisados: { commits: 0, archivos: 0 } }
+  }
+
+  /** @type {Aviso[]} */
+  const avisos = []
+  /** Una unión, o un cambio que se deshace, puede volver a traer lo mismo: se mira una sola vez. @type {Set<string>} */
+  const vistos = new Set()
+  for (const commit of commits) {
+    const nota = `en el commit ${commit.slice(0, 7)}`
+    for (const { ruta, modo, objeto } of archivosDelCommit(git, commit)) {
+      if (vistos.has(`${objeto} ${ruta}`)) continue
+      vistos.add(`${objeto} ${ruta}`)
+      const problema = NO_SON_ARCHIVOS[modo]
+      avisos.push(...revisar(problema ? { ruta, problema, nota } : { ruta, bytes: git('cat-file', 'blob', objeto), nota }, false))
+    }
+    const mensaje = git('show', '--no-patch', '--format=%B', commit).toString('utf8')
+    for (const { web, desde, conRuta, pulsable } of buscarDirecciones(vistas(mensaje))) {
+      // GitHub hace pulsable también el nombre del servidor, si lleva «https://» o «www.» delante.
+      if (!conRuta && !pulsable) continue
+      const regla = `dirección de la web de ${NOMBRE_DE_LA_WEB[web]} en el mensaje de un commit: ahí no puede haber ninguna`
+      avisos.push({ control: 'direcciones', archivo: `mensaje del commit ${commit.slice(0, 7)}`, ...lugarEn(mensaje, desde), regla })
+    }
+  }
+  return { avisos, revisados: { commits: commits.length, archivos: vistos.size } }
+}
+
 // ---------------------------------------------------------------------------
 // Qué se lee
 // ---------------------------------------------------------------------------
+
+/** @param {string} raiz */
+const gitEn = (raiz) => (/** @type {string[]} */ ...orden) =>
+  execFileSync('git', orden, { cwd: raiz, maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'pipe'] })
+
+/** Lo que git guarda con estos modos no es un archivo. @type {Record<string, string>} */
+const NO_SON_ARCHIVOS = {
+  160000: 'es otro repositorio metido dentro de este',
+  120000: 'es un enlace a otro sitio del disco, no un archivo',
+}
 
 /** Un archivo del disco, o por qué no se puede admitir; undefined, si no está. @param {string} sitio @returns {Omit<Archivo, 'ruta'> | undefined} */
 function delDisco(sitio) {
   try {
     const que = lstatSync(sitio)
-    if (que.isSymbolicLink()) return { problema: 'es un enlace a otro sitio del disco, no un archivo' }
+    if (que.isSymbolicLink()) return { problema: NO_SON_ARCHIVOS['120000'] }
     if (!que.isFile()) return { problema: 'no es un archivo' }
     return { bytes: readFileSync(sitio) }
   } catch (error) {
@@ -80,8 +137,7 @@ function delDisco(sitio) {
 
 /** @param {string} raiz @returns {Archivo[]} */
 function archivosDelProyecto(raiz) {
-  const git = (/** @type {string[]} */ ...orden) =>
-    execFileSync('git', orden, { cwd: raiz, maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'pipe'] })
+  const git = gitEn(raiz)
   const lista = (/** @type {string[]} */ ...orden) => git(...orden, '-z').toString('utf8').split('\0').filter(Boolean)
 
   const distintos = new Set(lista('diff-files', '--name-only', '--relative'))
@@ -94,21 +150,41 @@ function archivosDelProyecto(raiz) {
     const [modo, objeto = ''] = entrada.split(' ')
     const ruta = entrada.slice(entrada.indexOf('\t') + 1)
     if (modo === '160000') {
-      archivos.push({ ruta, problema: 'es otro repositorio metido dentro de este' })
+      archivos.push({ ruta, problema: NO_SON_ARCHIVOS[modo] })
       continue
     }
     if (aLaFuerza.has(ruta)) {
       archivos.push({ ruta, problema: 'está en git a la fuerza: .gitignore dice que no debe estar' })
     }
-    const enDisco = modo === '120000' ? { problema: 'es un enlace a otro sitio del disco, no un archivo' } : delDisco(path.join(raiz, ruta))
+    const enDisco = modo === '120000' ? { problema: NO_SON_ARCHIVOS[modo] } : delDisco(path.join(raiz, ruta))
     if (enDisco !== undefined) archivos.push({ ruta, ...enDisco })
     if (enDisco === undefined || distintos.has(ruta)) {
       archivos.push({ ruta, bytes: git('cat-file', 'blob', objeto), nota: 'en lo preparado para el commit' })
     }
   }
   for (const ruta of lista('ls-files', '--others', '--exclude-standard')) {
-    if (ruta.endsWith('/')) archivos.push({ ruta, problema: 'es otro repositorio metido dentro de este' })
+    if (ruta.endsWith('/')) archivos.push({ ruta, problema: NO_SON_ARCHIVOS['160000'] })
     else archivos.push({ ruta, ...(delDisco(path.join(raiz, ruta)) ?? { problema: 'ha desaparecido mientras se revisaba' }) })
+  }
+  return archivos
+}
+
+/**
+ * Lo que un commit añade o cambia, como lo deja. De una unión, solo lo que no viene igual de ninguna de sus ramas (lo que
+ * se escribió al juntarlas): lo demás entró con otro commit.
+ * @param {ReturnType<typeof gitEn>} git @param {string} commit
+ * @returns {{ ruta: string, modo: string, objeto: string }[]}
+ */
+function archivosDelCommit(git, commit) {
+  const lista = git('diff-tree', '--root', '-r', '-c', '--no-renames', '--no-commit-id', '-z', commit).toString('utf8').split('\0')
+  const archivos = []
+  for (let i = 0; i + 1 < lista.length; i += 2) {
+    // «:modos objetos estado» y, aparte, la ruta. En los modos y en los objetos, el último es el de como queda.
+    const partes = /** @type {string} */ (lista[i]).replace(/^:+/, '').split(' ')
+    const cuantos = (partes.length - 1) / 2
+    const objeto = partes[2 * cuantos - 1] ?? ''
+    // (Todo ceros: lo borra.)
+    if (!/^0*$/.test(objeto)) archivos.push({ ruta: lista[i + 1] ?? '', modo: partes[cuantos - 1] ?? '', objeto })
   }
   return archivos
 }
@@ -134,6 +210,12 @@ function archivosDeLaBuild(dist, dentro = '') {
 // Qué se mira en cada archivo
 // ---------------------------------------------------------------------------
 
+/** La línea y la columna de un sitio de un texto. @param {string} texto @param {number} sitio */
+function lugarEn(texto, sitio) {
+  const antes = texto.slice(0, sitio).split('\n')
+  return { linea: antes.length, columna: (antes.at(-1)?.length ?? 0) + 1 }
+}
+
 /** @param {Archivo} archivo @param {boolean} enBuild @returns {Aviso[]} */
 function revisar({ ruta, bytes, problema, nota }, enBuild) {
   const archivo = (enBuild ? 'dist/' : '') + ruta
@@ -145,8 +227,7 @@ function revisar({ ruta, bytes, problema, nota }, enBuild) {
   const avisos = []
   /** @param {Control} control @param {string} regla @param {number} [sitio] del texto */
   const avisar = (control, regla, sitio) => {
-    const antes = sitio === undefined ? undefined : texto.slice(0, sitio).split('\n')
-    const donde = antes && { linea: antes.length, columna: (antes.at(-1)?.length ?? 0) + 1 }
+    const donde = sitio === undefined ? undefined : lugarEn(texto, sitio)
     avisos.push({ control, archivo, ...donde, regla: nota ? `${regla} (${nota})` : regla })
   }
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DE_BIBLIOTECA_O_PAGINA, FIRMAS } from '../../scripts/controles/archivos.mjs'
-import { controlar } from '../../scripts/controles/controlar.mjs'
+import { controlar, controlarCommits } from '../../scripts/controles/controlar.mjs'
 
 /**
  * Trampas para los controles de «npm run controles». Cada una va en un proyecto de mentira, con su git y su app
@@ -665,11 +665,104 @@ describe('Controles · qué se lee', () => {
   })
 })
 
+describe('Controles · los commits que aún no se han subido', () => {
+  const mala = `const u = '${DIRECCION}'\n`
+  const borrar = (raiz: string, ...rutas: string[]) => rutas.forEach((r) => rmSync(path.join(raiz, r)))
+  /** Guarda en un commit todo lo que haya en la carpeta. Da su número, como lo dicen los avisos. */
+  const guardar = (raiz: string, archivos: Archivos = {}, mensaje = 'x'): string => {
+    escribir(raiz, archivos)
+    git(raiz, 'add', '--all')
+    git(raiz, 'commit', '--quiet', '--allow-empty', '-m', mensaje)
+    return git(raiz, 'rev-parse', 'HEAD').slice(0, 7)
+  }
+  /** Un proyecto con lo ya subido marcado así: los commits nuevos son «subido..HEAD». */
+  const conLoSubido = (archivos?: Archivos): string => {
+    const raiz = proyecto(archivos)
+    guardar(raiz)
+    git(raiz, 'tag', 'subido')
+    return raiz
+  }
+
+  it('lo que entra en uno y se quita en otro ya no está en el proyecto, pero se quedaría en el historial', () => {
+    const raiz = conLoSubido()
+    const malo = guardar(raiz, { 'src/mala.ts': `// uno\n${mala}`, 'src/datos/parte.json': '{}', 'docs/nota.md': 'hola\n' })
+    borrar(raiz, 'src/mala.ts', 'src/datos/parte.json')
+    guardar(raiz)
+    expect(controlar(raiz).avisos).toEqual([])
+    expect(controlarCommits(raiz, 'subido..HEAD')).toEqual({
+      avisos: [
+        { control: 'archivos', archivo: 'src/datos/parte.json', regla: expect.stringMatching(`lista cerrada.*\\(en el commit ${malo}\\)$`) },
+        {
+          control: 'direcciones', archivo: 'src/mala.ts', linea: 2, columna: 12,
+          regla: expect.stringMatching(`Santa Sede fuera de docs/.*\\(en el commit ${malo}\\)$`),
+        },
+      ],
+      revisados: { commits: 2, archivos: 3 },
+    })
+  })
+
+  it('todo lo que ha llevado un archivo, y cada cosa una sola vez', () => {
+    const raiz = conLoSubido({ 'src/a.ts': 'const u = 1\n' })
+    const uno = guardar(raiz, { 'src/a.ts': mala })
+    guardar(raiz, { 'src/a.ts': 'const u = 2\n' })
+    guardar(raiz, { 'src/a.ts': mala })
+    const dos = guardar(raiz, { 'src/a.ts': `// Otra vez\n${mala}` })
+    guardar(raiz, { 'src/a.ts': 'const u = 2\n' })
+    const { avisos, revisados } = controlarCommits(raiz, 'subido..HEAD')
+    expect(avisos.map((a) => [a.archivo, a.linea, /en el commit (\w+)/.exec(a.regla)?.[1]])).toEqual([['src/a.ts', 1, uno], ['src/a.ts', 2, dos]])
+    expect(revisados).toEqual({ commits: 5, archivos: 3 })
+  })
+
+  it('en una unión, lo que se escribió al juntar las dos ramas', () => {
+    const raiz = conLoSubido({ 'src/a.ts': 'const u = 1\n' })
+    git(raiz, 'checkout', '--quiet', '-b', 'otra')
+    const enLaRama = guardar(raiz, { 'src/rama.ts': mala })
+    git(raiz, 'checkout', '--quiet', '-b', 'mia', 'subido')
+    guardar(raiz, { 'src/mia.ts': 'export {}\n' })
+    git(raiz, 'merge', '--quiet', '--no-commit', 'otra')
+    const union = guardar(raiz, { 'src/nuevo.ts': mala, 'src/a.ts': mala })
+    const { avisos } = controlarCommits(raiz, 'subido..HEAD')
+    expect(avisos.map((a) => [a.archivo, /en el commit (\w+)/.exec(a.regla)?.[1]])).toEqual([
+      ['src/rama.ts', enLaRama], ['src/a.ts', union], ['src/nuevo.ts', union],
+    ])
+  })
+
+  it('un enlace a otro sitio del disco', () => {
+    const raiz = conLoSubido()
+    symlinkSync(path.join(carpeta, 'fuera.md'), path.join(raiz, 'enlace.md'))
+    guardar(raiz)
+    borrar(raiz, 'enlace.md')
+    guardar(raiz)
+    expect(controlarCommits(raiz, 'subido..HEAD').avisos).toEqual([
+      { control: 'archivos', archivo: 'enlace.md', regla: expect.stringMatching(/un enlace a otro sitio.*\(en el commit \w{7}\)$/) },
+    ])
+  })
+
+  it('sus mensajes: ahí no puede haber ninguna dirección, ni siquiera el servidor si GitHub lo haría enlace', () => {
+    const raiz = conLoSubido()
+    const uno = guardar(raiz, {}, `Quitar ${DIRECCION}`)
+    const dos = guardar(raiz, {}, `Un título\n\nSe coteja en ${SEDE}.`)
+    guardar(raiz, {}, `Cambiar el servidor (${SIN_WWW})`)
+    const regla = expect.stringMatching(/^dirección de la web de la Santa Sede en el mensaje de un commit/)
+    expect(controlarCommits(raiz, 'subido..HEAD').avisos).toEqual([
+      { control: 'direcciones', archivo: `mensaje del commit ${uno}`, linea: 1, columna: 8, regla },
+      { control: 'direcciones', archivo: `mensaje del commit ${dos}`, linea: 3, columna: 14, regla },
+    ])
+  })
+
+  it.each(['subido..HEAD', 'no-existe..HEAD', '--all', ''])('si no hay ninguno, no lo da por bueno: «%s»', (tramo) => {
+    expect(controlarCommits(conLoSubido(), tramo)).toEqual({
+      avisos: [{ control: 'archivos', archivo: tramo, regla: expect.stringContaining('no se ha revisado nada') }],
+      revisados: { commits: 0, archivos: 0 },
+    })
+  })
+})
+
 describe('Controles · la orden «npm run controles»', () => {
-  const lanzar = (raiz: string) => {
+  const lanzar = (raiz: string, ...pedido: string[]) => {
     for (const pieza of ['controles.mjs', 'controles']) cpSync(path.join(RAIZ, 'scripts', pieza), path.join(raiz, 'scripts', pieza), { recursive: true })
     // Desde otra carpeta, para comprobar que mira su proyecto y no donde se lanza.
-    return spawnSync(process.execPath, [path.join(raiz, 'scripts/controles.mjs')], { cwd: tmpdir(), encoding: 'utf8' })
+    return spawnSync(process.execPath, [path.join(raiz, 'scripts/controles.mjs'), ...pedido], { cwd: tmpdir(), encoding: 'utf8' })
   }
 
   it.each<[string, Archivos, Archivos]>([
@@ -680,6 +773,27 @@ describe('Controles · la orden «npm run controles»', () => {
     const { status, stdout } = lanzar(proyecto(archivos, build))
     expect(stdout).toMatch(/\nNO PASA: 1 aviso\n$/)
     expect(status).toBe(1)
+  })
+
+  it('con «--commits» revisa esos commits y no lo que hay ahora', () => {
+    const raiz = proyecto({ 'src/mala.ts': `const u = '${DIRECCION}'\n` }, null)
+    git(raiz, 'add', '--all')
+    git(raiz, 'commit', '--quiet', '-m', 'uno')
+    git(raiz, 'commit', '--quiet', '--allow-empty', '-m', 'dos')
+    const malo = lanzar(raiz, '--commits', 'HEAD')
+    expect(malo.stdout).toMatch(/^Commits revisados: 2\. Archivos que añaden o cambian: 4\.\n\nDIRECCIONES: 1 aviso\n/)
+    expect(malo.stdout).toMatch(/\(en el commit \w{7}\)\n {4}src\/mala\.ts:1:12\n/)
+    expect(malo.stdout).toMatch(/\nNO PASA: 1 aviso\n$/)
+    expect(malo.status).toBe(1)
+    const bueno = lanzar(raiz, '--commits', 'HEAD^..HEAD')
+    expect(bueno.stdout).toMatch(/\nTODO BIEN\n$/)
+    expect(bueno.status).toBe(0)
+  })
+
+  it.each(['--commits', '--comits a..b', '--commits a..b c', 'a..b'])('si no entiende lo que se le pide, no lo da por bueno: «%s»', (pedido) => {
+    const { status, stdout, stderr } = lanzar(proyecto(), ...pedido.split(' '))
+    expect({ status, stdout }).toEqual({ status: 1, stdout: '' })
+    expect(stderr).toMatch(/^Uso: /)
   })
 
   it('si no hay nada que señalar, lo dice y termina bien', () => {
