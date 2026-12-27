@@ -63,6 +63,9 @@ test.describe('De quién se ven las definiciones', () => {
       await filtros(page).click()
       await expect(page.getByLabel('Siglo')).toBeVisible()
       expect(await loQueSeVeDeLaCita()).toBeLessThan(10)
+      // Las etiquetas van detrás de los filtros: se baja hasta que se ven, y ni un renglón más.
+      await etiquetas(page).nth(1).evaluate((e) => e.scrollIntoView({ block: 'end' }))
+      expect(await loQueSeVeDeLaCita()).toBeLessThan(10)
       await etiquetas(page).nth(1).click()
       await expect(etiquetas(page).nth(1)).toHaveAttribute('aria-current', 'true')
       const seVe = await loQueSeVeDeLaCita()

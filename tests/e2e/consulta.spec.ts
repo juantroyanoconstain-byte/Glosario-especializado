@@ -114,7 +114,7 @@ test.describe('Criterio 2: orden', () => {
     await expect(referencias(page)).toHaveText(REFERENCIAS)
 
     await abrirFiltros(page)
-    await page.getByLabel('Orden').selectOption({ label: 'De la más reciente a la más antigua' })
+    await page.getByLabel('Orden').selectOption({ label: 'Recientes primero' })
     await expect(referencias(page)).toHaveText([...REFERENCIAS].reverse())
 
     // Marco como preferida la del catecismo: sale primero en los dos órdenes.
@@ -131,7 +131,7 @@ test.describe('Criterio 2: orden', () => {
     await expect(page.locator('.tarjeta').first().locator('.marcas')).toContainText('preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
     await expect(referencias(page)).toHaveText([CATECISMO, EXHORTACION, TRATADO, REGLA])
-    await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
+    await page.getByLabel('Orden').selectOption({ label: 'Antiguas primero' })
     await expect(referencias(page)).toHaveText([CATECISMO, REGLA, TRATADO, EXHORTACION])
     await expect(page.locator('.tarjeta').first().locator('.marcas')).toContainText('preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
