@@ -3,7 +3,7 @@
  * pruebas en cada envío; solo `main` publica, y solo si las pruebas pasan; nunca un commit viejo
  * encima de uno nuevo. Se lee el archivo como texto (sin dependencias nuevas).
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // Se normalizan los saltos de línea (en Windows, Git puede descargarlo con CRLF).
@@ -57,8 +57,49 @@ describe('publicación automática', () => {
     )
   })
 
-  it('las pruebas ejecutan la verificación completa', () => {
-    expect(pasos('pruebas').some((p) => p.includes('run: npm run verificar'))).toBe(true)
+  it('no hay otro flujo: podría publicar sin pasar por las pruebas ni por los controles', () => {
+    expect(readdirSync(new URL('../../.github/workflows/', import.meta.url))).toEqual(['publicar.yml'])
+  })
+
+  it('las pruebas ejecutan la verificación completa, siempre, y si falla no siguen', () => {
+    // El paso, entero: ni un «if» que se lo salte ni un «|| true» que lo dé por bueno.
+    expect(pasos('pruebas').filter((p) => p.includes('npm run verificar'))).toEqual([
+      expect.stringMatching(/^ {6}- name: [^\n]+\n {8}run: npm run verificar$/),
+    ])
+  })
+
+  it('la verificación completa son los tipos, las pruebas, la build, los controles y las pruebas de navegador', () => {
+    const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    // Con «&&», el primero que falla para lo demás. Los controles revisan dist/: van detrás de la build.
+    expect(scripts.verificar).toBe('npm run tipos && npm run test && npm run build && npm run controles && npm run e2e')
+    expect(scripts.controles).toBe('node scripts/controles.mjs')
+  })
+
+  it('lo que se publica pasa antes los controles: la build de ese trabajo es otra', () => {
+    const lista = pasos('publicar')
+    const sitio = (orden: string): number => {
+      const sitios = lista.flatMap((p, i) => (p.split('\n').some((l) => l.trim() === orden) ? [i] : []))
+      expect(sitios, orden).toHaveLength(1)
+      return sitios[0] ?? -1
+    }
+    const build = sitio('run: npm run build')
+    const controles = sitio('run: npm run controles')
+    const subir = lista.findIndex((p) => p.includes('actions/upload-pages-artifact@'))
+    expect(controles).toBe(build + 1)
+    // Entre los controles y la subida, nada que pueda cambiar dist/: solo lo que prepara Pages.
+    expect(lista.slice(controles + 1, subir)).toEqual([
+      expect.stringMatching(/^ {6}- name: [^\n]+\n {8}if: [^\n]+\n {8}uses: actions\/configure-pages@[^\n]+$/),
+    ])
+    // Y se sube dist/, que es lo que han revisado.
+    expect(lista.filter((p) => p.includes('actions/upload-pages-artifact@'))).toHaveLength(1)
+    expect(lista[subir]?.match(/^ +path: .*$/gm)).toEqual(["          path: './dist'"])
+    // Con la misma condición que los demás pasos, y sin nada que lo deje fallar.
+    expect(lista[controles]).toMatch(
+      /^ {6}- name: [^\n]+\n {8}if: steps\.ultimo\.outputs\.publicar == 'si'\n {8}run: npm run controles$/,
+    )
+    expect(texto).not.toContain('continue-on-error')
   })
 
   it('solo publica desde main, nunca desde un pull request, y solo si pasan las pruebas', () => {

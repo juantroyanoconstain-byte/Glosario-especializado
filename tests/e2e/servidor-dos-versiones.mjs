@@ -7,8 +7,11 @@
  *
  * Construye además una versión C con el interruptor de emergencia encendido (DESACTIVAR_SIN_CONEXION
  * en vite.config.ts), que se publica con /__version/c. Las A y B lo llevan apagado, valga lo que valga
- * en vite.config.ts (la variable de entorno manda). También sirve el service worker de otro sitio,
- * ficticio, del mismo origen.
+ * en vite.config.ts (la variable de entorno manda).
+ *
+ * También sirve otros sitios, ficticios, del mismo origen (SITIOS_FICTICIOS): cada uno, una página sin programas
+ * y un service worker vacío. Y una prueba puede pedir siempre la misma versión, publique lo que publique otra
+ * prueba mientras tanto, con la cookie COOKIE_VERSION_FIJA (tests/e2e/limpieza-fase0.spec.ts).
  */
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -43,6 +46,26 @@ const TIPOS = {
   '.woff2': 'font/woff2',
 }
 
+/**
+ * Otros sitios, ficticios, del mismo origen, como otros proyectos publicados en la misma cuenta de GitHub Pages.
+ * - /otro-sitio-ficticio/: la prueba del interruptor de emergencia comprueba que la app no toca su service worker.
+ * - /prueba-glosario/: hace de la página de prueba de la fase 0, que ya no existe (la app borra al arrancar lo que
+ *   dejara); /prueba-glosario-2/ es un vecino de nombre parecido, que la app no debe tocar.
+ */
+const SITIOS_FICTICIOS = ['/otro-sitio-ficticio/', '/prueba-glosario/', '/prueba-glosario-2/']
+
+/** Con esta cookie (valor a, b o c), se sirve siempre esa versión, diga lo que diga /__version/. */
+const COOKIE_VERSION_FIJA = 'version-fija'
+
+/** La versión que pide la cookie COOKIE_VERSION_FIJA de la petición, o null si no la trae. */
+function versionFija(req) {
+  for (const trozo of (req.headers.cookie ?? '').split(';')) {
+    const [nombre, valor] = trozo.trim().split('=')
+    if (nombre === COOKIE_VERSION_FIJA && Object.hasOwn(VERSIONES, valor ?? '')) return valor
+  }
+  return null
+}
+
 let actual = 'a'
 
 createServer(async (req, res) => {
@@ -53,13 +76,20 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(actual)
     return
   }
-  // El service worker (vacío) de otro sitio, ficticio, del mismo origen, como otro proyecto publicado en la misma
-  // cuenta de GitHub Pages: la prueba del interruptor de emergencia comprueba que la app no lo toca.
-  if (url.pathname === '/otro-sitio-ficticio/sw.js') {
-    res
-      .writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' })
-      .end('// Service worker de un sitio ficticio, solo para las pruebas.\n')
-    return
+  // Los otros sitios, ficticios, del mismo origen: su service worker (vacío) y su página (sin programas).
+  for (const sitio of SITIOS_FICTICIOS) {
+    if (url.pathname === `${sitio}sw.js`) {
+      res
+        .writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' })
+        .end('// Service worker de un sitio ficticio, solo para las pruebas.\n')
+      return
+    }
+    if (url.pathname === sitio) {
+      res
+        .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
+        .end('<meta charset="utf-8"><title>Sitio ficticio</title><p>Página de un sitio ficticio, solo para las pruebas.</p>\n')
+      return
+    }
   }
   if (!url.pathname.startsWith(BASE)) {
     res.writeHead(404).end()
@@ -72,7 +102,7 @@ createServer(async (req, res) => {
     res.writeHead(400).end()
     return
   }
-  const carpeta = path.join(RAIZ, actual)
+  const carpeta = path.join(RAIZ, versionFija(req) ?? actual)
   const archivo = path.resolve(carpeta, relativa)
   if (!archivo.startsWith(carpeta + path.sep)) {
     res.writeHead(404).end()

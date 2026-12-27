@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { descargarCopia } from './ayudas'
+import { descargarCopia, direccionDe, irA } from './ayudas'
 
 const TEXTO_AVISO =
   'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
@@ -49,8 +49,8 @@ test.describe('Aviso de instalación', () => {
     ])
 
     // Se ve en todas las pantallas, también en los formularios.
-    for (const ruta of ['#/nueva', '#/borradores', '#/ajustes']) {
-      await page.goto(ruta)
+    for (const pantalla of ['nueva', 'borradores', 'ajustes'] as const) {
+      await irA(page, pantalla)
       await expect(aviso(page)).toContainText('Instálala antes de guardar datos reales.')
     }
 
@@ -66,7 +66,7 @@ test.describe('Aviso de instalación', () => {
     await expect(aviso(page).locator('p').first()).toBeFocused()
 
     await aviso(page).getByRole('link', { name: 'Cómo instalar' }).click()
-    await expect(page).toHaveURL(/#\/instalar$/)
+    await expect(page).toHaveURL(direccionDe('instalar'))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
   })
 
@@ -96,7 +96,7 @@ test.describe('Aviso de instalación', () => {
     await expect(aviso(page).getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Plegar aviso' })).toHaveCount(0)
     // También en la pantalla «Cómo instalar».
-    await page.goto('#/instalar')
+    await irA(page, 'instalar')
     await expect(page.locator('.vista-instalar').getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
 
     await aviso(page).getByRole('button', { name: 'Instalar', exact: true }).click()
@@ -173,9 +173,9 @@ test.describe('Aviso de instalación', () => {
       await expect(aviso(page)).toHaveCount(0)
       // Ya no hay aviso de versión de prueba (la protección de datos está terminada).
       await expect(page.locator('.aviso-prueba')).toHaveCount(0)
-      await page.goto('#/ajustes')
+      await irA(page, 'ajustes')
       await expect(page.locator('.bloque.instalacion')).toContainText('La estás usando como app instalada.')
-      await page.goto('#/instalar')
+      await irA(page, 'instalar')
       await expect(page.locator('.estado-instalacion')).toContainText('Ahora la estás usando como app instalada.')
     })
   }
@@ -225,8 +225,8 @@ test.describe('Manifest e iconos (lo que el navegador mira para dejar instalarla
 
 test.describe('Versión de prueba y «Cómo instalar»', () => {
   test('el aviso «Versión de prueba» ya no sale en ninguna pantalla', async ({ page }) => {
-    for (const ruta of ['./', '#/nueva', '#/borradores', '#/ajustes', '#/instalar']) {
-      await page.goto(ruta)
+    for (const pantalla of ['al abrirla', 'nueva', 'borradores', 'ajustes', 'instalar'] as const) {
+      await (pantalla === 'al abrirla' ? page.goto('./') : irA(page, pantalla))
       // Primero, que la pantalla esté pintada; después, que el aviso no esté.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expect(page.locator('.aviso-prueba')).toHaveCount(0)
@@ -236,7 +236,7 @@ test.describe('Versión de prueba y «Cómo instalar»', () => {
   })
 
   test('«Cómo instalar» tiene los pasos de cada dispositivo y se llega desde Ajustes', async ({ page }) => {
-    await page.goto('#/ajustes')
+    await irA(page, 'ajustes')
     await page.locator('.bloque.instalacion').getByRole('link', { name: 'Cómo instalar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
     const vista = page.locator('.vista-instalar')

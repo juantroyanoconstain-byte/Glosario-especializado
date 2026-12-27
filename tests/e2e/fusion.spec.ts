@@ -6,6 +6,7 @@ import {
   editarCitaDe,
   FICTICIA,
   importarFusionando,
+  irA,
   SLUG,
   vaciarPapelera,
 } from './ayudas'
@@ -36,12 +37,12 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     const copiaA = await copiaDe(a)
     await editarCitaDe(b, SLUG, 'Cita corregida en B.')
     await importarFusionando(a, await copiaDe(b))
-    await a.goto(`#/termino/${SLUG}`)
+    await irA(a, { termino: SLUG })
     await expect(a.locator('.tarjeta blockquote.cita')).toHaveText('«Cita corregida en B.»')
     // Al revés también: B recibe el borrado de A, que es anterior a su edición, y la conserva. No gana la copia que
     // llega, sino el cambio más reciente.
     await importarFusionando(b, copiaA)
-    await b.goto(`#/termino/${SLUG}`)
+    await irA(b, { termino: SLUG })
     await expect(b.locator('.tarjeta blockquote.cita')).toHaveText('«Cita corregida en B.»')
     await cerrar()
   })
@@ -55,19 +56,19 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     const copiaA = await copiaDe(a)
     await borrarDefinicionDe(b, SLUG)
     await importarFusionando(a, await copiaDe(b))
-    await a.goto(`#/termino/${SLUG}`)
+    await irA(a, { termino: SLUG })
     // Primero, que ya se ve la ficha (si no, «ninguna tarjeta» se cumpliría con la pantalla anterior aún puesta).
     await expect(a.getByText('Este término aún no tiene definiciones documentadas.')).toBeVisible()
     await expect(a.locator('.tarjeta')).toHaveCount(0)
-    await a.goto('#/papelera')
+    await irA(a, 'papelera')
     await expect(a.locator('.lista-papelera')).toContainText(FICTICIA.termino)
     // Al revés también: B recibe la edición de A, que es anterior a su borrado, y la definición sigue borrada. No gana
     // la copia que llega, sino el cambio más reciente.
     await importarFusionando(b, copiaA)
-    await b.goto(`#/termino/${SLUG}`)
+    await irA(b, { termino: SLUG })
     await expect(b.getByText('Este término aún no tiene definiciones documentadas.')).toBeVisible()
     await expect(b.locator('.tarjeta')).toHaveCount(0)
-    await b.goto('#/papelera')
+    await irA(b, 'papelera')
     await expect(b.locator('.lista-papelera')).toContainText(FICTICIA.termino)
     await cerrar()
   })
@@ -77,16 +78,16 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     const antigua = await copiaDe(page)
     await borrarDefinicionDe(page, SLUG)
     // Sin definiciones, el término sale aparte en «Borradores».
-    await page.goto('#/borradores')
+    await irA(page, 'borradores')
     await expect(page.locator('.sin-definiciones')).toContainText(FICTICIA.termino)
     await expect(page.locator('.sin-definiciones')).toContainText('sin definiciones documentadas')
     await vaciarPapelera(page)
     await importarFusionando(page, antigua)
-    await page.goto(`#/termino/${SLUG}`)
+    await irA(page, { termino: SLUG })
     await expect(page.locator('.tarjeta')).toHaveCount(0)
-    await page.goto('#/papelera')
+    await irA(page, 'papelera')
     await expect(page.getByText('La papelera está vacía.')).toBeVisible()
-    await page.goto('#/')
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos')).toHaveCount(0)
   })
 
@@ -100,7 +101,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     const grupo = b.getByRole('group', { name: `Término: «${FICTICIA.termino}». ¿Cuál se queda?` })
     await expect(grupo.getByRole('radio', { name: `«${FICTICIA.termino}»` })).toHaveCount(2)
     // Los dos siguen accesibles: cada uno con su propio enlace.
-    await b.goto('#/')
+    await irA(b, 'glosario')
     const enlaces = b.locator('.lista-terminos a', { hasText: FICTICIA.termino })
     await expect(enlaces).toHaveCount(2)
     const destinos = await enlaces.evaluateAll((els) => els.map((e) => e.getAttribute('href')))

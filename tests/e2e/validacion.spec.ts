@@ -1,5 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, crearDocumentada, FICTICIA, guardar, guardarComoBorrador, rellenarDefinicion, SLUG, type DatosFormulario } from './ayudas'
+import {
+  campo,
+  crearDocumentada,
+  direccionDe,
+  EN_EDITAR_DEFINICION,
+  FICTICIA,
+  guardar,
+  guardarComoBorrador,
+  irA,
+  rellenarDefinicion,
+  SLUG,
+  type DatosFormulario,
+} from './ayudas'
 
 /** El título del resumen de errores cuando, al pulsar «Guardar», faltan datos. */
 const NO_SE_GUARDO = 'No se guardó: faltan datos para que esté documentada'
@@ -33,11 +45,11 @@ const FALTA = {
  * «Borradores» solo están los `previos` que ya había (nada de ese término, ni el término sin definiciones).
  */
 async function noSeGuardo(page: Page, termino: string, previos = 0): Promise<void> {
-  await page.goto('#/')
+  await irA(page, 'glosario')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
   await expect(page.getByText('Aún no hay términos con definiciones documentadas.')).toBeVisible()
   if (termino) await expect(page.getByText(termino)).toHaveCount(0)
-  await page.goto('#/borradores')
+  await irA(page, 'borradores')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Borradores')
   await expect(page.locator('.item-borrador')).toHaveCount(previos)
   await expect(page.locator('.sin-definiciones')).toHaveCount(0)
@@ -58,9 +70,9 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.locator('.resumen-errores')).toContainText('faltan datos para que esté documentada')
     // Como lo que falta es un dato, aconseja guardarla como borrador.
     await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
-    await expect(page).toHaveURL(/#\/nueva$/)
+    await expect(page).toHaveURL(direccionDe('nueva'))
     // Nada se guardó.
-    await page.goto('#/')
+    await irA(page, 'glosario')
     await expect(page.getByText(FICTICIA.termino)).toHaveCount(0)
     // Ni siquiera como borrador: «Borradores» no tiene nada de ese término.
     await noSeGuardo(page, FICTICIA.termino)
@@ -69,7 +81,7 @@ test.describe('Criterio 1: validación', () => {
   test('como borrador va a «Borradores», no a la ficha, y el término no sale en la A–Z', async ({ page }) => {
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'término solo en borrador', localizacion: '' })
     await guardarComoBorrador(page)
-    await expect(page).toHaveURL(/#\/borradores$/)
+    await expect(page).toHaveURL(direccionDe('borradores'))
     const borrador = page.locator('.item-borrador')
     await expect(borrador).toHaveCount(1)
     await expect(borrador).toContainText('término solo en borrador')
@@ -80,11 +92,11 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.getByRole('navigation').getByRole('link', { name: /Borradores\s*\(1\)/ })).toBeVisible()
     await expect(page.locator('.sin-definiciones')).toHaveCount(0)
 
-    await page.goto('#/')
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos')).toHaveCount(0)
     await expect(page.getByText('término solo en borrador')).toHaveCount(0)
 
-    await page.goto('#/termino/termino-solo-en-borrador')
+    await irA(page, { termino: 'termino-solo-en-borrador' })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('término solo en borrador')
     await expect(page.locator('.tarjeta')).toHaveCount(0)
     await expect(page.getByText('aún no tiene definiciones documentadas')).toBeVisible()
@@ -96,10 +108,10 @@ test.describe('Criterio 1: validación', () => {
     const otraCita = 'Otra cita inventada para las pruebas, aún sin localización.'
     await rellenarDefinicion(page, { termino: FICTICIA.termino, obra: FICTICIA.obra, cita: otraCita, url: FICTICIA.url })
     await guardarComoBorrador(page)
-    await expect(page).toHaveURL(/#\/borradores$/)
+    await expect(page).toHaveURL(direccionDe('borradores'))
 
     // La ficha: una sola tarjeta, la documentada, y el aviso de que hay un borrador.
-    await page.goto(`#/termino/${SLUG}`)
+    await irA(page, { termino: SLUG })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(FICTICIA.termino)
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
@@ -110,7 +122,7 @@ test.describe('Criterio 1: validación', () => {
 
     // Desde el aviso, «Borradores» lista la otra, con lo que le falta.
     await aviso.getByRole('link', { name: 'ver Borradores' }).click()
-    await expect(page).toHaveURL(/#\/borradores$/)
+    await expect(page).toHaveURL(direccionDe('borradores'))
     const borrador = page.locator('.item-borrador')
     await expect(borrador).toHaveCount(1)
     await expect(borrador).toContainText(FICTICIA.termino)
@@ -120,7 +132,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(borrador.locator('.etiqueta.sin-documentar')).toHaveCount(0)
 
     // El término sí sale en la A–Z, con su definición documentada (el borrador no cuenta).
-    await page.goto('#/')
+    await irA(page, 'glosario')
     const enLaAZ = page.locator('.lista-terminos li', { hasText: FICTICIA.termino })
     await expect(enLaAZ).toHaveCount(1)
     await expect(enLaAZ).toHaveText(`${FICTICIA.termino} 1 definición`)
@@ -128,9 +140,9 @@ test.describe('Criterio 1: validación', () => {
     // El aviso de la ficha cuenta solo los borradores de ese término: uno de otro término no lo cambia.
     await rellenarDefinicion(page, { termino: 'otro término ficticio', cita: 'Cita inventada de otro término, en borrador.' })
     await guardarComoBorrador(page)
-    await expect(page).toHaveURL(/#\/borradores$/)
+    await expect(page).toHaveURL(direccionDe('borradores'))
     await expect(page.locator('.item-borrador')).toHaveCount(2)
-    await page.goto(`#/termino/${SLUG}`)
+    await irA(page, { termino: SLUG })
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(aviso).toHaveText('Hay 1 borrador de este término sin completar: ver Borradores.')
   })
@@ -139,7 +151,7 @@ test.describe('Criterio 1: validación', () => {
     await crearDocumentada(page)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
     await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (${FICTICIA.anio})`)
-    await page.goto('#/')
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
   })
 
@@ -148,11 +160,11 @@ test.describe('Criterio 1: validación', () => {
     await rellenarDefinicion(page, { ...FICTICIA, anio: '' })
     await campo(page, 'fechaObra').getByLabel('Precisión').selectOption({ label: 'Desconocida (a propósito)' })
     await guardar(page)
-    await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+    await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     // Sin ningún año que no se haya escrito: la referencia dice que la fecha es desconocida.
     await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (fecha desconocida)`)
-    await page.goto('#/')
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
   })
 
@@ -167,7 +179,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.locator('.resumen-errores h2')).toHaveText(REVISA)
     await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
     await expect(page.locator('.resumen-errores')).toBeFocused()
-    await expect(page).toHaveURL(/#\/nueva$/)
+    await expect(page).toHaveURL(direccionDe('nueva'))
     // Como borrador tampoco: es un error que impide guardar. El foco pasa antes al botón y vuelve al resumen cuando el
     // intento como borrador termina y enseña sus errores: así, lo que se mira después es seguro de ese intento y no lo
     // que dejó «Guardar» (el texto del resumen es el mismo).
@@ -176,7 +188,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(botonBorrador).toBeFocused()
     await guardarComoBorrador(page)
     await expect(page.locator('.resumen-errores')).toBeFocused()
-    await expect(page).toHaveURL(/#\/nueva$/)
+    await expect(page).toHaveURL(direccionDe('nueva'))
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toBeVisible()
     await expect(campo(page, 'tomadaDe').locator('.error-campo')).toHaveText(/no puede marcarse como verificada/)
     await expect(page.locator('.resumen-errores h2')).toHaveText(REVISA)
@@ -187,8 +199,8 @@ test.describe('Criterio 1: validación', () => {
   test('lo escrito se conserva si se sale del formulario sin guardar', async ({ page }) => {
     await rellenarDefinicion(page, { termino: 'término a medio escribir', cita: 'Cita ficticia a medias.' })
     await page.waitForTimeout(500)
-    await page.goto('#/ajustes')
-    await page.goto('#/nueva')
+    await irA(page, 'ajustes')
+    await irA(page, 'nueva')
     await expect(page.getByText('Se recuperó lo que estabas escribiendo')).toBeVisible()
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('término a medio escribir')
     await expect(campo(page, 'cita').getByRole('textbox')).toHaveValue('Cita ficticia a medias.')
@@ -252,7 +264,7 @@ async function registrarObra(page: Page, obra: Omit<DatosFormulario, 'termino'> 
   await rellenarDefinicion(page, { termino: TERMINO_AUXILIAR, ...obra })
   if (edicion) await edicionNueva(page, edicion)
   await guardarComoBorrador(page)
-  await expect(page).toHaveURL(/#\/borradores$/)
+  await expect(page).toHaveURL(direccionDe('borradores'))
 }
 
 /**
@@ -508,7 +520,7 @@ test.describe('Criterio 1: si falta un dato obligatorio, no se guarda nada y el 
       await expect(page.locator('.resumen-errores li')).toHaveText([c.mensaje])
       if (c.niComoBorrador) await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
       else await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
-      await expect(page).toHaveURL(/#\/nueva$/)
+      await expect(page).toHaveURL(direccionDe('nueva'))
       await noSeGuardo(page, c.termino ?? FICTICIA.termino, c.previos)
     })
   }
@@ -526,7 +538,7 @@ const VACIADOS: { campo: 'localizacion' | 'cita'; etiqueta: string; valor: strin
 
 /** La ficha del término ficticio, con su única definición tal como se creó (con crearDocumentada). */
 async function fichaComoSeCreo(page: Page): Promise<void> {
-  await expect(page).toHaveURL(new RegExp(`#/termino/${SLUG}$`))
+  await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(FICTICIA.termino)
   await expect(page.locator('.tarjeta')).toHaveCount(1)
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
@@ -538,7 +550,7 @@ test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obliga
     test(`sin «${v.etiqueta}»: el error aparece junto al campo y, al salir sin guardar, la ficha no cambia`, async ({ page }) => {
       await crearDocumentada(page)
       await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
-      await expect(page).toHaveURL(/#\/definicion\//)
+      await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
       const junto = campo(page, v.campo)
       // Viene con lo guardado: se vacía y se pulsa «Guardar».
@@ -557,7 +569,7 @@ test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obliga
       await expect(page.locator('.resumen-errores li')).toHaveText([v.mensaje])
       await expect(page.locator('.resumen-errores')).toContainText(CONSEJO_BORRADOR)
       // Sigue en el formulario.
-      await expect(page).toHaveURL(/#\/definicion\//)
+      await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
 
       // Se sale sin guardar: como hay algo escrito, pregunta antes de descartarlo. (El formulario lleva dos «Cancelar»,
@@ -569,7 +581,7 @@ test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obliga
       await page.reload()
       await fichaComoSeCreo(page)
       // Y no pasó a «Borradores».
-      await page.goto('#/borradores')
+      await irA(page, 'borradores')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Borradores')
       await expect(page.locator('.item-borrador')).toHaveCount(0)
       await expect(page.locator('.sin-definiciones')).toHaveCount(0)

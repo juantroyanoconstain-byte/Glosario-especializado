@@ -98,7 +98,7 @@ export function campo(page: Page, nombre: string) {
 
 /** Abre el formulario «Añadir definición» y lo rellena (lo que no se indique, queda vacío). */
 export async function rellenarDefinicion(page: Page, d: DatosFormulario): Promise<void> {
-  await page.goto('#/nueva')
+  await irA(page, 'nueva')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
   await campo(page, 'termino').getByRole('combobox').fill(d.termino)
   if (d.obra) {
@@ -132,13 +132,13 @@ export async function guardarComoBorrador(page: Page): Promise<void> {
 export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> = {}): Promise<void> {
   await rellenarDefinicion(page, { ...FICTICIA, ...d })
   await guardar(page)
-  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page).toHaveURL(EN_UNA_FICHA)
   await expect(page.locator('.tarjeta').first()).toBeVisible()
 }
 
 /** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
-  await page.goto('#/ajustes')
+  await irA(page, 'copias')
   // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
   await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
@@ -151,7 +151,7 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
 
 /** Elige un archivo de copia en Ajustes (sin confirmar todavía la importación). */
 export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
-  await page.goto('#/ajustes')
+  await irA(page, 'copias')
   await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
 }
 
@@ -179,7 +179,7 @@ export async function cargarCuatroFuentes(page: Page): Promise<void> {
 
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
 export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
-  await page.goto(`#/termino/${slug}`)
+  await irA(page, { termino: slug })
   await page.locator('.tarjeta').getByRole('button', { name: 'Borrar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.tarjeta')).toHaveCount(0)
@@ -187,12 +187,12 @@ export async function borrarDefinicionDe(page: Page, slug: string): Promise<void
 
 /** Cambia la cita de la (única) definición de la ficha indicada y la guarda. */
 export async function editarCitaDe(page: Page, slug: string, cita: string): Promise<void> {
-  await page.goto(`#/termino/${slug}`)
+  await irA(page, { termino: slug })
   await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
-  await expect(page).toHaveURL(/#\/definicion\//)
+  await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
   await campo(page, 'cita').getByRole('textbox').fill(cita)
   await guardar(page)
-  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page).toHaveURL(EN_UNA_FICHA)
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
 }
 
@@ -263,7 +263,7 @@ export async function borrarDatosDelSitio(page: Page) {
 
 /** Vacía la papelera confirmando el diálogo. */
 export async function vaciarPapelera(page: Page): Promise<void> {
-  await page.goto('#/papelera')
+  await irA(page, 'papelera')
   await page.getByRole('button', { name: 'Vaciar la papelera' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()

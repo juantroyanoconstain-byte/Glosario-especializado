@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cargarCuatroFuentes, crearDocumentada, descargarCopia, editarCitaDe, SLUG } from './ayudas'
+import { cargarCuatroFuentes, crearDocumentada, descargarCopia, editarCitaDe, irA, rutaDe, SLUG } from './ayudas'
+import { SLUG_FUENTES } from './sinteticos'
 
 /** Abre la app y espera a que el service worker la controle con la precarga terminada. */
 async function prepararSinConexion(page: Page): Promise<void> {
@@ -110,13 +111,13 @@ test.describe('Criterio 6: sin conexión', () => {
     await cargarCuatroFuentes(page)
 
     // Buscar.
-    await page.goto('#/')
+    await irA(page, 'inicio')
     await page.getByLabel('Buscar').fill('corregida')
     await expect(page.locator('.estado-busqueda')).toContainText('«corregida»')
     await expect(page.locator('.grupo-resultados[data-grupo="definiciones"]')).toContainText('término de prueba')
 
     // Elegir por autor.
-    await page.goto('#/termino/palabra-ficticia')
+    await irA(page, { termino: SLUG_FUENTES })
     await page.getByRole('link', { name: 'Papa Ficticio · 1975' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(page.locator('.tarjeta .referencia')).toHaveText('— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)')
@@ -130,12 +131,12 @@ test.describe('Criterio 6: sin conexión', () => {
     // Todo persiste al recargar (todavía sin red).
     const otraRecarga = await page.reload()
     expect(otraRecarga?.fromServiceWorker()).toBe(true)
-    await page.goto(`#/termino/${SLUG}`)
+    await irA(page, { termino: SLUG })
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada y corregida sin conexión.»')
 
-    // Abrir directamente #/termino/palabra-ficticia (navegación completa, como desde un marcador).
+    // Abrir directamente la ficha de «palabra ficticia» (navegación completa, como desde un marcador).
     await page.goto('about:blank')
-    const directa = await page.goto('./#/termino/palabra-ficticia')
+    const directa = await page.goto(`./${rutaDe({ termino: SLUG_FUENTES })}`)
     expect(directa?.fromServiceWorker()).toBe(true)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
     await expect(page.locator('.tarjeta')).toHaveCount(4)

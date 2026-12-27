@@ -6,8 +6,10 @@ import {
   crearDocumentada,
   descargarCopia,
   elegirCopia,
+  EN_NUEVA_DE_UN_TERMINO,
   FICTICIA,
   guardar,
+  irA,
   rellenarDefinicion,
   respuestaShare,
   simularCompartir,
@@ -21,7 +23,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await crearDocumentada(page)
     await expect(page.locator('.aviso')).toContainText('Definición guardada')
     await page.getByRole('link', { name: 'Añadir definición' }).click()
-    await expect(page).toHaveURL(/#\/nueva\?termino=/)
+    await expect(page).toHaveURL(EN_NUEVA_DE_UN_TERMINO)
     await expect(page.getByRole('combobox', { name: /Término/ })).toHaveValue(FICTICIA.termino)
     // «trial» comprueba que el botón recibiría el toque, sin pulsarlo.
     await page.getByRole('button', { name: 'Guardar', exact: true }).click({ trial: true, timeout: 1000 })
@@ -30,8 +32,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 
   test('el formulario de definición lleva un solo «Cancelar», al final (la barra fija solo lleva los de guardar)', async ({ page }) => {
-    await page.goto('#/')
-    await page.goto('#/nueva')
+    await irA(page, 'inicio')
+    await irA(page, 'nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
     const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
@@ -67,7 +69,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 
   test('un error inesperado, con el aviso de arriba a la vista, no se lleva el foco del campo donde se escribe', async ({ page }) => {
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     await simularVersionNueva(page)
     const aviso = page.locator('.aviso-incidencia')
@@ -111,8 +113,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
         await aviso.getByRole('button', { name: 'Recargar' }).click({ trial: true, timeout: 1000 })
 
         // Al abrir un formulario, el error ya es de algo de antes y se quita; el aviso sigue.
-        await page.goto('#/')
-        await page.goto('#/nueva')
+        await irA(page, 'inicio')
+        await irA(page, 'nueva')
         await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
         await expect(aviso.locator('.error-incidencia')).toHaveCount(0)
       })
@@ -197,8 +199,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
           await expect(mensaje).toHaveText(/^Copia /)
 
           // Al abrir un formulario, ese mensaje ya es de algo de antes y se quita; el aviso sigue.
-          await page.goto('#/')
-          await page.goto('#/nueva')
+          await irA(page, 'inicio')
+          await irA(page, 'nueva')
           await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
           await expect(mensaje).toBeEmpty()
         })
@@ -249,7 +251,7 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
   test.use({ viewport: { width: 1280, height: 700 } })
 
   test('la cabecera no tapa lo que recibe el foco (p. ej., un título al que la app lleva)', async ({ page }) => {
-    await page.goto('#/ajustes')
+    await irA(page, 'copias')
     const titulo = page.getByRole('heading', { level: 2, name: 'Copias de seguridad' })
     await expect(titulo).toBeVisible()
     const cabecera = (await page.locator('.cabecera').boundingBox())!
@@ -266,8 +268,8 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
   })
 
   test('el formulario de definición lleva un solo «Cancelar», el de la barra de botones', async ({ page }) => {
-    await page.goto('#/')
-    await page.goto('#/nueva')
+    await irA(page, 'inicio')
+    await irA(page, 'nueva')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
     // Solo cuenta los que se ven: los ocultos no son botones para quien usa la página.
     const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
@@ -295,7 +297,7 @@ test.describe('Formulario de definición, a cada lado del límite entre teléfon
       test.use({ viewport: { width, height: 800 } })
 
       test('se ve un solo «Cancelar»', async ({ page }) => {
-        await page.goto('#/nueva')
+        await irA(page, 'nueva')
         await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
         await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toHaveCount(1)
         await expect(page.locator(queSeVe)).toBeVisible()
@@ -331,7 +333,7 @@ test.describe('Avisos breves', () => {
     await page.clock.install()
     await simularCompartir(page, { aceptaJson: true })
     await crearDocumentada(page)
-    await page.goto('#/ajustes')
+    await irA(page, 'copias')
     await respuestaShare(page, 'fallar')
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     const error = page.locator('.avisos .aviso-error')
@@ -356,7 +358,7 @@ test.describe('Avisos breves', () => {
   test('los demás duran más si el texto es largo, y no se van con el ratón encima o el foco dentro', async ({ page }) => {
     await page.clock.install()
     await crearDocumentada(page)
-    await page.goto('#/ajustes')
+    await irA(page, 'copias')
     // Desde aquí, el reloj de la página solo avanza cuando lo dice la prueba.
     await page.clock.pauseAt(Date.now() + 60 * 60_000)
     const aviso = page.locator('.avisos .aviso-exito')
@@ -403,7 +405,7 @@ test.describe('Avisos breves', () => {
     await guardar(page)
     const corto = page.locator('.avisos .aviso-exito', { hasText: 'Definición guardada.' })
     await expect(corto).toBeVisible()
-    await page.goto('#/ajustes')
+    await irA(page, 'copias')
     await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
     const largo = page.locator('.avisos .aviso-exito', { hasText: 'Copia descargada' })
     await expect(largo).toBeVisible()
