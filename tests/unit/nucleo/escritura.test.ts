@@ -233,6 +233,16 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(hacer(marcada, escribe(poner)).calculo, 'd1')).toEqual(['t1*', 't2'])
     })
 
+    it('ni pasa a serlo por una marca que traía un término unido, y que ahí ya no contaba', () => {
+      const unidos = crudoCon({
+        terminos: [termino('t1'), borrada(termino('otro'), 50, 't1'), termino('t2')],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 'otro', { preferida: true }), enlace('d1', 't1', quitado)],
+      })
+      expect(seVeEn(ver(unidos), 'd1')).toEqual(['t1'])
+      expect(seVeEn(hacer(unidos, escribe(poner)).calculo, 'd1')).toEqual(['t1', 't2'])
+    })
+
     it.each([
       ['sin la marca que tuviera antes el que queda', { preferida: true, preferidaEn: 25 }, { preferida: false, preferidaEn: 26 }],
       ['si tampoco la tenía el que queda, no se decide nada de eso', { preferidaEn: 25 }, {}],
