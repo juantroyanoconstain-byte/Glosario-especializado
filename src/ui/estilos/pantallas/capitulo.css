@@ -104,17 +104,13 @@
   align-items: baseline;
   gap: 0 var(--e2);
   min-width: 0;
-  font: 600 var(--t-base) / 1.35 var(--lectura);
+  font: 400 var(--t-base) / 1.35 var(--lectura); /* igual marcada o no: si cambiara de grosor, el texto daría un salto */
   overflow-wrap: anywhere;
 }
 
 .propuestas small {
   color: var(--tinta-2);
   font: 400 var(--t-minimo) / 1.35 var(--letra);
-}
-
-.propuestas input:not(:checked) + span {
-  font-weight: 400;
 }
 
 /* Lo que cierra el capítulo: ir al siguiente, darlo por terminado */
