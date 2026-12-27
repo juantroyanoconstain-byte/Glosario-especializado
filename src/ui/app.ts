@@ -7,11 +7,14 @@ import { h, vaciarYPoner } from './h'
 import { enlace, leerRuta, type Ruta } from './rutas'
 import { vistaAjustes } from './vistas/ajustes'
 import { vistaAutor } from './vistas/autor'
+import { vistaBiblia } from './vistas/biblia'
 import { vistaBorradores } from './vistas/borradores'
 import { vistaEditar } from './vistas/editar'
 import { vistaFormulario } from './vistas/formulario'
 import { vistaInicio } from './vistas/inicio'
 import { vistaInstalar } from './vistas/instalar'
+import { vistaLocalizar } from './vistas/localizar'
+import { vistaMas } from './vistas/mas'
 import { vistaPapelera } from './vistas/papelera'
 import { vistaNoEncontrada, vistaTermino } from './vistas/termino'
 import type { Contexto, Vista } from './vistas/tipos'
@@ -19,7 +22,14 @@ import type { Contexto, Vista } from './vistas/tipos'
 function crearVista(ruta: Ruta, ctx: Contexto): Vista {
   switch (ruta.vista) {
     case 'inicio':
+    case 'glosario': // Por ahora, el índice A–Z está en Inicio.
       return vistaInicio(ctx)
+    case 'biblia':
+      return vistaBiblia(ctx)
+    case 'localizar':
+      return vistaLocalizar(ctx)
+    case 'mas':
+      return vistaMas(ctx)
     case 'termino':
       return vistaTermino(ctx, ruta.slug, ruta.autor)
     case 'nueva':
@@ -29,6 +39,7 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'borradores':
       return vistaBorradores(ctx)
     case 'ajustes':
+    case 'copias': // Por ahora, las copias están en Ajustes.
       return vistaAjustes(ctx)
     case 'papelera':
       return vistaPapelera(ctx)
