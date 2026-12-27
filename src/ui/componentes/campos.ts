@@ -1,5 +1,6 @@
 import { fechaLarga, NOMBRE_PRECISION, nombreMes, validarFecha } from '../../dominio/fechas'
 import type { Fecha, Precision } from '../../dominio/tipos'
+import { enfocarAviso } from '../avisos'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 
 /** Un campo de formulario con su etiqueta, su ayuda y su mensaje de error. */
@@ -61,7 +62,8 @@ export function resumenErrores(): ResumenErrores {
         consejo ? h('p', null, consejo) : '',
       )
       el.hidden = false
-      el.focus()
+      // Con muchos errores no cabe en un teléfono pequeño: se abre por el principio, donde dice que no se guardó.
+      enfocarAviso(el)
     },
     quitar() {
       el.hidden = true

@@ -47,6 +47,20 @@ test.describe('El resumen de los errores', () => {
     await expect(enlaces).toHaveCount(await resumen(page).locator('li').count())
   })
 
+  for (const letra of ['', 'muy-grande']) {
+    test(`si no cabe en la pantalla, se abre por el principio, donde dice que no se guardó${letra && ' (con la letra muy grande)'}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 })
+      await irA(page, 'nueva')
+      await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+      await campo(page, 'termino').getByRole('combobox').fill(FICTICIA.termino)
+      await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
+      await guardar(page)
+      await expect(resumen(page)).toBeFocused()
+      expect((await resumen(page).boundingBox())!.height).toBeGreaterThan(400)
+      expect(await seVeEntero(resumen(page).getByRole('heading', { name: 'No se guardó' }))).toBe(true)
+    })
+  }
+
   test('si el campo está en un tramo plegado, lo despliega', async ({ page }) => {
     await irA(page, 'nueva')
     await campo(page, 'termino').getByRole('combobox').fill(FICTICIA.termino)
