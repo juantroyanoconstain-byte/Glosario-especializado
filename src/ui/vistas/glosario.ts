@@ -27,9 +27,6 @@ import type { Contexto, Vista } from './tipos'
 type RutaGlosario = Extract<Ruta, { vista: 'glosario' | 'termino' }>
 type RutaFicha = Extract<Ruta, { vista: 'termino' }>
 
-/** Con menos términos se ven todos casi sin bajar: las letras para saltar solo estorbarían. */
-const CON_LETRAS = 12
-
 /** Cómo se dejó la lista. (Lo demás que va en `estado` es del buscador y de la ficha, y cada uno comprueba lo suyo.) */
 interface ListaGuardada {
   /** Si se veían también los que faltan por definir. */
@@ -107,10 +104,10 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     ponerTexto(interruptor.control, `${MOSTRAR_FALTAN} (${sinDefinir.length})`)
     interruptor.envoltorio.hidden = sinDefinir.length === 0
     interruptor.control.checked = faltan
-    letras.tira.hidden = letras.desplegable.hidden = terminos.length <= CON_LETRAS
     if (terminos.length === 0) {
       lista?.destruir()
       lista = null
+      letras.tira.hidden = letras.desplegable.hidden = true
       vaciarYPoner(
         zonaLista,
         estadoVacio({
@@ -145,6 +142,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     }
     lista.elegir(termino?.id ?? null)
     letras.poner(lista.letras)
+    // Con una sola letra no hay adónde saltar.
+    letras.tira.hidden = letras.desplegable.hidden = lista.letras.length < 2
   }
 
   let yAntesDeBuscar = 0

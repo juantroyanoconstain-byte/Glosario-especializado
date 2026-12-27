@@ -240,7 +240,7 @@
 }
 
 /* Con dos columnas, el aire va entre el aviso y las dos. */
-.avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos) {
+.avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos:not(.sin-terminos)) {
   padding-bottom: var(--e3);
 }
 
