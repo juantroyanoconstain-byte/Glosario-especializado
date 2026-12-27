@@ -97,6 +97,24 @@ test('lo que se hace con cada fila es un botón igual en las dos: «Completar» 
   expect(await aspecto(page.getByRole('button', { name: /^Restaurar la definición de / }))).toEqual(completar)
 })
 
+test('en el teléfono, un término sin definiciones lleva su botón al lado, como lo que hay en la papelera', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await importarFusionando(page, copiaConTerminos([], [], ['palabra ficticia', 'otra palabra inventada, bastante más larga que la primera']))
+  await irA(page, 'borradores')
+  const filas = page.locator('.sin-definiciones .registro')
+  await expect(filas).toHaveCount(2)
+  const medidas = await filas.evaluateAll((todas) =>
+    todas.map((fila) => {
+      const [nombre, boton] = [fila.querySelector('.termino-nombre')!, fila.querySelector('.boton')!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect]
+      return { alLado: boton.left > nombre.left && boton.top < nombre.bottom && boton.bottom > nombre.top, hastaElBorde: Math.round(fila.getBoundingClientRect().right - boton.right) }
+    }),
+  )
+  expect(medidas).toEqual([
+    { alLado: true, hastaElBorde: 16 },
+    { alLado: true, hastaElBorde: 16 },
+  ])
+})
+
 test('sin nada que enseñar, las dos dicen qué las llenaría', async ({ page }) => {
   await irA(page, 'borradores')
   await expect(page.getByRole('heading', { name: 'No hay definiciones a medias' })).toBeVisible()

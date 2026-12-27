@@ -18,3 +18,12 @@
     margin-left: 0;
   }
 }
+
+/* Un término del que no hay nada más ocupa poco: su botón le cabe al lado también en casi todos los teléfonos. */
+.sin-definiciones .registro {
+  column-gap: var(--e3);
+}
+
+.sin-definiciones .registro > :first-child {
+  flex-basis: 9rem;
+}
