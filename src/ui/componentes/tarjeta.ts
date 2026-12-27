@@ -93,7 +93,7 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   const ok = await confirmar({
     titulo: '¿Mandar esta definición a la papelera?',
     texto: esUltima
-      ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término dejará de aparecer en el índice y pasará a Borradores. Podrás restaurarla desde la papelera.`
+      ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término quedará entre los que faltan por definir. Podrás restaurarla desde la papelera (en Más).`
       : 'Podrás restaurarla desde la papelera (en Más).',
     aceptar: 'Mandar a la papelera',
     peligro: true,
@@ -172,8 +172,8 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
     h(
       'ul',
       { class: 'marcas' },
-      d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
       h('li', null, marca(...MARCA_ESTADO[d.estado])),
+      d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
     d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota'), h('span', null, d.miNota)) : '',

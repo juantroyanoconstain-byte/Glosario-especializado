@@ -3,8 +3,8 @@
  * (La lista que va a su lado en un computador se prueba en glosario.spec.ts; volver al mismo sitio, en navegacion.spec.ts.)
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { cargarCuatroFuentes, direccionDe, enElMenuDe, EN_UNA_FICHA, importarFusionando, irA, simularCompartir } from './ayudas'
-import { copiaConMuchasDefiniciones, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+import { cargarCuatroFuentes, direccionDe, enElMenuDe, EN_UNA_FICHA, importarFusionando, irA, nombresEnLaLista, simularCompartir } from './ayudas'
+import { copiaConMuchasDefiniciones, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 /** El más pequeño que se atiende: casi todo queda fuera de la pantalla. */
@@ -153,6 +153,24 @@ test.describe('Lo que se hace con cada definición', () => {
     await enElMenuDe(tarjetaDe(page, ID_FUENTES.defTratado), 'Quitar como preferida')
     await expect(marcada(ID_FUENTES.defTratado)).toHaveCount(0)
     expect(await enOrden()).toEqual(deSiempre)
+  })
+
+  test('si es la última de su término, se avisa antes de mandarla a la papelera; el término queda entre los que faltan por definir', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'brújula ficticia']))
+    await irA(page, { termino: 'abrigo-ficticio' })
+    const dialogo = page.getByRole('dialog')
+    await enElMenuDe(tarjetas(page), 'Mandar a la papelera…')
+    await expect(dialogo).toContainText('Es la última definición documentada de «abrigo ficticio»: el término quedará entre los que faltan por definir.')
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(tarjetas(page)).toHaveCount(1)
+
+    await enElMenuDe(tarjetas(page), 'Mandar a la papelera…')
+    await dialogo.getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.getByRole('heading', { name: '«abrigo ficticio» todavía no tiene definiciones' })).toBeVisible()
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page)).toHaveText(['brújula ficticia'])
+    await irA(page, 'glosarioConLosQueFaltan')
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia'])
   })
 
   test('con qué se cotejó solo se dice de las verificadas: si dejó de estarlo, ya no vale', async ({ page }) => {
