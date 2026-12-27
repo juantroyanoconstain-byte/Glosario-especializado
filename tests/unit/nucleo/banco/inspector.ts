@@ -169,11 +169,11 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     // Quien se actualizó antes e importa ahora la copia de quien sigue en la 1 ve lo mismo que él. Con dos versiones de una ficha del
     // mismo milisegundo, cada una se queda con la que le toca: el diseño lo admite.
     const otra = retrato(vista(fusionarCrudo(era, es).crudo))
-    const empatadas = deEsas(paso.despues, (tabla, id) => {
+    const empatadas = deEsas(paso, (tabla, id) => {
       const [a, b] = [paso.antes[tabla].get(id), paso.despues[tabla].get(id)]
       return a !== b && a?.actualizadoEn === b?.actualizadoEn
     })
-    const reescritas = deEsas(paso.despues, (tabla, id) => tabla === 'definiciones' && laReescribio(paso.antes, paso.despues, id))
+    const reescritas = deEsas(paso, (tabla, id) => tabla === 'definiciones' && laReescribio(paso.antes, paso.despues, id))
     // Con el reloj atrasado, la 1 puede guardar algo con una fecha anterior a la del vaciado que acababa de importar: al juntarlo, vale el vaciado.
     const atrasada = TABLAS.some((tabla) => [...paso.despues[tabla].values()].some((f) => (paso.antes.marcas.get(f.id)?.actualizadoEn ?? 0) > f.actualizadoEn))
     const cambian = distintas(laSuya, otra)
@@ -240,18 +240,23 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
  * término: lo que hizo el otro es posterior, y se sigue viendo.
  */
 function laReescribio(antes: EstadoV1, despues: EstadoV1, definicionId: Id): boolean {
-  const [era, es] = [antes.definiciones.get(definicionId), despues.definiciones.get(definicionId)!]
-  return es.borradoEn !== null && es.actualizadoEn > es.borradoEn && era?.borradoEn === null && era.actualizadoEn > es.borradoEn
+  const [era, es] = [antes.definiciones.get(definicionId), despues.definiciones.get(definicionId)]
+  return typeof es?.borradoEn === 'number' && es.actualizadoEn > es.borradoEn && era?.borradoEn === null && era.actualizadoEn > es.borradoEn
 }
 
-/** Las fichas que cumplen algo, como las nombra el retrato; de una definición, también lo que se ve porque ella se ve: su término y su documento. */
-function deEsas(e: EstadoV1, vale: (tabla: Tabla, id: Id) => boolean): Set<string> {
-  const suyas = TABLAS.flatMap((tabla) => [...e[tabla].keys()].filter((id) => vale(tabla, id)).map((id) => `${tabla}:${id}`))
-  const conEllas = [...e.definiciones.values()].filter((d) => suyas.includes(`definiciones:${d.id}`)).flatMap((d) => {
-    const obra = e.obras.get(d.obraId ?? '')
-    return [`en:${d.id}~${d.terminoId}`, `terminos:${d.terminoId}`, `obras:${d.obraId}`, `ediciones:${d.edicionId}`, `autores:${obra?.autorId}`, `autores:${obra?.promulgadoPorId}`]
-  })
-  return new Set([...suyas, ...conEllas])
+/**
+ * Las fichas que cumplen algo, como las nombra el retrato; de una definición, también lo que se ve porque ella se ve: su término y su
+ * documento, los de antes y los de después.
+ */
+function deEsas({ antes, despues }: Pick<PasoV1, 'antes'> & { despues: EstadoV1 }, vale: (tabla: Tabla, id: Id) => boolean): Set<string> {
+  return new Set([antes, despues].flatMap((e) => {
+    const suyas = TABLAS.flatMap((tabla) => [...e[tabla].keys()].filter((id) => vale(tabla, id)).map((id) => `${tabla}:${id}`))
+    const conEllas = [...e.definiciones.values()].filter((d) => vale('definiciones', d.id)).flatMap((d) => {
+      const obra = e.obras.get(d.obraId ?? '')
+      return [`en:${d.id}~${d.terminoId}`, `terminos:${d.terminoId}`, `obras:${d.obraId}`, `ediciones:${d.edicionId}`, `autores:${obra?.autorId}`, `autores:${obra?.promulgadoPorId}`]
+    })
+    return [...suyas, ...conEllas]
+  }))
 }
 
 const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })
