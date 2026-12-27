@@ -497,8 +497,21 @@ label.opcion :is(strong, .ayuda) {
 /* Cuántos hay de cada una */
 .pastilla > .n,
 .chip > .n {
+  flex: none; /* si no cabe todo en un renglón, se parte el nombre, nunca el número */
   color: var(--tinta-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* Una ficha que se puede quitar: su texto y, dentro, el botón de la «×» */
+.chip:has(> .solo-icono) {
+  gap: 0;
+  padding-right: 0;
+  cursor: default;
+}
+
+.chip > .solo-icono {
+  margin-block: calc(-1 * var(--e1) - 1px); /* sin contar el aire ni la línea: la ficha mide lo mismo que las demás */
+  border-radius: calc(var(--toque) / 2);
 }
 
 :is(.pastilla, .chip):is([aria-pressed='true'], [aria-current]:not([aria-current='false'])) {
@@ -554,6 +567,33 @@ label.opcion :is(strong, .ayuda) {
 .tira > * {
   flex: 0 1 auto;
   max-width: 100%;
+}
+
+/*
+ * En una sola fila que se desliza hacia un lado (enFila, en src/ui/componentes/tira.ts): en un teléfono pequeño, varios
+ * renglones de pastillas echarían la cita fuera de la pantalla. En la hoja llega hasta el borde, y así se ve que sigue. En
+ * el computador, donde sobra sitio y deslizar con el ratón es incómodo, saltan de renglón como las demás.
+ */
+@media (max-width: 63.99em) {
+  .tira.en-fila {
+    --aro: 0.375rem; /* lo que se desliza corta lo que se sale: el sitio del aro del foco */
+    flex-wrap: nowrap;
+    align-items: center; /* un nombre de dos renglones no estira a las demás */
+    margin: calc(var(--e3) - var(--aro)) calc(-1 * var(--aro)) calc(-1 * var(--aro));
+    padding: var(--aro);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .tira.en-fila > * {
+    flex: none;
+  }
+
+  :where(#contenido > section, .contenido > section, .hoja) > .tira.en-fila {
+    margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+    padding-inline: var(--lado-izq) var(--lado-der);
+  }
 }
 
 /* Las letras de la A a la Z, o los números de los versículos: cuadros iguales en una rejilla */
@@ -1741,7 +1781,7 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 
   .letra:hover,
   .numeros a:hover,
-  :is(.pastilla, .chip):not([aria-pressed='true'], [aria-current]:not([aria-current='false'])):hover {
+  :is(.pastilla, .chip):not([aria-pressed='true'], [aria-current]:not([aria-current='false']), :has(> .solo-icono)):hover {
     background: var(--acento-suave);
   }
 }

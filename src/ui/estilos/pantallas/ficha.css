@@ -96,6 +96,12 @@
   margin-top: 0;
 }
 
+@media (max-width: 63.99em) {
+  .ver-de + .tira.en-fila {
+    margin-top: calc(-1 * var(--aro));
+  }
+}
+
 .ver-de + .tira > .pastilla {
   padding-inline: 0.6875rem;
   font-size: var(--t-menor);
