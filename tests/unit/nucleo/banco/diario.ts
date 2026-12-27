@@ -58,6 +58,11 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
   for (const x of cambios) if (x.parte === 'apunte') apuntar(d.hojas, `${x.tabla}:${x.id}`, { n, fecha, vida: (x.despues as Suelto).borradoEn === null, version: 2 })
   const suyo = (clave: string, vida: boolean, mas: { unidoA?: Id } = {}): void => void (escritos.has(clave) && apuntar(d.hojas, clave, { n, fecha, vida, version: 2, ...mas }))
   const nuevas = (tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
+  // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta.
+  for (const x of cambios) {
+    const l = x.despues as Enlace | undefined
+    if (x.tabla === 'enlaces' && x.parte === 'existencia' && l?.borradoEn === null && retrato(antes.calculo).has(`en:${x.id}`)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
+  }
   switch (p.op) {
     case 'crear':
     case 'corregir': {
@@ -226,7 +231,8 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
     // Si alguna vez se quitó de alguno de los siguientes, puede que lo quitado tape a lo que llega: no se mira aquí.
     if (camino.slice(1).some((x) => (d.hojas.get(`enlaces:${l.definicionId}~${x}`) ?? []).some((y) => y.vida === false))) continue
     if (r.has(`en:${l.definicionId}~${donde}`)) continue
-    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : porQue([['definiciones', l.definicionId, def], ['terminos', donde, t]])
+    const terminos = camino.map((x): [Tabla, Id, Apunte] => ['terminos', x, deLaFicha('terminos', x)!])
+    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : porQue([['definiciones', l.definicionId, def], ...terminos])
     hallazgos.push({
       propiedad: 'P17',
       clase: `${camino.length > 1 ? 'se pierde al unir' : 'se pierde'}${motivo}`,

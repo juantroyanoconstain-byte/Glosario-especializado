@@ -23,6 +23,8 @@ interface Opciones {
   pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos'
   /** Relojes con días de diferencia, en vez de casi iguales. */
   dias?: boolean
+  /** Relojes tan atrasados que cada gesto lleva la fecha siguiente a la más alta: lo que se hace a la vez en dos aparatos, la misma. */
+  parados?: boolean
   aparatos?: 4
   /** Probabilidad de que la historia empiece con todos en la versión 1. */
   v1?: number
@@ -31,7 +33,7 @@ interface Opciones {
   dano?: number
 }
 
-/** Los de las tandas con las que se midió el diseño, con sus mismas semillas. */
+/** Los de las tandas con las que se midió el diseño, con sus mismas semillas, y uno más para los empates. */
 export const PERFILES = {
   general: { desde: 1, pesos: 'mixtos' },
   dias: { desde: 11001, pesos: 'mixtos', dias: true },
@@ -48,6 +50,7 @@ export const PERFILES = {
   'solo-nuevos': { desde: 100001, pesos: 'mixtos', v1: 0 },
   'solo-nuevos-vaciados': { desde: 110001, pesos: 'vaciados', v1: 0, dias: true },
   'solo-nuevos-uniones': { desde: 120001, pesos: 'uniones', v1: 0, dias: true },
+  empates: { desde: 130001, pesos: 'mixtos', v1: 0, parados: true },
 } as const satisfies Record<string, Opciones>
 export type Perfil = keyof typeof PERFILES
 
@@ -78,6 +81,11 @@ const INTENSOS_EN_V1: Pesos = { ...EN_V1, crearTermino: 3, mandarTermino: 8, res
 // Qué hacer con lo que se ve
 // ---------------------------------------------------------------------------
 
+interface Enlazado {
+  definicion: Id
+  termino: Id
+  preferida: boolean
+}
 /** Lo que tiene a la vista quien usa un aparato, igual en las dos versiones. */
 interface Mirada {
   version: 1 | 2
@@ -85,7 +93,7 @@ interface Mirada {
   aLaVista: Record<Tabla, Id[]>
   enLaPapelera: Record<Tabla, Id[]>
   enUso: { tabla: Tabla; id: Id }[]
-  enlaces: { definicion: Id; termino: Id; preferida: boolean }[]
+  enlaces: Enlazado[]
   /** Los que nada a la vista usa: solo esos se pueden mandar a la papelera. */
   sinUsar(tabla: Tabla): Id[]
   /** Las ediciones a la vista de una obra. */
@@ -326,22 +334,65 @@ function dirigida(mesa: Mesa): Pedido | null {
   return posibles.length > 0 ? az.elige(segunPeso(az, posibles)) : null
 }
 
+/**
+ * Lo que hacen dos aparatos a la vez sobre lo mismo, sin saber el uno del otro, y que choca: un gesto para cada uno. Jugando cada uno por
+ * su lado casi nunca coinciden.
+ */
+function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => Id): [Pedido, Pedido] | null {
+  const comunes = (tabla: Tabla): Id[] => uno.aLaVista[tabla].filter((id) => otro.aLaVista[tabla].includes(id))
+  const enlaces = uno.enlaces.filter((l) => otro.enlaces.some((x) => x.definicion === l.definicion && x.termino === l.termino))
+  const conOtro = (vale: (x: Enlazado, y: Enlazado) => boolean, hacer: (l: Enlazado) => Pedido): [Pedido, Pedido] | null => {
+    const parejas = enlaces.flatMap((x) => enlaces.filter((y) => x !== y && vale(x, y)).map((y) => [x, y] as const))
+    if (parejas.length === 0) return null
+    const [x, y] = az.elige(parejas)
+    return [hacer(x), hacer(y)]
+  }
+  const [x, y, z] = varios(az, comunes('terminos'), 3)
+  const unir = (queda: Id, otro: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
+  const obra = algoDe(az, comunes('obras').filter((id) => uno.sinUsar('obras').includes(id)))
+  const suya = algoDe(az, enlaces.filter((l) => l.termino === x))
+  const ref = az.elige(REFS)
+  const posibles: ([Pedido, Pedido] | null)[] = [
+    // Le quitan a la misma definición dos términos distintos, o marcan dos preferidas distintas.
+    conOtro((a, b) => a.definicion === b.definicion, (l) => ({ op: 'terminos', id: l.definicion, poner: [], quitar: [l.termino] })),
+    conOtro((a, b) => a.termino === b.termino, (l) => ({ op: 'preferida', id: l.definicion, termino: l.termino, si: true })),
+    // Unen los mismos dos al revés, o el mismo a dos distintos.
+    x && y ? [unir(x, y), unir(y, x)] : null,
+    x && y && z ? [unir(y, x), unir(z, x)] : null,
+    // Uno lo manda a la papelera y el otro sigue trabajando con ello.
+    ...(x
+      ? az.elige<Pedido[]>([
+          [{ op: 'versiculo', termino: x, ref, otraForma: az.prob(0.3) }],
+          [{ op: 'crear', tabla: 'definiciones', id: nuevo('d'), campos: { cita: cita(az) }, en: { [x]: az.prob(0.3) } }],
+          suya ? [{ op: 'corregir', tabla: 'definiciones', id: suya.definicion, campos: { cita: cita(az) } }] : [],
+          y ? [{ op: 'expresion', expresion: x, palabra: y }] : [],
+        ]).map((sigue): [Pedido, Pedido] => [{ op: 'mandar', tabla: 'terminos', id: x }, sigue])
+      : []),
+    obra ? [{ op: 'mandar', tabla: 'obras', id: obra }, { op: 'crear', tabla: 'ediciones', id: nuevo('e'), campos: { obraId: obra, titulo: 'Edición Ficticia 5' } }] : null,
+    // Lo ponen y lo quitan, o lo ponen de las dos formas.
+    x ? [{ op: 'versiculo', termino: x, ref, otraForma: false }, az.prob(0.5) ? { op: 'versiculo', termino: x, ref, otraForma: true } : { op: 'sinVersiculo', termino: x, ref }] : null,
+  ]
+  return algoDe(az, posibles.filter((p) => p !== null)) ?? null
+}
+const algoDe = <T>(az: Azar, xs: readonly T[]): T | undefined => (xs.length > 0 ? az.elige(xs) : undefined)
+
 // ---------------------------------------------------------------------------
 // La historia
 // ---------------------------------------------------------------------------
 
 const DIA = 86_400_000
-const RELOJES = { casiIguales: [0, 0, 0, 2, -3, 7, -11], conDias: [0, DIA, -DIA, 3 * DIA + 17, -5 * DIA - 3, 2 * DIA, -2 * DIA] }
-const RATOS = { casiIguales: [0, 0, 0, 1, 1, 2, 5, 20], conDias: [0, 0, 1, 1000, 60_000, 3_600_000] }
+const RELOJES = { casiIguales: [0, 0, 0, 2, -3, 7, -11], conDias: [0, DIA, -DIA, 3 * DIA + 17, -5 * DIA - 3, 2 * DIA, -2 * DIA], parados: [-DIA] }
+const RATOS = { casiIguales: [0, 0, 0, 1, 1, 2, 5, 20], conDias: [0, 0, 1, 1000, 60_000, 3_600_000], parados: [1] }
 const P_ACTUALIZAR = 0.07
 const P_COPIAR = 0.12
 const P_IMPORTAR = 0.2
+const P_CHOCAR = 0.06
 
 /** Inventa la historia y la va haciendo; `mirar` ve cada paso y, al final, queda el mundo. */
 export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, mundo: Mundo) => void = () => {}): { historia: Historia; mundo: Mundo } {
   const o: Opciones = PERFILES[perfil]
   const az = crearAzar(semilla)
-  const clase = o.dias ? 'conDias' : 'casiIguales'
+  const clase = o.dias ? 'conDias' : o.parados ? 'parados' : 'casiIguales'
   const intensa = o.pesos !== 'mixtos' || semilla % 2 === 0
   const version = az.prob(o.v1 ?? 0.5) ? 1 : 2
   const cuantos = o.aparatos ?? (semilla % 3 === 0 ? 4 : 3)
@@ -384,6 +435,20 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
   }
   const importar = (aparato: number): void => emitir({ que: 'importar', aparato, copia: az.elige([...mundo.copias.keys()]) })
   const copiar = (aparato: number, sin?: [TablaGuardada, string][]): void => emitir({ que: 'copiar', aparato, copia: `${mundo.copias.size + 1}`, ...(sin && { sin }) })
+  /** Dos aparatos chocan y se pasan las copias: los dos, o solo uno, y a veces después de vaciar la papelera. */
+  const chocar = (uno: number, otro: number): boolean => {
+    const [a, b] = [mundo.aparatos[uno]!, mundo.aparatos[otro]!]
+    const pedidos = uno !== otro && a.version === 2 && b.version === 2 ? choque(az, mirar(a), mirar(b), nuevo) : null
+    if (!pedidos) return false
+    emitir({ que: 'gesto', aparato: uno, pedido: pedidos[0] })
+    if (az.prob(0.3)) emitir({ que: 'gesto', aparato: uno, pedido: { op: 'vaciar' } })
+    emitir({ que: 'gesto', aparato: otro, pedido: pedidos[1] })
+    for (const [de, a] of az.prob(0.5) ? [[uno, otro], [otro, uno]] as const : [[uno, otro]] as const) {
+      copiar(de)
+      emitir({ que: 'importar', aparato: a, copia: `${mundo.copias.size}` })
+    }
+    return true
+  }
 
   base(emitir, nuevo, nombre, intensa, version)
   for (let i = (intensa ? 0 : 3) + az.entero(6); i > 0; i--) jugar(0)
@@ -398,7 +463,7 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
     else if (o.dano && az.prob(o.dano)) copiar(aparato, unasFilas(az, a))
     else if (x < P_COPIAR) copiar(aparato)
     else if (x < P_COPIAR + P_IMPORTAR + (o.pesos === 'uniones' ? 0.08 : 0)) importar(aparato)
-    else jugar(aparato)
+    else if (!az.prob(P_CHOCAR) || !chocar(aparato, az.entero(cuantos))) jugar(aparato)
   }
   return { historia, mundo }
 }

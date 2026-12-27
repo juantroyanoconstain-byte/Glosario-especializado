@@ -147,10 +147,14 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
 // P14
 // ---------------------------------------------------------------------------
 
-/** La historia, hecha entera otra vez sin vaciar nunca la papelera. Solo si todos los aparatos son nuevos: la 1 vacía de otra manera. */
+/**
+ * La historia, hecha entera otra vez sin vaciar nunca la papelera. Solo si todos los aparatos son nuevos, porque la 1 vacía de otra manera,
+ * y no hay copias dañadas: a una que perdió la ficha y conserva su marca, sin vaciar no le quedaría nada que dijera que se borró.
+ */
 export function cambiaPorVaciar(historia: Historia): Fallo[] {
   const vacia = (s: Suceso): boolean => s.que === 'gesto' && s.pedido.op === 'vaciar'
-  if (historia.aparatos.some((a) => a.version === 1) || !historia.sucesos.some(vacia)) return []
+  const danada = (s: Suceso): boolean => s.que === 'copiar' && s.sin !== undefined
+  if (historia.aparatos.some((a) => a.version === 1) || !historia.sucesos.some(vacia) || historia.sucesos.some(danada)) return []
   const [vaciando, sinVaciar] = [crearMundo(historia), crearMundo(historia)]
   for (const [n, suceso] of historia.sucesos.entries()) {
     const uno = suceder(vaciando, suceso, n)

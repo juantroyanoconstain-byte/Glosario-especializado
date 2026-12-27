@@ -85,6 +85,8 @@ export function porQueCambia(k: string, antes: Momento, despues: Momento, escrit
   /** Lo suyo se ve, o se veía, en ese término porque el suyo se unió a él. */
   const vieneDeUnido = (t: Id, de: (unido: Id) => boolean): boolean => enAlguno((c) => [...c.derivado.destino].some(([unido, destino]) => destino === t && de(unido)))
   const tocado = (t: Id): boolean => escritos.has(`terminos:${t}`) || escritos.has(`marcas:${t}`)
+  /** De un término «en uso» se ve solo lo de después de borrarlo; y se puede borrar otra vez, más tarde, en otro aparato. */
+  const seBorroOtraVez = (t: Id): boolean => tocado(t) && enAlguno((c) => c.derivado.porNecesidad.has(`terminos:${t}`))
 
   if (['terminos', 'autores', 'obras', 'ediciones', 'definiciones'].includes(clase)) {
     if (escritos.has(k) || escritos.has(`marcas:${id}`)) return 'se ha escrito'
@@ -106,11 +108,13 @@ export function porQueCambia(k: string, antes: Momento, despues: Momento, escrit
   if (clase === 'versiculo') {
     if (escritos.has(`versiculos:${id}`) || escritos.has(`versiculos:${id}~otra`)) return 'se ha escrito'
     if (seMueve(`terminos:${uno}`)) return 'su término se ve o deja de verse'
+    if (seBorroOtraVez(uno)) return 'su término está en uso'
     return vieneDeUnido(uno, (unido) => tocado(unido) || escritos.has(`versiculos:${unido}~${otro}`) || escritos.has(`versiculos:${unido}~${otro}~otra`)) ? 'viene de un término unido' : null
   }
   if (clase === 'expresion') {
     if (escritos.has(`expresiones:${id}`)) return 'se ha escrito'
     if (seMueve(`terminos:${uno}`) || seMueve(`terminos:${otro}`)) return 'uno de los dos se ve o deja de verse'
+    if (seBorroOtraVez(uno) || seBorroOtraVez(otro)) return 'uno de los dos está en uso'
     return [uno, otro].some((t) => vieneDeUnido(t, (unido) => tocado(unido) || [...escritos].some((x) => x.startsWith('expresiones:') && x.includes(unido)))) ? 'viene de un término unido' : null
   }
   // «en:d~t»: la definición `uno` en el término `otro`
