@@ -22,8 +22,7 @@
   min-height: 8.5rem;
 }
 
-/* Lo que se escribe corto (una fecha, un año, una página) lleva un cuadro corto, si hay sitio para que se note. */
-.campo.corto > input,
+/* Una fecha es corta: su cuadro también, si hay sitio para que se note. */
 .campo > input[type='date'] {
   max-width: 14rem;
 }

@@ -103,9 +103,8 @@
   opacity: 0.55;
 }
 
-/* Un botón que parece un enlace, dentro de un texto o de un formulario; o un enlace suelto, al lado de botones */
-.boton-enlace,
-.acciones > a:not([class]) {
+/* Un botón que parece un enlace, dentro de un texto o de un formulario */
+.boton-enlace {
   display: inline-flex;
   align-items: center;
   min-height: var(--toque);
@@ -1143,8 +1142,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
 .riesgos ul,
 .resumen-errores ul,
 .resumen-copia ul,
-.informe ul,
-.bloque > ul:not([class]) {
+.informe ul {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
@@ -1152,7 +1150,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   list-style: disc;
 }
 
-:is(.vinetas, .recuentos, .faltan, .contenido-candidato, .lista-documentos, .riesgos ul, .resumen-errores ul, .resumen-copia ul, .informe ul, .bloque > ul:not([class])) > li::marker {
+:is(.vinetas, .recuentos, .faltan, .contenido-candidato, .lista-documentos, .riesgos ul, .resumen-errores ul, .resumen-copia ul, .informe ul) > li::marker {
   color: var(--control);
 }
 
@@ -1163,11 +1161,6 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   border: 1px solid var(--linea);
   border-radius: var(--r3);
   background: var(--superficie);
-}
-
-/* Un sitio que espera algo (el resultado de importar…) no deja hueco mientras está vacío. */
-.bloque > div:empty {
-  margin-top: 0;
 }
 
 /* Algo que conviene saber antes de seguir */
@@ -1452,7 +1445,7 @@ details[open] > summary > .gira {
   margin-top: var(--e3);
 }
 
-.tarjeta > .referencia + :is(.marcas, .etiquetas) {
+.tarjeta > .referencia + .marcas {
   margin-top: var(--e2);
 }
 
@@ -1460,7 +1453,7 @@ details[open] > summary > .gira {
   padding-top: var(--e4);
 }
 
-.tarjeta > :last-child:not(.acciones, footer) {
+.tarjeta > :last-child:not(footer) {
   padding-bottom: var(--e4);
 }
 
@@ -1554,7 +1547,7 @@ details[open] > summary > .gira {
  * El pie: las acciones, sin borde, para que no compitan con la cita. Cada botón lleva su aire a los lados; el pie lo
  * descuenta, y así la primera palabra empieza justo donde el texto de encima.
  */
-.tarjeta > :is(.acciones, footer) {
+.tarjeta > footer {
   --aire: var(--e2);
   display: flex;
   flex-wrap: wrap;
@@ -1565,7 +1558,7 @@ details[open] > summary > .gira {
   border-top: 1px solid var(--linea);
 }
 
-.tarjeta > :is(.acciones, footer) > .boton {
+.tarjeta > footer > .boton {
   gap: 0.3125rem;
   margin: 0;
   padding-inline: var(--aire);
@@ -1575,16 +1568,16 @@ details[open] > summary > .gira {
   font-size: var(--t-menor);
 }
 
-.tarjeta > :is(.acciones, footer) > .boton.peligro {
+.tarjeta > footer > .boton.peligro {
   color: var(--mal);
 }
 
 /* Los dibujos no llenan su cuadro: se corren lo que les sobra. */
-.tarjeta > :is(.acciones, footer) > .boton:first-child > .i {
+.tarjeta > footer > .boton:first-child > .i {
   margin-left: -0.125rem;
 }
 
-.tarjeta > :is(.acciones, footer) > .solo-icono:last-child {
+.tarjeta > footer > .solo-icono:last-child {
   margin-inline: auto -0.1875rem;
 }
 
@@ -1593,7 +1586,7 @@ details[open] > summary > .gira {
     --dentro: var(--e5);
   }
 
-  .tarjeta > :is(.acciones, footer) {
+  .tarjeta > footer {
     justify-content: flex-start;
     gap: 0 var(--e2);
   }
@@ -1601,11 +1594,11 @@ details[open] > summary > .gira {
 
 /* En un teléfono estrecho, las palabras bastan: así caben en un renglón, con «···» al final. */
 @container (max-width: 24rem) {
-  .tarjeta > :is(.acciones, footer) {
+  .tarjeta > footer {
     --aire: 0.375rem;
   }
 
-  .tarjeta > :is(.acciones, footer) > .boton > .i {
+  .tarjeta > footer > .boton > .i {
     display: none;
   }
 }
@@ -1659,10 +1652,6 @@ details[open] > summary > .gira {
   margin-top: var(--e5);
 }
 
-.formulario > .campo + .campo {
-  margin-top: var(--e4);
-}
-
 /* Lo último que se ve antes de la barra: lo de detrás puede estar escondido (las ediciones de una obra que no tiene). */
 .formulario > :is(:has(+ .acciones-formulario), :has(+ [hidden] + .acciones-formulario)) {
   margin-bottom: var(--e5);
@@ -1701,7 +1690,7 @@ details[open] > summary > .gira {
   }
 }
 
-:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-obra, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
+:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
   margin-top: var(--e3);
 }
 
@@ -2201,7 +2190,7 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 
 /* Lo que ahora no se puede usar se ve gris, y se sigue leyendo. (.boton, .solo-icono y los campos, en su sitio.) */
 .boton.llano:disabled,
-.tarjeta > :is(.acciones, footer) > .boton:disabled,
+.tarjeta > footer > .boton:disabled,
 .boton-enlace:disabled,
 .enlace-fila:disabled,
 .letra:disabled,
@@ -2248,12 +2237,12 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   }
 
   .boton.llano:not(:disabled):hover,
-  .tarjeta > :is(.acciones, footer) > .boton:not(:disabled):hover {
+  .tarjeta > footer > .boton:not(:disabled):hover {
     background: var(--acento-suave);
   }
 
   .boton.llano.peligro:not(:disabled):hover,
-  .tarjeta > :is(.acciones, footer) > .boton.peligro:not(:disabled):hover {
+  .tarjeta > footer > .boton.peligro:not(:disabled):hover {
     background: var(--mal-suave);
   }
 

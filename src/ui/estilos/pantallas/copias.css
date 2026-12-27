@@ -49,7 +49,7 @@
   overflow-wrap: anywhere;
 }
 
-:where(.zona-importacion, .zona-proteccion, .deshacer, .zona-deshacer, .zona-instantaneas, .zona-duplicados) > :where(* + *) {
+:where(.zona-importacion, .zona-proteccion, .deshacer, .zona-deshacer, .zona-duplicados) > :where(* + *) {
   margin-top: var(--e3);
 }
 

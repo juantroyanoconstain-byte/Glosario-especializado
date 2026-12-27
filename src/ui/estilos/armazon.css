@@ -225,11 +225,6 @@
   padding-block: 0;
 }
 
-:where(.avisos-fijos > *) > :where(* + *) {
-  margin-top: var(--e2);
-}
-
-.avisos-fijos:empty,
 .zona-incidencia:empty,
 .zona-actualizacion:empty,
 .zona-recordatorio:empty,
