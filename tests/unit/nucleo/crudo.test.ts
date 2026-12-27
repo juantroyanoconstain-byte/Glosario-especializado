@@ -81,6 +81,13 @@ describe('Igualdad', () => {
     expect(iguales(marca('terminos', 't1', 20, { con: { d1: 10 } }), marca('terminos', 't1', 20, { con: { d1: 11 } }))).toBe(false)
   })
 
+  it('un identificador que se llame como algo que todos los objetos ya tienen cuenta como cualquier otro', () => {
+    const lista = (con: Record<string, number>) => marca('terminos', 't1', 20, { con })
+    expect(iguales(lista({ d1: 10 }), lista({ d1: 10, constructor: 10 }))).toBe(false)
+    expect(iguales(lista({ d1: 10, constructor: 10 }), lista({ d1: 10 }))).toBe(false)
+    expect(iguales(lista({ constructor: 10 }), lista({ constructor: 10 }))).toBe(true)
+  })
+
   it('dos crudos son iguales si guardan lo mismo, en el orden que sea', () => {
     const c = crudoCon({
       terminos: [termino('t1'), termino('t2')],

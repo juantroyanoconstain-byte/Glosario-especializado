@@ -116,7 +116,8 @@ export function iguales(a: unknown, b: unknown): boolean {
   // Si el otro tiene los mismos, no hay más que mirar. Es lo normal, y al juntar una copia entera se nota.
   for (const _ in y) campos--
   if (campos === 0) return true
-  for (const k in y) if (y[k] !== undefined && x[k] === undefined) return false
+  // No vale con pedírselo: todos los objetos contestan a «constructor», y un identificador puede llamarse así.
+  for (const k in y) if (y[k] !== undefined && !Object.hasOwn(x, k)) return false
   return true
 }
 
