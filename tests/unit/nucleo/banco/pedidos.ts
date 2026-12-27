@@ -145,10 +145,9 @@ const formulario = ({ op, tabla, id: propuesto, campos, en }: Extract<Pedido, { 
   return escrituraDeFormulario(crudo, c, clon)
 }
 
+/** La definición, solo en esos términos. De los que no se ven, el formulario no sabe nada, y los pierde: que los conserve es cosa del núcleo. */
 function dejarEn(clon: Modificable<Estado>, definicionId: Id, en: Puestos): void {
-  for (const l of [...clon.enlaces.values()]) {
-    if (l.definicionId === definicionId && l.borradoEn === null && !(l.terminoId in en) && clon.terminos.get(l.terminoId)?.borradoEn === null) clon.enlaces.delete(l.id)
-  }
+  for (const l of [...clon.enlaces.values()]) if (l.definicionId === definicionId && l.borradoEn === null && !(l.terminoId in en)) clon.enlaces.delete(l.id)
   for (const [terminoId, preferida] of Object.entries(en)) {
     const id = idEnlace(definicionId, terminoId)
     const puesto = clon.enlaces.get(id)
