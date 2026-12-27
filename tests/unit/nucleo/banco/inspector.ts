@@ -18,7 +18,7 @@ import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
 import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
-import { cambiosDe, comoEsta, fechaMayor, filas, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
+import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo } from './reglas'
@@ -82,6 +82,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
     comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo)])
     comprobar('PM', 'una marca vieja', () => marcasViejas(m.crudo))
+    comprobar('PM', 'su copia no se podría leer', () => loQueNoSePodriaLeer(m.crudo), 0.25)
     comprobar('P6', 'no se ve lo que dicen las reglas', () => loQueNoSigueLasReglas(m))
     comprobar('P6', 'las consultas no contestan lo que se ve', () => loQueContestanMal(m.calculo), 0.25)
     comprobar('P12', 'los avisos no dicen lo que pasa', () => loQueNoSeAvisa(m), 0.5)

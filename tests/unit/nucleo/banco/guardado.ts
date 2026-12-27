@@ -1,6 +1,6 @@
 /** Lo guardado, mirado registro a registro y sin usar nada de fusion.ts ni de escritura.ts: qué cambia, y si algo se ha perdido. */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import type { Crudo, Enlace, Marca, Registro } from '../../../../src/datos/nucleo/tipos'
+import { APUNTES, type Apunte, type Crudo, type Enlace, type Marca, type Registro, type TablaDeApuntes } from '../../../../src/datos/nucleo/tipos'
 import { TODAS_LAS_TABLAS, type TablaGuardada } from './mundo'
 
 /** Una ficha son dos registros, y un enlace también; un apunte de los otros o una marca, uno. */
@@ -111,6 +111,65 @@ export function loQueRetrocede(antes: Crudo, despues: Crudo): string[] {
 /** PM. Las marcas más viejas que la existencia de su ficha: esa ficha ha vuelto, y no se guardan. */
 export const marcasViejas = (c: Crudo): string[] =>
   [...c.marcas.values()].filter((m) => ((c[m.tabla].get(m.id) as Registro | undefined)?.existeEn ?? -Infinity) > m.actualizadoEn).map((m) => `${m.tabla}:${m.id} guarda una marca más vieja que ella`)
+
+/**
+ * PM. Lo guardado que el lector de copias no admitiría (apartado 7 de DATOS-v2.md). Rechaza la copia entera, y puede ser la única del dueño:
+ * nada de lo que hagan los gestos, las copias o la conversión puede dejar algo así.
+ */
+export function loQueNoSePodriaLeer(c: Crudo): string[] {
+  const malos: string[] = []
+  const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  const esFecha = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0
+  const esId = (x: unknown): boolean => typeof x === 'string' && /^[A-Za-z0-9][\w-]*$/.test(x) && x.length <= (x.startsWith('p-') ? 102 : 100)
+  const deQuien = new Map<Id, Tabla>([...c.marcas.values()].map((m) => [m.id, m.tabla]))
+
+  for (const tabla of TABLAS) {
+    for (const [id, ficha] of c[tabla]) {
+      const { creadoEn, actualizadoEn, existeEn, borradoEn, unidoA, contenidoEn }: Registro & { unidoA?: Id; contenidoEn?: number } = ficha
+      const que = `${tabla}:${id}`
+      exigir(ficha.id === id && esId(id), `${que}: su identificador no vale`)
+      exigir((deQuien.get(id) ?? tabla) === tabla, `${que}: ese identificador es también de ${deQuien.get(id)}`)
+      deQuien.set(id, tabla)
+      exigir([creadoEn, actualizadoEn, existeEn].every(esFecha), `${que}: le falta alguna fecha`)
+      exigir(borradoEn === null || (esFecha(borradoEn) && borradoEn <= existeEn), `${que}: se borró el ${borradoEn}, y existe desde el ${existeEn}`)
+      exigir(unidoA === undefined || (tabla === 'terminos' && borradoEn !== null && esId(unidoA) && unidoA !== id), `${que}: no puede estar unido a ${unidoA}`)
+      exigir(contenidoEn === undefined || (tabla === 'definiciones' && esFecha(contenidoEn) && contenidoEn <= actualizadoEn), `${que}: no puede llevar «contenidoEn» ${contenidoEn}`)
+    }
+  }
+  for (const tabla of APUNTES) {
+    for (const [id, a] of c[tabla] as ReadonlyMap<string, Apunte>) {
+      const que = `${tabla}:${id}`
+      exigir(a.id === id && id === idDe(tabla, a), `${que}: no es el identificador de ${texto(a)}`)
+      exigir(esFecha(a.actualizadoEn) && (a.borradoEn === null || (esFecha(a.borradoEn) && a.borradoEn <= a.actualizadoEn)), `${que}: sus fechas no valen`)
+    }
+  }
+  for (const l of c.enlaces.values()) {
+    exigir(typeof l.nombre === 'string' && typeof l.preferida === 'boolean' && esFecha(l.preferidaEn) && (l.segunV1 === undefined || esFecha(l.segunV1)), `enlaces:${l.id}: no está entero`)
+  }
+  for (const [id, { tabla, actualizadoEn, borradoEn, unidoA, con, ...m }] of c.marcas) {
+    exigir(m.id === id && esId(id) && esFecha(actualizadoEn) && esFecha(borradoEn) && borradoEn <= actualizadoEn, `marcas:${id}: no está entera`)
+    exigir(unidoA === undefined || (tabla === 'terminos' && unidoA !== id), `marcas:${id}: no puede estar unida a ${unidoA}`)
+    exigir(con === undefined || ((tabla === 'terminos' || tabla === 'obras') && Object.entries(con).every(([x, en]) => esId(x) && esFecha(en))), `marcas:${id}: su lista no vale`)
+  }
+  return malos
+}
+
+/** El identificador de un apunte, dicho otra vez con lo que une. */
+function idDe(tabla: TablaDeApuntes, a: object): string {
+  const { definicionId, terminoId, a: una, b: otra, expresionId, palabraId, libro, capitulo, versiculo, otraForma } = a as Record<string, string | boolean>
+  switch (tabla) {
+    case 'enlaces':
+      return `${definicionId}~${terminoId}`
+    case 'versiculos':
+      return `${terminoId}~${libro}.${capitulo}.${versiculo}${otraForma ? '~otra' : ''}`
+    case 'familias':
+      return una! < otra! ? `${una}~${otra}` : 'las puntas van en orden'
+    case 'expresiones':
+      return `${expresionId}~${palabraId}`
+    case 'capitulos':
+      return `${libro}.${capitulo}`
+  }
+}
 
 /** Una marca puede desaparecer solo si su ficha ha vuelto después; y su lista puede perderse solo si gana otra más nueva. */
 function laMarcaSigue(a: Marca, d: Marca | undefined, despues: Crudo): boolean {
