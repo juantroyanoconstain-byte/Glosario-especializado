@@ -291,16 +291,22 @@ describe('letra', () => {
     expect(cargados.sort()).toEqual(Object.keys(LETRAS).map((f) => `../letras/${f}`))
   })
 
+  /** Quién tiene los derechos de cada una, tal como lo lleva escrito dentro su woff2 (la tabla «name»). */
+  const DERECHOS = {
+    'letra-literata-OFL.txt': 'Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)',
+    'letra-source-sans-3-OFL.txt': '© 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’',
+  }
+
   it('sus licencias se publican con la app, y se pueden leer sin conexión', () => {
-    // Lo que hay en public/ se copia tal cual al publicar.
-    const LICENCIAS = {
-      'letra-literata-OFL.txt': '9895ebc015226accf416b758ac1ca02a2fb4f83a89d316791ef697c3dc0852aa',
-      'letra-source-sans-3-OFL.txt': '18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3',
-    }
-    for (const [archivo, sha256] of Object.entries(LICENCIAS)) {
+    // Lo que hay en public/ se copia tal cual al publicar. La licencia obliga a las dos cosas: el aviso de los derechos,
+    // en el primer renglón, y su texto entero y sin tocar, que es el mismo para las dos letras.
+    for (const [archivo, derechos] of Object.entries(DERECHOS)) {
       expect(existsSync(new URL(`public/licencias/${archivo}`, RAIZ)), archivo).toBe(true)
-      expect(huella(`public/licencias/${archivo}`), archivo).toBe(sha256)
-      expect(leer(`public/licencias/${archivo}`)).toContain('SIL OPEN FONT LICENSE Version 1.1')
+      const [primero, ...texto] = leer(`public/licencias/${archivo}`).split('\n')
+      expect(primero, archivo).toBe(derechos)
+      expect(createHash('sha256').update(texto.join('\n')).digest('hex'), archivo).toBe(
+        '04baac5531a32a8d5993c4656837f05feff7387ddb983d870c8931ce3775a5b2',
+      )
     }
     const guardados = /globPatterns: \['\*\*\/\*\.\{([^}]+)\}'\]/.exec(leer('vite.config.ts'))?.[1]?.split(',')
     expect(guardados).toEqual(expect.arrayContaining(['css', 'woff2', 'txt']))
