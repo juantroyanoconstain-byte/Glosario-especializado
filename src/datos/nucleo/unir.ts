@@ -92,7 +92,8 @@ export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, 
  */
 function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: readonly Id[]): void {
   const queda = terminos[0] ?? ''
-  const preferidas = [...preferidasDe(c).values()].filter((l) => terminos.includes(l.terminoId))
+  const seUne = (l: Enlace) => terminos.includes(l.terminoId)
+  const preferidas = [...preferidasDe(c).values()].filter(seUne)
   const tienenQueVerse = new Map<string, Enlace>()
   for (const l of preferidas.sort((x, y) => terminos.indexOf(x.terminoId) - terminos.indexOf(y.terminoId))) {
     const acepcion = clave(acepcionDe(c, l))
@@ -100,11 +101,10 @@ function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: r
   }
 
   // También las que la vista ya tenía apagadas en su término: allí ganaba otra, pero en el que queda podrían ganar ellas.
-  const apagadas = [...c.derivado.apagadas.keys()].flatMap((id) => c.visto.enlaces.get(id) ?? [])
+  const apagadas = [...c.derivado.apagadas.keys()].flatMap((id) => c.visto.enlaces.get(id) ?? []).filter(seUne)
   for (const l of [...preferidas, ...apagadas]) {
     const suya = tienenQueVerse.get(clave(acepcionDe(c, l)))
-    const esDeOtro = terminos.indexOf(l.terminoId) > 0 && suya !== undefined && suya.terminoId !== l.terminoId
-    if (esDeOtro && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
+    if (suya && suya.terminoId !== l.terminoId && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
   }
 
   const unidas = preferidasDe(comoSeVeria(crudo, e))
@@ -197,16 +197,16 @@ function loQueLeFalta(o: Obra, otras: readonly Obra[], conUrl: boolean): Partial
 export function motivoParaNoConservarObra(crudo: Crudo, c: Calculo, queda: Id, otras: readonly Id[]): string | null {
   const conUrl = (id: Id) => Boolean(c.visto.obras.get(id)?.url)
   if (!conUrl(queda)) return null
-  const llegan = [...new Set(otras)].filter((id) => id !== queda)
-  const sinUrl = definicionesSinUrl(crudo, c, llegan)
+  const todas = [...new Set([queda, ...otras])]
+  const sinUrl = definicionesSinUrl(crudo, c, todas) // las suyas no salen aquí: muestran la de ella
   if (sinUrl.total === 0) return null
   // Las obras repetidas se llaman igual: se nombran por lo que las distingue aquí, tener URL o no.
-  const cuantasConUrl = [queda, ...llegan].filter(conUrl).length
-  const cuantasSinUrl = llegan.length + 1 - cuantasConUrl
+  const cuantasConUrl = todas.filter(conUrl).length
+  const cuantasSinUrl = todas.length - cuantasConUrl
   const una = sinUrl.total === 1
   return (
     `No se puede conservar ${cuantasConUrl === 1 ? 'la que tiene URL' : 'una obra con URL'}: ` +
-    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(llegan.length)} ${una ? 'no tiene' : 'no tienen'} URL${enLaPapelera(sinUrl)} ` +
+    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(todas.length - 1)} ${una ? 'no tiene' : 'no tienen'} URL${enLaPapelera(sinUrl)} ` +
     `y, al pasar a esta, parecería que ${una ? 'se consultó' : 'se consultaron'} en su URL. ` +
     `Elige conservar ${cuantasSinUrl === 1 ? 'la que no tiene URL' : 'una de las que no tienen URL'}: las definiciones que usan una URL la conservarán.`
   )

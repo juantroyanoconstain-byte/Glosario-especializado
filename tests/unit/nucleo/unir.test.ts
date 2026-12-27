@@ -93,10 +93,10 @@ describe('Unir términos', () => {
   })
 
   describe('la preferida del que queda no cambia, y donde no tenía, recibe la de los otros', () => {
-    /** Tras unir «otro» y «otro-2» en «queda», cuáles son sus preferidas. A «otro» ya se le había unido «de-antes». */
+    /** Tras unir «otro» y «otro-2» en «queda», cuáles son sus preferidas. A «otro» ya se le había unido «de-antes»; «ajeno» no se une. */
     const unidos = (enlaces: Parameters<typeof crudoCon>[0]['enlaces'], acepciones: Record<string, string> = {}) => {
       const base = crudoCon({
-        terminos: [...['queda', 'otro', 'otro-2'].map((t) => termino(t)), borrada(termino('de-antes'), 50, 'otro')],
+        terminos: [...['queda', 'otro', 'otro-2', 'ajeno'].map((t) => termino(t)), borrada(termino('de-antes'), 50, 'otro')],
         definiciones: ['d1', 'd2', 'd3'].map((d) => definicion(d, { acepcion: acepciones[d] ?? '' })),
         enlaces: [...['d1', 'd2', 'd3'].map((d) => enlace(d, 'queda')), ...(enlaces ?? [])],
       })
@@ -115,6 +115,12 @@ describe('Unir términos', () => {
     it('si no tenía, la del primero de los otros que tenga', () => {
       const x = unidos([enlace('d1', 'otro-2', SI(40)), enlace('d2', 'otro', SI(30))])
       expect(x).toEqual({ preferidas: ['d2'], cambios: { 'enlaces:d1~otro-2': SIN_PREFERIDA } })
+      // Las que estaban apagadas allí siguen apagadas aquí: no hay nada que escribir.
+      expect(unidos([enlace('d2', 'otro', SI(30)), enlace('d3', 'otro', SI(20))])).toEqual({ preferidas: ['d2'], cambios: {} })
+    })
+
+    it('las de un término que no se une no se tocan', () => {
+      expect(unidos([enlace('d1', 'queda', SI(20)), enlace('d2', 'ajeno', SI(30)), enlace('d3', 'ajeno', SI(25))])).toEqual({ preferidas: ['d1'], cambios: {} })
     })
 
     it('la misma en los dos se queda como está', () => {
@@ -136,6 +142,12 @@ describe('Unir términos', () => {
     it('ni al revés: en el que queda no era la preferida, pero no había otra', () => {
       const x = unidos([enlace('d1', 'queda', { preferidaEn: 50 }), enlace('d1', 'otro', SI(30))])
       expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d1~otro': { preferidaEn: T } } })
+    })
+
+    it('aunque en el otro se viera solo para no quedarse sin término: ahora queda puesta allí, y sin marca', () => {
+      const sinNinguno = [enlace('d2', 'queda', { actualizadoEn: 15, borradoEn: 15 }), enlace('d2', 'otro', { ...SI(30), actualizadoEn: 40, borradoEn: 40 })]
+      const x = unidos([enlace('d1', 'queda', SI(20)), ...sinNinguno])
+      expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~otro': { ...SIN_PREFERIDA, actualizadoEn: T, borradoEn: null } } })
     })
 
     it('igual con lo que al otro le llegaba de uno que ya se le había unido', () => {
@@ -282,11 +294,11 @@ describe('Unir obras', () => {
       expect(llega({ url: URL_1 }, { url: URL_2 }, { edicionId: 'e9' }), 'ni si la edición no está').toEqual({ url: URL_2 })
     })
 
-    it('la de una edición que ya había pasado a la que queda es la suya', () => {
+    it.each([URL_2, ''])('la de una edición que ya había pasado a la que queda es la suya (la de su obra: «%s»)', (url) => {
       // Otro aparato las unió antes, y a la vez aquí se cambió la definición: apunta a la obra de antes, y su edición ya es de la otra.
       const base = crudoCon({
         terminos: [termino('t1')],
-        obras: [obra('o1', { url: URL_1 }), obra('o2', { url: URL_2 })],
+        obras: [obra('o1', { url: URL_1 }), obra('o2', { url })],
         ediciones: [edicion('e1', 'o1', { url: URL_3 })],
         definiciones: [definicion('d1', { obraId: 'o2', edicionId: 'e1' })],
         enlaces: [enlace('d1', 't1')],
@@ -327,6 +339,22 @@ describe('Unir obras', () => {
         'No se puede conservar una obra con URL: 1 definición de las otras obras no tiene URL y, al pasar a esta, parecería que se consultó en su URL. ' +
           'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
       )
+    })
+
+    it('la de su edición vale; la de una edición de otra obra, que no se ve, no', () => {
+      const con = (...ediciones: ReturnType<typeof edicion>[]) => crudoCon({
+        terminos: [termino('t1')],
+        obras: [obra('o1', { url: URL_1 }), obra('o2'), obra('o3')],
+        ediciones,
+        definiciones: [definicion('d1', { obraId: 'o2', edicionId: 'e1' })],
+        enlaces: [enlace('d1', 't1')],
+      })
+      expect(hacer(con(edicion('e1', 'o2', { url: URL_3 })), unirObras('o1', ['o2'])).calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: 'o1', edicionId: 'e1', url: '' })
+      const frase =
+        'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. ' +
+        'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.'
+      seNiega(con(edicion('e1', 'o3', { url: URL_3 })), unirObras('o1', ['o2']), frase)
+      seNiega(con(edicion('e1', 'o2')), unirObras('o1', ['o2']), frase)
     })
 
     it('si la que queda no tiene, no la recibe; las definiciones que la mostraban la conservan como suya', () => {
