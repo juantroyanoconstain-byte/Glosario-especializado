@@ -103,6 +103,32 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     expect(await bajadaDe(columna(page))).toBe(y)
   })
 
+  test('con el tabulador se empieza por la lista, no por lo que hay detrás; elegida una letra, se sigue por ella; y elegido un término, por su ficha', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abc', 2), [], ['dátil ficticio']))
+    await irA(page, 'glosario')
+    await expect(titulo(page)).toHaveText('Glosario')
+    await expect(titulo(page)).toBeFocused()
+    const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
+    for (const parada of [page.getByLabel('Buscar en mi glosario'), desplegable, interruptor(page), renglon(page, 'aente ficticio 01')]) {
+      await page.keyboard.press('Tab')
+      await expect(parada).toBeFocused()
+    }
+
+    await desplegable.focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(desplegable).toHaveValue('B')
+    // Con las flechas se sigue eligiendo: el foco no se va hasta que se pide.
+    await expect(desplegable).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(renglon(page, 'bente ficticio 01')).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(titulo(page)).toHaveText('bente ficticio 01')
+    await expect(titulo(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Añadir definición' })).toBeFocused()
+  })
+
   test('en una tableta tumbada la columna es más estrecha, y el buscador sigue diciendo entero dónde busca', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     // Con uno que no empieza por una letra: su grupo se llama «Otros», que ocupa más que una letra en el desplegable.

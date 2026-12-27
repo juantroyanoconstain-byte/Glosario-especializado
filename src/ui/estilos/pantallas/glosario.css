@@ -202,6 +202,19 @@
     margin-top: 0;
   }
 
+  /* Aquí el título solo se lee en voz alta (ver vistas/glosario.ts); y con una ficha al lado, el título es el suyo. */
+  .lista-lado > .hoja > .cabeza-fila {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .con-ficha > .lista-lado > .hoja > .cabeza-fila {
+    display: none;
+  }
+
   .cabeza-lista {
     position: sticky;
     top: 0;

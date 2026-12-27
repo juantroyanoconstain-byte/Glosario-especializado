@@ -168,11 +168,13 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     h(
       'div',
       { class: 'hoja' },
+      // En un computador no se ve: el título que se ve está al otro lado (ver `resumen`). Pero es este el que recibe el foco al
+      // llegar, para que lo siguiente con el tabulador sea la lista, y no lo que va detrás de ella.
       h(
         'div',
-        { class: 'cabeza-fila solo-telefono' },
+        { class: 'cabeza-fila' },
         h('h1', { tabindex: '-1' }, 'Glosario'),
-        h('a', { class: 'boton suave', href: enlace({ vista: 'nueva' }), 'aria-label': 'Añadir definición' }, icono('suma', true), 'Añadir'),
+        h('a', { class: 'boton suave solo-telefono', href: enlace({ vista: 'nueva' }), 'aria-label': 'Añadir definición' }, icono('suma', true), 'Añadir'),
       ),
       cabeza,
       buscador.resultados,
@@ -227,7 +229,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     return h(
       'div',
       { class: 'hoja' },
-      h('h1', { tabindex: '-1' }, 'Glosario'),
+      // Solo para verlo: el que se lee en voz alta va delante de la lista.
+      h('h1', { 'aria-hidden': 'true' }, 'Glosario'),
       h(
         'p',
         { class: 'muda' },

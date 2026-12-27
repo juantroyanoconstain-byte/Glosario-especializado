@@ -15,17 +15,30 @@ export interface SaltoDeLetras {
   marcar(letra: string | undefined): void
 }
 
-/** `irA` lleva a esa letra; con `enfocar`, también el foco (desde el desplegable, no: con las flechas se sigue eligiendo). */
+/**
+ * `irA` lleva a esa letra; con `enfocar`, también el foco, para seguir con el tabulador por sus términos. (Desde el
+ * desplegable, al salir de él: antes, con las flechas se sigue eligiendo.)
+ */
 export function saltoDeLetras(irA: (letra: string, enfocar: boolean) => void): SaltoDeLetras {
   const tira = h('nav', { class: 'letras solo-telefono', 'aria-label': 'Ir a la letra' })
   const desplegable = h('select', {
     class: 'ir-a-letra solo-computador',
     'aria-label': 'Ir a la letra',
     title: 'Ir a la letra',
-    onchange: () => irA(desplegable.value, false),
+    onchange: () => {
+      elegida = true
+      irA(desplegable.value, false)
+    },
+    onkeydown: (ev) => {
+      const { key, shiftKey } = ev as KeyboardEvent
+      if (elegida && key === 'Tab' && !shiftKey) irA(desplegable.value, true)
+    },
+    onblur: () => (elegida = false),
   })
   const botones = new Map<string, HTMLElement>()
   let actual: string | undefined
+  /** Si se acaba de elegir una letra en el desplegable, y el foco sigue en él. */
+  let elegida = false
 
   return {
     tira,

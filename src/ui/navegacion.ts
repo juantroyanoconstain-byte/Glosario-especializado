@@ -94,7 +94,7 @@ let vista: Vista | null = null
 let actual: Entrada = { n: 0, hash: '#/', ruta: { vista: 'inicio' }, antes: undefined }
 const recuerdos = new Map<number, Recuerdo>()
 
-/** El título de la pantalla. Con una lista a un lado y su ficha al otro puede haber dos: el que se ve (ver vistas/glosario.ts). */
+/** El título de la pantalla. Con una lista a un lado y su ficha al otro puede haber dos: el primero que esté puesto (ver vistas/glosario.ts). */
 function titulo(): HTMLElement | null {
   const titulos = [...contenido.querySelectorAll('h1')]
   return titulos.find((t) => t.getClientRects().length > 0) ?? titulos[0] ?? null
