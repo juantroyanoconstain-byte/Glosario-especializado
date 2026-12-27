@@ -872,16 +872,14 @@ label.opcion :is(strong, .ayuda) {
 /* Una caja con renglones. Las de hoy (términos, resultados, papelera…) tienen el mismo aspecto. */
 .lista,
 .lista-terminos,
-.lista-resultados,
-.lista-papelera,
-.lista-sin-definiciones {
+.lista-resultados {
   border: 1px solid var(--linea);
   border-radius: var(--r3);
   background: var(--superficie);
   overflow: hidden;
 }
 
-:is(.lista, .lista-terminos, .lista-resultados, .lista-papelera, .lista-sin-definiciones) > li + li {
+:is(.lista, .lista-terminos, .lista-resultados) > li + li {
   border-top: 1px solid var(--linea);
 }
 
@@ -1008,6 +1006,49 @@ label.opcion :is(strong, .ayuda) {
     grid-column: 4;
     grid-row: 1;
   }
+}
+
+/*
+ * Algo guardado, en una lista, con lo que se puede hacer con él (Borradores y Papelera): qué es y, si hay sitio, sus botones
+ * al lado; si no, debajo.
+ */
+.registro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e3) var(--e5);
+  padding: var(--e3) var(--e4);
+  overflow-wrap: anywhere;
+}
+
+.registro > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+/* Con una cita, el texto pide más sitio: en el teléfono, el renglón entero. */
+.registro > :has(> .cita-breve) {
+  flex-basis: 20rem;
+}
+
+.registro > :first-child > * + * {
+  margin-top: var(--e1);
+}
+
+/* De una cita larga, el principio: basta para saber cuál es, y así se ven varias de una vez. */
+.registro .cita-breve {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.registro a.termino-nombre {
+  align-items: center;
+  min-height: var(--toque);
+  color: var(--tinta);
+  text-decoration: none;
 }
 
 /* «Mostrar más», al final de una lista larga (src/ui/componentes/por-tramos.ts) */

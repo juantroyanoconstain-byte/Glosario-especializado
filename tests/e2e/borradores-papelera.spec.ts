@@ -1,0 +1,110 @@
+/**
+ * Borradores y Papelera: en cada fila se ve de un vistazo qué es y qué le falta, y sus botones dicen de cuál son; las listas
+ * largas se pintan por tramos y se vuelve al mismo sitio. Los datos son ficticios.
+ */
+import { expect, test, type Page } from '@playwright/test'
+import { campo, guardarComoBorrador, importarFusionando, irA, rellenarDefinicion } from './ayudas'
+import { copiaConDefinicionesBorradas, copiaConTerminos } from './sinteticos'
+
+const PALABRAS = ['Aflicción inventada', 'Zozobra de mentira']
+
+/** Manda a la papelera el borrador de un término, confirmando el diálogo. */
+async function borrarBorrador(page: Page, termino: string): Promise<void> {
+  await page.getByRole('button', { name: `Mandar a la papelera la definición de «${termino}»` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await expect(page.locator('.item-borrador', { hasText: termino })).toHaveCount(0)
+}
+
+/** Baja por la lista, que se va pintando, hasta que está entera. */
+async function bajarDelTodo(page: Page): Promise<void> {
+  const resto = page.locator('.mostrar-mas')
+  await expect(async () => {
+    await resto.evaluateAll(([e]) => e?.scrollIntoView())
+    await expect(resto).toHaveCount(0, { timeout: 200 })
+  }).toPass()
+}
+
+test('cada borrador dice en dos palabras qué le falta, y sus botones, de cuál son', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos([], PALABRAS, ['Vocablo sin definir']))
+  await rellenarDefinicion(page, { termino: 'Palabra apenas empezada' })
+  await guardarComoBorrador(page)
+  const borrador = (termino: string) => page.locator('.item-borrador', { hasText: termino })
+  await expect(page.locator('.item-borrador')).toHaveCount(3)
+  await expect(borrador(PALABRAS[0]!).locator('.falta')).toHaveText('Le falta: la localización exacta.')
+  await expect(borrador('Palabra apenas empezada').locator('.falta')).toHaveText(
+    'Le falta: la obra, la cita literal, la localización exacta, la fecha del texto y dónde consultarla.',
+  )
+
+  await page.getByRole('link', { name: 'Añadir definición de «Vocablo sin definir»' }).click()
+  await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('Vocablo sin definir')
+  await page.goBack()
+  await page.getByRole('link', { name: `Completar la definición de «${PALABRAS[1]}»` }).click()
+  await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue(PALABRAS[1]!)
+  await page.goBack()
+  await borrarBorrador(page, PALABRAS[0]!)
+  await expect(page.locator('.item-borrador')).toHaveCount(2)
+})
+
+test('en la papelera se ve qué es cada cosa, de dónde y desde cuándo está, y cada botón dice qué restaura', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-03-10T09:00:00') })
+  await importarFusionando(page, copiaConTerminos([], PALABRAS))
+  await irA(page, 'borradores')
+  for (const termino of PALABRAS) await borrarBorrador(page, termino)
+  await page.clock.setSystemTime(new Date('2026-03-19T10:00:00'))
+  await irA(page, 'papelera')
+  await expect(page.getByText('2 elementos', { exact: true })).toBeVisible()
+  const fila = page.locator('.lista-papelera li', { hasText: PALABRAS[0]! })
+  await expect(fila).toContainText('«Cita inventada para las pruebas.»')
+  await expect(fila).toContainText('Tratado Inventado de Pruebas · se borró hace 9 días')
+
+  await page.getByRole('button', { name: `Restaurar la definición de «${PALABRAS[0]}»` }).click()
+  await expect(fila).toHaveCount(0)
+  await expect(page.getByText('1 elemento', { exact: true })).toBeVisible()
+  await irA(page, 'borradores')
+  await expect(page.locator('.item-borrador')).toHaveCount(1)
+  await expect(page.locator('.item-borrador')).toContainText(PALABRAS[0]!)
+})
+
+test('sin nada que enseñar, las dos dicen qué las llenaría', async ({ page }) => {
+  await irA(page, 'borradores')
+  await expect(page.getByRole('heading', { name: 'No hay definiciones a medias' })).toBeVisible()
+  await irA(page, 'papelera')
+  await expect(page.getByRole('heading', { name: 'La papelera está vacía' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Vaciar la papelera' })).toHaveCount(0)
+})
+
+test('con cientos, se pintan por tramos, y al volver se está en el mismo sitio', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const muchos = Array.from({ length: 200 }, (_, i) => `término ficticio ${String(i).padStart(3, '0')}`)
+  await importarFusionando(page, copiaConTerminos([], muchos, ['vocablo sin definir']))
+  await irA(page, 'borradores')
+  const borradores = page.locator('.item-borrador')
+  await expect(borradores).toHaveCount(80)
+  await bajarDelTodo(page)
+  await expect(borradores).toHaveCount(200)
+  await expect(page.locator('.sin-definiciones li')).toHaveCount(1)
+  const completar = page.getByRole('link', { name: 'Completar la definición de «término ficticio 150»' })
+  await completar.click()
+  await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('término ficticio 150')
+  await page.goBack()
+  await expect(completar).toBeFocused()
+  await expect(completar).toBeInViewport()
+})
+
+test('con cientos de cosas en la papelera, «Vaciar la papelera» está arriba: no hay que recorrerla entera para llegar a él', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await importarFusionando(page, copiaConDefinicionesBorradas(Array.from({ length: 200 }, (_, i) => `término ficticio ${i}`)))
+  await irA(page, 'papelera')
+  const filas = page.locator('.lista-papelera li')
+  await expect(filas).toHaveCount(80)
+  const vaciar = page.getByRole('button', { name: 'Vaciar la papelera' })
+  await expect(vaciar).toBeInViewport({ ratio: 1 })
+  await bajarDelTodo(page)
+  await expect(filas).toHaveCount(200)
+
+  await vaciar.click()
+  await expect(page.getByRole('dialog')).toContainText('Se borrarán definitivamente 200 elementos.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
+  await expect(page.getByRole('heading', { name: 'La papelera está vacía' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})

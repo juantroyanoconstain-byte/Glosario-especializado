@@ -1,82 +1,15 @@
-/* Borradores: lo que aún no sale en el glosario, con lo que le falta. */
+/* Borradores: lo que está a medias, con lo que le falta. Cada fila es un .registro (componentes.css). */
 
-.lista-borradores {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--e3);
-}
-
-.item-borrador {
-  padding: var(--e4);
-  border: 1px solid var(--linea);
-  border-radius: var(--r3);
-  background: var(--superficie);
-}
-
-.item-borrador > * + * {
+/* Lo que le falta va con más aire: es lo que se viene a mirar. */
+.item-borrador .falta {
   margin-top: var(--e2);
 }
 
-/* El nombre y sus etiquetas, en un renglón; si no caben, una debajo de otra */
-.borrador-termino,
-.termino-pendiente {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.1875rem var(--e2);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.borrador-termino {
-  font: 600 var(--t-lugar) / 1.35 var(--lectura);
-}
-
-/* Lo que falta para que esté documentada */
-.falta {
-  color: var(--ojo);
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
-.faltan {
-  font-size: var(--t-menor);
-}
-
-.item-borrador > .falta + .faltan {
-  margin-top: var(--e1);
-}
-
-:where(.sin-definiciones) > :where(* + *) {
-  margin-top: var(--e2);
-}
-
-/* Términos sin ninguna definición documentada, con el botón para añadirla */
-.lista-sin-definiciones > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--e2) var(--e4);
-  padding: var(--e2) var(--e2) var(--e2) var(--e4);
-  overflow-wrap: anywhere;
-}
-
-.termino-pendiente {
-  flex: 1 1 16rem;
-}
-
-.termino-pendiente > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--toque);
-  color: var(--tinta);
-  font: 600 var(--t-lugar) / 1.35 var(--lectura);
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .termino-pendiente > a:hover {
-    text-decoration: underline;
+/* Al lado, los dos botones van uno encima de otro: así queda más sitio para la cita. */
+@container (min-width: 36rem) {
+  .item-borrador > .acciones {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
   }
 }

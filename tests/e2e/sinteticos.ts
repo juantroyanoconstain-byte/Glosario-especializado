@@ -103,6 +103,12 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
 }
 
+/** Las definiciones de esos términos, todas en la papelera. (Los términos, no.) */
+export function copiaConDefinicionesBorradas(nombres: string[]): string {
+  const { datos } = JSON.parse(copiaConTerminos(nombres)) as Copia
+  return copia({ ...datos, definiciones: datos.definiciones.map((d) => ({ ...d, borradoEn: T0 + 1000 })) })
+}
+
 /** El término de las cuatro fuentes ficticias y el enlace («slug») de su ficha. */
 export const TERMINO_FUENTES = 'palabra ficticia'
 export const SLUG_FUENTES = 'palabra-ficticia'

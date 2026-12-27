@@ -1,26 +1,19 @@
-/* La papelera: qué hay, cuándo se borró y cómo restaurarlo. */
+/* La papelera: qué hay, cuándo se borró y cómo restaurarlo. Cada fila es un .registro (componentes.css). */
 
-/* La lista ya es una caja: el bloque no pone otra alrededor. */
-.vista-papelera > .bloque {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.lista-papelera > li {
+/* Cuánto hay y, enfrente, el botón que lo borra todo */
+.cuanto-hay {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--e1) var(--e4);
-  padding: var(--e2) var(--e2) var(--e2) var(--e4);
-  overflow-wrap: anywhere;
+  justify-content: space-between;
+  gap: 0 var(--e4);
 }
 
-.lista-papelera > li > span:first-child {
-  flex: 1 1 12rem;
+.cuanto-hay > p {
+  font-weight: 600;
 }
 
 /* «Restaurar», siempre a la derecha, baje o no de renglón */
-.lista-papelera > li > .boton {
+.vista-papelera .registro > .acciones {
   margin-left: auto;
 }
