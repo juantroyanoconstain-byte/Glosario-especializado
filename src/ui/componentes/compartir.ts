@@ -5,6 +5,7 @@ import { citaBreve, citaCompleta } from '../../dominio/cita'
 import type { Definicion } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
 import { abrirPorElPrincipio, avisar, zonaAvisosDialogo } from '../avisos'
+import { sitioDelFoco, volverAlFoco } from '../foco'
 import { h, idUnico } from '../h'
 import { grupoRadios } from './campos'
 
@@ -42,8 +43,11 @@ function seleccionar(el: HTMLElement): void {
   sel.addRange(rango)
 }
 
-/** `accion`: el botón que se pulsó en la tarjeta. Es el que va primero, y con el que basta pulsar «Intro». */
-export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar' | 'compartir'): void {
+/**
+ * `accion`: lo que se pidió en la tarjeta. Es el botón que va primero, y con el que basta pulsar «Intro». `boton`: el de la
+ * tarjeta, al que vuelve el foco al cerrar (ver abrirMenu).
+ */
+export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar' | 'compartir', boton: HTMLElement): void {
   const f = repo.fuentes
   const textos: Record<Formato, string> = { breve: citaBreve(d, f), completa: citaCompleta(d, f) }
   let formato: Formato = 'breve'
@@ -55,6 +59,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar
     return
   }
   const idTitulo = idUnico('compartir')
+  const suSitio = sitioDelFoco(boton)
   dialogo.className = 'dialogo dialogo-compartir'
   dialogo.setAttribute('aria-labelledby', idTitulo)
 
@@ -78,6 +83,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar
   const cerrar = () => {
     dialogo.close()
     dialogo.remove()
+    volverAlFoco(suSitio)
   }
 
   const botonCopiar = h(

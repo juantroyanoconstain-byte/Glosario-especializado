@@ -74,7 +74,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
     return h(
       'li',
       // De quién es cada «Restaurar»: tras pulsar uno, el foco no pasa al de otro (ver senas.ts).
-      { class: 'registro', 'data-registro': b.registro.id },
+      { class: 'registro', 'data-registro': b.registro.id, tabindex: '-1' },
       h('div', null, que, h('p', { class: 'ayuda' }, deDonde ? [conSuNumero(deDonde), ' · '] : '', h('span', { class: 'nr' }, cuando))),
       h(
         'div',

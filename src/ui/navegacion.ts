@@ -10,6 +10,7 @@
  * (ver Marca). Lo demás (el foco, lo desplegado, lo que cada pantalla cuente de sí misma que no sea un número) se guarda
  * en memoria: al recargar se pierde, y entonces se vuelve a la misma altura, con el foco en el título.
  */
+import { seVeSuPrincipio } from './foco'
 import { vaciarYPoner } from './h'
 import { conSusFiltros, enlace, leerRuta, mismaPantalla, sinFiltros, type Ruta } from './rutas'
 import { buscarPorSenas, desplegados, desplegar, senasDe, type Desplegados, type Senas } from './senas'
@@ -279,17 +280,10 @@ function llegarA(destino: HTMLElement): void {
   volverAlSitio(fotografiar(destino), true)
 }
 
-/** Lo que tiene que verse de algo para saber qué es: por dónde empieza, y dos o tres renglones (en puntos). */
-const SU_PRINCIPIO = 100
-
 /** Que se vea lo que se acaba de guardar: si desde donde se está no se ve su principio, se va a ello. */
 function asomar(guardado: HTMLElement | null): void {
   // Si se está en ello (se corrigió desde ahí), ya se ve.
-  if (!guardado || guardado.contains(document.activeElement)) return
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement)
-  const { top } = guardado.getBoundingClientRect()
-  const fondo = window.innerHeight - (parseFloat(scrollPaddingBottom) || 0)
-  if (top < (parseFloat(scrollPaddingTop) || 0) || top + SU_PRINCIPIO > fondo) llegarA(guardado)
+  if (guardado && !guardado.contains(document.activeElement) && !seVeSuPrincipio(guardado)) llegarA(guardado)
 }
 
 /** Enseña la pantalla de la entrada de ahora. Si la que hay la atiende ella misma, la página y el foco son cosa suya. */

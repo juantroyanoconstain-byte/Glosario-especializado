@@ -603,6 +603,38 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
     await esperarAltura(page, y)
   })
 
+  test('si llegan mientras hay un cuadro abierto, al cerrarlo el foco vuelve al botón que lo abrió, aunque se haya vuelto a pintar', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const tarjeta = page.locator(`[data-definicion="${ID_FUENTES.defRegla}"]`)
+    const otra = await otraPestana(page)
+    /** En la otra pestaña se cambia algo de la ficha: aquí se vuelve a pintar entera. */
+    const cambiarEnLaOtra = async (localizacion: string) => {
+      await irA(otra, { definicion: ID_FUENTES.defTratado })
+      await campo(otra, 'localizacion').getByRole('textbox').fill(localizacion)
+      await guardar(otra)
+      await expect(titulo(otra)).toHaveText(TERMINO_FUENTES)
+      await expect(page.locator(`[data-definicion="${ID_FUENTES.defTratado}"] .referencia`)).toContainText(localizacion)
+    }
+
+    await masDe(tarjeta).click()
+    await cambiarEnLaOtra('n. 21')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click()
+    await expect(masDe(tarjeta)).toBeFocused()
+
+    const copiar = tarjeta.getByRole('button', { name: /^Copiar la cita de / })
+    await copiar.click()
+    await cambiarEnLaOtra('n. 22')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click()
+    await expect(copiar).toBeFocused()
+
+    // El de confirmar, que se abre desde el menú.
+    await enElMenuDe(tarjeta, 'Mandar a la papelera')
+    await cambiarEnLaOtra('n. 23')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+    await expect(masDe(tarjeta)).toBeFocused()
+  })
+
   test('si allí se renombra el término, aquí sigue su ficha, con el nombre nuevo', async ({ page }) => {
     await crearDocumentada(page)
     const otra = await otraPestana(page)
@@ -615,5 +647,70 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
     await expect(titulo(page)).toHaveText('palabra renombrada ficticia')
     await expect(page).toHaveURL(direccionDe({ termino: 'palabra-renombrada-ficticia' }))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
+  })
+})
+
+test.describe('Al quitar lo que se tenía delante', () => {
+  const AL_ACEPTAR = 'Mandar a la papelera'
+
+  test('en una ficha, el foco pasa a la definición que queda en su lugar, a la vista: no hay que volver a bajar desde el título', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const tarjetas = page.locator('.tarjeta')
+    const quitar = async (n: number) => {
+      await ponerALaVista(masDe(tarjetas.nth(n)))
+      await enElMenuDe(tarjetas.nth(n), 'Mandar a la papelera')
+      await page.getByRole('dialog').getByRole('button', { name: AL_ACEPTAR }).click()
+    }
+    const cual = (n: number) => tarjetas.nth(n).getAttribute('data-definicion')
+
+    const siguiente = await cual(2)
+    await quitar(1)
+    await expect(tarjetas).toHaveCount(3)
+    await expect(page.locator(`[data-definicion="${siguiente}"]`)).toBeFocused()
+    await expect(page.locator(`[data-definicion="${siguiente}"] .cita`)).toBeInViewport()
+
+    // La última: a la de antes.
+    const anterior = await cual(1)
+    await quitar(2)
+    await expect(tarjetas).toHaveCount(2)
+    await expect(page.locator(`[data-definicion="${anterior}"]`)).toBeFocused()
+
+    // Y con «Deshacer», sigue ahí.
+    await page.getByRole('button', { name: 'Deshacer' }).click()
+    await expect(tarjetas).toHaveCount(3)
+    await expect(page.locator(`[data-definicion="${anterior}"]`)).toBeFocused()
+
+    // Sin ninguna, al título.
+    for (const quedan of [2, 1, 0]) {
+      await quitar(0)
+      await expect(tarjetas).toHaveCount(quedan)
+    }
+    await expect(titulo(page)).toBeFocused()
+  })
+
+  test('en Borradores y en la papelera, a la fila siguiente, entera: nunca a su botón', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await importarFusionando(page, copiaConTerminos([], Array.from({ length: 12 }, (_, i) => `borrador inventado ${10 + i}`)))
+    await irA(page, 'borradores')
+    const filas = page.locator('.item-borrador')
+    for (let n = 6; n < 9; n++) {
+      // Las siguientes van ocupando su sitio.
+      await filas.nth(6).getByRole('button', { name: /^Mandar a la papelera/ }).click()
+      await page.getByRole('dialog').getByRole('button', { name: AL_ACEPTAR }).click()
+      await expect(filas.nth(6)).toContainText(`borrador inventado ${11 + n}`)
+      await expect(filas.nth(6)).toBeFocused()
+      await expect(filas.nth(6)).toBeInViewport()
+    }
+
+    await irA(page, 'papelera')
+    const borrados = page.locator('.lista-papelera li')
+    await expect(borrados).toHaveCount(3)
+    const segundo = await borrados.nth(1).textContent()
+    await borrados.first().getByRole('button', { name: /^Restaurar/ }).click()
+    await expect(borrados).toHaveCount(2)
+    await expect(borrados.first()).toHaveText(segundo!)
+    await expect(borrados.first()).toBeFocused()
   })
 })

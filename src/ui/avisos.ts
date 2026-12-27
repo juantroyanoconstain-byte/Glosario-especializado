@@ -1,7 +1,7 @@
 import { MENSAJE_CONEXION_PERDIDA, MENSAJE_DATOS_DESAPARECIDOS, MENSAJE_VERSION_NUEVA } from '../datos/errores'
 import type { Incidencia } from '../datos/repositorio'
+import { sinFoco, sitioDelFoco, volverAlFoco, type SitioDelFoco } from './foco'
 import { h, idUnico, type Hijo } from './h'
-import { buscarPorSenas, senasDe, type Senas } from './senas'
 
 let region: HTMLElement | null = null
 
@@ -178,14 +178,6 @@ function cerrarSolo(aviso: HTMLElement, ms: number): void {
 // --- El foco: al pasar a un mensaje, al cerrarlo y al salir de él ---
 
 /** Dónde estaba el foco antes de pasar a los mensajes. */
-interface SitioDelFoco {
-  el: HTMLElement
-  /** Por si mientras tanto se vuelve a pintar la pantalla. */
-  senas: Senas
-  /** Lo que lo envuelve, de dentro afuera: por si ya no está. */
-  dentroDe: HTMLElement[]
-}
-
 let antesDelMensaje: SitioDelFoco | null = null
 
 const esDeUnMensaje = (el: Element): boolean => el.closest('.aviso') !== null
@@ -193,39 +185,22 @@ const esDeUnMensaje = (el: Element): boolean => el.closest('.aviso') !== null
 /** Apunta dónde estaba el foco. De un mensaje a otro no cuenta: se vuelve a donde se estaba antes de todos. */
 function apuntarFoco(el: EventTarget | null): void {
   if (el instanceof HTMLElement && esDeUnMensaje(el)) return
-  antesDelMensaje = null
-  if (!(el instanceof HTMLElement) || el === document.body) return
-  const dentroDe: HTMLElement[] = []
-  for (let p = el.parentElement; p; p = p.parentElement) dentroDe.push(p)
-  antesDelMensaje = { el, senas: senasDe(el, document.body), dentroDe }
+  antesDelMensaje = el instanceof HTMLElement ? sitioDelFoco(el) : null
 }
 
-/**
- * Devuelve el foco a donde estaba antes de pasar a los mensajes, sin mover la página. Si aquello ya no está, a lo más
- * cercano que quede: lo mismo, pintado otra vez; el título del apartado en el que estaba; o el de la pantalla.
- */
-function volverAlFoco(): void {
+/** Devuelve el foco a donde estaba antes de pasar a los mensajes. */
+function dejarLosMensajes(): void {
   const sitio = antesDelMensaje
   antesDelMensaje = null
-  const enfocar = (el: HTMLElement | null | undefined): boolean => {
-    el?.focus({ preventScroll: true })
-    return el != null && document.activeElement === el
-  }
-  if (enfocar(sitio?.el) || enfocar(sitio && buscarPorSenas(sitio.senas, document.body))) return
-  for (const caja of [...(sitio?.dentroDe ?? []), dialogoAbierto(), document.querySelector('#contenido')]) {
-    const titulo = caja?.isConnected ? caja.querySelector<HTMLElement>('h1, h2, h3') : null
-    if (titulo && !titulo.hasAttribute('tabindex')) titulo.tabIndex = -1
-    if (enfocar(titulo)) return
-  }
+  volverAlFoco(sitio)
 }
 
 /** Lo ha cerrado la persona, con «×» o con su botón: el foco no se pierde con él. */
 function cerrar(aviso: HTMLElement): void {
-  const activo = document.activeElement
   // Safari no le da el foco a un botón al pulsarlo, pero sí se lo quita a lo que lo tenía.
-  const seQuedaSinFoco = !activo || activo === document.body || aviso.contains(activo)
+  const seQuedaSinFoco = sinFoco() || aviso.contains(document.activeElement)
   aviso.remove()
-  if (seQuedaSinFoco) volverAlFoco()
+  if (seQuedaSinFoco) dejarLosMensajes()
 }
 
 const esTab = (ev: KeyboardEvent): boolean => ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey
@@ -262,7 +237,7 @@ function ponerAMano(aviso: HTMLElement): void {
   aviso.addEventListener('keydown', (ev) => {
     if (!seSalto || !esTab(ev) || document.activeElement !== (ev.shiftKey ? botones[0] : botones.at(-1))) return
     seSalto = false
-    volverAlFoco()
+    dejarLosMensajes()
     if (ev.shiftKey) {
       ev.preventDefault()
       return
@@ -425,9 +400,12 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
     const idTitulo = idUnico('dialogo')
     dialogo.className = 'dialogo'
     dialogo.setAttribute('aria-labelledby', idTitulo)
+    const antes = sitioDelFoco(document.activeElement)
     const terminar = (valor: boolean) => {
       dialogo.close()
       dialogo.remove()
+      // El navegador lo devuelve a donde estaba, si sigue ahí: mientras tanto se puede haber vuelto a pintar la pantalla.
+      if (sinFoco()) volverAlFoco(antes)
       resolver(valor)
     }
     const titulo = h('h2', { id: idTitulo }, op.titulo)

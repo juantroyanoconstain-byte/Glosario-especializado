@@ -1,3 +1,4 @@
+import { sitioDelFoco, volverAlFoco } from '../foco'
 import { h, idUnico } from '../h'
 import { icono, type Icono } from '../svg'
 
@@ -12,17 +13,19 @@ export interface OpcionMenu {
 
 /**
  * El menú de un botón «···»: un diálogo con lo que se puede hacer, una cosa por renglón. `titulo` dice de qué es (de cuál
- * de las definiciones), porque el diálogo la tapa. Al cerrarlo, el foco vuelve a `boton`: Safari no se lo da a los botones
- * al pulsarlos y, si no, se quedaría en el aire.
+ * de las definiciones), porque el diálogo la tapa. Al cerrarlo, el foco vuelve a `boton` (o al que haya en su lugar, si
+ * mientras tanto se pintó otra vez la pantalla): Safari no se lo da a los botones al pulsarlos y, si no, se quedaría en el
+ * aire.
  */
 export function abrirMenu(boton: HTMLElement, titulo: string, opciones: OpcionMenu[]): void {
   const dialogo = h('dialog', { class: 'dialogo dialogo-menu' })
   const idTitulo = idUnico('menu')
+  const suSitio = sitioDelFoco(boton)
   dialogo.setAttribute('aria-labelledby', idTitulo)
   const cerrar = () => {
     dialogo.close()
     dialogo.remove()
-    boton.focus({ preventScroll: true })
+    volverAlFoco(suSitio)
   }
   dialogo.append(
     h('h2', { id: idTitulo }, titulo),

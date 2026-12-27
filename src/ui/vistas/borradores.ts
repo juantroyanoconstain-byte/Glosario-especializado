@@ -25,7 +25,7 @@ export function vistaBorradores(ctx: Contexto): Vista {
     const deDonde = [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
     return h(
       'li',
-      { class: 'registro item-borrador', 'data-definicion': d.id },
+      { class: 'registro item-borrador', 'data-definicion': d.id, tabindex: '-1' },
       h(
         'div',
         null,

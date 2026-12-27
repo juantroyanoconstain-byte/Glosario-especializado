@@ -7,6 +7,7 @@ import { guardarDefinicionEn, registroEditable } from '../../datos/operaciones'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
 import { indice, slugDe } from '../consultas'
+import { alQuitar } from '../foco'
 import { h, type Hijo } from '../h'
 import { ir } from '../navegacion'
 import { deshacerBorrado } from '../restaurar'
@@ -101,7 +102,7 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   })
   if (!ok) return false
   try {
-    await repo.mandarAPapelera('definiciones', d.id)
+    await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
     avisar(['Enviado a la papelera.', esUltima && `«${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.`].filter(Boolean).join(' '), 'exito', {
       accion: deshacerBorrado(repo, 'definiciones', d.id),
     })
@@ -191,7 +192,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
           class: 'boton llano',
           'data-accion': 'copiar',
           'aria-label': `Copiar la cita de ${cual}`,
-          onclick: () => abrirCompartir(d, repo, 'copiar'),
+          onclick: (ev: Event) => abrirCompartir(d, repo, 'copiar', ev.currentTarget as HTMLElement),
         },
         icono('copiar', true),
         'Copiar',
@@ -205,7 +206,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
               class: 'boton llano',
               'data-accion': 'compartir',
               'aria-label': `Compartir la cita de ${cual}`,
-              onclick: () => abrirCompartir(d, repo, 'compartir'),
+              onclick: (ev: Event) => abrirCompartir(d, repo, 'compartir', ev.currentTarget as HTMLElement),
             },
             icono('compartir', true),
             'Compartir',
