@@ -7,6 +7,7 @@ import { cambiaPorVaciar, conActualizaciones, laSabeHacerLaV1, nadaComparado, pe
 import { inventar, type Perfil } from './generador'
 import { contarVez, crearInspector, type Fallo, type Propiedad } from './inspector'
 import { contarHistoria, repetir, type Historia, type Suceso } from './mundo'
+import { situacionesDe } from './raras'
 
 /** Un fallo, con la historia en la que sale. */
 export type Encontrado = Fallo & { historia: Historia }
@@ -17,15 +18,24 @@ const elError = (error: unknown): Fallo => {
   return { propiedad: 'ERROR', clase: message.replace(/\d+|«[^»]*»|[a-z]\d+/g, '…'), detalle: `${message} ${stack.split('\n').slice(1, 4).map((x) => x.trim()).join(' ')}`, n: null, admitida: false }
 }
 
-/** Lo que se ha comprobado: cuántas veces cada propiedad, y cuánto se ha comparado con la 1.0.0 (P13) y sin vaciar nunca (P14). */
-export const nadaHecho = () => ({ veces: new Map<Propiedad, number>(), conLaV1: nadaComparado(), sinVaciar: nadaComparado() })
+/**
+ * Lo que se ha hecho: cuántas veces se ha comprobado cada propiedad, en cuántas historias sale cada situación (raras.ts), y cuánto se ha
+ * comparado con la 1.0.0 (P13) y sin vaciar nunca (P14).
+ */
+export const nadaHecho = () => ({ veces: new Map<Propiedad, number>(), situaciones: new Map<string, number>(), conLaV1: nadaComparado(), sinVaciar: nadaComparado() })
 
 /** Inventa la historia de esa semilla y la comprueba a la vez; y si hace falta otro mundo para compararla, también. */
 export function probar(perfil: Perfil, semilla: number, cuanto = 1, hecho = nadaHecho()): Encontrado[] {
   const inspector = crearInspector({ az: crearAzar(semilla), cuanto, veces: hecho.veces })
+  const situaciones = new Set<string>()
   try {
-    const { historia, mundo } = inventar(perfil, semilla, inspector.mirar)
+    const { historia, mundo } = inventar(perfil, semilla, (paso, despues) => {
+      inspector.mirar(paso, despues)
+      const queda = despues.aparatos[paso.aparato]!
+      if (queda.version === 2) for (const s of situacionesDe(queda)) situaciones.add(s)
+    })
     inspector.terminar(mundo)
+    for (const s of situaciones) hecho.situaciones.set(s, (hecho.situaciones.get(s) ?? 0) + 1)
     return [...de(historia, [...inspector.fallos, ...cambiaPorVaciar(historia, hecho.sinVaciar)]), ...conLaV1(historia, semilla, hecho)]
   } catch (error) {
     return de(inventarSinMirar(perfil, semilla), [...inspector.fallos, elError(error)])

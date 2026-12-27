@@ -22,6 +22,7 @@ import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
 import { PROPIEDADES } from './banco/inspector'
 import { crudoDe, repetir, type Mundo } from './banco/mundo'
+import { ELEGIDAS, SITUACIONES } from './banco/raras'
 import { conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
@@ -33,12 +34,19 @@ const LIMITE = HISTORIAS ? 3_600_000 : 30_000
 const hecho = nadaHecho()
 const admitidas = new Map<string, number>()
 let historias = 0
+const enteras = (perfil: Perfil, semilla: number): Encontrado[] => {
+  historias++
+  return probar(perfil, semilla, cuanto, hecho)
+}
 
-/** Hace unas historias y cuenta en español lo que no se admite: una de cada clase, y como mucho seis. */
-function loQueFalla(primera: number, ultima: number, hacer: (semilla: number) => Encontrado[]): string {
+type Cual = readonly [Perfil, number]
+const seguidas = (perfil: Perfil, primera: number, n: number): Cual[] => Array.from({ length: n }, (_, i) => [perfil, primera + i])
+
+/** Hace esas historias y cuenta en español lo que no se admite: una de cada clase, y como mucho seis. */
+function loQueFalla(cuales: readonly Cual[], hacer: (perfil: Perfil, semilla: number) => Encontrado[]): string {
   const contados = new Map<string, string>()
-  for (let semilla = primera; semilla <= ultima; semilla++) {
-    const fallos = hacer(semilla)
+  for (const [perfil, semilla] of cuales) {
+    const fallos = hacer(perfil, semilla)
     contarAdmitidas(admitidas, fallos)
     for (const fallo of fallos.filter((f) => !seAdmite(f))) {
       const clase = `${fallo.propiedad} ${fallo.clase}`
@@ -50,14 +58,17 @@ function loQueFalla(primera: number, ultima: number, hacer: (semilla: number) =>
 
 describe('el banco de historias', () => {
   it.each(perfiles)('perfil «%s»: se cumple todo lo prometido', (perfil) => {
-    const primera = PERFILES[perfil].desde + desde
-    historias += cuantas
-    expect(loQueFalla(primera, primera + cuantas - 1, (semilla) => probar(perfil, semilla, cuanto, hecho))).toBe('')
+    expect(loQueFalla(seguidas(perfil, PERFILES[perfil].desde + desde, cuantas), enteras)).toBe('')
+  }, LIMITE)
+
+  it.skipIf(HISTORIAS || PERFIL)('y en unas elegidas, que pasan por lo más raro', () => {
+    expect(loQueFalla(ELEGIDAS, enteras)).toBe('')
+    expect(SITUACIONES.filter((s) => (hecho.situaciones.get(s) ?? 0) < 3)).toEqual([])
   }, LIMITE)
 
   // De las de arriba, la 1.0.0 solo sabe hacer una de cada seis.
   it.skipIf(HISTORIAS || PERFIL)('y en otras 150, nunca se ve peor que en la 1.0.0', () => {
-    expect(loQueFalla(900_001, 900_150, (semilla) => conLaV1(inventar('migracion', semilla).historia, semilla, hecho))).toBe('')
+    expect(loQueFalla(seguidas('migracion', 900_001, 150), (perfil, semilla) => conLaV1(inventar(perfil, semilla).historia, semilla, hecho))).toBe('')
   }, LIMITE)
 
   it.skipIf(PERFIL)('lo que se admite no sale más de la cuenta', () => {
