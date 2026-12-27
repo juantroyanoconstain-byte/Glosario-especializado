@@ -22,7 +22,22 @@ import {
   TABLAS_DEL_CRUDO,
   textoCanonico,
 } from '../../../src/datos/nucleo/crudo'
-import { alReves, autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
+import {
+  alReves,
+  autor,
+  borrada,
+  capitulo,
+  crudoCon,
+  definicion,
+  edicion,
+  enlace,
+  expresion,
+  familia,
+  marca,
+  obra,
+  termino,
+  versiculo,
+} from './ayudas'
 
 describe('Identificadores de los apuntes', () => {
   it('salen de lo que unen, así que dos aparatos que apuntan lo mismo escriben el mismo registro', () => {
@@ -67,7 +82,11 @@ describe('Igualdad', () => {
   })
 
   it('dos crudos son iguales si guardan lo mismo, en el orden que sea', () => {
-    const c = crudoCon({ terminos: [termino('t1'), termino('t2')], enlaces: [enlace('d1', 't1'), enlace('d1', 't2')], marcas: [marca('obras', 'o1', 5)] })
+    const c = crudoCon({
+      terminos: [termino('t1'), termino('t2')],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2')],
+      marcas: [marca('obras', 'o1', 5)],
+    })
     expect(mismoCrudo(c, alReves(c))).toBe(true)
     expect(mismoCrudo(c, clonar(c))).toBe(true)
   })

@@ -2,7 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { clonar, crudoVacio, mismoCrudo } from '../../../src/datos/nucleo/crudo'
 import { compararPreferida, fusionarCrudo } from '../../../src/datos/nucleo/fusion'
 import type { Crudo, Enlace, Marca, Termino } from '../../../src/datos/nucleo/tipos'
-import { alReves, autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
+import {
+  alReves,
+  autor,
+  borrada,
+  capitulo,
+  crudoCon,
+  definicion,
+  edicion,
+  enlace,
+  expresion,
+  familia,
+  marca,
+  obra,
+  termino,
+  versiculo,
+} from './ayudas'
 
 /** Junta las dos copias en los dos sentidos: tiene que dar lo mismo. */
 function juntar(a: Crudo, b: Crudo): Crudo {
@@ -58,7 +73,13 @@ describe('Una ficha: el contenido y la existencia van por separado', () => {
   })
 
   it('vale igual para las cinco tablas', () => {
-    const viejas = crudoCon({ terminos: [termino('t1')], autores: [autor('a1')], obras: [obra('o1')], ediciones: [edicion('e1', 'o1')], definiciones: [definicion('d1')] })
+    const viejas = crudoCon({
+      terminos: [termino('t1')],
+      autores: [autor('a1')],
+      obras: [obra('o1')],
+      ediciones: [edicion('e1', 'o1')],
+      definiciones: [definicion('d1')],
+    })
     const nuevas = crudoCon({
       terminos: [borrada(termino('t1'), 20)],
       autores: [borrada(autor('a1'), 20)],
@@ -86,7 +107,10 @@ describe('Un enlace: si está puesto y si es el preferido van por separado', () 
   })
 
   it('se queda la preferida más reciente, aunque la existencia gane en el otro', () => {
-    const l = juntarEnlaces({ actualizadoEn: 30, borradoEn: 30, preferida: false, preferidaEn: 10 }, { actualizadoEn: 20, preferida: true, preferidaEn: 40 })
+    const l = juntarEnlaces(
+      { actualizadoEn: 30, borradoEn: 30, preferida: false, preferidaEn: 10 },
+      { actualizadoEn: 20, preferida: true, preferidaEn: 40 },
+    )
     expect(l).toMatchObject({ actualizadoEn: 30, borradoEn: 30, preferida: true, preferidaEn: 40 })
     expect(juntarEnlaces({ preferida: true, preferidaEn: 40 }, { preferida: false, preferidaEn: 41 })?.preferida).toBe(false)
   })
@@ -108,7 +132,8 @@ describe('Un enlace: si está puesto y si es el preferido van por separado', () 
   })
 
   it('«segunV1» es el mayor de los dos, gane quien gane lo demás', () => {
-    expect(juntarEnlaces({ actualizadoEn: 50, segunV1: 20, preferidaEn: 50 }, { segunV1: 30 })).toMatchObject({ actualizadoEn: 50, preferidaEn: 50, segunV1: 30 })
+    const l = juntarEnlaces({ actualizadoEn: 50, segunV1: 20, preferidaEn: 50 }, { segunV1: 30 })
+    expect(l).toMatchObject({ actualizadoEn: 50, preferidaEn: 50, segunV1: 30 })
     expect(juntarEnlaces({ actualizadoEn: 50 }, { segunV1: 30 })?.segunV1).toBe(30)
     expect(Object.keys(juntarEnlaces({ actualizadoEn: 50 }, { preferidaEn: 60 }) ?? {})).not.toContain('segunV1')
   })
@@ -159,7 +184,10 @@ describe('Las marcas de lo vaciado', () => {
     const a = marca('terminos', 't1', 20, { borradoEn: 25, con: { d1: 10 } })
     const b = marca('terminos', 't1', 20, { borradoEn: 24, unidoA: 't2', con: { d2: 10 } })
     expect(juntarMarcas(a, b)).toEqual({ ...a, con: { d1: 10, d2: 10 } })
-    const unidos = juntarMarcas(marca('terminos', 't1', 20, { unidoA: 't2', con: { d2: 10 } }), marca('terminos', 't1', 20, { unidoA: 't3', con: { d1: 10 } }))
+    const unidos = juntarMarcas(
+      marca('terminos', 't1', 20, { unidoA: 't2', con: { d2: 10 } }),
+      marca('terminos', 't1', 20, { unidoA: 't3', con: { d1: 10 } }),
+    )
     expect(unidos?.unidoA).toBe('t3') // con la lista en el texto habría ganado «t2», por «d2»
   })
 
@@ -194,7 +222,12 @@ describe('Qué se queda y quién ganó', () => {
   it('se dice registro a registro, y solo de lo que trae la copia y no estaba igual', () => {
     expect(Object.fromEntries(gano.contenido)).toEqual({ 'terminos:t1': 'aqui', 'terminos:t4': 'llega' })
     expect(Object.fromEntries(gano.existencia)).toEqual({ 'terminos:t1': 'llega', 'terminos:t4': 'llega' })
-    expect(Object.fromEntries(gano.apuntes)).toEqual({ 'enlaces:d1~t1': 'aqui', 'enlaces:d2~t2': 'llega', 'versiculos:t1~lucas.1.2': 'aqui', 'versiculos:t1~lucas.1.3': 'llega' })
+    expect(Object.fromEntries(gano.apuntes)).toEqual({
+      'enlaces:d1~t1': 'aqui',
+      'enlaces:d2~t2': 'llega',
+      'versiculos:t1~lucas.1.2': 'aqui',
+      'versiculos:t1~lucas.1.3': 'llega',
+    })
     expect(Object.fromEntries(gano.preferidas)).toEqual({ 'enlaces:d1~t1': 'llega', 'enlaces:d2~t2': 'llega' })
     expect(gano.fichasIguales).toBe(1)
   })
@@ -244,12 +277,18 @@ describe('Con datos al azar', () => {
       terminos: algunas((i) => termino(`t${i}`, { ...ficha(), nombre: `ficticio ${n(2)}`, ...(n(2) ? { unidoA: `t${n(3)}` } : {}) })),
       obras: algunas((i) => obra(`o${i}`, { ...ficha(), fecha: n(2) ? null : { precision: 'anio', anio: n(2) } })),
       definiciones: algunas((i) => definicion(`d${i}`, { ...ficha(), obraId: n(2) ? 'o0' : null })),
-      enlaces: algunas((i) => enlace(`d${i}`, `t${n(2)}`, { ...fechas(), nombre: `ficticio ${n(2)}`, preferida: n(2) === 0, preferidaEn: n(3), ...(n(2) ? { segunV1: 10 + n(2) } : {}) })),
+      enlaces: algunas((i) => {
+        const preferencia = { preferida: n(2) === 0, preferidaEn: n(3), ...(n(2) ? { segunV1: 10 + n(2) } : {}) }
+        return enlace(`d${i}`, `t${n(2)}`, { ...fechas(), ...preferencia, nombre: `ficticio ${n(2)}` })
+      }),
       versiculos: algunas((i) => versiculo(`t${i}`, '1', fechas())),
       familias: algunas((i) => familia(`t${i}`, 't9', fechas())),
       expresiones: algunas((i) => expresion(`t${i}`, 't9', fechas())),
       capitulos: algunas((i) => capitulo(i + 1, fechas())),
-      marcas: algunas((i) => marca('terminos', `t${i}`, 10 + n(3), { ...(n(2) ? { con: { [`d${n(3)}`]: 10 + n(3), [`d${n(3)}`]: 10 } } : {}), ...(n(3) ? {} : { unidoA: `t${n(3)}` }) })),
+      marcas: algunas((i) => {
+        const lista = n(2) ? { con: { [`d${n(3)}`]: 10 + n(3), [`d${n(3)}`]: 10 } } : {}
+        return marca('terminos', `t${i}`, 10 + n(3), { ...lista, ...(n(3) ? {} : { unidoA: `t${n(3)}` }) })
+      }),
     })
   }
   const semillas = Array.from({ length: 300 }, (_, i) => i + 1)
@@ -267,10 +306,13 @@ describe('Con datos al azar', () => {
     }
   })
 
-  it('no importa el orden interno de las tablas', () => {
+  it('no importa el orden interno de las tablas, sea el mismo en las dos o no', () => {
     for (const s of semillas) {
       const [a, b] = [alAzar(s), alAzar(s + 1000)]
-      expect(mismoCrudo(fusionarCrudo(a, b).crudo, fusionarCrudo(alReves(a), alReves(b)).crudo), `semilla ${s}`).toBe(true)
+      const { crudo } = fusionarCrudo(a, b)
+      for (const [x, y] of [[a, alReves(b)], [alReves(a), b], [alReves(a), alReves(b)]] as const) {
+        expect(mismoCrudo(fusionarCrudo(x, y).crudo, crudo), `semilla ${s}`).toBe(true)
+      }
     }
   })
 })

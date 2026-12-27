@@ -134,10 +134,21 @@ export const capitulo = (numero: number, cambios: Partial<CapituloTerminado> = {
   ...cambios,
 })
 
-export const marca = (tabla: Tabla, id: Id, en: number, cambios: Partial<Marca> = {}): Marca => ({ id, tabla, borradoEn: en, actualizadoEn: en, ...cambios })
+export const marca = (tabla: Tabla, id: Id, en: number, cambios: Partial<Marca> = {}): Marca => ({
+  id,
+  tabla,
+  borradoEn: en,
+  actualizadoEn: en,
+  ...cambios,
+})
 
 /** Lo mismo, mandado a la papelera en ese momento. Con `unidoA`, por haberlo unido a otro término. */
-export const borrada = <F extends Registro>(ficha: F, en: number, unidoA?: Id): F => ({ ...ficha, existeEn: en, borradoEn: en, ...(unidoA === undefined ? {} : { unidoA }) })
+export const borrada = <F extends Registro>(ficha: F, en: number, unidoA?: Id): F => ({
+  ...ficha,
+  existeEn: en,
+  borradoEn: en,
+  ...(unidoA === undefined ? {} : { unidoA }),
+})
 
 type Cosas = { [T in keyof GuardadaPorTabla]?: GuardadaPorTabla[T][] } & { [T in keyof ApuntePorTabla]?: ApuntePorTabla[T][] } & { marcas?: Marca[] }
 

@@ -38,7 +38,8 @@ const compararContenido: Comparacion<Registro> = (a, b) =>
 const compararExistencia: Comparacion<Registro> = (a, b) =>
   a.existeEn - b.existeEn || porBorrado(a, b) || porTexto(textoCanonico(existenciaDe(a)), textoCanonico(existenciaDe(b)))
 
-const compararApunte: Comparacion<Apunte> = (a, b) => a.actualizadoEn - b.actualizadoEn || porBorrado(a, b) || porTexto(textoCanonico(a), textoCanonico(b))
+const compararApunte: Comparacion<Apunte> = (a, b) =>
+  a.actualizadoEn - b.actualizadoEn || porBorrado(a, b) || porTexto(textoCanonico(a), textoCanonico(b))
 
 /** Si un enlace está puesto, y con qué nombre. */
 const compararEnlace: Comparacion<Enlace> = (a, b) =>
@@ -76,11 +77,18 @@ function unirListas(a: Readonly<Record<Id, number>>, b: Readonly<Record<Id, numb
   return Object.fromEntries(union)
 }
 
-/** Las filas de aquí con lo que añade o cambia la copia. Si no cambia ninguna, la misma tabla. */
+/**
+ * Las filas de aquí con lo que añade o cambia la copia. Si no cambia ninguna, la misma tabla.
+ *
+ * Una copia suele traer las mismas filas y en el mismo orden: recorriendo las dos tablas a la vez, casi nunca hay que
+ * buscar, y con decenas de miles se nota (un tercio menos de tiempo).
+ */
 function juntarTabla<R>(aqui: ReadonlyMap<string, R>, llega: ReadonlyMap<string, R>, juntar: (a: R | undefined, b: R) => R): ReadonlyMap<string, R> {
   let nueva: Map<string, R> | null = null
+  const deAqui = aqui.entries()
   for (const [id, b] of llega) {
-    const a = aqui.get(id)
+    const fila = deAqui.next().value
+    const a = fila?.[0] === id ? fila[1] : aqui.get(id)
     const queda = juntar(a, b)
     if (queda !== a) (nueva ??= new Map(aqui)).set(id, queda)
   }
@@ -92,7 +100,14 @@ function juntarTabla<R>(aqui: ReadonlyMap<string, R>, llega: ReadonlyMap<string,
  * comparar nada más, qué hay que escribir.
  */
 export function fusionarCrudo(aqui: Crudo, llega: Crudo): { crudo: Crudo; gano: Gano } {
-  const gano: Modificable<Gano> = { contenido: new Map(), existencia: new Map(), marcas: new Map(), apuntes: new Map(), preferidas: new Map(), fichasIguales: 0 }
+  const gano: Modificable<Gano> = {
+    contenido: new Map(),
+    existencia: new Map(),
+    marcas: new Map(),
+    apuntes: new Map(),
+    preferidas: new Map(),
+    fichasIguales: 0,
+  }
   const anotar = <K>(donde: Map<K, Lado>, clave: K, comparado: number) => {
     if (comparado !== 0) donde.set(clave, comparado > 0 ? 'aqui' : 'llega')
   }

@@ -4,7 +4,8 @@
  */
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
 import type { Id, Tabla } from '../../dominio/tipos'
-import { APUNTES, type Apunte, type ClaveDeApunte, type ClaveDeFicha, type Crudo, type Marca, type Modificable, type Registro, type TablaDeApuntes } from './tipos'
+import { APUNTES } from './tipos'
+import type { Apunte, ClaveDeApunte, ClaveDeFicha, Crudo, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
 
 /** Todas las tablas de lo guardado: las cinco de fichas, las cinco de apuntes y las marcas. */
 export const TABLAS_DEL_CRUDO = ['terminos', 'autores', 'obras', 'ediciones', 'definiciones', ...APUNTES, 'marcas'] as const
