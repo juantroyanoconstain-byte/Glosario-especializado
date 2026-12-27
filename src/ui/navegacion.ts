@@ -166,10 +166,13 @@ const SOSTENER = 2_000
 
 /**
  * Vuelve a poner la página en su sitio, y la sostiene ahí un momento: puede crecer después de pintarla (lo que se lee de
- * la base de datos, las letras…), y hasta entonces quizá ni llegue.
+ * la base de datos, las letras…), y hasta entonces quizá ni llegue. Mientras tanto, <html> lleva data-colocando, para que
+ * el navegador no la mueva por su cuenta (ver base.css).
  */
 function volverAlSitio(sitio: Sitio, conFoco: boolean): void {
   soltar()
+  const { dataset } = document.documentElement
+  dataset.colocando = ''
   const suyo = () => sitio.foco && buscarPorSenas(sitio.foco, contenido)
   desplegar(contenido, sitio.desplegados)
   const llego = situar(sitio)
@@ -188,6 +191,7 @@ function volverAlSitio(sitio: Sitio, conFoco: boolean): void {
   vigia.observe(document.body)
   const dejar = () => {
     sosten = null
+    delete dataset.colocando
     vigia.disconnect()
     window.clearTimeout(tiempo)
     for (const t of TOCAR) window.removeEventListener(t, dejar, true)

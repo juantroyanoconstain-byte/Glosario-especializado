@@ -114,6 +114,21 @@ test.describe('Volver al mismo sitio', () => {
     await esperarAltura(page, 1_100)
   })
 
+  test('por muchas veces que se recargue, la página no se va corriendo poco a poco', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    // Pocos términos, para que la página esté pintada enseguida, antes de que lleguen las letras.
+    await importarFusionando(page, copiaConTerminos(Array.from({ length: 140 }, (_, i) => `término ficticio ${i}`)))
+    await irA(page, 'glosario')
+    await bajarA(page, 1_500)
+    for (let vez = 0; vez < 3; vez++) {
+      await page.reload()
+      await expect(titulo(page)).toHaveText('Glosario')
+      // Lo que tarda en anotarse por dónde va la página después de moverse.
+      await page.waitForTimeout(400)
+    }
+    await esperarAltura(page, 1_500)
+  })
+
   test('si entretanto se agranda la letra, al volver se ve lo mismo, aunque ya no esté al mismo número de puntos', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaSintetica(2_000))

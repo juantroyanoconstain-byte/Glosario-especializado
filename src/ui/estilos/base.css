@@ -18,6 +18,15 @@ html {
   scroll-padding-bottom: calc(var(--pie) + var(--pie-fijo) + var(--mensajes-abajo) + var(--e4));
 }
 
+/*
+ * Mientras la app vuelve a poner la página donde estaba (navegacion.ts), que Chrome no la mueva por su cuenta. La sujeta
+ * al primer texto que se ve y, al llegar las letras de la app, ese texto cambia un poco de alto aunque la línea no: la
+ * corría unos puntos cada vez que se recargaba.
+ */
+html[data-colocando] {
+  overflow-anchor: none;
+}
+
 body {
   margin: 0;
   background: var(--fondo);
