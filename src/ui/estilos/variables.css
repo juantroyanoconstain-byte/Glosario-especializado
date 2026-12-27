@@ -197,12 +197,17 @@
   --mensajes-arriba: var(--mensajes);
 }
 
-/* Uno o dos, de tres renglones cada uno. Con poca altura no se cuentan: no quedaría sitio para lo que se quiere ver. */
-@media (min-height: 30.01em) {
+/*
+ * Uno o dos, de tres renglones cada uno. Con poca altura (el teclado abierto, la letra al doble) se cuenta uno; si ni eso
+ * cabe, ninguno: no quedaría sitio para lo que se quiere ver.
+ */
+@media (min-height: 20em) {
   :root:has(.avisos > .aviso) {
     --mensajes: 7rem;
   }
+}
 
+@media (min-height: 30.01em) {
   :root:has(.avisos > .aviso + .aviso) {
     --mensajes: 13.5rem;
   }

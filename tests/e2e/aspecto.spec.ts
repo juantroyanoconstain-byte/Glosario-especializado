@@ -83,35 +83,44 @@ test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro',
 test('los mensajes breves no tapan lo que recibe el foco al ir con el tabulador', async ({ page }) => {
   await simularCompartir(page, { aceptaJson: true })
   await cargarCuatroFuentes(page)
-  await page.setViewportSize(TELEFONO)
   await page.goto('#/ajustes')
   await respuestaShare(page, 'fallar')
   await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
-  // El de error no se va solo: sigue ahí en las demás pantallas.
-  await expect(page.locator('.avisos > .aviso-error')).toBeVisible()
-  for (const [ruta, titulo] of [['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
-    await page.goto(ruta)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
-    await page.locator('#contenido h1').focus()
-    const paradas: { que: string; tapado: boolean }[] = []
-    for (;;) {
-      await page.keyboard.press('Tab')
-      const parada = await page.evaluate(() => {
-        const e = document.activeElement
-        if (!e?.closest('#contenido')) return null
-        // Al principio y al final de la página no hay más que subir o bajar: ahí hay que cerrarlos.
-        const tope = window.scrollY < 1 || window.scrollY + window.innerHeight > document.documentElement.scrollHeight - 1
-        const tapado = [...document.querySelectorAll('.avisos > .aviso')].some((aviso) => {
-          const [a, b] = [e.getBoundingClientRect(), aviso.getBoundingClientRect()]
-          return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  // El de error no se va solo. Se guarda para ponerlo en cada pantalla: al abrir un formulario la app cierra los que haya,
+  // pero puede salir otro con él ya abierto (cambian los datos en otra pestaña, acaba una importación…).
+  const aviso = await page.locator('.avisos > .aviso-error').elementHandle()
+  // Con 420 px de alto se queda un teléfono con el teclado abierto.
+  for (const pantalla of [TELEFONO, { width: 390, height: 420 }]) {
+    await page.setViewportSize(pantalla)
+    for (const [ruta, titulo] of [['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
+      const donde = `${ruta}, a ${pantalla.width}×${pantalla.height}`
+      await page.goto('#/borradores')
+      await page.goto(ruta)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
+      await page.evaluate((a) => document.querySelector('.avisos')!.replaceChildren(a!), aviso)
+      await page.locator('#contenido h1').focus()
+      const paradas: { que: string; tapado: boolean }[] = []
+      for (;;) {
+        await page.keyboard.press('Tab')
+        const parada = await page.evaluate(() => {
+          const e = document.activeElement
+          if (!e?.closest('#contenido')) return null
+          // Al principio y al final de la página no hay más que subir o bajar: ahí hay que cerrarlos.
+          const tope = window.scrollY < 1 || window.scrollY + window.innerHeight > document.documentElement.scrollHeight - 1
+          const tapado = [...document.querySelectorAll('.avisos > .aviso')].some((aviso) => {
+            const [a, b] = [e.getBoundingClientRect(), aviso.getBoundingClientRect()]
+            return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          })
+          return { que: `${e.tagName} «${e.textContent!.trim()}»`, tapado: tapado && !tope }
         })
-        return { que: `${e.tagName} «${e.textContent!.trim()}»`, tapado: tapado && !tope }
-      })
-      if (!parada) break
-      paradas.push(parada)
+        if (!parada) break
+        paradas.push(parada)
+      }
+      expect(paradas.length, donde).toBeGreaterThan(9)
+      expect(paradas.filter((p) => p.tapado), donde).toEqual([])
+      // Y seguía ahí.
+      await expect(page.locator('.avisos > .aviso-error'), donde).toBeInViewport()
     }
-    expect(paradas.length, ruta).toBeGreaterThan(9)
-    expect(paradas.filter((p) => p.tapado), ruta).toEqual([])
   }
 })
 
