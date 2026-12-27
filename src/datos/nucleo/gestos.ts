@@ -28,7 +28,7 @@ import {
   porTexto,
 } from './crudo'
 import { estaALaVista, situacionDe } from './efecto'
-import { escrituraVacia, type Escritura, type Gesto } from './escritura'
+import { escrituraVacia, type Escritura, type Gesto, type Suelto } from './escritura'
 import type { Calculo, Crudo, Obra, Registro, Termino } from './tipos'
 
 // ---------------------------------------------------------------------------
@@ -199,8 +199,6 @@ export const fijarPreferida =
 // ---------------------------------------------------------------------------
 // Versículos, familias, expresiones y capítulos
 // ---------------------------------------------------------------------------
-
-type Suelto = 'versiculos' | 'familias' | 'expresiones' | 'capitulos'
 
 /** ¿Se ve puesto? Los que tiene escondidos un término que se ve por necesidad, no. */
 const puesto = ({ visto }: Calculo, tabla: Suelto, id: string): boolean => visto[tabla].get(id)?.borradoEn === null

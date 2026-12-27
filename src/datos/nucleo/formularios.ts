@@ -7,6 +7,7 @@
  * veía vacía porque su ficha no está se queda guardada como estaba, por si esa ficha llega algún día.
  *
  * Por este camino no se borra ni se restaura nada: eso son gestos (gestos.ts). Si aparece en el clon, es un fallo del programa.
+ * Y al marcar una preferida, a la que lo era no hay que quitarle la marca en el clon: lo hace `ensayar`, sin tocar nada más de ella.
  */
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
 import { ErrorOperacion } from '../operaciones'

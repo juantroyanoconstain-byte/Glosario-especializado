@@ -33,7 +33,8 @@ export { efectoDe, type Efecto } from './efecto'
 export type Campos<T extends Tabla> = Omit<FichaPorTabla[T], keyof Registro | 'unidoA'>
 export type Contenido = { [T in Tabla]: Partial<Campos<T>> }[Tabla]
 
-type Suelto = Exclude<TablaDeApuntes, 'enlaces'>
+/** Los apuntes que son un solo registro: todos menos los enlaces. */
+export type Suelto = Exclude<TablaDeApuntes, 'enlaces'>
 
 /** Lo que escribe un gesto, y nada más. */
 export interface Escritura {

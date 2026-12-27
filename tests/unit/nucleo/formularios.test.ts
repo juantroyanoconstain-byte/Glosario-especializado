@@ -117,6 +117,15 @@ describe('Lo que escribe un formulario', () => {
       })
     })
 
+    it('la que era la preferida deja de serlo aunque el clon no lo diga, y no se toca nada más de ella', () => {
+      const x = hacer(base, conEnlaces(enlace('d2', 't1', { preferida: true })))
+      expect(x.cambios).toEqual({
+        'definiciones:d2': SIGUE_VIVA,
+        'enlaces:d2~t1': { actualizadoEn: T, ...PREFERIDA },
+        'enlaces:d1~t1': SIN_PREFERIDA,
+      })
+    })
+
     it('uno que falta en el clon también está quitado', () => {
       const x = hacer(base, formulario((clon) => clon.enlaces.delete('d1~t2')))
       expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': { actualizadoEn: T, borradoEn: T } })
