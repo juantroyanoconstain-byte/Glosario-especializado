@@ -72,7 +72,7 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
   const avisosFijos = h('div', { class: 'avisos-fijos' })
   raiz.replaceChildren(nav.el, avisosFijos, contenido)
   montarAvisos(document.body)
-  const avisos = montarAvisosFijos(avisosFijos, repo)
+  const avisos = montarAvisosFijos(avisosFijos, repo, () => navegacion.alCambiarDatos())
 
   // El enlace «Saltar al contenido» no debe cambiar la ruta.
   document.querySelector('a.saltar')?.addEventListener('click', (ev) => {

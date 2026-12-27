@@ -107,7 +107,8 @@ function vaciarSinPerderFoco(zona: HTMLElement): void {
   if (teniaFoco) document.querySelector<HTMLElement>('#contenido h1')?.focus()
 }
 
-export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): AvisosFijos {
+/** `alCambiarRecordatorio`: el de copia ha salido o se ha quitado sin que cambien ni la pantalla ni los datos. */
+export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio, alCambiarRecordatorio: () => void): AvisosFijos {
   const zonaIncidencia = h('div', { class: 'zona-incidencia' })
   const zonaActualizacion = h('div', { class: 'zona-actualizacion', 'aria-live': 'polite' })
   const zonaRecordatorio = h('div', { class: 'zona-recordatorio' })
@@ -221,8 +222,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
                 class: 'boton boton-pequeno',
                 onclick: () => {
                   guardarPospuesto(Date.now() + POSPONER)
-                  pintarRecordatorio()
-                  pintarInstalar()
+                  repasar()
                 },
               },
               'Ahora no',
@@ -231,6 +231,14 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
         ),
       ),
     )
+  }
+
+  /** Al dejarlo para luego, o al volver a la app días después. La pantalla lo sabe: Inicio dice de la última copia lo que él no diga. */
+  const repasar = () => {
+    const estaba = botonesRecordatorio !== null
+    pintarRecordatorio()
+    pintarInstalar()
+    if (estaba !== (botonesRecordatorio !== null)) alCambiarRecordatorio()
   }
 
   // --- Versión nueva ---
@@ -393,9 +401,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     pintarInstalar()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return
-    pintarRecordatorio()
-    pintarInstalar()
+    if (document.visibilityState === 'visible') repasar()
   })
   pintarActualizacion(estadoPwa())
   pintarRecordatorio()

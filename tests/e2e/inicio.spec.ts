@@ -54,11 +54,20 @@ test.describe('La última copia', () => {
     await expect(pendientes(page)).toBeVisible()
     await expect(avisos(page)).toHaveCount(0)
 
-    // Si se deja para luego, sigue diciéndolo Inicio la próxima vez que se entra.
+    // Si se deja para luego, lo dice Inicio: ahí mismo, y la próxima vez que se entra.
     await page.locator('.aviso-recordatorio').getByRole('button', { name: 'Ahora no' }).click()
+    await expect(avisos(page).getByRole('link')).toContainText('Última copia: hace 18 días')
+    await expect(titulo(page)).toBeFocused()
     await irA(page, 'borradores')
     await irA(page, 'inicio')
     await expect(avisos(page).getByRole('link')).toContainText('Última copia: hace 18 días')
+
+    // Y si toca recordarlo de nuevo estando en Inicio (la app se quedó abierta), tampoco se dice dos veces.
+    await page.clock.setSystemTime(new Date('2026-03-28T10:00:00Z'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.locator('.aviso-recordatorio')).toBeVisible()
+    await expect(avisos(page)).toHaveCount(0)
+    await page.locator('.aviso-recordatorio').getByRole('button', { name: 'Ahora no' }).click()
     await avisos(page).getByRole('link').click()
     await expect(titulo(page)).toHaveText('Copias')
   })
