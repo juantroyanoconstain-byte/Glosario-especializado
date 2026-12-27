@@ -108,7 +108,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
       a.notaFechas ? h('p', { class: 'nota-fechas' }, a.notaFechas) : '',
       h(
         'section',
-        { class: 'definiciones-autor' },
+        { class: 'tramo flujo definiciones-autor' },
         h('h2', null, `Sus definiciones (${suyas.length})`),
         suyas.length ? tramos.el : h('p', { class: 'caja vacio' }, 'No tiene definiciones documentadas.'),
         borradores

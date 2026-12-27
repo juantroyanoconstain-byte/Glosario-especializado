@@ -532,6 +532,35 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
       return { sobra: document.documentElement.scrollWidth - document.documentElement.clientWidth, pequenos }
     })
 
+  test('los títulos que van fuera de una caja son iguales en todas: del mismo tamaño y a la misma distancia de lo suyo', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, textoCopiaV1())
+    const vistos: Record<string, string[]> = {}
+    for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
+      await irA(page, destino)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const suyos = await page.locator('#contenido h2').evaluateAll((todos) =>
+        todos
+          // «Ver definiciones de:» no es el título de un trozo de la pantalla: es la etiqueta de la fila que lleva debajo.
+          .filter((h2) => h2.checkVisibility() && !h2.closest('.ver-de'))
+          .filter((h2) => {
+            for (let e = h2.parentElement!; e.id !== 'contenido'; e = e.parentElement!) {
+              const { backgroundColor, borderLeftWidth } = getComputedStyle(e)
+              if (backgroundColor !== 'rgba(0, 0, 0, 0)' || borderLeftWidth !== '0px') return false
+            }
+            return true
+          })
+          .map((h2) => {
+            // En un formulario, el título de un tramo es el de su grupo de campos.
+            const aire = (h2.closest('legend') ?? h2).nextElementSibling!.getBoundingClientRect().top - h2.getBoundingClientRect().bottom
+            return { como: `${getComputedStyle(h2).fontSize}, a ${Math.round(aire)} px`, texto: h2.textContent! }
+          }),
+      )
+      for (const { como, texto } of suyos) (vistos[como] ??= []).push(`${rutaDe(destino)}: ${texto}`)
+    }
+    expect(Object.keys(vistos), JSON.stringify(vistos, null, 2)).toHaveLength(1)
+  })
+
   for (const { pantalla, letra } of [
     { pantalla: { width: 320, height: 568 }, letra: null },
     { pantalla: { width: 320, height: 568 }, letra: 'muy-grande' },
