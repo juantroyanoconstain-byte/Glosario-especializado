@@ -329,8 +329,8 @@ export function loQueNoQuedo(paso: Gesto): string[] {
 
 /**
  * Ninguna definición pasa a ser la preferida de un término, ni deja de serlo, si no se dice: marcándola, o marcando a otra de su misma
- * acepción. No cuenta lo que vuelve a verse al restaurar un término, ni lo que gana el que se queda con lo de otro (de ese se ocupa
- * `loQueNoSeUnio`) o pierde al separarse.
+ * acepción. No cuenta lo que vuelve a verse, con su marca, porque se restaura o se va un término; ni lo que gana el que se queda con lo de
+ * otro (de ese se ocupa `loQueNoSeUnio`) o pierde al separarse.
  */
 function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrato, d: Retrato): string[] {
   const seMueven = new Set([...antes.calculo.derivado.destino, ...ensayo.calculo.derivado.destino].filter(([unido]) => situacion(a, `terminos:${unido}`) !== situacion(d, `terminos:${unido}`)).map(([, queda]) => queda))
@@ -340,6 +340,7 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
   /** Lo que se ha dicho de ese enlace: si es la preferida, o nada. */
   const dicho = (definicion: Id, t: Id): boolean | undefined => (definicion !== id ? undefined : p.op === 'preferida' && p.termino === t ? p.si : enFormulario ? p.en?.[t] : undefined)
   const acepcionDe = (x: Id): string => clave(ensayo.calculo.visto.definiciones.get(x)?.acepcion ?? '')
+  const deUnTermino = 'tabla' in p ? p.tabla === 'terminos' : p.op === 'crearTerminos'
   const malos: string[] = []
   for (const [k, como] of a) {
     if (!k.startsWith('en:') || !d.has(k) || d.get(k) === como) continue
@@ -347,12 +348,13 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
     if (seMueve(t) || dicho(definicion, t) === (d.get(k) === 'preferida')) continue
     // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción.
     const otra = id !== undefined && acepcionDe(id) === acepcionDe(definicion) && d.get(`en:${id}~${t}`) === 'preferida'
-    if (como !== 'preferida' || !otra) malos.push(`${definicion} ${como === 'preferida' ? 'deja de ser' : 'pasa a ser'} la preferida de ${t}, y nadie lo ha dicho`)
+    // O una que no se veía en él, y vuelve con la marca que tenía porque vuelve o se va otro término suyo: de eso solo se escribe el término.
+    const vuelve = deUnTermino && definicionesDe(d, t).some((x) => !a.has(`en:${x}~${t}`) && d.get(`en:${x}~${t}`) === 'preferida' && acepcionDe(x) === acepcionDe(definicion))
+    if (como !== 'preferida' || !(otra || vuelve)) malos.push(`${definicion} ${como === 'preferida' ? 'deja de ser' : 'pasa a ser'} la preferida de ${t}, y nadie lo ha dicho`)
   }
-  // Y no quedan dos marcadas donde no las había; salvo que una vuelva con su marca, porque vuelve o se va un término suyo.
-  const deUnTermino = 'tabla' in p ? p.tabla === 'terminos' : p.op === 'crearTerminos'
+  // Y no quedan dos marcadas donde no las había; salvo que una vuelva así, con su marca.
   for (const [x, gana] of ensayo.calculo.derivado.apagadas) {
-    const vuelve = deUnTermino && !a.has(`en:${x}`)
+    const vuelve = deUnTermino && !(a.has(`en:${x}`) && a.has(`en:${gana}`))
     if (!antes.calculo.derivado.apagadas.has(x) && !vuelve && !seMueve(partirEnlace(x)[1])) malos.push(`${x} y ${gana} quedan marcadas las dos como preferidas`)
   }
   return malos
