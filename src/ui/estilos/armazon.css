@@ -244,6 +244,13 @@
   padding-bottom: var(--e3);
 }
 
+/* En una sola, las que empiezan por su título y no por una barra ya traen el suyo: así está a la altura de siempre. */
+@media not all and (min-width: 64em) {
+  .avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos:is(.vista-formulario, .vista-glosario:not(.con-ficha))) {
+    padding-bottom: 0;
+  }
+}
+
 /* --- La navegación ---------------------------------------------------------- */
 
 .nav {

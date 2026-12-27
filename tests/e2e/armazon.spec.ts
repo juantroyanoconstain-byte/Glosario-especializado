@@ -147,6 +147,25 @@ test.describe('Lo que hay en cada destino', () => {
   })
 })
 
+test('en el teléfono, el título está a la misma altura en todas las pantallas que empiezan igual', async ({ page }) => {
+  await crearDocumentada(page)
+  await page.setViewportSize(TELEFONO)
+  const alturas = async (destinos: Destino[]) => {
+    const ys: number[] = []
+    for (const destino of destinos) {
+      await irA(page, destino)
+      await expect(page).toHaveURL(direccionDe(destino))
+      await expect(titulo(page)).toBeFocused()
+      ys.push((await titulo(page).boundingBox())!.y)
+    }
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  // Con un aviso encima (el de instalar), que es cuando se separaban.
+  await expect(page.locator('.aviso-instalar')).toBeVisible()
+  expect(await alturas(['inicio', 'biblia', 'glosario', 'localizar', 'mas', 'nueva']), 'por el título').toBeLessThan(2)
+  expect(await alturas([{ termino: SLUG }, 'borradores', 'papelera', 'ajustes', 'instalar']), 'por una barra').toBeLessThan(2)
+})
+
 test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan por dónde seguir', async ({ page }) => {
   await crearDocumentada(page)
   const contenido = page.locator('#contenido')
