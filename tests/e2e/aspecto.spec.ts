@@ -463,6 +463,24 @@ test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, 
   }
 })
 
+test('lo que aún no cuenta nada no echa la cita hacia abajo: los dos datos caben en un renglón de la lista y en un recuadro corto de la ficha', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  const alto = (algo: Locator) => algo.evaluate((e) => e.getBoundingClientRect().height)
+  // En el más estrecho, en la lista: el nombre y un renglón.
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, 'glosario')
+  const [uno, otro] = await page.locator('.lista-terminos .datos > span').evaluateAll((dos) => dos.map((d) => d.getBoundingClientRect().top))
+  expect(uno).toBe(otro)
+  expect(await alto(page.locator('.lista-terminos .termino'))).toBeLessThan(70)
+  // En la ficha, el que no cuenta nada va en gris y sin renglón propio; y «Ver fuente completa» ocupa lo que se toca, y nada más.
+  await irA(page, { termino: SLUG_FUENTES })
+  expect(await alto(page.locator('.dos-datos'))).toBeLessThan(80)
+  const tarjeta = page.locator('.tarjeta').first()
+  const deMas = await tarjeta.evaluate((t) => t.querySelector('footer')!.getBoundingClientRect().top - t.querySelector('.marcas')!.getBoundingClientRect().bottom)
+  expect(deMas).toBeGreaterThanOrEqual(44)
+  expect(deMas).toBeLessThan(46)
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label').evaluateAll((etiquetas) =>

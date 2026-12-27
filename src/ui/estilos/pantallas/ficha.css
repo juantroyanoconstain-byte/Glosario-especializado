@@ -41,6 +41,23 @@
   padding-inline: var(--e3);
 }
 
+/* El dato que todavía no cuenta nada: en gris, y en el teléfono pegado al de encima, sin renglón propio */
+.dos-datos > .apagado {
+  color: var(--tinta-2);
+}
+
+.dos-datos > .apagado p {
+  font-size: var(--t-menor);
+}
+
+@container (max-width: 41.99rem) {
+  .dos-datos > .apagado {
+    min-height: 0;
+    padding-block: 0 var(--e2);
+    border-top: 0;
+  }
+}
+
 @container (max-width: 23.4rem) {
   .dos-datos .boton {
     min-width: 0;

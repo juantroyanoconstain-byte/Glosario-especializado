@@ -968,6 +968,19 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   grid-column: 1;
 }
 
+/* En el teléfono más estrecho, los dos datos caben en un renglón si el segundo deja su dibujo: que no cuenta nada ya lo dice. */
+@media not all and (min-width: 64em) {
+  @container (max-width: 21rem) {
+    .termino > .datos {
+      column-gap: 0.625rem;
+    }
+
+    .termino > .datos > span + span > .figura {
+      display: none;
+    }
+  }
+}
+
 .termino > .i {
   grid-column: 2;
   grid-row: 1 / 3;
@@ -1447,6 +1460,12 @@ details[open] > summary > .gira {
 
 .tarjeta > .referencia + .marcas {
   margin-top: var(--e2);
+}
+
+/* El renglón de «Ver fuente completa» ya trae su aire: para tocarlo bien, es más alto que sus letras. */
+.tarjeta > .detalles-fuente,
+.tarjeta > .detalles-fuente:not([open]) + footer {
+  margin-top: 0;
 }
 
 .tarjeta > :first-child {

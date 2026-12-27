@@ -416,7 +416,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
           ? h('a', { class: 'boton llano', href: enlace({ vista: 'nueva', terminoId: t.id }), 'aria-label': 'Añadir definición' }, icono('suma', true), 'Añadir')
           : '',
       ),
-      h('li', null, figura('nada'), h('p', null, h('b', null, datos.lugares))),
+      // Todavía no cuenta nada (la biblioteca llega en otra versión): se dice, sin que pese como el otro dato.
+      h('li', { class: 'apagado' }, figura('nada'), h('p', null, datos.lugares)),
     ),
     definiciones(),
     cuenta.borradores
