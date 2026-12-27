@@ -6,34 +6,28 @@
  * de lo que dejaba la 1.0.0 y no se regenera nunca (el programa se niega a escribir encima). Se guarda para que
  * conste cómo se hizo cada archivo.
  *
- * Qué hace: construye la app que haya en la copia de trabajo (tiene que ser la 1.0.0), la sirve en local y la
- * maneja con Playwright como la manejaría una persona, repartido en varios días ficticios (con el reloj de
- * Playwright): formularios, papelera, «Unir», importar, deshacer… Al final pulsa «Descargar copia» y lee, tal
+ * Qué hace: construye la app que haya en la copia de trabajo (tiene que ser la 1.0.0: lo comprueba app-1.0.0.mjs), la
+ * sirve en local y la maneja con Playwright como la manejaría una persona, repartido en varios días ficticios (con el
+ * reloj de Playwright): formularios, papelera, «Unir», importar, deshacer… Al final pulsa «Descargar copia» y lee, tal
  * cual, todo lo que hay en IndexedDB y en localStorage. Nada de eso se escribe a mano.
+ *
+ * Los gestos de abrirAparato y la forma de leer y de escribir los archivos los usa también generar-b.mjs (la foto «b»).
  *
  * Todos los datos son inventados y lo parecen («Autor Ficticio…», «Regla Inventada», ejemplo.invalid).
  *
  * Uso (desde la raíz del repositorio, con el código de la 1.0.0 y las dependencias instaladas):
  *   PUERTO_E2E=4273 node tests/datos/v1/generar.mjs <carpeta de salida>
  */
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { chromium } from '@playwright/test'
+import { conLaApp, URL_APP } from './app-1.0.0.mjs'
 
-const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const PUERTO = Number(process.env.PUERTO_E2E ?? 4173)
-const RUTA_BASE = process.env.RUTA_BASE ?? '/Glosario-especializado/'
-const URL_APP = `http://localhost:${PUERTO}${RUTA_BASE}`
-const BUILD = path.join(RAIZ, '.pruebas/v1-generador')
-const SALIDA = path.resolve(process.argv[2] ?? '')
 const ESPERA = 20_000
 
-const NOMBRE_BD = 'glosario-espiritual'
-const PREFIJO_FORMULARIOS = 'glosario-espiritual:formulario:'
+export const NOMBRE_BD = 'glosario-espiritual'
+export const PREFIJO_FORMULARIOS = 'glosario-espiritual:formulario:'
 
 /** Los días ficticios en que «pasa» cada cosa (hora UTC; el navegador va en UTC). */
 const DIA = {
@@ -47,7 +41,7 @@ const DIA = {
   siete: '2026-02-03T10:00:00Z',
 }
 
-const enlaceFicticio = (ruta) => `https://ejemplo.invalid/${ruta}`
+export const enlaceFicticio = (ruta) => `https://ejemplo.invalid/${ruta}`
 
 /** Las citas, todas inventadas. Cada una empieza por su código, que no se repite: así se reconocen en pantalla. */
 const CITA = {
@@ -83,6 +77,9 @@ const CITA = {
   T04: 'Cita inventada T04: frase de relleno del término de muestra, apuntada en el teléfono.',
   medias: 'Cita inventada a medias: texto de relleno que se quedó sin guardar.',
 }
+
+/** La de un código que no está ahí arriba (las de generar-b.mjs). */
+const citaDeRelleno = (codigo) => `Cita inventada ${codigo}: frase de relleno que no dice nada, escrita para las pruebas.`
 
 const TERMINO = {
   palabra: 'palabra ficticia',
@@ -280,8 +277,17 @@ async function leerBasesEnLaPagina() {
   return { bases, problemas }
 }
 
+/** Todo lo que el aparato tiene en IndexedDB y en localStorage, leído tal cual en el mismo momento. */
+export async function leerAparato(page) {
+  const { bases, problemas } = await page.evaluate(leerBasesEnLaPagina)
+  const almacenLocal = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])))
+  if (problemas.length > 0) throw new Error(`En IndexedDB hay valores que no caben en JSON:\n${problemas.join('\n')}`)
+  if (!isDeepStrictEqual(JSON.parse(JSON.stringify(bases)), bases)) throw new Error('El volcado cambiaría al escribirlo en JSON.')
+  return { bases, almacenLocal }
+}
+
 /** Abre la app en un navegador «nuevo» (un aparato), con el reloj en el día ficticio indicado. */
-async function abrirAparato(navegador, cuando) {
+export async function abrirAparato(navegador, cuando) {
   const contexto = await navegador.newContext({ baseURL: URL_APP, locale: 'es-ES', timezoneId: 'UTC', acceptDownloads: true })
   const page = await contexto.newPage()
   page.setDefaultTimeout(ESPERA)
@@ -327,34 +333,37 @@ async function abrirAparato(navegador, cuando) {
 
   async function ponerFecha(zona, f) {
     await zona.getByLabel('Precisión').selectOption(f.precision)
-    const numero = (etiqueta, valor) => zona.getByLabel(etiqueta, { exact: true }).fill(String(valor))
     const mes = () => zona.getByLabel('Mes', { exact: true }).selectOption(String(f.mes))
+    // Los años y los siglos negativos son de antes de Cristo: se escriben sin signo y se marca su «a. C.» (en un intervalo hay dos).
+    const conEra = async (etiqueta, valor, cual = 0) => {
+      await zona.getByLabel(etiqueta, { exact: true }).fill(String(Math.abs(valor)))
+      if (valor < 0) await zona.getByLabel('a. C.').nth(cual).check()
+    }
     switch (f.precision) {
       case 'dia':
-        await numero('Día', f.dia)
+        await zona.getByLabel('Día', { exact: true }).fill(String(f.dia))
         await mes()
-        await numero('Año', f.anio)
+        await conEra('Año', f.anio)
         break
       case 'mes':
         await mes()
-        await numero('Año', f.anio)
+        await conEra('Año', f.anio)
         break
       case 'anio':
-        await numero('Año', Math.abs(f.anio))
-        if (f.anio < 0) await zona.getByLabel('a. C.').check()
+        await conEra('Año', f.anio)
         if (f.aprox) await zona.getByLabel('Aproximada (c.)').check()
         break
       case 'intervalo':
-        await numero('Desde el año', f.anio)
-        await numero('hasta el año', f.anioFin)
+        await conEra('Desde el año', f.anio)
+        await conEra('hasta el año', f.anioFin, 1)
         if (f.aprox) await zona.getByLabel('Aproximado (c.)').check()
         break
       case 'antes':
       case 'despues':
-        await numero('Año', f.anio)
+        await conEra('Año', f.anio)
         break
       case 'siglo':
-        await zona.getByLabel(/^Siglo/).fill(String(f.siglo))
+        await conEra(/^Siglo/, f.siglo)
         break
       case 'desconocida':
         break
@@ -454,6 +463,11 @@ async function abrirAparato(navegador, cuando) {
     termino,
     autorVivo,
     obraViva,
+    ponerFecha,
+    rellenar,
+    guardarDefinicion,
+    quitarAvisos,
+    esperarAviso,
 
     /** Pasa a otro día ficticio y vuelve a Inicio (como abrir la app otro día). */
     async otroDia(cuando) {
@@ -468,7 +482,7 @@ async function abrirAparato(navegador, cuando) {
     async anadir(codigo, d, { borrador = false } = {}) {
       await page.goto('#/nueva')
       await page.getByRole('heading', { level: 1, name: 'Añadir definición' }).waitFor()
-      await rellenar({ ...d, cita: CITA[codigo] })
+      await rellenar({ ...d, cita: CITA[codigo] ?? citaDeRelleno(codigo) })
       await guardarDefinicion(borrador)
       return (await definicion(codigo)).id
     },
@@ -1055,21 +1069,17 @@ async function usarComputador(navegador, telefono) {
   // La copia, con el botón de la app; y después (ya anotada la fecha de la copia) lo que hay en IndexedDB y en
   // localStorage, leído tal cual en el mismo momento.
   const copia = await pc.descargarCopiaEnAjustes()
-  const { bases, problemas } = await page.evaluate(leerBasesEnLaPagina)
-  const almacenLocal = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])))
+  const { bases, almacenLocal } = await leerAparato(page)
   const formularios = {
     definicionNueva: { clave: `${PREFIJO_FORMULARIOS}nueva` },
     edicionDeDefinicion: { clave: `${PREFIJO_FORMULARIOS}${a02.id}`, definicion: a02.id },
     edicionDeAutor: { clave: `${PREFIJO_FORMULARIOS}autores:${medieval}`, autor: medieval },
   }
   for (const f of Object.values(formularios)) if (typeof almacenLocal[f.clave] !== 'string') throw new Error(`Falta lo anotado en ${f.clave}`)
-  if (problemas.length > 0) throw new Error(`En IndexedDB hay valores que no caben en JSON:\n${problemas.join('\n')}`)
-  if (!isDeepStrictEqual(JSON.parse(JSON.stringify(bases)), bases)) throw new Error('El volcado cambiaría al escribirlo en JSON.')
   const instantaneas = bases.find((b) => b.nombre === `${NOMBRE_BD}-instantaneas`).almacenes.find((a) => a.nombre === 'instantaneas').filas
   // De la más antigua a la más reciente (en la base van por su identificador, que es al azar).
   const porFecha = instantaneas.map((f) => f.valor).sort((x, y) => x.creadaEn - y.creadaEn)
   huellas.vii = { instantaneas: porFecha.map((i) => ({ id: i.id, motivo: i.motivo, detalle: i.detalle })) }
-  const versionDelNavegador = navegador.version()
   await pc.cerrar()
   return {
     copia,
@@ -1078,7 +1088,6 @@ async function usarComputador(navegador, telefono) {
     formularios,
     huellas: Object.fromEntries(['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'].map((n) => [n, huellas[n]])),
     informes: { informeTelefono, informeReemplazo, informeEjemplos },
-    navegador: versionDelNavegador,
   }
 }
 
@@ -1115,91 +1124,55 @@ function textoVolcado(cabecera, bases) {
   return `${lineas.join('\n')}\n`
 }
 
-function esperarServidor(url, proceso) {
-  const limite = Date.now() + 60_000
-  return new Promise((resolver, rechazar) => {
-    const probar = async () => {
-      if (proceso.exitCode !== null) return rechazar(new Error(`El servidor se cerró (código ${proceso.exitCode}). ¿Está ocupado el puerto ${PUERTO}?`))
-      try {
-        const r = await fetch(url)
-        if (r.ok) return resolver()
-      } catch {
-        // aún no responde
-      }
-      if (Date.now() > limite) return rechazar(new Error(`El servidor no respondió en ${url}`))
-      setTimeout(probar, 300)
-    }
-    void probar()
+/** La carpeta que se pidió al lanzar el programa, si no tiene ya ninguno de esos archivos: los congelados no se regeneran nunca. */
+export function carpetaDeSalida(...archivos) {
+  if (!process.argv[2]) throw new Error('Falta la carpeta de salida (ver LEEME.md).')
+  const carpeta = path.resolve(process.argv[2])
+  const yaEstan = archivos.filter((a) => existsSync(path.join(carpeta, a)))
+  if (yaEstan.length > 0) throw new Error(`En ${carpeta} ya hay datos congelados (${yaEstan.join(', ')}): no se regeneran nunca (ver LEEME.md).`)
+  return carpeta
+}
+
+/** Los cuatro archivos de una foto. `letra`: lo que llevan al final del nombre los de la segunda («-b»). */
+export const archivosDeLaFoto = (letra) => ['copia', 'base', 'formularios-a-medias', 'huellas'].map((n) => `${n}-1.0.0${letra}.json`)
+
+/** Escribe esos cuatro archivos. `queEs`: lo que dice cada uno de sí mismo (la copia no: es, tal cual, el archivo que dio la app). */
+export async function escribirFoto(carpeta, letra, generado, foto, queEs) {
+  const origen = new URL(URL_APP).origin
+  const enJson = (v) => `${JSON.stringify(v, null, 2)}\n`
+  const textos = [
+    foto.copia.texto,
+    textoVolcado({ queEs: queEs.base, origen, generado }, foto.bases),
+    enJson({ queEs: queEs.formularios, origen, generado, casos: foto.formularios, localStorage: foto.almacenLocal }),
+    enJson({ queEs: queEs.huellas, generado, archivoDeLaCopia: foto.copia.nombre, huellas: foto.huellas }),
+  ]
+  await mkdir(carpeta, { recursive: true })
+  for (const [i, nombre] of archivosDeLaFoto(letra).entries()) await writeFile(path.join(carpeta, nombre), textos[i])
+  console.log(`\nHecho. Archivos en ${carpeta}`)
+  console.log(JSON.stringify({ informes: foto.informes, huellas: foto.huellas }, null, 2))
+  for (const b of foto.bases) for (const a of b.almacenes) console.log(`  ${b.nombre} (versión ${b.version}) · ${a.nombre}: ${a.filas.length} filas`)
+}
+
+/** Lanza el programa, si lo que se ejecutó es ese archivo (y no otro que solo usa sus piezas). */
+export function lanzar(archivo, principal) {
+  if (!process.argv[1] || realpathSync(process.argv[1]) !== archivo) return
+  principal().catch((err) => {
+    console.error(`\nNo se generó nada: ${err.stack ?? err}`)
+    process.exitCode = 1
   })
 }
 
-async function principal() {
-  if (!process.argv[2]) throw new Error('Falta la carpeta de salida. Uso: node tests/datos/v1/generar.mjs <carpeta de salida>')
-  if (existsSync(path.join(SALIDA, 'copia-1.0.0.json')) || existsSync(path.join(SALIDA, 'base-1.0.0.json')))
-    throw new Error(`En ${SALIDA} ya hay datos congelados: no se regeneran nunca (ver LEEME.md).`)
-  const version = JSON.parse(await readFile(path.join(RAIZ, 'package.json'), 'utf8')).version
-  if (version !== '1.0.0') throw new Error(`Esta copia de trabajo es la versión ${version}, no la 1.0.0.`)
-  const commit = execFileSync('git', ['-C', RAIZ, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-  const cambiosEnLaApp = execFileSync('git', ['-C', RAIZ, 'status', '--porcelain', '--', 'src', 'index.html', 'public', 'vite.config.ts', 'ruta-base.ts', 'package.json', 'package-lock.json'], {
-    encoding: 'utf8',
-  }).trim()
-  if (cambiosEnLaApp) throw new Error(`El código de la app tiene cambios sin confirmar: no sería la del commit ${commit}.\n${cambiosEnLaApp}`)
-
-  console.log(`Construyendo la app del commit ${commit} (versión ${version})…`)
-  const vite = path.join(RAIZ, 'node_modules/vite/bin/vite.js')
-  const entorno = { ...process.env, RUTA_BASE }
-  delete entorno.VERSION_APP
-  delete entorno.DESACTIVAR_SIN_CONEXION
-  execFileSync(process.execPath, [vite, 'build', '--outDir', BUILD, '--emptyOutDir', '--logLevel', 'warn'], { cwd: RAIZ, env: entorno, stdio: 'inherit' })
-  const servidor = spawn(process.execPath, [vite, 'preview', '--outDir', BUILD, '--port', String(PUERTO), '--strictPort'], { cwd: RAIZ, env: entorno, stdio: 'ignore' })
-  let navegador
-  try {
-    await esperarServidor(URL_APP, servidor)
-    navegador = await chromium.launch()
+lanzar(import.meta.filename, async () => {
+  const carpeta = carpetaDeSalida(...archivosDeLaFoto(''))
+  await conLaApp(async (navegador, generado) => {
     console.log('Usando el «teléfono»…')
     const telefono = await usarTelefono(navegador)
     console.log('Usando el «computador» (siete días ficticios)…')
-    const r = await usarComputador(navegador, telefono)
-
-    await mkdir(SALIDA, { recursive: true })
-    const generado = { commit, versionApp: version, navegador: `Chromium ${r.navegador} (Playwright)`, zonaHoraria: 'UTC', diasFicticios: DIA }
-    await writeFile(path.join(SALIDA, 'copia-1.0.0.json'), r.copia.texto)
-    await writeFile(
-      path.join(SALIDA, 'base-1.0.0.json'),
-      textoVolcado({ queEs: 'Todo lo que la versión 1.0.0 tenía en IndexedDB (datos ficticios). Ver LEEME.md.', origen: new URL(URL_APP).origin, generado }, r.bases),
-    )
-    await writeFile(
-      path.join(SALIDA, 'formularios-a-medias-1.0.0.json'),
-      `${JSON.stringify(
-        {
-          queEs: 'Todo lo que la versión 1.0.0 tenía en localStorage con tres formularios a medias (datos ficticios). Ver LEEME.md.',
-          origen: new URL(URL_APP).origin,
-          generado,
-          casos: r.formularios,
-          localStorage: r.almacenLocal,
-        },
-        null,
-        2,
-      )}\n`,
-    )
-    await writeFile(
-      path.join(SALIDA, 'huellas-1.0.0.json'),
-      `${JSON.stringify(
-        { queEs: 'Qué registros llevan cada huella de la versión 1.0.0 (i a x). Ver LEEME.md.', generado, archivoDeLaCopia: r.copia.nombre, huellas: r.huellas },
-        null,
-        2,
-      )}\n`,
-    )
-    console.log(`\nHecho. Archivos en ${SALIDA}`)
-    console.log(JSON.stringify({ informes: r.informes, huellas: r.huellas }, null, 2))
-    for (const b of r.bases) for (const a of b.almacenes) console.log(`  ${b.nombre} (versión ${b.version}) · ${a.nombre}: ${a.filas.length} filas`)
-  } finally {
-    await navegador?.close().catch(() => undefined)
-    servidor.kill()
-  }
-}
-
-principal().catch((err) => {
-  console.error(`\nNo se generó nada: ${err.stack ?? err}`)
-  process.exitCode = 1
+    const foto = await usarComputador(navegador, telefono)
+    await escribirFoto(carpeta, '', { ...generado, diasFicticios: DIA }, foto, {
+      base: 'Todo lo que la versión 1.0.0 tenía en IndexedDB (datos ficticios). Ver LEEME.md.',
+      formularios: 'Todo lo que la versión 1.0.0 tenía en localStorage con tres formularios a medias (datos ficticios). Ver LEEME.md.',
+      huellas: 'Qué registros llevan cada huella de la versión 1.0.0 (i a x). Ver LEEME.md.',
+    })
+  })
 })

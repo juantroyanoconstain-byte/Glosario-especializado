@@ -19,8 +19,13 @@ cita, documento ni dirección de verdad.
   «Unir», importar, deshacer…). Al final pulsa «Descargar copia» y lee, tal cual, lo que hay en IndexedDB y en
   localStorage. Los cuatro `.json` los escribió ese programa; ninguno se ha tocado a mano.
 - **La orden que se usó** (26-12-2026): `PUERTO_E2E=4273 node tests/datos/v1/generar.mjs tests/datos/v1`.
-- `generar.mjs` se guarda para que conste cómo se hicieron. **No forma parte de `npm run verificar`** y se niega a
-  escribir donde ya haya datos congelados, con otra versión de la app o con cambios sin confirmar en ella.
+- `generar.mjs` se guarda para que conste cómo se hicieron. **No forma parte de `npm run verificar`.** Se niega a
+  escribir donde ya haya datos congelados, si el código de la app no es, archivo por archivo, el de ese commit, si el
+  puerto lo usa otro programa y si lo que se sirve no es lo que acaba de construir (esto lo hace `app-1.0.0.mjs`, y lo
+  prueba `tests/unit/generador-v1.test.ts`). Esas comprobaciones se añadieron después de hacer los archivos: lanzado
+  otra vez, ya con ellas, da los mismos datos (solo cambian los identificadores, que son al azar, y la hora exacta).
+- Para lanzarlo hace falta una copia aparte del repositorio con el código de ese commit y sus dependencias instaladas,
+  con los `.mjs` de esta carpeta copiados en el mismo sitio.
 
 Los gestos se reparten en varios días ficticios, para que las fechas no sean todas la misma:
 

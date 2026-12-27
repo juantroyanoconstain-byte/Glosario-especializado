@@ -1,12 +1,13 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { DE_BIBLIOTECA_O_PAGINA, FIRMAS } from '../../scripts/controles/archivos.mjs'
 import { controlar, controlarCommits } from '../../scripts/controles/controlar.mjs'
+import { carpeta, escribir, git, type Archivos, type Contenido } from './ayudas-git'
 
 /**
  * Trampas para los controles de «npm run controles». Cada una va en un proyecto de mentira, con su git y su app
@@ -43,9 +44,6 @@ const CARPETAS_DE_SU_WEB = [
 const MUCHAS_ETIQUETAS = 20
 const UN_MEGA = 1_000_000
 
-type Contenido = string | Buffer
-type Archivos = Record<string, Contenido>
-
 const PAGINA_DE_LA_APP = '<!doctype html>\n<html lang="es"><body><div id="app"></div></body></html>\n'
 const APP: Archivos = { 'index.html': PAGINA_DE_LA_APP, 'src/main.ts': 'export const app = 1\n' }
 const BUILD: Archivos = { 'index.html': PAGINA_DE_LA_APP, 'assets/app.js': 'const clave=`a\0b`;\n' }
@@ -53,25 +51,6 @@ const BUILD: Archivos = { 'index.html': PAGINA_DE_LA_APP, 'assets/app.js': 'cons
 // ---------------------------------------------------------------------------
 // Proyectos de mentira
 // ---------------------------------------------------------------------------
-
-const carpeta = mkdtempSync(path.join(tmpdir(), 'controles-'))
-afterAll(() => rmSync(carpeta, { recursive: true, force: true }))
-
-// Si las pruebas se lanzan desde un gancho de git, estas variables harían que git mirase el proyecto de verdad.
-for (const nombre of Object.keys(process.env)) if (nombre.startsWith('GIT_')) delete process.env[nombre]
-// Y sin los ajustes de git de cada máquina, que también pueden ignorar archivos o pedir firmas.
-process.env.GIT_CONFIG_NOSYSTEM = '1'
-process.env.GIT_CONFIG_GLOBAL = path.join(carpeta, 'ajustes-de-git')
-writeFileSync(process.env.GIT_CONFIG_GLOBAL, '[user]\n\tname = Prueba\n\temail = prueba@ejemplo.invalid\n')
-
-const git = (raiz: string, ...orden: string[]): string => execFileSync('git', orden, { cwd: raiz, stdio: 'pipe' }).toString()
-
-function escribir(raiz: string, archivos: Archivos): void {
-  for (const [ruta, contenido] of Object.entries(archivos)) {
-    mkdirSync(path.dirname(path.join(raiz, ruta)), { recursive: true })
-    writeFileSync(path.join(raiz, ruta), contenido)
-  }
-}
 
 let proyectos = 0
 /** Lo que no se diga, es lo mínimo que pasa sin avisos. `build: null`: sin construir. */
