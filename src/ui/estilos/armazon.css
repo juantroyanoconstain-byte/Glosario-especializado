@@ -11,9 +11,10 @@
 /* --- La columna de la pantalla --------------------------------------------- */
 
 :where(#contenido, .contenido) {
+  --final: calc(var(--pie-seguro) + var(--e5)); /* el aire del final de la página */
   container-type: inline-size;
   min-width: 0;
-  padding-bottom: calc(var(--pie) + var(--pie-seguro) + var(--e5));
+  padding-bottom: calc(var(--pie) + var(--final));
 }
 
 /*
@@ -71,6 +72,22 @@
 
 :where(#contenido > section:not(.dos), .contenido > section:not(.dos), .hoja, .flujo) > :where(h2 + *, h3 + *) {
   margin-top: var(--e2);
+}
+
+/*
+ * Un formulario llena la pantalla aunque sea corto: así su barra de guardar está siempre abajo, y no flotando en medio de
+ * la página. Para eso crece todo lo que lo envuelve, desde la app hasta él. (No pesa nada: en el computador #app es una
+ * rejilla, que ya la llena.)
+ */
+:where(#app, #contenido, .contenido, section, .principal-col, .hoja, .formulario):has(.acciones-formulario) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+:where(#app):has(.acciones-formulario) {
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* --- La barra de arriba: volver (diciendo adónde) y lo que se puede hacer --- */
@@ -429,9 +446,10 @@
   }
 
   .principal-col {
+    --final: var(--e6);
     container-type: inline-size;
     min-height: 100%;
-    padding-bottom: var(--e6);
+    padding-bottom: var(--final);
   }
 
   .dos:not(.con-lista) > .principal-col {

@@ -1441,13 +1441,23 @@ details[open] > summary > .gira {
 
 /* --- Formularios --------------------------------------------------------------- */
 
+/* Lo que no se ve (el aviso de los errores, una lista de sugerencias) no cuenta: no baja lo primero que se ve. */
 .formulario,
-.formulario > * + * {
+.formulario > :where(:not([hidden], datalist)) ~ * {
   margin-top: var(--e5);
 }
 
 .formulario > .campo + .campo {
   margin-top: var(--e4);
+}
+
+.formulario > :has(+ .acciones-formulario) {
+  margin-bottom: var(--e5);
+}
+
+/* El formulario es una columna que llena la pantalla (armazon.css): un botón suelto no se estira de lado a lado. */
+.formulario > .boton {
+  align-self: flex-start;
 }
 
 /* Un apartado del formulario: su título y sus campos */
@@ -1511,13 +1521,20 @@ details.seccion[open] {
 }
 
 /*
- * La barra de guardar. En el teléfono va encima de la de navegar, como una sola; si hay poca altura no se queda fija
- * (--fija, en variables.css). La página deja siempre sitio para lo que tapa: scroll-padding, en base.css.
+ * La barra de guardar, siempre pegada abajo (en un formulario corto, porque llena la pantalla: armazon.css). En el
+ * teléfono va encima de la de navegar, como una sola; si hay poca altura no se queda fija (--fija, en variables.css). La
+ * página deja siempre sitio para lo que tapa: scroll-padding, en base.css.
+ *
+ * En un teléfono, los botones llenan la barra y nunca pasan a dos renglones: si no caben, se parte su texto, y los demás
+ * se estiran para medir lo mismo.
  */
 .acciones-formulario {
   position: var(--fija);
   bottom: var(--pie);
   z-index: 15;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin-block: auto 0;
   margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
   padding-block: 0.625rem calc(0.625rem + var(--pie-seguro));
   padding-inline: max(var(--margen-izq), var(--lado-izq)) max(var(--margen-der), var(--lado-der));
@@ -1525,17 +1542,17 @@ details.seccion[open] {
   background: var(--superficie);
 }
 
-/* En un teléfono, los botones llenan la barra y nunca pasan a dos renglones: si no caben, se parte su texto. */
 .acciones-formulario > .boton {
   flex: 1 1 auto;
   padding-inline: var(--e2);
 }
 
-.acciones-formulario {
-  flex-wrap: nowrap;
+/* Si es lo último de la página, llega hasta el borde: si no, al bajar del todo se despegaría de él. */
+.formulario:last-child > .acciones-formulario:last-child {
+  margin-bottom: calc(-1 * var(--final));
 }
 
-/* Con la letra muy grande en un teléfono estrecho sí, porque ni así caben. */
+/* Con la letra muy grande en un teléfono estrecho sí pasan a dos renglones, porque ni así caben. */
 @container (max-width: 18rem) {
   .acciones-formulario {
     flex-wrap: wrap;
@@ -1611,6 +1628,10 @@ details.seccion[open] {
 @media (min-width: 40rem) {
   .formulario > .cancelar-al-final {
     display: none;
+  }
+
+  .formulario:last-child > .acciones-formulario:has(+ .cancelar-al-final:last-child) {
+    margin-bottom: calc(-1 * var(--final));
   }
 }
 
