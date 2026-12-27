@@ -260,6 +260,20 @@ export function juntarCopias(...textos: string[]): string {
   })
 }
 
+/** Un solo término con esas definiciones, todas de la misma obra inventada: «cap. 1», «cap. 2»… */
+export function copiaConMuchasDefiniciones(termino: string, cuantas: number): string {
+  const { datos } = JSON.parse(copiaConTerminos(Array.from({ length: cuantas }, () => termino))) as Copia
+  const terminos = datos.terminos.slice(0, 1)
+  const definiciones = datos.definiciones.map((d, i) => ({ ...d, terminoId: terminos[0]!.id, cita: `Cita inventada número ${i + 1}.` }))
+  return copia({ ...datos, terminos, definiciones })
+}
+
+/** Las cuatro fuentes ficticias, con algo cambiado en una de sus definiciones. */
+export function copiaCuatroFuentesCon(definicion: string, cambios: Partial<Definicion>): string {
+  const { datos } = JSON.parse(copiaCuatroFuentes()) as Copia
+  return copia({ ...datos, definiciones: datos.definiciones.map((d) => (d.id === definicion ? { ...d, ...cambios } : d)) })
+}
+
 /**
  * Una definición viva cuya obra está en la papelera (como en una copia tocada a mano): al importarla, la obra sale
  * de la papelera y el informe lo avisa.
