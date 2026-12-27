@@ -4,7 +4,7 @@ import { consultasSinteticas, copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG
 
 /** Referencias breves de las cuatro fuentes ficticias, en orden cronológico y con las fechas tal como se introdujeron. */
 const REFERENCIAS = [
-  '— Autor Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI)',
+  '— Santo Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI)',
   '— Autora Ficticia Medieval, Tratado Inventado, II-II, q. 10, a. 3, respuesta (c. 1301–1305)',
   '— Organización Ficticia, Catecismo Inventado, n. 144 (1950)',
   '— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)',
@@ -83,7 +83,8 @@ test.describe('Criterio 2: orden', () => {
     await cargarCuatroFuentes(page)
     await abrirPalabra(page)
     // En la copia importada y, al recargar, en la base van por orden de identificador (catecismo, exhortación, regla,
-    // tratado): si se ven en orden cronológico, es por sus fechas.
+    // tratado), y por el nombre de su autor o el título de su obra tampoco saldrían así: si se ven en orden
+    // cronológico, es por sus fechas.
     await expect(referencias(page)).toHaveText(REFERENCIAS)
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
@@ -118,7 +119,7 @@ test.describe('Criterio 3: elegir por autor', () => {
     await abrirPalabra(page)
     await expect(page.locator('.selector-autor .chip')).toHaveText([
       'Todas (4)',
-      'Autor Ficticio Antiguo · s. VI',
+      'Santo Ficticio Antiguo · s. VI',
       'Autora Ficticia Medieval · c. 1301–1305',
       'Organización Ficticia · 1950',
       'Papa Ficticio · 1975',
@@ -131,7 +132,7 @@ test.describe('Criterio 3: elegir por autor', () => {
     const fuente = page.locator('.tarjeta .fuente')
     await expect(fuente).toBeVisible()
     await expect(fuente).toContainText('Exhortación apostólica')
-    await expect(fuente).toContainText('3 de marzo de 1975')
+    await expect(fuente).toContainText('14 de marzo de 1975')
     await expect(fuente).toContainText('consultado el 02-01-2026')
     // Su enlace lleva al texto citado: la URL de esta definición, y no la general de la obra.
     const urlCitada = 'https://ejemplo.invalid/exhortacion-inventada/91'
@@ -385,5 +386,30 @@ test.describe('Copiar o compartir la cita', () => {
       ].join('\n'),
     )
     expect(breve + completa).not.toContain('Nota personal')
+  })
+
+  test('la fecha va corta en la cita breve y entera en la completa', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await abrirPalabra(page)
+    // La exhortación tiene día, mes y año. (El catecismo, de la prueba de arriba, solo el año: ahí las dos son iguales.)
+    const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Exhortación Inventada' })
+    const dialogo = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
+    const copiar = async (formato: RegExp) => {
+      await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
+      await dialogo.getByLabel(formato).check()
+      await dialogo.getByRole('button', { name: 'Copiar', exact: true }).click()
+      await expect(dialogo).toBeHidden()
+      return page.evaluate(() => navigator.clipboard.readText())
+    }
+    const cita =
+      '«Cita inventada de la exhortación: una frase bastante más larga que las otras, para comprobar que en la ficha se ve entera, aunque ocupe varias líneas, y que se copia tal cual, sin perder ni una coma por el camino.»'
+    expect(await copiar(/Breve/)).toBe(`${cita} — Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975).`)
+    expect(await copiar(/Completa/)).toBe(
+      [
+        cita,
+        '— Papa Ficticio, Exhortación Inventada (Exhortación apostólica; 14 de marzo de 1975), n. 91, 2.º párrafo.',
+        'https://ejemplo.invalid/exhortacion-inventada/91 (consultado el 02-01-2026).',
+      ].join('\n'),
+    )
   })
 })
