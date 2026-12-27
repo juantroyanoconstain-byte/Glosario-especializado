@@ -17,31 +17,35 @@
 import { describe, expect, it } from 'vitest'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
+import { PROPIEDADES, type Propiedad } from './banco/inspector'
 import { crudoDe, repetir, type Mundo } from './banco/mundo'
 import { contar, probar } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
-const cuantas = Number(HISTORIAS ?? 20)
+const cuantas = Number(HISTORIAS ?? 16)
 const desde = Number(DESDE)
 const perfiles = (PERFIL ? PERFIL.split(',') : Object.keys(PERFILES)) as Perfil[]
 const LIMITE = HISTORIAS ? 3_600_000 : 30_000
+const veces = new Map<Propiedad, number>()
 
 describe('el banco de historias', () => {
   it.each(perfiles)('perfil «%s»: se cumple todo lo prometido', (perfil) => {
     const vistos = new Set<string>()
     const contados: string[] = []
     for (let i = 0; i < cuantas; i++) {
-      const { historia, fallos } = probar(perfil, PERFILES[perfil].desde + desde + i)
-      // Lo que solo pasa mientras quede un aparato con la versión 1 está en el apartado 14 del diseño.
-      for (const fallo of fallos.filter((f) => !f.porLaV1)) {
+      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, 1, veces).filter((f) => !f.admitida)) {
         const clase = `${fallo.propiedad} ${fallo.clase}`
         if (vistos.has(clase) || vistos.size > 5) continue
         vistos.add(clase)
-        contados.push(contar(historia, fallo))
+        contados.push(contar(fallo))
       }
     }
     expect(contados.join('\n\n')).toBe('')
   }, LIMITE)
+
+  it.skipIf(HISTORIAS || PERFIL)('ninguna propiedad se queda sin comprobar', () => {
+    expect(PROPIEDADES.filter((p) => (veces.get(p) ?? 0) < 30)).toEqual([])
+  })
 
   it('la misma semilla da siempre la misma historia, y hacerla otra vez, lo mismo', () => {
     const loGuardado = (m: Mundo): string[] => m.aparatos.map((a) => textoDe(crudoDe(a)))

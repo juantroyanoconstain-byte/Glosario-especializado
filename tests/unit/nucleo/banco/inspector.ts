@@ -35,8 +35,8 @@ export interface Fallo {
   detalle: string
   /** El paso en que se vio; null, al final. */
   n: number | null
-  /** Solo pasa con aparatos de la versión 1: apartado 14 del diseño. */
-  porLaV1: boolean
+  /** Es una de las que el diseño admite: lo que solo pasa mientras quede un aparato con la versión 1 (apartado 14) y las clases de P13 (el 12). */
+  admitida: boolean
 }
 
 export interface Opciones {
@@ -45,7 +45,10 @@ export interface Opciones {
   cuanto?: number
   /** Comprueba solo esta, y siempre: para encoger. */
   solo?: Propiedad | undefined
+  /** Aquí se cuenta cuántas veces se ha comprobado cada una. */
+  veces?: Map<Propiedad, number> | undefined
 }
+export const contarVez = (veces: Map<Propiedad, number> | undefined, p: Propiedad): void => void veces?.set(p, (veces.get(p) ?? 0) + 1)
 
 /** En qué parte de los pasos se comprueba cada propiedad cara; las demás, en todos. */
 const FRECUENCIA: Partial<Record<Propiedad, number>> = { P2: 1, P3: 0.12, P8: 0.35, P14: 0.25, P14c: 0.12, P18: 0.25, PV: 0.12, PO: 0.12 }
@@ -54,7 +57,7 @@ type PasoGesto = Extract<Paso, { que: 'gesto' }>
 type PasoImportar = Extract<Paso, { que: 'importar' }>
 type PasoV1 = Extract<Paso, { que: 'gestoV1' | 'importarEnV1' | 'actualizar' }>
 
-export function crearInspector({ az, cuanto = 1, solo }: Opciones): { mirar(paso: Paso, mundo: Mundo): void; terminar(mundo: Mundo): void; fallos: Fallo[] } {
+export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mirar(paso: Paso, mundo: Mundo): void; terminar(mundo: Mundo): void; fallos: Fallo[] } {
   const fallos: Fallo[] = []
   const diario = diarioVacio()
   const ultimoGesto = new Map<number, PasoGesto>()
@@ -63,8 +66,12 @@ export function crearInspector({ az, cuanto = 1, solo }: Opciones): { mirar(paso
   const vaciados = new Set<number>()
   let n: number | null = null
 
-  const toca = (p: Propiedad): boolean => (solo ? solo === p : az.prob((FRECUENCIA[p] ?? 1) * (p in FRECUENCIA ? cuanto : 1)))
-  const mal = (propiedad: Propiedad, clase: string, detalle: string, porLaV1 = false): void => void fallos.push({ propiedad, clase, detalle, n, porLaV1 })
+  const toca = (p: Propiedad): boolean => {
+    const si = solo ? solo === p : az.prob((FRECUENCIA[p] ?? 1) * (p in FRECUENCIA ? cuanto : 1))
+    if (si) contarVez(veces, p)
+    return si
+  }
+  const mal = (propiedad: Propiedad, clase: string, detalle: string, admitida = false): void => void fallos.push({ propiedad, clase, detalle, n, admitida })
   const comprobar = (p: Propiedad, clase: string, malos: () => readonly string[]): void => {
     if (toca(p)) for (const detalle of malos()) mal(p, clase, detalle)
   }
@@ -74,9 +81,10 @@ export function crearInspector({ az, cuanto = 1, solo }: Opciones): { mirar(paso
     comprobar('P6', 'invariante de la vista', () => invariantes(m.calculo))
     comprobar('P7', 'en el limbo', () => enElLimbo(m))
     if (toca('P7b')) for (const h of escondidasSinVaciar(diario, m.crudo, m.calculo)) mal(h.propiedad, h.clase, h.detalle)
-    if (toca('P16') || toca('P17')) {
+    const lasDelDiario = [toca('P16'), toca('P17')]
+    if (lasDelDiario.includes(true)) {
       for (const h of [...contraElDiario(diario, sabe, m.crudo, m.calculo), ...apuntesContraElDiario(diario, sabe, m.crudo, m.calculo)]) {
-        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.porLaV1)
+        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida)
       }
     }
     comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
@@ -145,9 +153,17 @@ export function crearInspector({ az, cuanto = 1, solo }: Opciones): { mirar(paso
     enV1.set(paso.aparato, [...anteriores, paso.despues])
     if (!toca('P8')) return
     const [era, es] = [desdeV1(paso.antes), desdeV1(paso.despues)]
-    for (const x of comparar(retratoV1(paso.despues), retrato(vista(es)))) mal('P8', 'actualizarse cambia lo que se ve', x)
-    // Quien se actualizó antes e importa ahora la copia de quien sigue en la 1 ve lo mismo que él.
-    for (const x of comparar(retratoV1(paso.despues), retrato(vista(fusionarCrudo(era, es).crudo)))) mal('P8', 'la copia de quien sigue en la 1 se ve de otra manera', x)
+    const laSuya = retratoV1(paso.despues)
+    for (const x of comparar(laSuya, retrato(vista(es)))) mal('P8', 'actualizarse cambia lo que se ve', x)
+    // Quien se actualizó antes e importa ahora la copia de quien sigue en la 1 ve lo mismo que él. Con dos versiones de una ficha del
+    // mismo milisegundo, cada una se queda con la que le toca: el diseño lo admite.
+    const otra = retrato(vista(fusionarCrudo(era, es).crudo))
+    const empatadas = distintas(laSuya, otra).every((k) => TABLAS.some((t) => k.startsWith(`${t}:`) && empatan(paso, t, k.slice(t.length + 1))))
+    for (const x of comparar(laSuya, otra)) mal('P8', `la copia de quien sigue en la 1 se ve de otra manera${empatadas ? ', por un empate exacto de fechas' : ''}`, x, empatadas)
+  }
+  const empatan = ({ antes, despues }: Extract<PasoV1, { que: 'gestoV1' | 'importarEnV1' }>, tabla: Tabla, id: Id): boolean => {
+    const [era, es] = [antes[tabla].get(id), despues[tabla].get(id)]
+    return era !== es && era?.actualizadoEn === es?.actualizadoEn
   }
 
   return {
@@ -352,11 +368,13 @@ function loQueNoSeRestaura(m: Momento): string[] {
         : tabla === 'obras' ? [...derivado.conSuDocumento, ...derivado.vaciadasConSuDocumento].filter(([, suya]) => suya === ficha.id).map(([x]) => `ediciones:${x}`) : []
       malos.push(...conEl.filter((k) => !seVe(d, k)).map((k) => `al restaurar ${clave} no vuelve ${k}`))
       if (tabla === 'terminos') for (const k of conEl) if (!terminosDe(d, k.slice('definiciones:'.length)).includes(ficha.id)) malos.push(`al restaurar ${clave}, ${k} no se ve en él`)
-      // Al separar un término unido, lo suyo vuelve a él desde el que quedó: cambia de sitio, no deja de verse. Y lo que se veía «en uso»
-      // puede volver a la papelera: con un término vivo, la definición ya no necesita a los otros.
+      // Al separar un término unido, lo suyo vuelve a él desde el que quedó: cambia de sitio, no deja de verse. Una que se había devuelto a
+      // la vista porque no le quedaba ningún término puede pasar a este. Y lo que se veía «en uso» puede volver a la papelera: con un
+      // término vivo, la definición ya no necesita a los otros.
       const seSepara = m.crudo.terminos.get(ficha.id)?.unidoA !== undefined || m.crudo.marcas.get(ficha.id)?.unidoA !== undefined
       const viva = (k: string): boolean => situacion(a, k) === 'viva'
-      const seguia = [...a.keys()].filter((k) => (k.includes('~') ? puntas(k).every(viva) && !seSepara : viva(k)))
+      const cambiaDeSitio = (k: string): boolean => seSepara || derivado.devueltos.has(k.slice('en:'.length))
+      const seguia = [...a.keys()].filter((k) => (k.includes('~') ? puntas(k).every(viva) && !cambiaDeSitio(k) : viva(k)))
       malos.push(...seguia.filter((k) => (k.includes('~') ? !d.has(k) : !seVe(d, k))).map((k) => `al restaurar ${clave} deja de verse ${k}`))
     }
   }

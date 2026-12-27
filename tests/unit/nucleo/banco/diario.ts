@@ -12,7 +12,7 @@ import { cambiosDe, comoEsta } from './guardado'
 import type { Paso } from './mundo'
 import { retrato, seVe, situacion } from './retrato'
 
-interface Apunte {
+export interface Apunte {
   /** Su puesto en la historia. */
   n: number
   fecha: number
@@ -134,6 +134,21 @@ function ultimo(d: Diario, sabe: ReadonlySet<number>, clave: string, guardadoEn:
     .reduce<Apunte | undefined>((a, b) => (!a || b.fecha > a.fecha || (b.fecha === a.fecha && peso(b) > peso(a)) ? b : a), undefined)
 }
 
+/** Lo último que se hizo con cada cosa, hasta donde sabe un aparato. */
+export interface Lector {
+  ficha(tabla: Tabla, id: Id): Apunte | undefined
+  enlace(l: Enlace): Apunte | undefined
+}
+export function crearLector(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo): Lector {
+  return {
+    ficha(tabla, id) {
+      const guardada = crudo[tabla].get(id) as { unidoA?: Id } | undefined
+      return ultimo(d, sabe, `${tabla}:${id}`, existenciaEn(crudo, tabla, id), (guardada ?? crudo.marcas.get(id))?.unidoA)
+    },
+    enlace: delEnlace(d, sabe, crudo),
+  }
+}
+
 /** La última existencia que consta de una ficha: la suya o, si se vació, la de su marca. */
 const existenciaEn = (crudo: Crudo, tabla: Tabla, id: Id): number => {
   const m = crudo.marcas.get(id)
@@ -162,23 +177,21 @@ export interface Hallazgo {
   clase: string
   detalle: string
   /**
-   * Las tres cosas que hace un aparato con la versión 1 y que el diseño admite (apartado 14), porque ella las hace igual: escribir una
-   * ficha entera sin que el dueño la haya tocado (al unir, al reparar), vaciar lo que en otro aparato ya era también de otra palabra, y
-   * cambiar de palabra una definición sin saber que la versión 2 se la había puesto.
+   * Las cosas que hace un aparato con la versión 1 y que el diseño admite (apartado 14), porque ella las hace igual: escribir una ficha
+   * entera sin que el dueño la haya tocado (al unir, al reparar), vaciar lo que en otro aparato ya era también de otra palabra, y decir
+   * de qué palabra es una definición sin saber que la versión 2 se la había puesto o quitado.
    */
-  porLaV1: boolean
+  admitida: boolean
 }
 const YA_LA_ESCRIBIO = ', porque la versión 1 escribió la ficha después'
 const LA_VACIO = ', porque la vació la versión 1'
+const LA_QUITO = ', porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar'
 
 /** P16 y P17: lo que se ve en un aparato es lo último que hizo el dueño, hasta donde sabe el aparato. */
 export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo, calculo: Calculo): Hallazgo[] {
   const r = retrato(calculo)
   const hallazgos: Hallazgo[] = []
-  const deLaFicha = (tabla: Tabla, id: Id): Apunte | undefined => {
-    const ficha = crudo[tabla].get(id) as (Registro & { unidoA?: Id }) | undefined
-    return ficha && ultimo(d, sabe, `${tabla}:${id}`, existenciaEn(crudo, tabla, id), ficha.unidoA)
-  }
+  const { ficha: deLaFicha, enlace } = crearLector(d, sabe, crudo)
   const vaciadaEnV1 = (tabla: Tabla, id: Id): boolean => d.vaciadasEnV1.has(`${tabla}:${id}`) && ['tapada', 'vaciada'].includes(comoEsta(crudo, tabla, id))
   /** Lo guardado es posterior al último gesto con ella: solo lo escribe la versión 1, al unir, al reparar o al llevársela con otra. */
   const laEscribioLaV1 = (tabla: Tabla, id: Id, u: Apunte): boolean => d.escribioLaV1.has(`${tabla}:${id}`) && existenciaEn(crudo, tabla, id) > u.fecha
@@ -191,12 +204,11 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
       const u = deLaFicha(tabla, ficha.id)
       if (u?.vida !== false || situacion(r, `${tabla}:${ficha.id}`) !== 'viva') continue
       const reescrita = laEscribioLaV1(tabla, ficha.id, u)
-      hallazgos.push({ propiedad: 'P16', clase: `resucita (${tabla})${reescrita ? YA_LA_ESCRIBIO : ''}`, detalle: `${tabla}:${ficha.id}: lo último fue quitarla (paso ${u.n + 1}) y se ve viva`, porLaV1: reescrita })
+      hallazgos.push({ propiedad: 'P16', clase: `resucita (${tabla})${reescrita ? YA_LA_ESCRIBIO : ''}`, detalle: `${tabla}:${ficha.id}: lo último fue quitarla (paso ${u.n + 1}) y se ve viva`, admitida: reescrita })
     }
   }
 
   // P17. La definición, el enlace y el término: lo último de cada uno fue de vida, y se ve en él. Si el término se unió a otro, en ese otro.
-  const enlace = delEnlace(d, sabe, crudo)
   for (const l of crudo.enlaces.values()) {
     const def = deLaFicha('definiciones', l.definicionId)
     const puesta = enlace(l)
@@ -214,12 +226,12 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
     // Si alguna vez se quitó de alguno de los siguientes, puede que lo quitado tape a lo que llega: no se mira aquí.
     if (camino.slice(1).some((x) => (d.hojas.get(`enlaces:${l.definicionId}~${x}`) ?? []).some((y) => y.vida === false))) continue
     if (r.has(`en:${l.definicionId}~${donde}`)) continue
-    const motivo = porQue([['definiciones', l.definicionId, def], ['terminos', donde, t]])
+    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : porQue([['definiciones', l.definicionId, def], ['terminos', donde, t]])
     hallazgos.push({
       propiedad: 'P17',
       clase: `${camino.length > 1 ? 'se pierde al unir' : 'se pierde'}${motivo}`,
       detalle: `${l.definicionId} tenía que verse en ${donde} (pasos ${apuntes.map((x) => x!.n + 1).join(', ')}): la definición ${situacion(r, `definiciones:${l.definicionId}`)}, el término ${situacion(r, `terminos:${donde}`)}`,
-      porLaV1: motivo !== '',
+      admitida: motivo !== '',
     })
   }
   // Lo mismo, de documentos, ediciones y autores: si lo último fue de vida, se ve. Una edición, si lo último de su obra también lo fue.
@@ -230,7 +242,7 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
       const obra = 'obraId' in ficha ? deLaFicha('obras', ficha.obraId) : undefined
       if (tabla === 'ediciones' && !obra?.vida) continue
       const motivo = porQue([[tabla, ficha.id, u], ...('obraId' in ficha && obra ? [['obras', ficha.obraId, obra] as [Tabla, Id, Apunte]] : [])])
-      hallazgos.push({ propiedad: 'P17', clase: `se pierde (${tabla})${motivo}`, detalle: `${tabla}:${ficha.id}: lo último fue de vida (paso ${u.n + 1}) y ${situacion(r, `${tabla}:${ficha.id}`)}`, porLaV1: motivo !== '' })
+      hallazgos.push({ propiedad: 'P17', clase: `se pierde (${tabla})${motivo}`, detalle: `${tabla}:${ficha.id}: lo último fue de vida (paso ${u.n + 1}) y ${situacion(r, `${tabla}:${ficha.id}`)}`, admitida: motivo !== '' })
     }
   }
   return hallazgos
@@ -241,12 +253,12 @@ export function apuntesContraElDiario(d: Diario, sabe: ReadonlySet<number>, crud
   const r = retrato(calculo)
   const { destino, devueltos } = calculo.derivado
   const hallazgos: Hallazgo[] = []
-  const anotar = (propiedad: Hallazgo['propiedad'], clase: string, detalle: string, porLaV1 = false): void => void hallazgos.push({ propiedad, clase, detalle, porLaV1 })
+  const anotar = (propiedad: Hallazgo['propiedad'], clase: string, detalle: string, admitida = false): void => void hallazgos.push({ propiedad, clase, detalle, admitida })
   /** Lo último que se hizo con el término fue darle vida: nada suyo se ve en otro. */
-  const vivo = (t: Id): boolean => ultimo(d, sabe, `terminos:${t}`, existenciaEn(crudo, 'terminos', t))?.vida === true && situacion(r, `terminos:${t}`) === 'viva'
+  const { ficha: deLaFicha, enlace } = crearLector(d, sabe, crudo)
+  const vivo = (t: Id): boolean => deLaFicha('terminos', t)?.vida === true && situacion(r, `terminos:${t}`) === 'viva'
   const recibe = new Set(destino.values())
 
-  const enlace = delEnlace(d, sabe, crudo)
   for (const l of crudo.enlaces.values()) {
     const u = enlace(l)
     if (u?.vida !== false || !r.has(`en:${l.id}`) || devueltos.has(l.id) || recibe.has(l.terminoId)) continue
@@ -277,7 +289,7 @@ export function escondidasSinVaciar(d: Diario, crudo: Crudo, { visto }: Calculo)
   return TABLAS.flatMap((tabla) =>
     [...crudo[tabla].values()].flatMap((f): Hallazgo[] => {
       if (visto[tabla].has(f.id) || (d.vaciadas.get(`${tabla}:${f.id}`) ?? -1) >= f.existeEn) return []
-      return [{ propiedad: 'P7b', clase: `escondida sin que nadie la vaciara (${tabla})`, detalle: `${tabla}:${f.id} (${comoEsta(crudo, tabla, f.id)})`, porLaV1: false }]
+      return [{ propiedad: 'P7b', clase: `escondida sin que nadie la vaciara (${tabla})`, detalle: `${tabla}:${f.id} (${comoEsta(crudo, tabla, f.id)})`, admitida: false }]
     }),
   )
 }

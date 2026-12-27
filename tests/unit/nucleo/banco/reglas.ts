@@ -9,7 +9,7 @@ import type { Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import { cambiosDe, texto, type Cambio } from './guardado'
 import type { Paso } from './mundo'
 import type { Pedido } from './pedidos'
-import { comparados, definicionesDe, distintas, loVivo, retrato, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { comparados, definicionesDe, distintas, loVivo, retrato, situacion, terminosDe, type Retrato } from './retrato'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
@@ -139,6 +139,9 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
 
   if (x.parte === 'existencia') {
     if (d.actualizadoEn !== T) return llegaba && d.actualizadoEn === Math.max(seVeia.actualizadoEn, (guardado?.actualizadoEn ?? 0) + (guardado ? 1 : 0)) ? null : 'no lleva la fecha del gesto'
+    // Al cambiar un enlace de una definición, los que se le habían devuelto a la vista quedan puestos: también si solo pierde la marca.
+    const pierdeLaMarca = cambiosDe(antes.crudo, ensayo.crudo).some((y) => y.tabla === 'enlaces' && y.parte === 'preferida' && partirEnlace(y.id)[0] === definicion)
+    if (derivado.devueltos.has(x.id) && pierdeLaMarca) return null
     if (!suya || p.op === 'mandar' || p.op === 'restaurar') return 'no le toca ese enlace'
     if (derivado.devueltos.has(x.id)) return null
     if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? null : 'no es de los términos que pone o quita'
@@ -316,5 +319,3 @@ export function loQueCambiaAlVaciar({ pedido, antes, ensayo }: Gesto): string[] 
   const [a, d] = [loVivo(retrato(antes.calculo)), loVivo(retrato(ensayo.calculo))]
   return distintas(a, d).length > 0 ? [comparados(a, d)] : []
 }
-
-export const estaALaVista = (r: Retrato, tabla: Tabla, id: Id): boolean => seVe(r, `${tabla}:${id}`)

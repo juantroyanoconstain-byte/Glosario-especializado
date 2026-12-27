@@ -53,26 +53,26 @@ export type Perfil = keyof typeof PERFILES
 
 const NORMALES: Pesos = {
   crearTermino: 6, corregirTermino: 5, crearDefinicion: 9, corregirCita: 4, cambiarDocumento: 3, cambiarAcepcion: 2, formulario: 3, ponerTermino: 7, quitarTermino: 6,
-  cambiarTermino: 1.5, preferida: 7, mandarTermino: 6, restaurarTermino: 4, mandarDefinicion: 4, restaurarDefinicion: 4, vaciar: 2.5, unirTerminos: 3, unirDocumentos: 1.5,
-  vaciarGlosario: 0.25, crearAutor: 1.5, crearObra: 2, corregirObra: 1, crearEdicion: 1.5, moverEdicion: 0.5, mandarDocumento: 2.5, restaurarDocumento: 1.5, versiculo: 3,
-  sinVersiculo: 1.5, familia: 2.5, sinFamilia: 1, expresion: 1.5, sinExpresion: 0.7, terminarCapitulo: 1, reabrirCapitulo: 0.5, crearTerminos: 2.5,
+  cambiarTermino: 1.5, preferida: 7, mandarTermino: 6, restaurarTermino: 4, mandarDefinicion: 4, restaurarDefinicion: 4, vaciar: 2.5, unirTerminos: 3, unirDocumentos: 4,
+  vaciarGlosario: 0.25, crearAutor: 2, crearObra: 3, corregirObra: 1.5, crearEdicion: 1.5, moverEdicion: 0.7, mandarDocumento: 4, restaurarDocumento: 4, versiculo: 3,
+  sinVersiculo: 3, familia: 2.5, sinFamilia: 2.5, expresion: 2.5, sinExpresion: 2.5, terminarCapitulo: 1, reabrirCapitulo: 0.7, crearTerminos: 2.5,
 }
 const INTENSOS: Pesos = {
-  ...NORMALES, crearTermino: 3, mandarTermino: 10, restaurarTermino: 6, vaciar: 6, unirTerminos: 8, unirDocumentos: 2.5, mandarDefinicion: 6, restaurarDefinicion: 6,
-  quitarTermino: 9, ponerTermino: 9, mandarDocumento: 5, restaurarDocumento: 3, cambiarDocumento: 5, crearEdicion: 3, moverEdicion: 1.5, crearDefinicion: 7,
+  ...NORMALES, crearTermino: 3, mandarTermino: 10, restaurarTermino: 6, vaciar: 6, unirTerminos: 8, unirDocumentos: 6, mandarDefinicion: 6, restaurarDefinicion: 6,
+  quitarTermino: 9, ponerTermino: 9, mandarDocumento: 7, restaurarDocumento: 7, cambiarDocumento: 5, crearEdicion: 3, moverEdicion: 1.5, crearDefinicion: 7,
 }
 const PESOS: Record<Opciones['pesos'], Pesos> = {
   mixtos: NORMALES, // y los intensos, la mitad de las veces
   uniones: { ...NORMALES, unirTerminos: 30, restaurarTermino: 8, vaciar: 5, versiculo: 5, familia: 5, expresion: 4, ponerTermino: 8, quitarTermino: 6 },
   vaciados: { ...INTENSOS, vaciar: 16, mandarTermino: 11, mandarDefinicion: 8, unirTerminos: 6, vaciarGlosario: 0.5 },
-  nuevos: { ...INTENSOS, unirTerminos: 12, restaurarTermino: 8, vaciar: 8, mandarDocumento: 6, restaurarDocumento: 4, crearEdicion: 4, versiculo: 5, expresion: 3, vaciarGlosario: 0.6 },
+  nuevos: { ...INTENSOS, unirTerminos: 12, restaurarTermino: 8, vaciar: 8, crearEdicion: 4, versiculo: 5, expresion: 3, vaciarGlosario: 0.6 },
 }
 const EN_V1: Pesos = {
   crearTermino: 6, corregirTermino: 4, crearDefinicion: 8, corregirCita: 2.5, cambiarTermino: 3, preferida: 3, cambiarAcepcion: 0.8, cambiarDocumento: 0.7, mandarTermino: 5,
-  mandarDefinicion: 4, mandarDocumento: 2, restaurarTermino: 2, restaurarDefinicion: 2, restaurarDocumento: 1, vaciar: 2, unirTerminos: 2.5, unirDocumentos: 0.7, crearAutor: 1,
-  crearObra: 1.5, crearEdicion: 1, corregirObra: 0.7,
+  mandarDefinicion: 4, mandarDocumento: 2, restaurarTermino: 2, restaurarDefinicion: 2, restaurarDocumento: 2.5, vaciar: 2, unirTerminos: 2.5, unirDocumentos: 2.5, crearAutor: 1.5,
+  crearObra: 2.5, crearEdicion: 1, corregirObra: 0.7,
 }
-const INTENSOS_EN_V1: Pesos = { ...EN_V1, crearTermino: 3, mandarTermino: 8, restaurarTermino: 3, restaurarDefinicion: 3, vaciar: 4, unirTerminos: 5, mandarDocumento: 4 }
+const INTENSOS_EN_V1: Pesos = { ...EN_V1, crearTermino: 3, mandarTermino: 8, restaurarTermino: 3, restaurarDefinicion: 3, vaciar: 4, unirTerminos: 5, unirDocumentos: 4, mandarDocumento: 4, restaurarDocumento: 4 }
 
 // ---------------------------------------------------------------------------
 // Qué hacer con lo que se ve
@@ -403,7 +403,7 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
   return { historia, mundo }
 }
 
-/** Con lo que empieza el primer aparato: dos términos o, si la historia es intensa, un poco de todo. */
+/** Con lo que empieza el primer aparato: dos términos o, si la historia es intensa, un poco de todo, con dos obras del mismo autor. */
 function base(emitir: (s: { que: 'gesto'; aparato: number; pedido: Pedido }) => void, nuevo: (letra: string) => Id, nombre: () => string, intensa: boolean, version: 1 | 2): void {
   const crear = (tabla: Tabla, id: Id, campos: object, en?: Puestos): Id => {
     emitir({ que: 'gesto', aparato: 0, pedido: { op: 'crear', tabla, id, campos, ...(en && { en }) } })
@@ -414,10 +414,11 @@ function base(emitir: (s: { que: 'gesto'; aparato: number; pedido: Pedido }) => 
   const t3 = crear('terminos', nuevo('t'), { nombre: nombre(), variantes: ['variante 0'] })
   const autorId = crear('autores', nuevo('a'), { nombre: 'Autor Ficticio 0' })
   const obraId = crear('obras', nuevo('o'), { titulo: 'Obra Ficticia 0', autorId, url: 'https://fuentes.invalid/0' })
+  const otraObra = crear('obras', nuevo('o'), { titulo: 'Obra Ficticia 1', autorId })
   const edicionId = crear('ediciones', nuevo('e'), { obraId, titulo: 'Edición Ficticia 0' })
   crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 0.', obraId, edicionId }, { [t1]: true })
   crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 1.' }, version === 1 ? { [t1]: false } : { [t1]: false, [t2]: false })
-  crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 2.', obraId }, { [t3]: false })
+  crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 2.', obraId: otraObra }, { [t3]: false })
 }
 
 function unasFilas(az: Azar, a: Aparato): [TablaGuardada, string][] {
