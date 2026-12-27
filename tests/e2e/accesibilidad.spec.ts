@@ -54,3 +54,30 @@ test.describe('Los campos, con un lector de pantalla', () => {
     await expect(enVozAlta).toHaveText('Fecha del texto: 1901')
   })
 })
+
+test.describe('El campo con el foco', () => {
+  for (const [width, height] of [[390, 844], [1280, 700]] as const) {
+    test(`al llegar con el tabulador a un campo alto, la barra de guardar no tapa ni una parte (${width}×${height})`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('#/nueva')
+      const cita = campo(page, 'cita').getByRole('textbox')
+      const barra = page.locator('.acciones-formulario')
+      // El foco está en el campo de antes, y media «Cita literal» queda debajo de la barra.
+      await campo(page, 'obra').getByRole('combobox').focus()
+      await cita.evaluate((el) => {
+        const tope = document.querySelector('.acciones-formulario')!.getBoundingClientRect().top
+        window.scrollBy(0, el.getBoundingClientRect().bottom - el.clientHeight / 2 - tope)
+      })
+      const donde = async () => {
+        const [c, b] = await Promise.all([cita.boundingBox(), barra.boundingBox()])
+        return { arriba: c!.y, sobra: c!.y + c!.height - b!.y }
+      }
+      expect((await donde()).sobra).toBeGreaterThan(20)
+
+      await page.keyboard.press('Tab')
+      await expect(cita).toBeFocused()
+      expect((await donde()).sobra).toBeLessThanOrEqual(0)
+      expect((await donde()).arriba).toBeGreaterThanOrEqual(0)
+    })
+  }
+})

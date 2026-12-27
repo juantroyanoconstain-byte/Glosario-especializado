@@ -91,6 +91,13 @@ export function campoTexto(op: OpcionesTexto): Campo<HTMLInputElement | HTMLText
   }
   control.addEventListener('input', avisarCambio)
   control.addEventListener('change', avisarCambio)
+  if (op.multilinea) {
+    // Al llegar con el tabulador, Chrome solo asegura que se vea el renglón donde se va a escribir: el resto del recuadro
+    // podría quedar debajo de la barra de guardar. (Al pulsar en él, no: la página se movería debajo del dedo.)
+    control.addEventListener('keyup', (e) => {
+      if ((e as KeyboardEvent).key === 'Tab') control.scrollIntoView({ block: 'nearest' })
+    })
+  }
   const envoltorio = h(
     'div',
     { class: `campo${op.clase ? ` ${op.clase}` : ''}`, 'data-campo': op.nombre },
