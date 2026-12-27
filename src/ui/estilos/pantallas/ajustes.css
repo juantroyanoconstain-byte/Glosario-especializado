@@ -1,12 +1,18 @@
-/* Ajustes: el aspecto, el teclado, la instalación y lo que hay que saber de la app. */
+/* Ajustes: el aspecto, la instalación, el teclado y lo que hay que saber de la app. */
 
 .vista-ajustes > .bloque {
   margin-top: var(--e4);
 }
 
-/* Lo que se elige (los colores, la letra, el atajo), separado de lo que lo explica */
-.vista-ajustes > .bloque > .campo {
+/* Lo que se elige (los colores, la letra), separado de lo que lo explica */
+.vista-ajustes > .bloque > .campo.radios {
   margin-top: var(--e4);
+}
+
+/* Las opciones de los dos grupos, en las mismas columnas: dos en un teléfono, tres en el computador */
+.vista-ajustes .opciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
 }
 
 :where(.vista-ajustes > .bloque > div:not([class])) > :where(* + *) {

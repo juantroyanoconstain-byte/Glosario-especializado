@@ -9,8 +9,9 @@ import type { Seccion } from './tipos'
 export function seccionApariencia(): Seccion {
   const colores = grupoRadios({
     leyenda: 'Colores',
+    ayuda: 'En automático, según esté el aparato.',
     opciones: [
-      { valor: 'automatico', etiqueta: 'Automático', ayuda: 'Claro u oscuro, según esté el aparato.' },
+      { valor: 'automatico', etiqueta: 'Automático' },
       { valor: 'claro', etiqueta: 'Claro' },
       { valor: 'oscuro', etiqueta: 'Oscuro' },
     ],

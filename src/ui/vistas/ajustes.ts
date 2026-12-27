@@ -9,7 +9,7 @@ import type { Contexto, Vista } from './tipos'
 
 /** Ajustes: cómo se ve y se usa la app en este aparato. Como Copias, solo pone sus secciones (están en ../secciones/). */
 export function vistaAjustes(ctx: Contexto): Vista {
-  const secciones = [seccionApariencia(), seccionTeclado(), seccionInstalacion(), seccionAcerca(ctx)]
+  const secciones = [seccionApariencia(), seccionInstalacion(), seccionTeclado(), seccionAcerca(ctx)]
   const refrescar = () => {
     for (const s of secciones) s.refrescar?.()
   }

@@ -34,7 +34,7 @@ export const AVISO_INSTALAR_TEXTO =
 
 /** Otras cosas que pueden borrar los datos (se repiten en «Cómo instalar»). */
 export const RIESGOS_DATOS = [
-  'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: descarga antes una copia.',
+  'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: haz antes una copia.',
   'En Android, borrar los datos de Chrome borra también el glosario.',
   'En una ventana privada o de incógnito, los datos se pierden al cerrarla.',
 ]
