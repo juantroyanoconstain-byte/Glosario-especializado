@@ -287,7 +287,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
   test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {
     await importarFusionando(page, copiaConObrasDuplicadas())
     await irA(page, { termino: 'termino-de-obras-duplicadas-ficticio' })
-    await enElMenuDe(page.locator('.tarjeta', { hasText: 'Cita inventada impresa.' }), 'Mandar a la papelera…')
+    await enElMenuDe(page.locator('.tarjeta', { hasText: 'Cita inventada impresa.' }), 'Mandar a la papelera')
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await irA(page, 'copias')

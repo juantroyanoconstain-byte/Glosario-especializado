@@ -85,7 +85,7 @@ test('no hace nada si se está escribiendo, con una pregunta abierta, con otra t
   // Con una pregunta abierta, primero se contesta.
   await irA(page, { termino: SLUG_FUENTES })
   const nombre = (await titulo(page).textContent())!
-  await enElMenuDe(page.locator('.tarjeta').first(), 'Mandar a la papelera…')
+  await enElMenuDe(page.locator('.tarjeta').first(), 'Mandar a la papelera')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('/')
   await nada(page, nombre)

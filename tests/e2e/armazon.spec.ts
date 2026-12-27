@@ -133,7 +133,7 @@ test.describe('Lo que hay en cada destino', () => {
   test('Localizar y Biblia dicen que todavía no están, y sus botones llevan a algo que ya sirve', async ({ page }) => {
     for (const [destino, salidas] of [
       ['localizar', [['Ir a Biblia', 'biblia'], ['Añadir una definición a mano', 'nueva']]],
-      ['biblia', [['Añadir una definición a mano', 'nueva'], ['Ir al glosario', 'glosario']]],
+      ['biblia', [['Añadir una definición a mano', 'nueva'], ['Ir al Glosario', 'glosario']]],
     ] satisfies [Destino, [string, Destino][]][]) {
       for (const [texto, adonde] of salidas) {
         await irA(page, destino)

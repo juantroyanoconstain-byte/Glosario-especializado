@@ -58,7 +58,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await campo(page, 'cita').getByRole('textbox').fill('Cita inventada de ejemplo, cambiada por mí.')
     await guardar(page)
     await expect(tarjeta(primera)).toContainText('cambiada por mí')
-    await enElMenuDe(tarjeta(segunda), 'Mandar a la papelera…')
+    await enElMenuDe(tarjeta(segunda), 'Mandar a la papelera')
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(3)
 

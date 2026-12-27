@@ -214,7 +214,7 @@ export async function listaEntera(page: Page): Promise<void> {
 /** Abre el menú «···» de una tarjeta y elige una de las cosas que se pueden hacer con ella. */
 export async function enElMenuDe(
   tarjeta: Locator,
-  accion: 'Editar' | 'Marcar como preferida' | 'Quitar como preferida' | 'Mandar a la papelera…',
+  accion: 'Editar' | 'Marcar como preferida' | 'Quitar como preferida' | 'Mandar a la papelera',
 ): Promise<void> {
   await tarjeta.getByRole('button', { name: /^Más acciones de / }).click()
   await tarjeta.page().getByRole('dialog').getByRole('button', { name: accion, exact: true }).click()
@@ -223,7 +223,7 @@ export async function enElMenuDe(
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
 export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
   await irA(page, { termino: slug })
-  await enElMenuDe(page.locator('.tarjeta'), 'Mandar a la papelera…')
+  await enElMenuDe(page.locator('.tarjeta'), 'Mandar a la papelera')
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.tarjeta')).toHaveCount(0)
 }

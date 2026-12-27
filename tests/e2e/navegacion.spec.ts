@@ -532,7 +532,7 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
 
     const otra = await otraPestana(page)
     await irA(otra, { termino: SLUG_FUENTES })
-    await enElMenuDe(laDelTratado(otra), 'Mandar a la papelera…')
+    await enElMenuDe(laDelTratado(otra), 'Mandar a la papelera')
     await otra.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
 
     await expect(page.locator('.tarjeta')).toHaveCount(3)
