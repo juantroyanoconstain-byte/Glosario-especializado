@@ -2,9 +2,9 @@
  * Borradores y Papelera: en cada fila se ve de un vistazo qué es y qué le falta, y sus botones dicen de cuál son; las listas
  * largas se pintan por tramos y se vuelve al mismo sitio. Los datos son ficticios.
  */
-import { expect, test, type Page } from '@playwright/test'
-import { campo, guardarComoBorrador, importarFusionando, irA, rellenarDefinicion } from './ayudas'
-import { copiaConDefinicionesBorradas, copiaConTerminos } from './sinteticos'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { campo, guardarComoBorrador, importarFusionando, irA, partidos, rellenarDefinicion } from './ayudas'
+import { copiaConDefinicionesBorradas, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const PALABRAS = ['Aflicción inventada', 'Zozobra de mentira']
 
@@ -63,6 +63,23 @@ test('en la papelera se ve qué es cada cosa, de dónde y desde cuándo está, y
   await irA(page, 'borradores')
   await expect(page.locator('.item-borrador')).toHaveCount(1)
   await expect(page.locator('.item-borrador')).toContainText(PALABRAS[0]!)
+})
+
+test('en las dos, la cita y su lugar se leen como en la ficha: lo que se saltó, en gris, y ninguna abreviatura separada de su número', async ({ page }) => {
+  // Sin dónde consultarla, se queda a medias.
+  const aMedias = { edicionId: null, cita: 'Principio inventado […] y final inventado.', localizacion: 'parte de mentira, cap. V, n. 91, 2.º párrafo, vv. 1–2' }
+  await importarFusionando(page, copiaCuatroFuentesCon(ID_FUENTES.defRegla, aMedias))
+  const comoEnLaFicha = async (fila: Locator) => {
+    await expect(fila).toContainText('Regla Inventada, parte de mentira, cap. V, n. 91, 2.º párrafo, vv. 1–2')
+    await expect(fila.locator('.cita-breve')).toHaveText('«Principio inventado […] y final inventado.»')
+    await expect(fila.locator('.cita-breve .corte')).toHaveText('[…]')
+    expect(await partidos(page, /(?:cap|n|vv)\. [\dV–]+|2\.º párrafo/g)).toEqual([])
+  }
+  await irA(page, 'borradores')
+  await comoEnLaFicha(page.locator('.item-borrador'))
+  await borrarBorrador(page, TERMINO_FUENTES)
+  await irA(page, 'papelera')
+  await comoEnLaFicha(page.locator('.lista-papelera li'))
 })
 
 test('sin nada que enseñar, las dos dicen qué las llenaría', async ({ page }) => {

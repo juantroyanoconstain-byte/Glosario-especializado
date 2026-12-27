@@ -1,8 +1,8 @@
-import { entrecomillar } from '../../dominio/cita'
 import type { Termino } from '../../dominio/tipos'
 import { obraDe } from '../../dominio/validacion'
 import { indice, slugDe, type Indice } from '../consultas'
 import { barraDeMas } from '../componentes/barra'
+import { citaVisible, conSuNumero } from '../componentes/cita'
 import { estadoVacio } from '../componentes/estados'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { borrarDefinicion } from '../componentes/tarjeta'
@@ -30,8 +30,8 @@ export function vistaBorradores(ctx: Contexto): Vista {
         'div',
         null,
         h('p', { class: 'termino-nombre' }, nombre),
-        d.cita ? h('p', { class: 'cita-breve' }, entrecomillar(d.cita)) : '',
-        deDonde ? h('p', { class: 'ayuda' }, deDonde) : '',
+        d.cita ? h('p', { class: 'cita-breve' }, citaVisible(d.cita)) : '',
+        deDonde ? h('p', { class: 'ayuda' }, conSuNumero(deDonde)) : '',
         h('p', { class: 'falta marca ojo' }, icono('aviso', true), h('span', null, h('b', null, 'Le falta: '), loQueFalta(faltan), '.')),
         t && !ind.documentadasPor.has(t.id)
           ? h(

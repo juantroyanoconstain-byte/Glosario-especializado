@@ -201,6 +201,16 @@ test('los ejemplos de las ayudas («p. ej. «n. 144»») no se parten por dentro
   expect(await partidos(page, EJEMPLOS)).toEqual([])
 })
 
+test('en la obra registrada, su fecha («s. VI», «c. 1301–1305») tampoco se parte', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await irA(page, 'nueva')
+  for (const [obra, fecha] of [['Regla Inventada', /s\. VI/g], ['Tratado Inventado', /c\. 1301–1305/g]] as const) {
+    await campo(page, 'obra').getByRole('combobox').fill(obra)
+    await expect(campo(page, 'obraRegistrada')).toContainText(obra)
+    expect(await partidos(page, fecha)).toEqual([])
+  }
+})
+
 test('una opción se elige tocando en cualquier sitio de su recuadro, también en su ayuda o en una esquina', async ({ page }) => {
   await page.setViewportSize(TELEFONO)
   await irA(page, 'nueva')

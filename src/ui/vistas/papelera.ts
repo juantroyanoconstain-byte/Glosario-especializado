@@ -1,9 +1,10 @@
-import { describirEdicion, entrecomillar } from '../../dominio/cita'
+import { describirEdicion } from '../../dominio/cita'
 import type { Definicion, Edicion, Registro, Tabla } from '../../dominio/tipos'
 import { enPapelera } from '../../datos/estado'
 import { nombreRegistro } from '../../datos/integridad'
 import { avisar, confirmar } from '../avisos'
 import { barraDeMas } from '../componentes/barra'
+import { citaVisible, conSuNumero } from '../componentes/cita'
 import { estadoVacio } from '../componentes/estados'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { h } from '../h'
@@ -53,7 +54,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
       const d = r as Definicion
       const termino = e.terminos.get(d.terminoId)?.nombre ?? ''
       return {
-        que: [h('p', { class: 'termino-nombre' }, termino), h('p', { class: 'cita-breve' }, d.cita ? entrecomillar(d.cita) : '(sin cita)')],
+        que: [h('p', { class: 'termino-nombre' }, termino), h('p', { class: 'cita-breve' }, d.cita ? citaVisible(d.cita) : '(sin cita)')],
         deDonde: [e.obras.get(d.obraId ?? '')?.titulo, d.localizacion].filter(Boolean).join(', '),
         nombre: `la definición de «${termino}»`,
       }
@@ -74,7 +75,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
       'li',
       // De quién es cada «Restaurar»: tras pulsar uno, el foco no pasa al de otro (ver senas.ts).
       { class: 'registro', 'data-registro': b.registro.id },
-      h('div', null, que, h('p', { class: 'ayuda' }, deDonde ? `${deDonde} · ${cuando}` : cuando)),
+      h('div', null, que, h('p', { class: 'ayuda' }, deDonde ? [conSuNumero(deDonde), ' · '] : '', h('span', { class: 'nr' }, cuando))),
       h(
         'div',
         { class: 'acciones' },

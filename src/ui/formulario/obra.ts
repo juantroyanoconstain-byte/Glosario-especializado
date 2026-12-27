@@ -6,6 +6,7 @@ import { fechaCorta } from '../../dominio/fechas'
 import { limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
 import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
+import { conSuNumero } from '../componentes/cita'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
@@ -218,13 +219,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
           { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
           icono('hecho'),
           h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
-          h(
-            'p',
-            null,
-            [autor?.nombre ?? 'sin autor', o.tipoDocumento || 'sin tipo de documento', o.fecha ? fechaCorta(o.fecha) : 'sin fecha']
-              .filter(Boolean)
-              .join(' · '),
-          ),
+          h('p', null, `${autor?.nombre ?? 'sin autor'} · ${o.tipoDocumento || 'sin tipo de documento'} · `, conSuNumero(fechaCorta(o.fecha) || 'sin fecha')),
           h(
             'p',
             { class: 'acciones' },
