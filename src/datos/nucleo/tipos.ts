@@ -227,7 +227,7 @@ export interface Necesidad {
   por: PorQue
   /**
    * Solo en un término: se ve en él nada más que lo que lo hace necesario (lo demás, en `ocultos`) y hace de puente en su
-   * familia sin verse en ella.
+   * familia sin verse en ella. Es así siempre, menos en el que queda de un círculo de uniones.
    */
   parcial: boolean
 }

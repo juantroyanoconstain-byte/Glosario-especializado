@@ -1,8 +1,8 @@
-/** Los apartados a) y e) de la vista (vista.ts): qué enlaces de la versión 1 cuentan y una sola preferida. */
+/** Los apartados a) y e) de la vista (vista.ts): qué enlaces cuentan y una sola preferida. */
 import { clave } from '../../dominio/normalizar'
-import { porTexto } from './crudo'
+import { idEnlace, idProvisional, porTexto } from './crudo'
 import type { Enlace } from './tipos'
-import { agrupar, elMayor, seVe, type EnCurso } from './vista-comun'
+import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista-comun'
 
 /** Los que no vienen de la versión 1, por debajo de todos los que sí. */
 const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
@@ -28,6 +28,28 @@ export function quitarLosDeAntes(v: EnCurso): Set<string> {
     }
   }
   return quitados
+}
+
+/**
+ * Una definición sin ningún enlace guardado, ni quitado (una copia dañada), no se puede quedar sin sitio: se le supone uno a
+ * un término solo para ella. Se supone antes de mirar nada más, y así ese término es como cualquiera: el dueño puede
+ * restaurarlo, mandarlo a la papelera o unirlo a otro, y pasa lo de siempre.
+ */
+export function suponerLosQueFaltan(v: EnCurso): void {
+  for (const { id: definicionId } of v.definiciones.filas.values()) {
+    if (v.enlaces.de(definicionId).length > 0) continue
+    const terminoId = idProvisional(definicionId)
+    v.enlaces.poner({
+      id: idEnlace(definicionId, terminoId),
+      definicionId,
+      terminoId,
+      nombre: NOMBRE_RECUPERADO,
+      actualizadoEn: 0,
+      borradoEn: null,
+      preferida: false,
+      preferidaEn: 0,
+    })
+  }
 }
 
 /**

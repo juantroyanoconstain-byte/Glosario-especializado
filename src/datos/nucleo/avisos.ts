@@ -2,8 +2,7 @@
 import type { Id, Tabla } from '../../dominio/tipos'
 import { claveDeFicha, marcaDe, partirClave, porTexto } from './crudo'
 import type { Aviso, ClaseDeAviso, Crudo, Derivado, Estado, Necesidad } from './tipos'
-import { agrupar } from './vista-comun'
-import { NOMBRE_RECUPERADO } from './vista-terminos'
+import { agrupar, NOMBRE_RECUPERADO } from './vista-comun'
 
 const FRASE = {
   sinPalabra: `Una definición se ha quedado sin su palabra: se enseña en «${NOMBRE_RECUPERADO}». Ponle la que le corresponda.`,

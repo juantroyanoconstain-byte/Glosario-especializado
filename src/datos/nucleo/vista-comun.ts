@@ -20,6 +20,9 @@ import type {
   VersiculoDeTermino,
 } from './tipos'
 
+/** El término de una definición cuya palabra no consta. */
+export const NOMBRE_RECUPERADO = 'Término sin nombre (recuperado)'
+
 /**
  * Una tabla según se va viendo. Empieza siendo la guardada, y solo se copia si algo cambia: lo normal es que casi todas
  * las tablas, y la más grande (los versículos), se vean tal como están.

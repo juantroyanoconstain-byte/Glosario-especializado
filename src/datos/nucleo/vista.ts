@@ -5,7 +5,7 @@
  * Lo guardado dice qué hizo el dueño en cada aparato; aquí se decide qué se enseña cuando esas cosas no casan (uno borra
  * un término y otro le pone una definición). Va por partes, y cada una cuenta con lo que decidió la anterior:
  *
- * a) qué enlaces de la versión 1 cuentan (vista-enlaces.ts);
+ * a) qué enlaces de la versión 1 cuentan, y uno supuesto para la definición que no tenga ninguno (vista-enlaces.ts);
  * b) lo de un término unido a otro se ve en el otro (vista-uniones.ts);
  * c) dónde se ve cada definición, y qué términos se ven por necesidad (vista-terminos.ts);
  * d) los documentos, ediciones y autores que hacen falta (vista-documentos.ts);
@@ -19,14 +19,16 @@ import { avisosDe } from './avisos'
 import { estadoGuardado } from './crudo'
 import type { Calculo, Crudo, Estado } from './tipos'
 import { EnlacesVista, TablaVista, type EnCurso } from './vista-comun'
-import { dejarUnaPreferida, quitarLosDeAntes } from './vista-enlaces'
+import { dejarUnaPreferida, quitarLosDeAntes, suponerLosQueFaltan } from './vista-enlaces'
 import { verDocumentos } from './vista-documentos'
 import { verTerminos } from './vista-terminos'
 import { juntarLosUnidos } from './vista-uniones'
 
 export function vista(crudo: Crudo): Calculo {
   const v = empezar(crudo)
-  juntarLosUnidos(v, quitarLosDeAntes(v))
+  const deAntes = quitarLosDeAntes(v)
+  suponerLosQueFaltan(v)
+  juntarLosUnidos(v, deAntes)
   verTerminos(v)
   verDocumentos(v)
   dejarUnaPreferida(v)

@@ -5,11 +5,19 @@
  * siguió trabajando con una de ellas después de borrarlo («hay prueba»), es el término el que se sigue viendo.
  */
 import type { Id } from '../../dominio/tipos'
-import { borradaDesde, claveDeApunte, idEnlace, idProvisional, marcaDe, porTexto } from './crudo'
+import { borradaDesde, claveDeApunte, marcaDe, porTexto } from './crudo'
 import type { Apunte, ClaveDeApunte, Definicion, Enlace, TablaDeApuntes, Termino } from './tipos'
-import { agrupar, elMayor, ensenarPorNecesidad, seVacioCon, seVe, sinBorrar, type EnCurso, type Peticiones, type TablaVista } from './vista-comun'
-
-export const NOMBRE_RECUPERADO = 'Término sin nombre (recuperado)'
+import {
+  agrupar,
+  elMayor,
+  ensenarPorNecesidad,
+  NOMBRE_RECUPERADO,
+  seVacioCon,
+  sinBorrar,
+  type EnCurso,
+  type Peticiones,
+  type TablaVista,
+} from './vista-comun'
 
 /** Por qué hay que enseñar un término que no está vivo en lo guardado. */
 interface Pedido {
@@ -20,7 +28,7 @@ type Pedidos = Map<Id, Pedido>
 
 export function verTerminos(v: EnCurso): void {
   const pedidos: Pedidos = new Map()
-  const sinEnlaces = verDefiniciones(v, pedidos)
+  verDefiniciones(v, pedidos)
   mirarApuntes(v, pedidos)
   for (const [id, { enlaces, apuntes }] of pedidos) {
     // El nombre que recuerda el enlace más reciente, por si no hay ficha.
@@ -29,7 +37,6 @@ export function verTerminos(v: EnCurso): void {
   }
   for (const [id, circulo] of v.circulos) ensenarTermino(v, id, '', { circulo: [...circulo] }, false)
   ocultarLoDemas(v, pedidos)
-  for (const d of sinEnlaces) ponerProvisional(v, d)
 }
 
 const pedir = (pedidos: Pedidos, termino: Id): Pedido => {
@@ -42,16 +49,11 @@ const pedir = (pedidos: Pedidos, termino: Id): Pedido => {
 // Las definiciones
 // ---------------------------------------------------------------------------
 
-/** Decide dónde se ve cada definición viva en lo guardado. Devuelve las que no tienen ningún enlace, ni quitado. */
-function verDefiniciones(v: EnCurso, pedidos: Pedidos): Definicion[] {
-  const sinEnlaces: Definicion[] = []
+/** Decide dónde se ve cada definición viva en lo guardado. */
+function verDefiniciones(v: EnCurso, pedidos: Pedidos): void {
   for (const d of v.definiciones.filas.values()) {
     if (d.borradoEn !== null) continue // la mandó el dueño a la papelera, y ahí se ve
     const puestos = enlacesPuestos(v, d)
-    if (puestos.length === 0) {
-      sinEnlaces.push(d)
-      continue
-    }
     // 1. Con algún término vivo, se ve en él y no saca a ningún otro de la papelera.
     if (puestos.some((l) => v.vivos.has(l.terminoId))) continue
 
@@ -75,7 +77,6 @@ function verDefiniciones(v: EnCurso, pedidos: Pedidos): Definicion[] {
       v.definiciones.poner({ ...d, borradoEn: ultimoBorrado(v, puestos) })
     }
   }
-  return sinEnlaces
 }
 
 /**
@@ -88,7 +89,7 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
   const vivo = (l: Enlace) => Number(v.vivos.has(l.terminoId))
   const quitado = (l: Enlace) => l.borradoEn ?? 0
   const ultimo = elMayor(v.enlaces.de(d.id), (l, m) => vivo(l) - vivo(m) || quitado(l) - quitado(m) || porTexto(l.terminoId, m.terminoId))
-  if (!ultimo) return []
+  if (!ultimo) return [] // no pasa: todas tienen alguno, aunque sea supuesto
   const devuelto: Enlace = { ...ultimo, borradoEn: null }
   v.enlaces.poner(devuelto)
   v.derivado.devueltos.add(devuelto.id)
@@ -174,23 +175,4 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
     if (terminos.length > 0) ocultar('expresiones', v.expresiones, a, terminos)
   }
   for (const [t, suyos] of agrupar(ocultos, (o) => o.termino)) v.derivado.ocultos.set(t, suyos.map((o) => o.apunte).sort())
-}
-
-/** 5. Una definición sin ningún enlace (una copia dañada) no se pierde: se enseña en un término sin nombre, solo para ella. */
-function ponerProvisional(v: EnCurso, d: Definicion): void {
-  const terminoId = idProvisional(d.id)
-  const enlace: Enlace = {
-    id: idEnlace(d.id, terminoId),
-    definicionId: d.id,
-    terminoId,
-    nombre: NOMBRE_RECUPERADO,
-    actualizadoEn: d.creadoEn,
-    borradoEn: null,
-    preferida: false,
-    preferidaEn: 0,
-  }
-  v.enlaces.poner(enlace)
-  const yaSeVe = v.porNecesidad.get(`terminos:${terminoId}`)
-  if (yaSeVe) yaSeVe.por.definiciones.push(d.id)
-  else if (!seVe(v.terminos, terminoId)) ensenarTermino(v, terminoId, NOMBRE_RECUPERADO, { definiciones: [d.id] }, false)
 }

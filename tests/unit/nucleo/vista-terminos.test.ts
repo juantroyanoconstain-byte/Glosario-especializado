@@ -266,22 +266,30 @@ describe('c 5) Sin ningún enlace, o con todos quitados', () => {
     const c = ver(crudoCon({ terminos: [termino('t1')], definiciones: [borrada(definicion('d1'), 60)], enlaces: [quitado('t1', 40)] }))
     expect(c.derivado.devueltos.size).toBe(0)
   })
+})
 
-  it('sin ninguno, ni quitado (una copia dañada), se enseña en un término sin nombre, solo para ella', () => {
-    const c = ver(crudoCon({ definiciones: [definicion('d1')] }))
+describe('El enlace supuesto: una definición sin ningún enlace, ni quitado (una copia dañada)', () => {
+  const SIN_ENLACES = definicion('d1')
+  const con = (...terminos: ReturnType<typeof termino>[]) => ver(crudoCon({ terminos, definiciones: [SIN_ENLACES] }))
+
+  it('se enseña en un término sin nombre, solo para ella', () => {
+    const c = con()
     expect(seVeEn(c, 'd1')).toEqual(['p-d1'])
     expect(c.visto.terminos.get('p-d1')?.nombre).toBe('Término sin nombre (recuperado)')
+    expect(c.visto.enlaces.get('d1~p-d1')).toEqual(
+      enlace('d1', 'p-d1', { nombre: 'Término sin nombre (recuperado)', actualizadoEn: 0, preferidaEn: 0 }),
+    )
     expect(c.derivado.porNecesidad.get('terminos:p-d1')).toEqual({
       desde: 'recreada',
       por: { definiciones: ['d1'], obras: [], ediciones: [], apuntes: [], circulo: [] },
-      parcial: false,
+      parcial: true,
     })
     expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['sin-palabra'])
   })
 
-  it('y si el dueño puso ahí otra definición, se ven las dos, y las dos lo hacen necesario', () => {
+  it('si el dueño puso ahí otra definición, se ven las dos, y las dos lo hacen necesario', () => {
     const c = ver(crudoCon({
-      definiciones: [definicion('d1'), definicion('d2')],
+      definiciones: [SIN_ENLACES, definicion('d2')],
       enlaces: [enlace('d2', 'p-d1', { nombre: 'Término sin nombre (recuperado)' })],
     }))
     expect([seVeEn(c, 'd1'), seVeEn(c, 'd2')]).toEqual([['p-d1'], ['p-d1']])
@@ -289,11 +297,41 @@ describe('c 5) Sin ningún enlace, o con todos quitados', () => {
     expect(c.derivado.avisos.map((a) => [a.clase, a.con])).toEqual([['sin-palabra', ['definiciones:d1', 'definiciones:d2']]])
   })
 
-  it('y si el dueño restauró ese término y le puso nombre, se ve en él', () => {
-    const c = ver(crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' })], definiciones: [definicion('d1')] }))
+  it('si restauró ese término y le puso nombre, se ve en él, como en cualquiera', () => {
+    const c = con(termino('p-d1', { nombre: 'ficticio con nombre' }))
     expect(seVeEn(c, 'd1')).toEqual(['p-d1'])
     expect(situacion(c, 'terminos', 'p-d1')).toBe('viva')
     expect(c.derivado.avisos).toEqual([])
+  })
+
+  it('si después lo mandó a la papelera, se va con él', () => {
+    const c = con(borrada(termino('p-d1'), 50))
+    expect([situacion(c, 'terminos', 'p-d1'), situacion(c, 'definiciones', 'd1')]).toEqual(['papelera', 'papelera'])
+    expect(c.derivado.conSuTermino.get('d1')).toEqual(['p-d1'])
+    expect(c.derivado.avisos).toEqual([])
+  })
+
+  it('si lo unió a otro, se ve en el otro', () => {
+    const c = con(borrada(termino('p-d1'), 50, 't2'), termino('t2'))
+    expect(seVeEn(c, 'd1')).toEqual(['t2'])
+    expect(situacion(c, 'terminos', 'p-d1')).toBe('papelera')
+  })
+
+  it('en la papelera, también dice de qué término era; vaciada, no hay nada que enseñar', () => {
+    const enPapelera = ver(crudoCon({ definiciones: [borrada(SIN_ENLACES, 50)] }))
+    expect(enPapelera.visto.enlaces.get('d1~p-d1')?.borradoEn).toBeNull()
+    expect(situacion(enPapelera, 'terminos', 'p-d1')).toBe('no existe')
+    expect(ver(crudoCon({ definiciones: [SIN_ENLACES], marcas: [marca('definiciones', 'd1', 50)] })).visto.enlaces.size).toBe(0)
+  })
+
+  it('en cuanto tiene un enlace de verdad, aunque esté quitado, no se supone ninguno', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [SIN_ENLACES],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 40, borradoEn: 40 })],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['t1'])
+    expect(c.visto.enlaces.has('d1~p-d1')).toBe(false)
   })
 })
 
