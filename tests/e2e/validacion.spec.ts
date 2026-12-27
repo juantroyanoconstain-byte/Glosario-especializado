@@ -86,7 +86,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(borrador).toHaveCount(1)
     await expect(borrador).toContainText('término solo en borrador')
     await expect(borrador.locator('.falta')).toHaveText('Le falta: la localización exacta.')
-    await expect(borrador).toContainText('no sale en el índice A–Z')
+    await expect(borrador).toContainText('Su término sigue sin definiciones documentadas.')
     await expect(borrador.locator('.sin-documentar')).toHaveText('sin definiciones documentadas')
     // Cada cosa pendiente cuenta una sola vez.
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Borradores 1', exact: true })).toBeVisible()
