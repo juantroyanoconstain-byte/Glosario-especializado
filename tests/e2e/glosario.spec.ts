@@ -474,6 +474,25 @@ test.describe('Los que faltan por definir', () => {
     await expect(page).toHaveURL(direccionDe('glosario'))
   })
 
+  test('con ellos a la vista, tocar «Glosario» en la navegación sube arriba: ni los quita, ni añade nada al historial', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abc', 9), [], ['dátil ficticio']))
+    await irA(page, 'inicio')
+    await irA(page, 'glosario')
+    await interruptor(page).check()
+    const entradas = () => page.evaluate(() => history.length)
+    const antes = await entradas()
+    for (let vez = 0; vez < 3; vez++) {
+      await bajarHasta(page, 'cente ficticio 09')
+      await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Glosario' }).click()
+      await expect(titulo(page)).toBeFocused()
+      expect(await alturaDeLaPagina(page)).toBe(0)
+      await expect(interruptor(page)).toBeChecked()
+    }
+    expect(await entradas()).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Inicio')
+  })
+
   test('si no hay ninguno definido, lo dice, y lleva a los que faltan', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos([], ['cántaro ficticio'], ['dedal ficticio']))
     await irA(page, 'glosario')

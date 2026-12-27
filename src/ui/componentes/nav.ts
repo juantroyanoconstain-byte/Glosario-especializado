@@ -41,7 +41,8 @@ export function montarNav(repo: Repositorio): Nav {
   const pie = h('p', { class: 'nav-pie' })
   const destinos = DESTINOS.map(({ destino, texto }) => ({
     destino,
-    a: h('a', { href: enlace({ vista: destino }) }, h('span', { class: 'hueco' }, icono(destino)), texto),
+    // Si ya se está ahí, solo sube arriba, se vea como se vea: no se viene a quitar un filtro (ver navegacion.ts).
+    a: h('a', { href: enlace({ vista: destino }), 'data-destino': '' }, h('span', { class: 'hueco' }, icono(destino)), texto),
   }))
   const deMas = [
     { vista: 'copias', a: h('a', { href: enlace({ vista: 'copias' }) }, 'Copias') },

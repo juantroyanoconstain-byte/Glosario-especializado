@@ -452,7 +452,8 @@ export function volverDonde(vale: (ruta: Ruta) => boolean, ruta: Ruta): void {
  * Los enlaces de la app los sigue el navegador, salvo tres casos:
  * - `data-volver` («‹ Glosario»): es «atrás», si se venía de allí.
  * - `data-filtra` (una etiqueta): cambia cómo se ve esta misma pantalla, sin añadir nada al historial.
- * - el que lleva adonde ya se está: sube arriba.
+ * - el que lleva adonde ya se está: sube arriba. Los de la navegación (`data-destino`), también si lo que se ve lleva
+ *   algún filtro (los que faltan por definir).
  */
 function alPulsar(ev: MouseEvent): void {
   const donde = ev.target instanceof Element ? ev.target : null
@@ -468,7 +469,7 @@ function alPulsar(ev: MouseEvent): void {
   } else if ('filtra' in a.dataset && mismaPantalla(ruta, actual.ruta)) {
     ev.preventDefault()
     if (!esLaDeAhora(ruta)) filtrar(ruta)
-  } else if (esLaDeAhora(ruta)) {
+  } else if (esLaDeAhora(ruta) || ('destino' in a.dataset && mismaPantalla(ruta, actual.ruta))) {
     ev.preventDefault()
     alPrincipio()
   } else {
