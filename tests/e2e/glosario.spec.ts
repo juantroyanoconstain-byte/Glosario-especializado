@@ -538,6 +538,20 @@ test.describe('Las letras', () => {
     await expect(letra('C')).toHaveAttribute('aria-current', 'true')
   })
 
+  test('en un teléfono, con el teclado, cada letra se ve entera al llegar a ella', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefghijlmnoprstuvz', 1)))
+    await irA(page, 'glosario')
+    const todas = await letras(page).getByRole('button').all()
+    await todas[0]!.focus()
+    for (const letra of [...todas.slice(1), ...todas.slice(0, -1).reverse()]) {
+      const yendo = await letra.evaluate((l) => Boolean(document.activeElement!.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING))
+      await page.keyboard.press(yendo ? 'Tab' : 'Shift+Tab')
+      await expect(letra).toBeFocused()
+      await expect(letra).toBeInViewport({ ratio: 0.99 })
+    }
+  })
+
   test('en un computador es un desplegable, y se mueve solo la lista', async ({ page }) => {
     await page.setViewportSize(COMPUTADOR)
     await importarFusionando(page, MUCHOS)

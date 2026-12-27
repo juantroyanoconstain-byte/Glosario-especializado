@@ -5,6 +5,7 @@
  */
 import { h, vaciarYPoner } from '../h'
 import { nombreLetra } from './lista-terminos'
+import { asomarEnLaFila, seguirElFoco } from './tira'
 
 export interface SaltoDeLetras {
   tira: HTMLElement
@@ -21,6 +22,7 @@ export interface SaltoDeLetras {
  */
 export function saltoDeLetras(irA: (letra: string, enfocar: boolean) => void): SaltoDeLetras {
   const tira = h('nav', { class: 'letras solo-telefono', 'aria-label': 'Ir a la letra' })
+  seguirElFoco(tira)
   const desplegable = h('select', {
     class: 'ir-a-letra solo-computador',
     'aria-label': 'Ir a la letra',
@@ -63,10 +65,8 @@ export function saltoDeLetras(irA: (letra: string, enfocar: boolean) => void): S
       if (!letra || !boton) return
       boton.setAttribute('aria-current', 'true')
       desplegable.value = letra
-      // Solo se mueve la tira, y lo justo: que se vea entera la letra por la que se va.
-      const fila = tira.getBoundingClientRect()
-      const suya = boton.getBoundingClientRect()
-      if (suya.left < fila.left || suya.right > fila.right) tira.scrollLeft += (suya.left + suya.right - fila.left - fila.right) / 2
+      // Que se vea entera la letra por la que se va.
+      asomarEnLaFila(tira, boton)
     },
   }
 }
