@@ -1,0 +1,385 @@
+/**
+ * El Glosario: la lista de términos y, con ella, la ficha del que se elija. En un computador se ven a la vez; en un
+ * teléfono, cada una es su pantalla. (Volver al mismo sitio se prueba en navegacion.spec.ts, y lo que hace la ficha, en
+ * ficha.spec.ts.)
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  campo,
+  cargarCuatroFuentes,
+  direccionDe,
+  FICTICIA,
+  guardar,
+  importarFusionando,
+  irA,
+  nombresEnLaLista,
+  rellenarDefinicion,
+  terminosDeLaLista as terminos,
+} from './ayudas'
+import { copiaConTerminos, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+
+const COMPUTADOR = { width: 1280, height: 800 }
+const TELEFONO = { width: 390, height: 844 }
+
+const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
+/** La columna de la lista, que en un computador se desplaza por su cuenta. */
+const columna = (page: Page) => page.getByRole('region', { name: 'Términos del glosario' })
+const elegido = (page: Page) => page.locator('.lista-terminos a.termino[aria-current="true"]')
+const interruptor = (page: Page) => page.getByRole('checkbox', { name: /^Mostrar también los que faltan por definir/ })
+const letras = (page: Page) => page.getByRole('navigation', { name: 'Ir a la letra' })
+/** El renglón de un término, por su nombre entero. */
+const renglon = (page: Page, nombre: string) => terminos(page).filter({ has: page.locator('.termino-nombre').getByText(nombre, { exact: true }) })
+
+/** Nombres inventados, en su orden: `cuantos` de cada letra («aente ficticio 01», «aente ficticio 02»…). */
+const nombres = (deLetras: string, cuantos: number): string[] =>
+  [...deLetras].flatMap((l) => Array.from({ length: cuantos }, (_, i) => `${l}ente ficticio ${String(i + 1).padStart(2, '0')}`))
+
+const bajadaDe = (algo: Locator) => algo.evaluate((e) => Math.round(e.scrollTop))
+const alturaDeLaPagina = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
+
+/** Deja una señal en cada renglón de la lista: si se vuelve a hacer, la pierde. */
+const senalar = (page: Page) => page.locator('.lista-terminos > li').evaluateAll((filas) => filas.forEach((f) => Object.assign(f, { yaEstaba: true })))
+const conSenal = (page: Page) => page.locator('.lista-terminos > li').evaluateAll((filas) => filas.filter((f) => 'yaEstaba' in f).length)
+
+test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
+  test.use({ viewport: COMPUTADOR })
+
+  test('al pasar de una ficha a otra solo cambia la ficha: la lista sigue como estaba, con la elegida señalada y a la vista', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefghij', 8)))
+    await irA(page, 'glosario')
+    await expect(titulo(page)).toHaveText('Glosario')
+    await expect(page.getByText('80 términos definidos.')).toBeVisible()
+    await expect(terminos(page)).toHaveCount(80)
+    await senalar(page)
+
+    // Se elige uno de en medio: la lista no se mueve.
+    const deEnMedio = renglon(page, 'fente ficticio 03')
+    await deEnMedio.scrollIntoViewIfNeeded()
+    const y = await bajadaDe(columna(page))
+    expect(y).toBeGreaterThan(1_000)
+    await deEnMedio.click()
+    await expect(titulo(page)).toHaveText('fente ficticio 03')
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await expect(elegido(page)).toHaveText(/^fente ficticio 03/)
+    expect(await bajadaDe(columna(page))).toBe(y)
+    const lista = (await columna(page).boundingBox())!
+    expect((await page.locator('.tarjeta').boundingBox())!.x).toBeGreaterThan(lista.x + lista.width)
+
+    // Se llega a otro que no se ve en la lista: se mueve ella, y la página no.
+    await irA(page, { termino: 'bente-ficticio-02' })
+    await expect(titulo(page)).toHaveText('bente ficticio 02')
+    await expect(elegido(page)).toHaveText(/^bente ficticio 02/)
+    await expect(elegido(page)).toBeInViewport({ ratio: 1 })
+    expect(await alturaDeLaPagina(page)).toBe(0)
+
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('fente ficticio 03')
+    await expect(elegido(page)).toHaveText(/^fente ficticio 03/)
+    await expect(elegido(page)).toBeInViewport({ ratio: 1 })
+    // Son los mismos renglones de antes, no otros iguales.
+    expect(await conSenal(page)).toBe(80)
+  })
+
+  test('se busca en la lista sin perder la ficha; y al dejar de buscar, la lista sigue por donde iba', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefghij', 8)))
+    await irA(page, { termino: 'gente-ficticio-04' })
+    await expect(elegido(page)).toBeInViewport({ ratio: 1 })
+    const y = await bajadaDe(columna(page))
+    expect(y).toBeGreaterThan(1_000)
+
+    const buscador = page.getByLabel('Buscar en mi glosario')
+    // También con el teclado: el buscador ya se ve, y la lista no tiene que moverse para enseñarlo.
+    await page.keyboard.press('/')
+    await expect(buscador).toBeFocused()
+    expect(await bajadaDe(columna(page))).toBe(y)
+    await buscador.fill('cente ficticio 05')
+    // Los resultados se ven desde el primero.
+    const primero = page.locator('[data-grupo="terminos"] a.termino').first()
+    await expect(primero).toHaveText(/^cente ficticio 05/)
+    await expect(primero).toBeInViewport({ ratio: 1 })
+    await expect(titulo(page)).toHaveText('gente ficticio 04')
+    await buscador.fill('')
+    await expect(elegido(page)).toBeInViewport({ ratio: 1 })
+    expect(await bajadaDe(columna(page))).toBe(y)
+  })
+
+  test('un término que aún no tiene definiciones sale en la lista mientras se ve su ficha', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'escoba ficticia'], [], ['cántaro ficticio']))
+    await irA(page, { termino: 'cantaro-ficticio' })
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'cántaro ficticio', 'escoba ficticia'])
+    await expect(elegido(page)).toHaveText(/^cántaro ficticio\s*sin definir/)
+    await expect(interruptor(page)).not.toBeChecked()
+
+    await renglon(page, 'escoba ficticia').click()
+    await expect(titulo(page)).toHaveText('escoba ficticia')
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'escoba ficticia'])
+  })
+
+  test('si los datos cambian en otra pestaña, en la lista solo cambia lo que ha cambiado', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('bcdefg', 8)))
+    await irA(page, 'glosario')
+    await expect(terminos(page)).toHaveCount(48)
+    await senalar(page)
+    const suyo = renglon(page, 'cente ficticio 05')
+    await suyo.focus()
+
+    const otra = await page.context().newPage()
+    // (La obra ya está: sus datos no se vuelven a pedir.)
+    await rellenarDefinicion(otra, { termino: 'abecedario ficticio', obra: FICTICIA.obra, cita: FICTICIA.cita, localizacion: FICTICIA.localizacion, url: FICTICIA.url })
+    await guardar(otra)
+    await expect(titulo(otra)).toHaveText('abecedario ficticio')
+
+    await expect(terminos(page)).toHaveCount(49)
+    await expect(nombresEnLaLista(page).first()).toHaveText('abecedario ficticio')
+    await expect(page.getByText('49 términos definidos.')).toBeVisible()
+    await expect(suyo).toBeFocused()
+    expect(await conSenal(page)).toBe(48)
+  })
+})
+
+test.describe('En un teléfono, cada una es su pantalla', () => {
+  test.use({ viewport: TELEFONO })
+
+  test('y al pasar a una pantalla ancha, o al volver a una estrecha, no se pierde nada', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefghij', 8)))
+    await irA(page, 'glosario')
+    await expect(titulo(page)).toHaveText('Glosario')
+    await expect(page.locator('.principal-col')).toBeHidden()
+    await renglon(page, 'hente ficticio 06').click()
+
+    await expect(titulo(page)).toHaveText('hente ficticio 06')
+    await expect(page.locator('.tarjeta')).toBeVisible()
+    await expect(columna(page)).toBeHidden()
+    const volver = page.locator('.barra').getByRole('link', { name: 'Glosario' })
+    await expect(volver).toBeVisible()
+
+    await page.setViewportSize(COMPUTADOR)
+    await expect(elegido(page)).toHaveText(/^hente ficticio 06/)
+    await expect(elegido(page)).toBeInViewport({ ratio: 1 })
+    await expect(titulo(page)).toHaveText('hente ficticio 06')
+    // La lista está al lado: no hay adónde volver.
+    await expect(volver).toBeHidden()
+
+    await page.setViewportSize(TELEFONO)
+    await expect(columna(page)).toBeHidden()
+    await expect(titulo(page)).toHaveText('hente ficticio 06')
+    await volver.click()
+    await expect(titulo(page)).toHaveText('Glosario')
+    await expect(renglon(page, 'hente ficticio 06')).toBeFocused()
+    await expect(renglon(page, 'hente ficticio 06')).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test.describe('Los que faltan por definir', () => {
+  test.use({ viewport: TELEFONO })
+
+  test('no salen hasta que se piden; con ellos, la dirección es otra, y se sigue así al ir y volver', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'brújula ficticia']))
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia'])
+    // No falta ninguno: no hay nada que mostrar.
+    await expect(interruptor(page)).toBeHidden()
+
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'brújula ficticia'], ['cántaro ficticio'], ['dedal ficticio']))
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia'])
+    await expect(interruptor(page)).not.toBeChecked()
+    await expect(page.getByText('Mostrar también los que faltan por definir (2)')).toBeVisible()
+
+    await interruptor(page).check()
+    await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia', 'cántaro ficticio', 'dedal ficticio'])
+    await expect(renglon(page, 'abrigo ficticio')).toContainText('1 definición')
+    await expect(renglon(page, 'cántaro ficticio')).toContainText('solo borradores')
+    await expect(renglon(page, 'dedal ficticio')).toContainText('sin definir')
+    await expect(page).toHaveURL(direccionDe('glosarioConLosQueFaltan'))
+
+    await renglon(page, 'dedal ficticio').click()
+    await expect(page.getByRole('heading', { name: '«dedal ficticio» todavía no tiene definiciones' })).toBeVisible()
+    await page.goBack()
+    await expect(interruptor(page)).toBeChecked()
+    await expect(terminos(page)).toHaveCount(4)
+    // También entrando directamente en esa dirección.
+    await page.reload()
+    await expect(interruptor(page)).toBeChecked()
+    await expect(terminos(page)).toHaveCount(4)
+
+    await interruptor(page).uncheck()
+    await expect(terminos(page)).toHaveCount(2)
+    await expect(page).toHaveURL(direccionDe('glosario'))
+  })
+
+  test('si no hay ninguno definido, lo dice, y lleva a los que faltan', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos([], ['cántaro ficticio'], ['dedal ficticio']))
+    await irA(page, 'glosario')
+    await expect(page.getByRole('heading', { name: 'Ningún término definido todavía' })).toBeVisible()
+    await expect(terminos(page)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Ver los 2 que faltan por definir' }).click()
+    await expect(nombresEnLaLista(page)).toHaveText(['cántaro ficticio', 'dedal ficticio'])
+    await expect(interruptor(page)).toBeChecked()
+    await expect(interruptor(page)).toBeFocused()
+  })
+})
+
+test.describe('Las letras', () => {
+  /** Más de los que se pintan de una vez, para que haya que pintar hasta la letra a la que se va. */
+  const MUCHOS = copiaConTerminos(nombres('abcdefghijlmnoprstuvz', 7))
+
+  test('en un teléfono, la tira de letras se queda arriba, lleva a cada una y dice por cuál se va', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, MUCHOS)
+    await irA(page, 'glosario')
+    const letra = (l: string) => letras(page).getByRole('button', { name: `Letra ${l}`, exact: true })
+    await expect(letras(page).getByRole('button')).toHaveCount(21)
+    await expect(letra('A')).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByRole('combobox', { name: 'Ir a la letra' })).toBeHidden()
+
+    await letra('U').click()
+    const rotulo = page.getByRole('heading', { level: 2, name: 'U', exact: true })
+    await expect(rotulo).toBeFocused()
+    await expect(rotulo).toBeInViewport({ ratio: 1 })
+    // Justo debajo de la tira, que sigue a la vista.
+    await expect(letras(page)).toBeInViewport({ ratio: 1 })
+    const tira = (await letras(page).boundingBox())!
+    const debajo = (await rotulo.boundingBox())!.y - (tira.y + tira.height)
+    expect(debajo).toBeGreaterThanOrEqual(0)
+    expect(debajo).toBeLessThan(40)
+    await expect(renglon(page, 'uente ficticio 01')).toBeInViewport({ ratio: 1 })
+    await expect(letra('U')).toHaveAttribute('aria-current', 'true')
+    await expect(letra('U')).toBeInViewport({ ratio: 1 })
+    await expect(letra('A')).not.toHaveAttribute('aria-current')
+
+    // Bajando a mano, también se dice.
+    await renglon(page, 'cente ficticio 07').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await expect(letra('C')).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('en un computador es un desplegable, y se mueve solo la lista', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, MUCHOS)
+    await irA(page, { termino: 'aente-ficticio-02' })
+    await expect(letras(page)).toBeHidden()
+    const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
+    await expect(desplegable).toHaveValue('A')
+    await desplegable.focus()
+    await desplegable.selectOption('T')
+    await expect(page.getByRole('heading', { level: 2, name: 'T', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(renglon(page, 'tente ficticio 01')).toBeInViewport({ ratio: 1 })
+    await expect(desplegable).toBeFocused()
+    await expect(desplegable).toHaveValue('T')
+    expect(await alturaDeLaPagina(page)).toBe(0)
+    await expect(titulo(page)).toHaveText('aente ficticio 02')
+  })
+
+  test('con una sola letra no hay adónde saltar: no salen', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'aguja ficticia']))
+    await irA(page, 'glosario')
+    await expect(terminos(page)).toHaveCount(2)
+    await expect(letras(page)).toBeHidden()
+  })
+})
+
+test.describe('Lo que se busca', () => {
+  test('en los resultados se señala la palabra encontrada, y de cada definición se ve el trozo donde está', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await page.getByLabel('Buscar en mi glosario').fill('coma ficticia')
+    const definiciones = page.locator('[data-grupo="definiciones"] a')
+    // «ficticia» está en el nombre del término; «coma», casi al final de su cita: se enseña desde cerca de ahí.
+    await expect(definiciones).toHaveCount(1)
+    await expect(definiciones.locator('.resultado-termino mark')).toHaveText('ficticia')
+    await expect(definiciones.locator('.resultado-cita mark')).toHaveText('coma')
+    await expect(definiciones.locator('.resultado-cita')).toHaveText(/^«\[…\] /)
+    await expect(definiciones.locator('.resultado-cita mark')).toBeInViewport()
+  })
+
+  test('si no está en el glosario, se puede añadir con lo buscado ya escrito', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await page.getByLabel('Buscar en mi glosario').fill('zurrón inventado')
+    await expect(page.getByText('No se encontró nada con «zurrón inventado».')).toBeVisible()
+    await page.getByRole('link', { name: 'Añadir este término' }).click()
+    await expect(titulo(page)).toHaveText('Añadir definición')
+    await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('zurrón inventado')
+    await expect(page).toHaveURL(direccionDe({ nuevaDe: 'zurrón inventado' }))
+  })
+})
+
+test.describe('Términos que no están, o que son dos', () => {
+  test('si el término ya no existe, lo dice, con la lista al lado para elegir otro', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: 'termino-que-no-existe' })
+    await expect(titulo(page)).toHaveText('No encontrado')
+    await expect(page.getByText('Ese término no existe (o está en la papelera).')).toBeVisible()
+    await expect(elegido(page)).toHaveCount(0)
+    await renglon(page, TERMINO_FUENTES).click()
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES }))
+  })
+
+  test('dos términos que se escriben casi igual: cada uno abre el suyo; y un enlace de antes, que valía para los dos, pregunta cuál', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(['Sión Ficticia', 'sion ficticia']))
+    await irA(page, 'glosario')
+    for (const [cual, nombre] of ['sion ficticia', 'Sión Ficticia'].entries()) {
+      await renglon(page, nombre).click()
+      await expect(titulo(page), `el ${cual + 1}.º`).toHaveText(nombre)
+      await expect(page.locator('.tarjeta')).toHaveCount(1)
+      await page.goBack()
+    }
+
+    await irA(page, { termino: 'sion-ficticia' })
+    await expect(titulo(page)).toHaveText('¿Cuál de ellos?')
+    await expect(page.locator('.principal-col a.termino')).toHaveCount(2)
+    await page.locator('.principal-col a.termino').filter({ hasText: 'Sión Ficticia' }).click()
+    await expect(titulo(page)).toHaveText('Sión Ficticia')
+  })
+})
+
+test('con 5 000 términos, la pantalla sale en menos de un segundo, se pinta por partes y no se atasca al bajar', async ({ page }) => {
+  await page.setViewportSize(TELEFONO)
+  await importarFusionando(page, copiaConTerminos(nombres('abcdefghijlmnoprstuvz', 239).slice(0, 5_000)))
+  const direccion = (await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Glosario' }).getAttribute('href'))!
+
+  const salir: number[] = []
+  for (let vez = 0; vez < 3; vez++) {
+    await irA(page, 'borradores')
+    await expect(titulo(page)).toHaveText('Borradores')
+    // Desde que se pide hasta que está pintada.
+    salir.push(
+      await page.evaluate(async (hash) => {
+        const t0 = performance.now()
+        location.hash = hash
+        while (!document.querySelector('.lista-terminos a.termino')?.getClientRects().length) await new Promise((r) => setTimeout(r, 1))
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
+        return performance.now() - t0
+      }, direccion),
+    )
+  }
+  const pintados = await terminos(page).count()
+
+  const cuadros = await page.evaluate(async () => {
+    const tardan: number[] = []
+    let antes = performance.now()
+    for (let i = 0; i < 60; i++) {
+      window.scrollBy(0, 600)
+      await new Promise((r) => requestAnimationFrame(r))
+      const ahora = performance.now()
+      tardan.push(ahora - antes)
+      antes = ahora
+    }
+    return tardan.sort((a, b) => a - b)
+  })
+  const peor = cuadros.at(-1)!
+  const resumen = `con 5 000 términos: salir la lista, ${salir.map(Math.round).join(', ')} ms (${pintados} pintados); bajando, ${Math.round(cuadros[30]!)} ms por cuadro, el peor ${Math.round(peor)}`
+  test.info().annotations.push({ type: 'rendimiento', description: resumen })
+  console.log(`Rendimiento ${resumen}`)
+
+  expect(Math.max(...salir)).toBeLessThan(1_000)
+  // Se pintan los que llenan la pantalla y poco más; los demás, al bajar.
+  expect(pintados).toBeLessThan(200)
+  expect(await terminos(page).count()).toBeGreaterThan(pintados)
+  // Un tirón de medio segundo ya se nota.
+  expect(peor).toBeLessThan(500)
+})
