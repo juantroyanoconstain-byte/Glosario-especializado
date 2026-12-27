@@ -3,7 +3,7 @@
  * palabras desde un versículo («testigos» → «testigo»).
  *
  * La regla solo mira cómo termina la palabra: no sabe gramática, no distingue un nombre de un verbo («dijo» → «dijos»)
- * y también se equivoca con algunos nombres («atlas» → «atla»). Por eso solo propone: la pantalla pide repasar las formas
+ * y también se equivoca con algunos nombres («caos» → «cao»). Por eso solo propone: la pantalla pide repasar las formas
  * y siempre deja añadir otra a mano. Ante la duda, calla: la forma que falta se escribe en un momento; la que no existe
  * estorba en el glosario. En tests/unit/biblia-formas.test.ts están la tabla de 40 palabras del plan y ejemplos de cada
  * clase de silencio y de fallo que se conoce; no todas las palabras en que falla.
@@ -50,8 +50,16 @@ export const CORRIENTES = lista(`
   aquí ahí allí acá allá cerca lejos dentro fuera adentro afuera arriba abajo delante detrás adelante atrás encima debajo enfrente alrededor
 `)
 
-/** Acaban en -s sin ser un plural, o no tienen otra forma. */
-export const SIN_OTRA_FORMA = lista('lunes martes miércoles jueves viernes gracias dos tres cinco seis siete ocho nueve diez once doce')
+/**
+ * Las más corrientes entre las que acaban en -s sin ser un plural («dios» daría «dio») o no tienen otra forma. No están
+ * todas: es una ayuda, y la lista entera sería un diccionario.
+ */
+export const SIN_OTRA_FORMA = lista(`
+  lunes martes miércoles jueves viernes gracias dios mesías mies atlas caries víveres
+  dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince
+  veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa
+  hay soy voy doy estoy eres
+`)
 
 // ---------------------------------------------------------------------------
 // La regla

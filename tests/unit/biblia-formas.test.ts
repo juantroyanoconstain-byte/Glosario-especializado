@@ -106,7 +106,7 @@ describe('cada fila de la regla', () => {
     ['-mente, -ando, -endo', 'claramente hablando viendo'],
     ['-amos, -emos', 'andamos íbamos vemos'],
     ['menos de 3 letras', 'fe as no'],
-    ['una lista corta', 'lunes entonces gracias doce'],
+    ['una lista corta', 'lunes entonces gracias doce cuatro trece cuarenta'],
     ['otros finales', 'crisis virus jamás taxi capitán almacén belén atún pared reloj récord récords bíceps club oír están juntan ínterin'],
   ])('lo demás, nada: %s', (_motivo, palabras) => {
     for (const palabra of palabras.split(' ')) expect(otraForma(palabra), palabra).toBeNull()
@@ -119,22 +119,22 @@ describe('fuera de la tabla', () => {
   })
 
   // Lo que cuesta no proponer «vivimo» ni «rubíe».
-  it.each([['primos', 'primo'], ['racimos', 'racimo'], ['rubíes', 'rubí'], ['tabúes', 'tabú']])('silencio conocido: de «%s» no propone nada, y podría proponer «%s»', (palabra) => {
+  it.each([['primos', 'primo'], ['racimos', 'racimo'], ['rubíes', 'rubí'], ['tabúes', 'tabú'], ['dios', 'dioses'], ['mies', 'mieses']])('silencio conocido: de «%s» no propone nada, y podría proponer «%s»', (palabra) => {
     expect(otraForma(palabra)).toBeNull()
   })
 
   it.each([
-    // Un singular que acaba en -s.
-    ['dios', 'dio', 'dioses'], ['mesías', 'mesía', '—'], ['mies', 'mie', 'mieses'], ['atlas', 'atla', '—'], ['caries', 'carie', '—'],
+    // Un singular que acaba en -s: los más corrientes están en la lista corta, pero no todos.
+    ['caos', 'cao', '—'], ['cosmos', 'cosmo', '—'], ['páncreas', 'páncrea', '—'],
     // Un plural en -es que pierde una letra de más o una de menos.
-    ['aires', 'air', 'aire'], ['víveres', 'víver', '—'], ['cofrades', 'cofrad', 'cofrade'], ['enlaces', 'enlaz', 'enlace'], ['índices', 'índiz', 'índice'],
+    ['aires', 'air', 'aire'], ['cofrades', 'cofrad', 'cofrade'], ['enlaces', 'enlaz', 'enlace'], ['índices', 'índiz', 'índice'],
     ['vides', 'vide', 'vid'], ['ataúdes', 'ataúde', 'ataúd'], ['clubes', 'clube', 'club'], ['relojes', 'reloje', 'reloj'],
     // La tilde.
     ['regímenes', 'regimen', 'régimen'], ['especímenes', 'especimen', 'espécimen'], ['carácter', 'carácteres?', 'caracteres'], ['caracteres', 'caracter', 'carácter'],
-    // Un número: los de la lista corta callan, pero no están todos.
-    ['cuatro', 'cuatros', '—'], ['trece', 'treces', '—'], ['cuarenta', 'cuarentas', '—'],
-    // Un verbo.
-    ['hay', 'hayes', '—'], ['soy', 'soyes', '—'], ['eres', 'er', '—'], ['tenía', 'tenías', '—'], ['quieres', 'quier', '—'],
+    // Un número compuesto: en la lista corta solo están los sencillos.
+    ['dieciocho', 'dieciochos', '—'],
+    // Un verbo: en la lista corta solo están los de una o dos sílabas que más estorban.
+    ['tenía', 'tenías', '—'], ['quieres', 'quier', '—'], ['habla', 'hablas', '—'],
   ])('fallo conocido: %s → %s (lo correcto: %s)', (palabra, propuesta, correcto) => {
     expect(propone(palabra)).toBe(propuesta)
     expect(propuesta).not.toBe(correcto)
@@ -180,7 +180,7 @@ describe('las listas de palabras', () => {
   })
 
   it('son listas cerradas: quitar o añadir una palabra tiene que ser a propósito', () => {
-    expect(Object.values(LISTAS).map((lista) => lista.size)).toEqual([30, 225, 16])
+    expect(Object.values(LISTAS).map((lista) => lista.size)).toEqual([30, 225, 40])
   })
 
   it.each([
@@ -205,7 +205,8 @@ describe('las listas de palabras', () => {
     for (const palabra of ['té', 'dé', 'sé']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
   })
 
-  it('no están «bien», «mal», «mañana» ni «solo» sin tilde, que pueden ser lo que se busca, ni los verbos', () => {
-    for (const palabra of ['bien', 'mal', 'mañana', 'solo', 'hay', 'es', 'son']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
+  it('no están «bien», «mal», «mañana» ni «solo» sin tilde, que pueden ser lo que se busca; los verbos, solo entre las que no tienen otra forma', () => {
+    for (const palabra of ['bien', 'mal', 'mañana', 'solo']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
+    for (const verbo of ['hay', 'soy', 'eres', 'es', 'son']) expect(CORRIENTES.has(verbo) || ARTICULOS_Y_PREPOSICIONES.has(verbo), verbo).toBe(false)
   })
 })
