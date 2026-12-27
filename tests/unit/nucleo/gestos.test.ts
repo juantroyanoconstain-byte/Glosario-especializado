@@ -122,11 +122,11 @@ describe('Los términos de una definición', () => {
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
 
-  it('en uno recreado: su enlace supuesto queda puesto si se le pone otro', () => {
-    // De d1 no consta ningún término: se ve en uno sin nombre, «p-d1».
+  it('una definición de la que no constaba ninguno: con el primero que se le pone, deja de verse en el que se le había supuesto', () => {
     const sinNinguno = crudoCon({ terminos: [termino('t1')], definiciones: [definicion('d1')] })
     expect(seVeEn(ver(sinNinguno), 'd1')).toEqual(['p-d1'])
-    const x = hacer(sinNinguno, cambiarTerminosDe('d1', { poner: ['t1'], quitar: ['p-d1'] }))
+    const x = hacer(sinNinguno, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: T }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
 })
