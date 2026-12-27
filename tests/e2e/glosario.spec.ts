@@ -105,9 +105,11 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
 
   test('en una tableta tumbada la columna es más estrecha, y el buscador sigue diciendo entero dónde busca', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
-    await importarFusionando(page, copiaConTerminos(nombres('ab', 2)))
+    // Con uno que no empieza por una letra: su grupo se llama «Otros», que ocupa más que una letra en el desplegable.
+    await importarFusionando(page, copiaConTerminos([...nombres('ab', 2), '7 panes ficticios']))
     await irA(page, 'glosario')
-    await expect(terminos(page)).toHaveCount(4)
+    await expect(terminos(page)).toHaveCount(5)
+    await expect(page.getByRole('combobox', { name: 'Ir a la letra' }).getByRole('option', { name: 'Otros' })).toBeAttached()
     /** Lo que le sobra al campo con lo que dice puesto. */
     const sobra = await columna(page)
       .getByLabel('Buscar en mi glosario')

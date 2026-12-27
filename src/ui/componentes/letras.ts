@@ -38,7 +38,8 @@ export function saltoDeLetras(irA: (letra: string, enfocar: boolean) => void): S
         botones.set(l, h('button', { type: 'button', class: 'letra', 'aria-label': nombre, onclick: () => irA(l, true) }, l))
       }
       vaciarYPoner(tira, [...botones.values()])
-      vaciarYPoner(desplegable, letras.map((l) => h('option', { value: l }, nombreLetra(l))))
+      // El signo, como en la tira: con «Otros» escrito, el desplegable le quitaría su sitio al buscador que tiene al lado.
+      vaciarYPoner(desplegable, letras.map((l) => h('option', { value: l, 'aria-label': nombreLetra(l) }, l)))
       actual = undefined
     },
     marcar(letra) {
