@@ -17,6 +17,16 @@
 }
 
 /*
+ * Al elegir otra letra en Ajustes cambia lo que cabe, pero no el ancho de la columna, y Chrome no vuelve a mirar las
+ * reglas de @container hasta que ese ancho cambia (o se recarga la app). Este margen, que no llega a verse, crece con la
+ * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento.
+ */
+#contenido,
+.avisos-fijos {
+  padding-inline-end: 0.01rem;
+}
+
+/*
  * La hoja: el texto de una pantalla, con su margen a los lados y sin pasar de un ancho cómodo de leer. Lo es la sección
  * de cada pantalla (salvo si lleva dos columnas: .dos) y también .hoja, para usarla dentro de una columna.
  *
@@ -182,6 +192,10 @@
 /* En la misma columna que el texto de la pantalla */
 .avisos-fijos > * {
   padding-block: 0;
+}
+
+:where(.avisos-fijos > *) > :where(* + *) {
+  margin-top: var(--e2);
 }
 
 .avisos-fijos:empty,
@@ -490,13 +504,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--e1);
-  margin-inline: calc(-1 * var(--e2));
+  margin-inline: max(-1 * var(--margen), -1 * var(--e2));
 }
 
 .nav-principal a {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.25em;
+  gap: 0 0.25em;
+  min-width: 0;
   min-height: var(--toque);
   padding: 0 var(--e2);
   border-radius: var(--r2);

@@ -125,9 +125,15 @@ body {
   color: var(--tinta-2);
 }
 
-/* No se parte en dos renglones: una fecha, un número con su unidad. */
+/* No se parte en dos renglones: una fecha, un número con su unidad. Salvo si así no cabe (letra muy ampliada). */
 .nr {
   white-space: nowrap;
+}
+
+@container (max-width: 15rem) {
+  .nr {
+    white-space: normal;
+  }
 }
 
 .lectura {
@@ -196,8 +202,14 @@ body {
 }
 
 /* Lo que va de borde a borde lleva el aro por dentro: por fuera se cortaría. */
-:is(.enlace-fila, .termino, .nav a, summary, .lista .solo-icono, .lista .boton):focus-visible {
+:is(.enlace-fila, .termino, .nav a, summary, .lista .solo-icono, .lista .boton:not(.primario), .barra .solo-icono, .barra .boton):focus-visible {
   outline-offset: -3px;
+}
+
+/* Dentro de un botón relleno, un aro de su mismo color no se vería. */
+.barra .boton.primario:focus-visible {
+  outline-color: var(--sobre-acento);
+  outline-offset: -6px;
 }
 
 /* La app lleva el foco a estos sitios para que se lean en voz alta; no se tocan, así que no llevan aro. */
@@ -240,6 +252,7 @@ body {
   top: calc(var(--e2) + env(safe-area-inset-top));
   left: calc(var(--e3) + env(safe-area-inset-left));
   z-index: 50;
+  max-width: calc(100vw - 2 * var(--e3));
   padding: var(--e3) var(--e4);
   border-radius: var(--r2);
   background: var(--acento);

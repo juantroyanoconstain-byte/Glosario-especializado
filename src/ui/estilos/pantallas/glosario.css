@@ -108,6 +108,37 @@
   line-height: 1.4;
 }
 
+/* Con la letra muy grande en un teléfono, cuántas tiene va debajo del nombre: al lado, el nombre se partiría. */
+@container (max-width: 16rem) {
+  :is(.lista-terminos, .lista-resultados) > li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  :is(.lista-terminos, .lista-resultados) > li > a {
+    flex: none;
+  }
+
+  :is(.lista-terminos, .lista-resultados) > li > .cuenta {
+    margin: 0;
+    padding: 0 var(--e4) 0.6875rem;
+  }
+
+  :is(.lista-terminos, .lista-resultados) > li > a:not(:last-child) {
+    padding-bottom: var(--e1);
+  }
+
+  .lista-resultados > li > .etiqueta {
+    align-self: flex-start;
+    margin: 0 var(--e4) 0.6875rem;
+  }
+}
+
+:is(.lista-terminos, .lista-resultados) > li > a:focus-visible {
+  outline-offset: -3px;
+}
+
 @media (hover: hover) {
   :is(.lista-terminos, .lista-resultados) > li:hover {
     background: var(--hundido);
