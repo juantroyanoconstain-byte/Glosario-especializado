@@ -221,6 +221,21 @@ test('en el índice, los datos de un término no estrujan su nombre, y con la le
   expect(renglones).toEqual([1, 1])
 })
 
+test('una palabra larguísima se parte: no se sale de ninguna pantalla donde salga', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const LARGA = 'palabralarguisimaeinventadaquenocabeenunrenglon'
+  await importarFusionando(page, copiaConTerminos([LARGA]))
+  await irA(page, { termino: LARGA })
+  const autor = (await page.locator('dl.fuente a').first().getAttribute('href'))!
+  for (const donde of ['glosario', { termino: LARGA }, { enlace: autor }, 'inicio'] satisfies Destino[]) {
+    await irA(page, donde)
+    if (donde === 'inicio') await page.getByLabel('Buscar').fill('palabralarguisima')
+    await expect(page.locator('h1, .termino, .tarjeta-termino, .resultado-termino').filter({ hasText: LARGA, visible: true }).first()).toBeVisible()
+    const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(sobra, JSON.stringify(donde)).toBe(0)
+  }
+})
+
 test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho de teléfono', () => {
   /** De uno en uno: un tope mal puesto puede fallar en un solo píxel (pasó a 375, lo que mide un iPhone pequeño). */
   const ANCHOS = Array.from({ length: 111 }, (_, i) => 320 + i)
