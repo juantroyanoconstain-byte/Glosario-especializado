@@ -19,7 +19,7 @@ interface DePrueba {
   obra: Fecha
   /** Fecha propia de la definición, cuando no coincide con la de su obra. */
   propia?: Fecha
-  /** Por defecto, «Autor Ficticio». */
+  /** Por defecto, cada una tiene el suyo: «Autor Ficticio» y su número (ver crear). */
   autor?: string
   preferida?: boolean
 }
@@ -37,10 +37,11 @@ interface Creadas {
 
 /**
  * Abre un repositorio nuevo y crea en él esas definiciones, documentadas y del mismo término, en el orden dado (que
- * no es el esperado). Sus identificadores, los títulos de sus obras y sus citas empiezan por un número que va al revés
- * del orden de creación (01 es la última creada): así, ordenarlas por identificador (el orden en que llegan de la base
- * al recargar), por título o por cita las deja al revés de como se crearon. Si el título o la cita empezaran por la
- * etiqueta, ordenarlas por ellos daría el orden alfabético de las etiquetas, que en alguna prueba es el esperado.
+ * no es el esperado). Sus identificadores, los nombres de sus autores, los títulos de sus obras y sus citas llevan un
+ * número que va al revés del orden de creación (01 es la última creada): así, ordenarlas por identificador (el orden en
+ * que llegan de la base al recargar), por autor, por título o por cita las deja al revés de como se crearon. Si el título
+ * o la cita empezaran por la etiqueta, ordenarlas por ellos daría el orden alfabético de las etiquetas, que en alguna
+ * prueba es el esperado.
  */
 async function crear(lista: DePrueba[]): Promise<Creadas> {
   const repo = await abrir()
@@ -49,10 +50,10 @@ async function crear(lista: DePrueba[]): Promise<Creadas> {
     const termino = guardarTerminoEn(e, null, { nombre: 'término ficticio para ordenar', variantes: [] }, reloj)
     const autores = new Map<string, Autor>()
     lista.forEach((p, i) => {
-      const nombre = p.autor ?? 'Autor Ficticio'
+      const n = String(lista.length - i).padStart(2, '0')
+      const nombre = p.autor ?? `Autor Ficticio ${n}`
       const autor = autores.get(nombre) ?? guardarAutorEn(e, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
       autores.set(nombre, autor)
-      const n = String(lista.length - i).padStart(2, '0')
       const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Obra Inventada ${n} (${p.etiqueta})`, fecha: p.obra }), reloj)
       const id = `prueba-orden-${n}`
       etiquetaDe.set(id, p.etiqueta)

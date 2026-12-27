@@ -3,7 +3,7 @@
  * «Autor Sintético n», «Obra Sintética n», dominios .invalid. Nunca se usan como contenido real.
  */
 import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../../src/datos/copias'
-import type { Autor, Datos, Definicion, Edicion, Obra, Termino } from '../../src/dominio/tipos'
+import type { Autor, Datos, Definicion, Edicion, Fecha, Obra, Termino } from '../../src/dominio/tipos'
 
 const T0 = Date.UTC(2026, 0, 1)
 
@@ -101,6 +101,163 @@ export function copiaConTerminos(nombres: string[], borradores: string[] = [], s
   })
   sinDefiniciones.forEach((nombre, i) => terminos.push({ id: `prueba-termino-solo-${i}`, nombre, variantes: [], ...tiempo() }))
   return copia({ terminos, autores: [autor], obras: [obra], ediciones: [], definiciones, marcas: [] })
+}
+
+/** El término de las cuatro fuentes ficticias y el enlace («slug») de su ficha. */
+export const TERMINO_FUENTES = 'palabra ficticia'
+export const SLUG_FUENTES = 'palabra-ficticia'
+
+/** Los identificadores de las cuatro fuentes ficticias (ver copiaCuatroFuentes). */
+export const ID_FUENTES = {
+  termino: 'prueba-termino-palabra-ficticia',
+  antiguo: 'prueba-autor-santo-antiguo',
+  medieval: 'prueba-autor-medieval',
+  organizacion: 'prueba-autor-organizacion',
+  papa: 'prueba-autor-papa',
+  regla: 'prueba-obra-regla',
+  tratado: 'prueba-obra-tratado',
+  catecismo: 'prueba-obra-catecismo',
+  exhortacion: 'prueba-obra-exhortacion',
+  edicionRegla: 'prueba-edicion-regla',
+  defRegla: 'prueba-definicion-regla',
+  defTratado: 'prueba-definicion-tratado',
+  defCatecismo: 'prueba-definicion-catecismo',
+  defExhortacion: 'prueba-definicion-exhortacion',
+} as const
+
+/**
+ * Cuatro definiciones documentadas de «palabra ficticia», cada una de una fuente inventada:
+ *
+ * - A · Santo Ficticio Antiguo (Santo/a), «Regla Inventada» (s. VI). Sin clasificar, verificada. Citada de una
+ *   edición, con su página; el enlace es el de la edición.
+ * - B · Autora Ficticia Medieval (Santo/a, Doctor/a de la Iglesia), «Tratado Inventado» (c. 1301–1305). Definición
+ *   formal, por cotejar. El enlace es el de la obra.
+ * - C · Organización Ficticia (organización; Magisterio), «Catecismo Inventado» (1950), promulgado por el autor de D.
+ *   Con acepción, definición formal, verificada. El enlace es el suyo.
+ * - D · Papa Ficticio (Papa, Santo/a), «Exhortación Inventada» (14 de marzo de 1975). Enseñanza, verificada. El enlace
+ *   es el suyo, aunque la obra tenga otro más general.
+ *
+ * Así, entre las cuatro, cada filtro da un resultado distinto (Papa, D; Santo/a, A, B y D; siglo XX, C y D; formal, B
+ * y C; por cotejar, B), y cada una enlaza a un solo sitio. En las listas van por orden de identificador, como en las
+ * copias de la app (catecismo, exhortación, regla, tratado), que no es el cronológico (A, B, C, D) ni el inverso; por el
+ * nombre de su autor tampoco salen así (B, C, D, A), ni por el título de la obra (C, D, A, B): si se ven en orden
+ * cronológico, es por sus fechas. Y el día de la de D no se puede confundir con el mes: no hay mes 14.
+ *
+ * La usan también las pruebas unitarias (tests/unit/cuatro-fuentes.test.ts fija sus referencias).
+ */
+export function copiaCuatroFuentes(): string {
+  const tiempo = crearMarcaTiempo()
+  const I = ID_FUENTES
+  const autor = (id: string, nombre: string, clase: Autor['clase'], tipos: string[], notaFechas = ''): Autor => ({
+    id,
+    nombre,
+    clase,
+    tipos,
+    notaFechas,
+    ...tiempo(),
+  })
+  const autores = [
+    autor(I.antiguo, 'Santo Ficticio Antiguo', 'persona', ['Santo/a']),
+    autor(I.medieval, 'Autora Ficticia Medieval', 'persona', ['Santo/a', 'Doctor/a de la Iglesia']),
+    autor(I.organizacion, 'Organización Ficticia', 'organizacion', ['Magisterio']),
+    autor(I.papa, 'Papa Ficticio', 'persona', ['Papa', 'Santo/a'], 'Papa imaginario de 1970 a 1980.'),
+  ]
+  const obra = (id: string, titulo: string, autorId: string, tipoDocumento: string, fecha: Fecha, cambios: Partial<Obra> = {}): Obra => ({
+    id,
+    titulo,
+    autorId,
+    promulgadoPorId: null,
+    tipoDocumento,
+    fecha,
+    notaFecha: '',
+    idiomaOriginal: '',
+    url: '',
+    ...cambios,
+    ...tiempo(),
+  })
+  const obras = [
+    obra(I.catecismo, 'Catecismo Inventado', I.organizacion, 'Catecismo', { precision: 'anio', anio: 1950 }, { promulgadoPorId: I.papa }),
+    obra(I.exhortacion, 'Exhortación Inventada', I.papa, 'Exhortación apostólica', { precision: 'dia', dia: 14, mes: 3, anio: 1975 }, {
+      url: 'https://ejemplo.invalid/exhortacion-inventada',
+    }),
+    obra(I.regla, 'Regla Inventada', I.antiguo, 'Regla', { precision: 'siglo', siglo: 6 }),
+    obra(I.tratado, 'Tratado Inventado', I.medieval, 'Tratado', { precision: 'intervalo', anio: 1301, anioFin: 1305, aprox: true }, {
+      notaFecha: 'Datación inventada para las pruebas.',
+      url: 'https://ejemplo.invalid/tratado-inventado',
+    }),
+  ]
+  const edicion: Edicion = {
+    id: I.edicionRegla,
+    obraId: I.regla,
+    titulo: '',
+    traductor: 'Traductor Ficticio',
+    editorial: 'Editorial Inventada',
+    lugar: '',
+    anio: '2008',
+    detalles: '3.ª ed.',
+    url: 'https://ejemplo.invalid/regla-inventada/edicion-2008',
+    ...tiempo(),
+  }
+  const verificada = { estado: 'verificada', fechaVerificacion: '2026-01-02', notaVerificacion: 'Cotejo inventado para las pruebas.' } as const
+  const definicion = (id: string, obraId: string, cita: string, localizacion: string, cambios: Partial<Definicion>): Definicion => ({
+    ...definicionBase(id, I.termino, obraId, cita, localizacion),
+    fechaConsulta: '2026-01-02',
+    ...cambios,
+    ...tiempo(),
+  })
+  const definiciones = [
+    definicion(
+      I.defCatecismo,
+      I.catecismo,
+      'Cita inventada del catecismo (de mentira): con ella se prueba que la app copia bien lo que se le escribe, y nada más.',
+      'n. 144',
+      {
+        ...verificada,
+        acepcion: 'sentido ficticio',
+        clase: 'formal',
+        url: 'https://ejemplo.invalid/catecismo-inventado/144',
+        cotejadaCon: 'la página web ficticia del catecismo',
+      },
+    ),
+    definicion(
+      I.defExhortacion,
+      I.exhortacion,
+      'Cita inventada de la exhortación: una frase bastante más larga que las otras, para comprobar que en la ficha se ve entera, aunque ocupe varias líneas, y que se copia tal cual, sin perder ni una coma por el camino.',
+      'n. 91, 2.º párrafo',
+      {
+        ...verificada,
+        clase: 'ensenanza',
+        url: 'https://ejemplo.invalid/exhortacion-inventada/91',
+        cotejadaCon: 'la página web ficticia de la exhortación',
+      },
+    ),
+    definicion(I.defRegla, I.regla, 'Cita inventada de la regla: primera frase de relleno. Segunda frase que tampoco enseña nada.', 'cap. V, vv. 1–2', {
+      ...verificada,
+      edicionId: I.edicionRegla,
+      pagina: '53 de la edición (p. 51 del archivo)',
+      cotejadaCon: 'la edición impresa ficticia de 2008',
+    }),
+    definicion(I.defTratado, I.tratado, 'Cita inventada del tratado: una definición de mentira, sin contenido real.', 'II-II, q. 10, a. 3, respuesta', {
+      clase: 'formal',
+      estado: 'por-cotejar',
+      notaVerificacion: 'Traducción sin identificar (inventado para las pruebas).',
+    }),
+  ]
+  const terminos: Termino[] = [{ id: I.termino, nombre: TERMINO_FUENTES, variantes: [], ...tiempo() }]
+  return copia({ terminos, autores, obras, ediciones: [edicion], definiciones, marcas: [] })
+}
+
+/** Varias copias ficticias en una, para traerlas en una sola importación (sus identificadores no coinciden). */
+export function juntarCopias(...textos: string[]): string {
+  const datos = textos.map((texto) => (JSON.parse(texto) as Copia).datos)
+  return copia({
+    terminos: datos.flatMap((d) => d.terminos),
+    autores: datos.flatMap((d) => d.autores),
+    obras: datos.flatMap((d) => d.obras),
+    ediciones: datos.flatMap((d) => d.ediciones),
+    definiciones: datos.flatMap((d) => d.definiciones),
+    marcas: datos.flatMap((d) => d.marcas),
+  })
 }
 
 /**

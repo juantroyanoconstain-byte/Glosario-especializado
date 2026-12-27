@@ -1,0 +1,64 @@
+/* Añadir y editar: definiciones, términos, autores, obras y ediciones. Las piezas comunes están en componentes.css. */
+
+/* Aquí el título es el de una tarea, no el nombre de nada: en la letra de la app y más pequeño. */
+:is(.vista-formulario, .vista-editar) > h1 {
+  font: 700 var(--t-titulo) / 1.25 var(--letra);
+  letter-spacing: 0;
+}
+
+/* Los tipos de un autor (Papa, Santo…): casillas en columnas iguales */
+.opciones-tipos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: 0 var(--e4);
+}
+
+.opciones-tipos > .campo {
+  margin-top: 0;
+}
+
+/* Lo que depende de lo que se elija (la obra, su autor, la edición): en línea, con una raya al lado */
+.resumen-obra,
+.obra-nueva,
+.edicion-nueva {
+  padding-left: var(--e3);
+  border-left: 3px solid var(--riel);
+}
+
+.resumen-obra {
+  font-size: var(--t-dato);
+}
+
+.resumen-obra p + p {
+  margin-top: var(--e1);
+}
+
+/* Una fecha: su precisión y, según cuál sea, el día, el mes, el año o el siglo */
+.fecha > .campo.en-linea {
+  margin-top: var(--e1);
+}
+
+.fecha-detalles,
+.con-era {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--e2) var(--e3);
+}
+
+.fecha-detalles {
+  margin-top: var(--e3);
+}
+
+.fecha-detalles:empty {
+  display: none;
+}
+
+/* Cómo quedará la fecha */
+.fecha > .vista-previa {
+  margin-top: var(--e2);
+}
+
+.fecha > .vista-previa:empty {
+  display: none;
+}

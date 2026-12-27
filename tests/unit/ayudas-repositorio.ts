@@ -5,9 +5,10 @@
  */
 import Dexie from 'dexie'
 import { expect, vi } from 'vitest'
-import { type Copia } from '../../src/datos/copias'
+import { leerCopia, type Copia } from '../../src/datos/copias'
 import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
+import { copiaCuatroFuentes } from '../e2e/sinteticos'
 import { definicionVacia, obraFicticia } from './ayudas'
 
 /** La conexión de Dexie abierta con ese nombre (la que usa el repositorio de la prueba). */
@@ -48,6 +49,13 @@ export async function conDatos(repo: Repositorio, nombre = 'término de prueba')
     const def = { ...definicionVacia(termino.id), obraId: obra.id, cita: `Cita inventada sobre ${nombre}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
     return { termino, definicion: guardarDefinicionEn(e, null, def, reloj) }
   })
+}
+
+/** Importa las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes, en tests/e2e/sinteticos.ts). */
+export async function cargarCuatroFuentes(repo: Repositorio): Promise<void> {
+  const lectura = leerCopia(copiaCuatroFuentes())
+  if (!lectura.ok) throw new Error(lectura.error)
+  await repo.importar(lectura.copia, 'fusionar', 'cuatro-fuentes.json')
 }
 
 /** Una copia hecha en otro «dispositivo» (otra base de datos). */

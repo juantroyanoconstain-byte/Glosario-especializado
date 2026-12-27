@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { campo, cargarEjemplos, crearDocumentada, FICTICIA, guardar, rellenarDefinicion } from './ayudas'
+import { campo, cargarCuatroFuentes, crearDocumentada, direccionDe, FICTICIA, guardar, irA, rellenarDefinicion } from './ayudas'
+import { SLUG_FUENTES } from './sinteticos'
 
 /**
  * Lo que la política de seguridad bloquea antes de pedirlo (un `fetch` o un `sendBeacon` a otro sitio) no llega a
@@ -31,8 +32,8 @@ test.describe('Criterio 9: seguridad', () => {
     // No es que falte un dato: el resumen no lo dice, ni aconseja «Guardar como borrador» (también se rechazaría).
     await expect(page.locator('.resumen-errores h2')).toHaveText('No se guardó: revisa estos datos')
     await expect(page.locator('.resumen-errores')).not.toContainText('Guardar como borrador')
-    await expect(page).toHaveURL(/#\/nueva$/)
-    await page.goto('#/')
+    await expect(page).toHaveURL(direccionDe('nueva'))
+    await irA(page, 'glosario')
     await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0)
     await expect(page.getByText(FICTICIA.termino)).toHaveCount(0)
   })
@@ -61,8 +62,8 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
     await crearDocumentada(page)
     await page.locator('.tarjeta summary').click()
-    for (const ruta of ['#/', '#/borradores', '#/ajustes', '#/papelera', '#/nueva', '#/instalar']) {
-      await page.goto(ruta)
+    for (const pantalla of ['inicio', 'glosario', 'borradores', 'copias', 'ajustes', 'papelera', 'nueva', 'instalar'] as const) {
+      await irA(page, pantalla)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     }
     // Se vigiló de verdad: aparecen el service worker y lo que precarga.
@@ -74,7 +75,7 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     expect(bloqueos).toEqual([])
   })
 
-  test('tampoco con los ejemplos, que enlazan a otros sitios: la ficha con sus fuentes completas y la página de un autor', async ({
+  test('tampoco con fuentes que enlazan a otros sitios: la ficha con sus fuentes completas y la página de un autor', async ({
     page,
     context,
     baseURL,
@@ -91,11 +92,11 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
     const bloqueos = await vigilarBloqueos(page)
     await page.goto('./')
     await expect(page.locator('.estado-sin-conexion')).toHaveText('Lista para usar sin conexión')
-    await cargarEjemplos(page)
+    await cargarCuatroFuentes(page)
 
-    // La ficha de «obediencia», con las 4 fuentes completas desplegadas: cada una enlaza a otro sitio.
-    await page.goto('#/termino/obediencia')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('obediencia')
+    // La ficha de «palabra ficticia», con las 4 fuentes completas desplegadas: cada una enlaza a otro sitio.
+    await irA(page, { termino: SLUG_FUENTES })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
     const tarjetas = page.locator('.tarjeta')
     await expect(tarjetas).toHaveCount(4)
     for (const resumen of await tarjetas.getByText('Ver fuente completa').all()) await resumen.click()
@@ -107,13 +108,13 @@ test.describe('Criterio 8 (parte): nada de otros orígenes', () => {
       expect(new URL((await enlace.getAttribute('href')) ?? '').origin).not.toBe(origen)
     }
 
-    // La página de San Juan Pablo II (desde la fuente de Vita consecrata), con «Documentos que promulgó» y su
-    // definición con la fuente completa desplegada.
-    await tarjetas.filter({ hasText: 'Vita consecrata' }).locator('.fuente').getByRole('link', { name: 'San Juan Pablo II' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('San Juan Pablo II')
+    // La página de Papa Ficticio (desde la fuente de su exhortación), con «Documentos que promulgó» y su definición
+    // con la fuente completa desplegada.
+    await tarjetas.filter({ hasText: 'Exhortación Inventada' }).locator('.fuente').getByRole('link', { name: 'Papa Ficticio' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Papa Ficticio')
     const promulgados = page.locator('.documentos-promulgados')
     await expect(promulgados.getByRole('heading')).toHaveText('Documentos que promulgó (1)')
-    await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo de la Iglesia Católica')
+    await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo Inventado')
     const suya = page.locator('.definiciones-autor .tarjeta')
     await expect(suya).toHaveCount(1)
     await suya.getByText('Ver fuente completa').click()

@@ -2,11 +2,12 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBuscador, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
-import { ID_EJEMPLOS } from '../../src/datos/ejemplos'
 import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
 import { buscar } from '../../src/ui/busqueda'
+import { ID_FUENTES } from '../e2e/sinteticos'
 import { definicionVacia } from './ayudas'
+import { cargarCuatroFuentes } from './ayudas-repositorio'
 
 const termino = (id: string, nombre: string, variantes = ''): DocumentoBusqueda => ({
   id: `t:${id}`,
@@ -112,32 +113,32 @@ describe('Buscar en los datos de la app', () => {
     return r
   }
 
-  it('con los ejemplos: «aquino» encuentra a santo Tomás y su definición; «catecismo», la del Catecismo', async () => {
+  it('con las cuatro fuentes: «medieval» encuentra a esa autora y su definición; «catecismo», la del catecismo', async () => {
     const repo = await abrir()
-    await repo.cargarEjemplos()
-    const r = buscar(repo, 'aquino')
-    expect(r.autores.elementos.map((a) => a.id)).toEqual([ID_EJEMPLOS.tomas])
-    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defTomas])
-    expect(buscar(repo, 'catecismo').definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defCatecismo])
-    expect(buscar(repo, 'OBEDIENCIA').terminos.elementos.map((t) => t.nombre)).toEqual(['obediencia'])
+    await cargarCuatroFuentes(repo)
+    const r = buscar(repo, 'medieval')
+    expect(r.autores.elementos.map((a) => a.id)).toEqual([ID_FUENTES.medieval])
+    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_FUENTES.defTratado])
+    expect(buscar(repo, 'catecismo').definiciones.elementos.map((d) => d.id)).toEqual([ID_FUENTES.defCatecismo])
+    expect(buscar(repo, 'PALABRA').terminos.elementos.map((t) => t.nombre)).toEqual(['palabra ficticia'])
   })
 
   it('los borradores salen aparte, también el término sin definiciones documentadas', async () => {
     const repo = await abrir()
-    await repo.cargarEjemplos()
+    await cargarCuatroFuentes(repo)
     await repo.modificar((e, reloj) => {
-      const t = guardarTerminoEn(e, null, { nombre: 'humildad', variantes: [] }, reloj)
-      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Cita inventada en borrador.' }, reloj)
+      const t = guardarTerminoEn(e, null, { nombre: 'relleno', variantes: [] }, reloj)
+      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Texto ficticio apuntado en borrador.' }, reloj)
     })
-    const r = buscar(repo, 'humildad')
+    const r = buscar(repo, 'relleno')
     expect(r.terminos.total).toBe(0)
-    // La cita de san Benito contiene «humildad»: también se busca en las citas.
-    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_EJEMPLOS.defBenito])
+    // La cita de la regla contiene «relleno»: también se busca en las citas.
+    expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_FUENTES.defRegla])
     // El término solo tiene un borrador: sale una sola vez, a través de ese borrador.
     expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
     // Las documentadas no se mezclan con los borradores.
-    expect(buscar(repo, 'inventada').borradores.total).toBe(1)
-    expect(buscar(repo, 'inventada').definiciones.total).toBe(0)
+    expect(buscar(repo, 'apuntado').borradores.total).toBe(1)
+    expect(buscar(repo, 'apuntado').definiciones.total).toBe(0)
   })
 
   it('un término sin ninguna definición sale en «Borradores»; con un borrador, solo sale el borrador', async () => {
@@ -153,9 +154,9 @@ describe('Buscar en los datos de la app', () => {
 
   it('el índice se actualiza al cambiar los datos', async () => {
     const repo = await abrir()
-    expect(buscar(repo, 'obediencia').total).toBe(0)
-    await repo.cargarEjemplos()
-    expect(buscar(repo, 'obediencia').terminos.total).toBe(1)
+    expect(buscar(repo, 'palabra').total).toBe(0)
+    await cargarCuatroFuentes(repo)
+    expect(buscar(repo, 'palabra').terminos.total).toBe(1)
   })
 
   it('lo que tarda en construirse el índice se mide solo al construirlo, y queda una sola medida', async () => {
@@ -163,12 +164,12 @@ describe('Buscar en los datos de la app', () => {
     const inicios = () => performance.getEntriesByName('glosario:indice', 'measure').map((m) => m.startTime)
     performance.clearMeasures('glosario:indice')
     const repo = await abrir()
-    await repo.cargarEjemplos()
-    buscar(repo, 'obediencia')
+    await cargarCuatroFuentes(repo)
+    buscar(repo, 'palabra')
     const primera = inicios()
     expect(primera).toHaveLength(1)
     // Con los mismos datos, el índice sale de la caché: no se vuelve a medir.
-    buscar(repo, 'aquino')
+    buscar(repo, 'medieval')
     expect(inicios()).toEqual(primera)
     // Al cambiar los datos se construye otra vez: la medida nueva sustituye a la anterior, no se le suma.
     await repo.modificar((e, reloj) => {
@@ -182,7 +183,7 @@ describe('Buscar en los datos de la app', () => {
 
   it('si el navegador no sabe medir lo que tarda el índice, se busca igual', async () => {
     const repo = await abrir()
-    await repo.cargarEjemplos()
+    await cargarCuatroFuentes(repo)
     // Como un navegador sin esa forma de medir: las dos llamadas fallan.
     const medir = vi.spyOn(performance, 'measure').mockImplementation(() => {
       throw new TypeError('measure ficticio que no funciona')
@@ -191,10 +192,10 @@ describe('Buscar en los datos de la app', () => {
       throw new TypeError('clearMeasures ficticio que no funciona')
     })
     try {
-      expect(buscar(repo, 'obediencia').terminos.elementos.map((t) => t.nombre)).toEqual(['obediencia'])
+      expect(buscar(repo, 'palabra').terminos.elementos.map((t) => t.nombre)).toEqual(['palabra ficticia'])
       // Se intentó medir (el índice se construyó en esta búsqueda), y el fallo no llegó a la búsqueda.
       expect(borrar).toHaveBeenCalled()
-      expect(buscar(repo, 'aquino').autores.elementos.map((a) => a.id)).toEqual([ID_EJEMPLOS.tomas])
+      expect(buscar(repo, 'medieval').autores.elementos.map((a) => a.id)).toEqual([ID_FUENTES.medieval])
     } finally {
       medir.mockRestore()
       borrar.mockRestore()

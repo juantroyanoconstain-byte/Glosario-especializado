@@ -1,0 +1,21 @@
+/*
+ * Los estilos de la app, en orden: primero lo común y al final cada pantalla, que así puede cambiarlo. Vite los junta en
+ * un solo archivo al publicar.
+ */
+@import './variables.css';
+@import './letras.css';
+@import './base.css';
+@import './armazon.css';
+@import './componentes.css';
+@import './pantallas/inicio.css';
+@import './pantallas/glosario.css';
+@import './pantallas/ficha.css';
+@import './pantallas/autor.css';
+@import './pantallas/capitulo.css';
+@import './pantallas/formulario.css';
+@import './pantallas/borradores.css';
+@import './pantallas/papelera.css';
+@import './pantallas/copias.css';
+@import './pantallas/ajustes.css';
+@import './pantallas/mas.css';
+@import './pantallas/instalar.css';

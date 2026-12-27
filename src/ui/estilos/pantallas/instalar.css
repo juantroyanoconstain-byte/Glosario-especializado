@@ -1,0 +1,66 @@
+/* Instalar la app: los pasos en cada aparato y si ya está lista para usarla sin conexión. */
+
+/* Los pasos, numerados (es un texto, no la lista de primeros pasos) */
+.pasos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e2);
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+
+.pasos > li::marker {
+  color: var(--tinta-2);
+  font-weight: 600;
+}
+
+/* Lo que puede borrar los datos: un texto en puntos */
+.vista-instalar > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e1);
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+
+.vista-instalar > ul > li::marker {
+  color: var(--control);
+}
+
+/* Un punto y lo que quiere decir, a la altura del primer renglón aunque el texto ocupe dos */
+.estado-sin-conexion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.icono-estado {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: 0.3rem;
+  border: 2px solid var(--ojo);
+  border-radius: 50%;
+}
+
+.estado-sin-conexion[data-estado='lista'] {
+  color: var(--bien);
+  font-weight: 600;
+}
+
+.estado-sin-conexion[data-estado='lista'] > .icono-estado {
+  border-color: var(--bien);
+  background: var(--bien);
+}
+
+.estado-sin-conexion[data-estado='no-disponible'] > .icono-estado {
+  border-color: var(--control);
+}
+
+/* Interruptor de emergencia encendido (vite.config.ts): por ahora necesita internet, y se dice bien a la vista. */
+.estado-sin-conexion[data-estado='desactivada'] {
+  color: var(--ojo);
+  font-weight: 600;
+}

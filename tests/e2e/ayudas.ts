@@ -3,6 +3,7 @@
  */
 import { expect, type Download, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { copiaCuatroFuentes } from './sinteticos'
 
 export interface DatosFormulario {
   termino: string
@@ -28,12 +29,68 @@ export const FICTICIA: Required<DatosFormulario> = {
   tomadaDe: '',
 }
 
-/** Carga los 4 ejemplos de «obediencia» desde Ajustes. */
-export async function cargarEjemplos(page: Page): Promise<void> {
-  await page.goto('#/ajustes')
-  await page.getByRole('button', { name: 'Cargar ejemplos' }).click()
-  await expect(page.locator('.avisos')).toContainText('Ejemplos cargados: 4 definiciones nuevas de «obediencia».')
+// ---------------------------------------------------------------------------
+// Adónde van las pruebas
+// ---------------------------------------------------------------------------
+
+/**
+ * Las pantallas con dirección fija, llamadas por lo que las pruebas van a hacer en ellas. Este apartado es lo único de
+ * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio. Por eso
+ * hay nombres que hoy llevan al mismo lugar: el índice A–Z está en Inicio, y las copias, en Ajustes.
+ * (`page.goto('./')` no es ir a una pantalla: es abrir la app desde cero, y eso lo dice cada prueba.)
+ */
+const PANTALLAS = {
+  /** El buscador, los avisos y «Primeros pasos»; también, «otra pantalla» cuando solo hace falta salir de donde se está. */
+  inicio: '#/',
+  /** El índice A–Z. */
+  glosario: '#/',
+  nueva: '#/nueva',
+  borradores: '#/borradores',
+  papelera: '#/papelera',
+  /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
+  copias: '#/ajustes',
+  /** Lo demás de Ajustes: instalar, el uso sin conexión y «Acerca de». */
+  ajustes: '#/ajustes',
+  instalar: '#/instalar',
+} as const
+
+export type Destino =
+  | keyof typeof PANTALLAS
+  /** La ficha de un término, por su enlace («slug»); con `autor` (su identificador), con ese autor ya elegido. */
+  | { termino: string; autor?: string }
+  /** «Editar definición», por el identificador de la definición. */
+  | { definicion: string }
+  /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
+  | { editar: 'terminos' | 'autores' | 'obras' | 'ediciones'; id: string }
+  /** Una dirección que da la propia app: el `href` de uno de sus enlaces. */
+  | { enlace: string }
+
+/** La dirección (#/…) de un destino. */
+export function rutaDe(destino: Destino): string {
+  if (typeof destino === 'string') return PANTALLAS[destino]
+  if ('termino' in destino) return `#/termino/${destino.termino}${destino.autor ? `?autor=${destino.autor}` : ''}`
+  if ('definicion' in destino) return `#/definicion/${destino.definicion}`
+  if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
+  return destino.enlace
 }
+
+/** Va a una pantalla de la app (si ya está abierta, sin recargarla). */
+export async function irA(page: Page, destino: Destino): Promise<void> {
+  await page.goto(rutaDe(destino))
+}
+
+/** Para comprobar en qué pantalla está la app: `await expect(page).toHaveURL(direccionDe('borradores'))`. */
+export function direccionDe(destino: Destino): RegExp {
+  return new RegExp(`${rutaDe(destino).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+}
+
+/** Lo mismo, cuando da igual de qué término o de qué definición sea la pantalla. */
+export const EN_UNA_FICHA = /#\/termino\//
+export const EN_EDITAR_DEFINICION = /#\/definicion\//
+/** «Añadir definición» abierta desde la ficha de un término, con él ya puesto. */
+export const EN_NUEVA_DE_UN_TERMINO = /#\/nueva\?termino=/
+
+// ---------------------------------------------------------------------------
 
 export function campo(page: Page, nombre: string) {
   return page.locator(`[data-campo="${nombre}"]`)
@@ -41,7 +98,7 @@ export function campo(page: Page, nombre: string) {
 
 /** Abre el formulario «Añadir definición» y lo rellena (lo que no se indique, queda vacío). */
 export async function rellenarDefinicion(page: Page, d: DatosFormulario): Promise<void> {
-  await page.goto('#/nueva')
+  await irA(page, 'nueva')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
   await campo(page, 'termino').getByRole('combobox').fill(d.termino)
   if (d.obra) {
@@ -75,13 +132,13 @@ export async function guardarComoBorrador(page: Page): Promise<void> {
 export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> = {}): Promise<void> {
   await rellenarDefinicion(page, { ...FICTICIA, ...d })
   await guardar(page)
-  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page).toHaveURL(EN_UNA_FICHA)
   await expect(page.locator('.tarjeta').first()).toBeVisible()
 }
 
 /** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
-  await page.goto('#/ajustes')
+  await irA(page, 'copias')
   // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
   await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
@@ -94,7 +151,7 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
 
 /** Elige un archivo de copia en Ajustes (sin confirmar todavía la importación). */
 export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
-  await page.goto('#/ajustes')
+  await irA(page, 'copias')
   await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
 }
 
@@ -115,9 +172,14 @@ export async function importarFusionando(page: Page, texto: string): Promise<voi
   await expect(page.locator('.informe')).toContainText('Fusión terminada')
 }
 
+/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Ajustes. */
+export async function cargarCuatroFuentes(page: Page): Promise<void> {
+  await importarFusionando(page, copiaCuatroFuentes())
+}
+
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
 export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
-  await page.goto(`#/termino/${slug}`)
+  await irA(page, { termino: slug })
   await page.locator('.tarjeta').getByRole('button', { name: 'Borrar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.tarjeta')).toHaveCount(0)
@@ -125,12 +187,12 @@ export async function borrarDefinicionDe(page: Page, slug: string): Promise<void
 
 /** Cambia la cita de la (única) definición de la ficha indicada y la guarda. */
 export async function editarCitaDe(page: Page, slug: string, cita: string): Promise<void> {
-  await page.goto(`#/termino/${slug}`)
+  await irA(page, { termino: slug })
   await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
-  await expect(page).toHaveURL(/#\/definicion\//)
+  await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
   await campo(page, 'cita').getByRole('textbox').fill(cita)
   await guardar(page)
-  await expect(page).toHaveURL(/#\/termino\//)
+  await expect(page).toHaveURL(EN_UNA_FICHA)
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
 }
 
@@ -201,7 +263,7 @@ export async function borrarDatosDelSitio(page: Page) {
 
 /** Vacía la papelera confirmando el diálogo. */
 export async function vaciarPapelera(page: Page): Promise<void> {
-  await page.goto('#/papelera')
+  await irA(page, 'papelera')
   await page.getByRole('button', { name: 'Vaciar la papelera' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
   await expect(page.getByText('La papelera está vacía.')).toBeVisible()

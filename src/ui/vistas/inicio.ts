@@ -4,7 +4,6 @@ import type { Termino } from '../../dominio/tipos'
 import { autorDe } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
 import { buscar, prepararBuscador, type Grupo, type ResultadosBusqueda } from '../busqueda'
-import { botonCargarEjemplos, TEXTO_EJEMPLOS } from '../componentes/ejemplos'
 import { cuentaPendientes, indice, slugDe, type Indice } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace } from '../rutas'
@@ -39,13 +38,20 @@ function indiceAZ(repo: Repositorio, ind: Indice): Hijo {
   const idLetra = (l: string) => `letra-${l === '#' ? 'otros' : l}`
 
   if (ind.terminosIndice.length === 0) {
+    // Texto provisional: la pantalla definitiva de «Primeros pasos» llega con la de consulta de la versión 2.
     return h(
       'div',
-      { class: 'vacio' },
+      { class: 'vacio primeros-pasos' },
+      h('h2', null, 'Primeros pasos'),
       h('p', null, 'Aún no hay términos con definiciones documentadas.'),
       h('p', null, 'Empieza con «Añadir definición». Lo que guardes incompleto quedará en «Borradores».'),
-      h('p', { class: 'ayuda' }, `¿Quieres ver cómo funciona? ${TEXTO_EJEMPLOS}`),
-      h('div', { class: 'acciones' }, botonCargarEjemplos(repo)),
+      h(
+        'p',
+        null,
+        '¿Tienes una copia de tu glosario? Tráela desde ',
+        h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes'),
+        ', con el botón «Elegir archivo de copia…».',
+      ),
     )
   }
   return [

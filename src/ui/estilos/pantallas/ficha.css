@@ -1,0 +1,197 @@
+/* La ficha de un término: su nombre, cómo va, de quién se ven las definiciones y las propias definiciones. */
+
+.variantes {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.vista-termino > .variantes {
+  margin-top: var(--e1);
+}
+
+/* Cuántas definiciones tiene y cuánto se ha revisado. (Es una .lista.) */
+.dos-datos > li {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  min-height: 3rem;
+  padding: 0.125rem 0.1875rem 0.125rem var(--e3);
+}
+
+.dos-datos .figura {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.dos-datos p {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-dato);
+  line-height: 1.25;
+}
+
+.dos-datos small {
+  display: block;
+  color: var(--tinta-2);
+}
+
+.dos-datos .boton {
+  min-width: 7rem;
+  max-width: 55%; /* el dato, siempre con sitio */
+  padding-inline: var(--e3);
+}
+
+@container (max-width: 23.4rem) {
+  .dos-datos .boton {
+    min-width: 0;
+  }
+}
+
+@container (max-width: 19rem) {
+  .dos-datos > li {
+    flex-wrap: wrap;
+  }
+
+  .dos-datos p {
+    flex-basis: 60%;
+  }
+
+  .dos-datos .boton {
+    max-width: 100%; /* si no cabe al lado, baja */
+  }
+}
+
+@container (min-width: 42rem) {
+  .dos-datos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dos-datos > li + li {
+    border-top: 0;
+    border-left: 1px solid var(--linea);
+  }
+
+  /* Si solo hay uno, a lo ancho */
+  .dos-datos > li:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .dos-datos .boton {
+    min-width: 0;
+  }
+}
+
+/* «Ver definiciones de:» y sus filtros, encima de la tira de pastillas */
+.ver-de {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--e2);
+}
+
+.ver-de > h2 {
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+.ver-de > .boton {
+  margin-right: calc(-1 * var(--e2));
+  font-size: var(--t-menor);
+}
+
+.ver-de + .tira {
+  gap: 0.375rem;
+  margin-top: 0;
+}
+
+@media not all and (min-width: 64em) {
+  .ver-de + .tira.en-fila {
+    margin-top: calc(-1 * var(--aro));
+  }
+}
+
+.ver-de + .tira > .pastilla {
+  padding-inline: 0.6875rem;
+  font-size: var(--t-menor);
+}
+
+/* Al final: los de su familia, las expresiones donde está y sus versículos (cada uno, un .tramo) */
+@container (min-width: 36rem) {
+  .relacionados {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 0 var(--e4);
+  }
+}
+
+/* Lo mismo, como está hoy: «Ver definiciones de…», el orden y los filtros */
+.selector-titulo {
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+.selector-autor .chips {
+  gap: 0.375rem;
+}
+
+.selector-autor .chip {
+  padding-inline: 0.6875rem;
+  font-size: var(--t-menor);
+}
+
+.controles-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--e3) var(--e4);
+}
+
+.controles-lista > .campo-filtro {
+  flex: 1 1 14rem;
+}
+
+.campo-filtro > label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+.filtros {
+  flex: 1 1 100%;
+  padding-inline: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--superficie);
+}
+
+.filtros[open] {
+  padding-bottom: var(--e4);
+}
+
+.campos-filtro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: var(--e3) var(--e4);
+}
+
+.campos-filtro > .campo {
+  margin-top: 0;
+}
+
+.campos-filtro + .boton {
+  margin-top: var(--e4);
+}
+
+.estado-lista {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.estado-lista:empty {
+  display: none;
+}

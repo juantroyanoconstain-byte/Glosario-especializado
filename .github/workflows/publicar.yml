@@ -41,7 +41,7 @@ jobs:
         run: npm ci
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
-      - name: Tipos, pruebas unitarias, build y pruebas de navegador
+      - name: Tipos, pruebas unitarias, build, controles y pruebas de navegador
         run: npm run verificar
 
   publicar:
@@ -93,6 +93,10 @@ jobs:
       - name: Build
         if: steps.ultimo.outputs.publicar == 'si'
         run: npm run build
+      # Esta build es otra, y es la que se publica: se revisa aquí también. Si algo no pasa, no se publica.
+      - name: Controles de direcciones, bibliotecas y app construida
+        if: steps.ultimo.outputs.publicar == 'si'
+        run: npm run controles
       - name: Setup Pages
         if: steps.ultimo.outputs.publicar == 'si'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

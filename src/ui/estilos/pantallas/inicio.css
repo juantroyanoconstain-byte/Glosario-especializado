@@ -1,0 +1,152 @@
+/* Inicio: seguir donde lo dejé, los pendientes y los avisos; o los primeros pasos, si aún no hay nada. */
+
+/* Qué es la app, en una frase */
+.lema {
+  margin-top: var(--e2);
+  font: 400 var(--t-lectura) / 1.5 var(--lectura);
+  text-wrap: pretty;
+}
+
+.vista-inicio .tramo {
+  margin-top: 1.25rem;
+}
+
+/* Lo de cada día a la izquierda y los avisos a la derecha, si caben. El aire de arriba lo lleva cada .tramo. */
+.inicio-columnas {
+  margin-top: 0;
+}
+
+@container (min-width: 54rem) {
+  .inicio-columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+    gap: 0 var(--e5);
+  }
+}
+
+/* Los pasos, numerados. El que toca ahora, con el número lleno. (Es una .lista.) */
+ol.primeros-pasos {
+  margin-top: var(--e5);
+}
+
+ol.primeros-pasos > li {
+  position: relative;
+  padding: var(--e4) var(--e4) var(--e4) 4rem;
+}
+
+.primeros-pasos .paso-n {
+  position: absolute;
+  top: 0.8125rem;
+  left: var(--e4);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1.5px solid var(--control);
+  border-radius: 50%;
+  color: var(--tinta-2);
+  font-weight: 700;
+}
+
+.primeros-pasos .ahora .paso-n {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+ol.primeros-pasos :is(h2, h3) {
+  margin-bottom: var(--e1);
+  font-size: var(--t-lugar);
+}
+
+ol.primeros-pasos p {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+ol.primeros-pasos .fila-botones {
+  margin-top: var(--e3);
+  gap: 0 var(--e2);
+}
+
+/* Si no cabe al lado y baja, su texto queda en línea con los demás */
+ol.primeros-pasos .boton.llano {
+  margin-left: calc(-1 * var(--e2));
+}
+
+@container (max-width: 19rem) {
+  ol.primeros-pasos > li {
+    padding: 4rem var(--e4) var(--e4);
+  }
+}
+
+/* «¿Ya tenías un glosario?»: traerlo desde una copia (es una .caja, detrás de los pasos) */
+.recuperar {
+  margin-top: var(--e4);
+}
+
+.recuperar h2 {
+  font-size: var(--t-base);
+}
+
+.recuperar p {
+  margin-top: var(--e1);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.recuperar .boton {
+  margin-top: var(--e2);
+}
+
+/* «Seguir donde lo dejé»: adónde, cuánto va hecho y el botón (dentro de .caja), que no pasa de la mitad del renglón */
+.seguir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  align-items: center;
+  gap: 0 var(--e3);
+}
+
+.seguir h3 {
+  font: 600 1.3125rem / 1.3 var(--lectura);
+}
+
+.seguir p {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.seguir > .boton {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding-inline: var(--e5);
+}
+
+@container (max-width: 19rem) {
+  .seguir {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seguir > .boton {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: var(--e2);
+  }
+}
+
+/* Una caja con algo más debajo: un renglón que lleva a otro sitio */
+.caja.con-extra {
+  padding: 0;
+  overflow: hidden;
+}
+
+.con-extra > .seguir {
+  padding: var(--e4);
+}
+
+.con-extra > .enlace-fila {
+  --esquina-abajo: calc(var(--r3) - 1px); /* el aro del foco, como en la última fila de una lista */
+  margin-top: 0;
+  border-top: 1px solid var(--linea);
+}

@@ -13,8 +13,9 @@
     "preview": "vite preview --port 4173 --strictPort",
     "tipos": "tsc --noEmit",
     "test": "vitest run",
+    "controles": "node scripts/controles.mjs",
     "e2e": "playwright test",
-    "verificar": "npm run tipos && npm run test && npm run build && npm run e2e"
+    "verificar": "npm run tipos && npm run test && npm run build && npm run controles && npm run e2e"
   },
   "dependencies": {
     "dexie": "4.4.7",

@@ -1,0 +1,264 @@
+/*
+ * Lo común a toda la página: reinicio, textos, foco y el salto al contenido.
+ *
+ * El reinicio va dentro de :where() para que no pese nada: cualquier clase lo cambia sin pelear.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Lo que recibe el foco, o lo que la app enseña, se para donde ninguna barra lo tapa. */
+  scroll-padding-top: calc(var(--alto-aviso) + max(var(--alto-cabecera), var(--mensajes-arriba)) + var(--e3));
+  scroll-padding-bottom: calc(var(--pie) + var(--pie-fijo) + var(--mensajes-abajo) + var(--e4));
+}
+
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--tinta);
+  font: 400 var(--t-base) / 1.45 var(--letra);
+  overflow-wrap: break-word; /* una dirección muy larga no se sale de la pantalla */
+}
+
+:where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dt, dd, blockquote, fieldset, legend, figure, pre) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:where(fieldset) {
+  min-width: 0; /* si no, un campo ancho lo ensancha más que la pantalla */
+}
+
+/* Con «none», VoiceOver (iPhone, iPad y Mac) deja de anunciarlas como listas. */
+:where(ul, ol) {
+  list-style-type: '';
+}
+
+/* --- Textos --- */
+
+:where(h1, h2, h3, h4, h5, h6) {
+  font-size: var(--t-base);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+:where(h1) {
+  font: 600 var(--t-termino) / 1.15 var(--lectura);
+  letter-spacing: -0.01em;
+}
+
+:where(h2) {
+  font-size: var(--t-lugar);
+}
+
+:where(a) {
+  color: var(--acento);
+  text-underline-offset: 0.15em;
+}
+
+:where(small) {
+  font-size: var(--t-minimo);
+}
+
+:where(strong, b) {
+  font-weight: 700;
+}
+
+/* El título de una obra. No va en cursiva: no hay letra cursiva entre las de la app y el navegador la fingiría. */
+:where(cite, em, i, dfn) {
+  font-style: normal;
+}
+
+:where(cite, em, dfn) {
+  font-weight: 600;
+}
+
+:where(pre) {
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+:where(hr) {
+  margin: var(--e5) 0;
+  border: 0;
+  border-top: 1px solid var(--linea);
+}
+
+:where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-dato);
+}
+
+:where(caption) {
+  padding-bottom: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  text-align: left;
+}
+
+:where(th, td) {
+  padding: var(--e2) var(--e3) var(--e2) 0;
+  border-bottom: 1px solid var(--linea);
+  text-align: left;
+  vertical-align: top;
+}
+
+:where(mark) {
+  margin: 0 -0.03em;
+  padding: 0.03em 0.1em;
+  border-radius: 0.1875rem;
+  background: var(--palabra);
+  color: var(--sobre-palabra);
+}
+
+/* Lo secundario: una aclaración al lado de un dato. */
+.muda {
+  color: var(--tinta-2);
+}
+
+/* No se parte en dos renglones: una fecha, un número con su unidad. Salvo si así no cabe (letra muy ampliada). */
+.nr {
+  white-space: nowrap;
+}
+
+@container (max-width: 15rem) {
+  .nr {
+    white-space: normal;
+  }
+}
+
+.lectura {
+  font-family: var(--lectura);
+}
+
+/* --- Lo que se toca --- */
+
+:where(button, input, select, textarea) {
+  color: inherit;
+  font: inherit;
+}
+
+:where(button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+
+:where(button, summary, label[for], [role='button']) {
+  cursor: pointer;
+}
+
+:where(button:disabled) {
+  cursor: default;
+}
+
+:where(summary) {
+  list-style: none;
+}
+
+:where(summary)::-webkit-details-marker {
+  display: none;
+}
+
+:where(svg) {
+  display: block;
+  flex: none;
+}
+
+/* --- Dibujos (src/ui/svg.ts) --- */
+
+.i {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.i.s {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2;
+}
+
+/* --- Foco --- */
+
+:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+  border-radius: var(--r1);
+}
+
+/* Lo que va de borde a borde lleva el aro por dentro: por fuera se cortaría. */
+:is(.enlace-fila, .termino, .nav a, summary, .lista .solo-icono, .lista .boton:not(.primario), .barra .solo-icono, .barra .boton, .que-falta, .chip > .solo-icono):focus-visible {
+  outline-offset: -3px;
+}
+
+/* Dentro de un botón relleno, un aro de su mismo color no se vería. */
+.barra .boton.primario:focus-visible {
+  outline-color: var(--sobre-acento);
+  outline-offset: -6px;
+}
+
+/* La app lleva el foco a estos sitios para que se lean en voz alta; no se tocan, así que no llevan aro. */
+:is(h1, h2, main):focus {
+  outline: none;
+}
+
+/* --- Lo que no se ve --- */
+
+[hidden],
+.oculto {
+  display: none !important;
+}
+
+/* Oculto a la vista, pero se lee en voz alta (o se usa con el teclado: el selector de archivo). */
+.visualmente-oculto {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* El aro de lo que no se ve sale en su etiqueta, que es lo que se pulsa. */
+.visualmente-oculto:focus-visible + label {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/*
+ * Lo primero que se encuentra con el teclado. Solo se ve cuando tiene el foco: se recorta entero, y no se sube por encima
+ * de la pantalla, porque ahí se vería al estirar la página hacia abajo en un teléfono.
+ */
+.saltar {
+  position: fixed;
+  top: calc(var(--e2) + env(safe-area-inset-top));
+  left: calc(var(--e3) + env(safe-area-inset-left));
+  z-index: 50;
+  max-width: calc(100vw - 2 * var(--e3));
+  padding: var(--e3) var(--e4);
+  border-radius: var(--r2);
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+.saltar:not(:focus) {
+  clip-path: inset(50%);
+}

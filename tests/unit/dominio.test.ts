@@ -31,6 +31,20 @@ describe('fechas', () => {
     expect(fechaCorta(null)).toBe('')
   })
 
+  it('las cuatro precisiones de las fuentes ficticias se muestran como pedían los criterios: breve y completa', () => {
+    // Siglo, intervalo aproximado, solo el año y día exacto. Breve, para las referencias; completa, para la ficha.
+    const casos: [Fecha, string, string][] = [
+      [{ precision: 'siglo', siglo: 6 }, 's. VI', 's. VI'],
+      [{ precision: 'intervalo', anio: 1301, anioFin: 1305, aprox: true }, 'c. 1301–1305', 'c. 1301–1305'],
+      [{ precision: 'anio', anio: 1950 }, '1950', '1950'],
+      [{ precision: 'dia', dia: 14, mes: 3, anio: 1975 }, '1975', '14 de marzo de 1975'],
+    ]
+    for (const [fecha, corta, larga] of casos) expect([fechaCorta(fecha), fechaLarga(fecha)]).toEqual([corta, larga])
+    // Y van en ese orden, del siglo al día.
+    const valores = casos.map(([fecha]) => valorOrden(fecha))
+    expect([...valores].sort((a, b) => a - b)).toEqual(valores)
+  })
+
   it('ordenan cronológicamente y las desconocidas van al final', () => {
     const fechas: Fecha[] = [
       { precision: 'desconocida' },
@@ -195,6 +209,14 @@ describe('formato de las citas', () => {
     expect(texto).toContain('Edición: Edición de prueba, trad. Traductor Ficticio, Editorial Inventada, Ciudad Imaginaria, 2000.')
     expect(texto).toContain('https://ejemplo.invalid/tratado (consultado el 01-01-2026).')
     expect(texto).not.toContain('NOTA PERSONAL SECRETA')
+  })
+
+  it('completa: el tipo de documento no se repite cuando es igual que el título (sin contar mayúsculas)', () => {
+    const { e, b } = estadoConBasicos()
+    e.obras.set(b.obra.id, { ...b.obra, titulo: 'Regla', tipoDocumento: 'regla' })
+    expect(citaCompleta(b.definicion, fuentesDe(e))).toContain('— Autor Ficticio, Regla (1900), cap. 1.')
+    e.obras.set(b.obra.id, { ...b.obra, titulo: 'Regla Inventada', tipoDocumento: 'Regla' })
+    expect(citaCompleta(b.definicion, fuentesDe(e))).toContain('— Autor Ficticio, Regla Inventada (Regla; 1900), cap. 1.')
   })
 
   it('no duplica las comillas', () => {

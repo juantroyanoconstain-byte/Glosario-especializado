@@ -24,7 +24,8 @@
       "vite-plugin-pwa/client",
       "node"
     ],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "allowJs": true
   },
   "include": [
     "playwright.config.ts",

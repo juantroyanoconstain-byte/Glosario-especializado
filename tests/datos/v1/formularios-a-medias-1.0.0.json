@@ -1,0 +1,40 @@
+{
+  "queEs": "Todo lo que la versión 1.0.0 tenía en localStorage con tres formularios a medias (datos ficticios). Ver LEEME.md.",
+  "origen": "http://localhost:4273",
+  "generado": {
+    "commit": "3373961e3fc8701d4f8548b19e22533a40d2066c",
+    "versionApp": "1.0.0",
+    "navegador": "Chromium 158.0.8127.88 (Playwright)",
+    "zonaHoraria": "UTC",
+    "diasFicticios": {
+      "telefono": "2026-01-10T18:00:00Z",
+      "uno": "2026-01-05T10:00:00Z",
+      "dos": "2026-01-06T10:00:00Z",
+      "tres": "2026-01-12T16:00:00Z",
+      "cuatro": "2026-01-13T10:00:00Z",
+      "cinco": "2026-01-20T16:30:00Z",
+      "seis": "2026-01-27T10:00:00Z",
+      "siete": "2026-02-03T10:00:00Z"
+    }
+  },
+  "casos": {
+    "definicionNueva": {
+      "clave": "glosario-espiritual:formulario:nueva"
+    },
+    "edicionDeDefinicion": {
+      "clave": "glosario-espiritual:formulario:7cbb57f4-fa00-4651-8e11-be0fd1dcbe25",
+      "definicion": "7cbb57f4-fa00-4651-8e11-be0fd1dcbe25"
+    },
+    "edicionDeAutor": {
+      "clave": "glosario-espiritual:formulario:autores:6830436c-0730-4d08-8075-c005379ab0f7",
+      "autor": "6830436c-0730-4d08-8075-c005379ab0f7"
+    }
+  },
+  "localStorage": {
+    "glosario-espiritual:aviso-instalar-plegado": "1767607200350",
+    "glosario-espiritual:formulario:7cbb57f4-fa00-4651-8e11-be0fd1dcbe25": "{\"v\":1,\"ids\":{\"definicion\":\"91088e62-9070-4758-affb-6a0218b11e99\",\"obra\":\"8045ad9e-5f26-4339-90f4-38170e98cbd9\",\"edicion\":\"d900df45-e92e-44bc-91f1-7cd045ba4cac\",\"autor\":\"886185ce-4d6f-4798-91fc-a1453a548770\",\"promulgador\":\"20cd2f71-79b7-4dff-b6e8-7eeef2c65750\"},\"termino\":\"palabra ficticia\",\"acepcion\":\"\",\"obra\":\"Tratado Inventado\",\"obraElegida\":\"cecc175e-0c92-461e-8474-823b2d344d34\",\"autor\":\"\",\"autorClase\":\"persona\",\"autorTipos\":[],\"tipoDocumento\":\"\",\"fechaObra\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"\",\"idiomaObra\":\"\",\"urlObra\":\"\",\"promulgadoPor\":\"\",\"edicion\":\"\",\"edicionNueva\":{\"titulo\":\"\",\"traductor\":\"\",\"editorial\":\"\",\"lugar\":\"\",\"anio\":\"\",\"detalles\":\"\",\"url\":\"\"},\"cita\":\"Cita inventada A02: se llama palabra ficticia a la que solo sirve para hacer pruebas.\",\"localizacion\":\"parte 2, cuestión 10, art. 4 (cambio a medias)\",\"pagina\":\"\",\"fechaPropia\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"formal\",\"url\":\"\",\"fechaConsulta\":\"2026-01-05\",\"tomadaDe\":\"\",\"estado\":\"por-cotejar\",\"fechaVerificacion\":\"\",\"cotejadaCon\":\"\",\"notaVerificacion\":\"\",\"textoOriginal\":\"\",\"miNota\":\"Nota inventada escrita a medias.\",\"preferida\":false,\"base\":{\"v\":1,\"ids\":{\"definicion\":\"6a04bf77-8a8d-4447-84ad-32e8dae96cbc\",\"obra\":\"82e4504a-8bff-4797-9e3a-5bcc805d36e8\",\"edicion\":\"75cac397-c283-41e2-9671-ac2a84502eb0\",\"autor\":\"61a6c388-9f03-4981-b00b-3cbe53d83307\",\"promulgador\":\"f0dc26b8-f0df-48a3-9f04-3c285076664f\"},\"termino\":\"palabra ficticia\",\"acepcion\":\"\",\"obra\":\"Tratado Inventado\",\"obraElegida\":\"cecc175e-0c92-461e-8474-823b2d344d34\",\"autor\":\"\",\"autorClase\":\"persona\",\"autorTipos\":[],\"tipoDocumento\":\"\",\"fechaObra\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"\",\"idiomaObra\":\"\",\"urlObra\":\"\",\"promulgadoPor\":\"\",\"edicion\":\"\",\"edicionNueva\":{\"titulo\":\"\",\"traductor\":\"\",\"editorial\":\"\",\"lugar\":\"\",\"anio\":\"\",\"detalles\":\"\",\"url\":\"\"},\"cita\":\"Cita inventada A02: se llama palabra ficticia a la que solo sirve para hacer pruebas.\",\"localizacion\":\"parte 2, cuestión 10, art. 3\",\"pagina\":\"\",\"fechaPropia\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"formal\",\"url\":\"\",\"fechaConsulta\":\"2026-01-05\",\"tomadaDe\":\"\",\"estado\":\"por-cotejar\",\"fechaVerificacion\":\"\",\"cotejadaCon\":\"\",\"notaVerificacion\":\"\",\"textoOriginal\":\"\",\"miNota\":\"\",\"preferida\":false}}",
+    "glosario-espiritual:formulario:autores:6830436c-0730-4d08-8075-c005379ab0f7": "{\"v\":1,\"base\":{\"nombre\":\"Autora Ficticia Medieval\",\"clase\":\"persona\",\"tipos\":[\"Santo/a\",\"Doctor/a de la Iglesia\"],\"otroTipo\":\"\",\"notaFechas\":\"\"},\"escrito\":{\"nombre\":\"Autora Ficticia Medieval\",\"clase\":\"persona\",\"tipos\":[\"Santo/a\",\"Doctor/a de la Iglesia\",\"Místico/a\"],\"otroTipo\":\"\",\"notaFechas\":\"fechas inventadas, escritas a medias\"}}",
+    "glosario-espiritual:formulario:nueva": "{\"v\":1,\"ids\":{\"definicion\":\"4ad403fb-3f8c-481f-9e48-6766bbf003be\",\"obra\":\"421a8e0b-4ba4-4450-ae52-fb8fba25a71c\",\"edicion\":\"d0773988-1311-4a98-8ff3-9e56baf35e26\",\"autor\":\"0cc886c3-497f-42ff-8655-b9497dfe7be1\",\"promulgador\":\"51173645-06d6-415c-9e9a-220d731397f9\"},\"termino\":\"término escrito a medias ficticio\",\"acepcion\":\"acepción a medias ficticia\",\"obra\":\"Tratado Inventado\",\"obraElegida\":\"cecc175e-0c92-461e-8474-823b2d344d34\",\"autor\":\"\",\"autorClase\":\"persona\",\"autorTipos\":[],\"tipoDocumento\":\"\",\"fechaObra\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"\",\"idiomaObra\":\"\",\"urlObra\":\"\",\"promulgadoPor\":\"\",\"edicion\":\"\",\"edicionNueva\":{\"titulo\":\"\",\"traductor\":\"\",\"editorial\":\"\",\"lugar\":\"\",\"anio\":\"\",\"detalles\":\"\",\"url\":\"\"},\"cita\":\"Cita inventada a medias: texto de relleno que se quedó sin guardar.\",\"localizacion\":\"cap. a medias\",\"pagina\":\"\",\"fechaPropia\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"sin\",\"url\":\"\",\"fechaConsulta\":\"2026-02-03\",\"tomadaDe\":\"\",\"estado\":\"sin-verificar\",\"fechaVerificacion\":\"\",\"cotejadaCon\":\"\",\"notaVerificacion\":\"\",\"textoOriginal\":\"\",\"miNota\":\"\",\"preferida\":false}",
+    "glosario-espiritual:recordatorio-copia-pospuesto": "1769013000078"
+  }
+}

@@ -1,0 +1,588 @@
+/*
+ * El armazón: la navegación, la columna de cada pantalla, su barra de arriba y las dos columnas del computador.
+ *
+ * Teléfono y tableta: la navegación, abajo; todo lo demás, una sola columna.
+ * Computador (64em): la navegación, a la izquierda; la pantalla, a su lado, con una lista o un panel si los lleva.
+ *
+ * «em» en estas medidas es la letra del navegador: con la letra al doble, un computador pasa a verse como una tableta.
+ * Las piezas de dentro no miran la pantalla, sino el ancho de su columna (@container): valen igual en un panel estrecho.
+ */
+
+/* --- La columna de la pantalla --------------------------------------------- */
+
+:where(#contenido, .contenido) {
+  --final: calc(var(--pie-seguro) + var(--e5)); /* el aire del final de la página */
+  container-type: inline-size;
+  min-width: 0;
+  padding-bottom: calc(var(--pie) + var(--final));
+}
+
+/*
+ * Al elegir otra letra en Ajustes cambia lo que cabe, pero no el ancho de la columna, y Chrome no vuelve a mirar las
+ * reglas de @container hasta que ese ancho cambia (o se recarga la app). Este margen, que no llega a verse, crece con la
+ * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento.
+ */
+#contenido,
+.avisos-fijos {
+  padding-inline-end: 0.01rem;
+}
+
+/*
+ * La hoja: el texto de una pantalla, con su margen a los lados y sin pasar de un ancho cómodo de leer. Lo es la sección
+ * de cada pantalla (salvo si lleva dos columnas: .dos) y también .hoja, para usarla dentro de una columna.
+ *
+ * El margen se guarda en --lado-izq y --lado-der para que lo que va de borde a borde (la barra de arriba, la de guardar)
+ * se salga de él y vuelva a poner su texto en la misma línea.
+ */
+:root {
+  --lado-izq: 0rem;
+  --lado-der: 0rem;
+}
+
+:where(#contenido, .contenido) > :where(section):not(.dos),
+.hoja,
+.error-inicio,
+.avisos-fijos > * {
+  --ancho: 44rem;
+  --arriba: calc(var(--e4) + env(safe-area-inset-top));
+  --lado-izq: max(var(--margen-izq), (100cqi - var(--ancho)) / 2);
+  --lado-der: max(var(--margen-der), (100cqi - var(--ancho)) / 2);
+  padding: var(--arriba) var(--lado-der) 0 var(--lado-izq); /* el hueco del final lo deja .contenido, que sabe cuánto tapa la navegación */
+}
+
+/* Más ancha (dos columnas de tarjetas) o más estrecha (solo un recado o unos pasos) */
+:where(#contenido, .contenido) > .ancha,
+.hoja.ancha {
+  --ancho: 56rem;
+}
+
+:where(#contenido, .contenido) > .estrecha,
+.hoja.estrecha {
+  --ancho: 42rem;
+}
+
+/* Lo que va dentro, una cosa debajo de otra con el mismo aire. No pesa nada: cada pieza lo cambia si le hace falta. */
+:where(#contenido > section:not(.dos), .contenido > section:not(.dos), .hoja, .error-inicio, .flujo) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
+:where(#contenido > section:not(.dos), .contenido > section:not(.dos), .hoja, .flujo) > :where(* + h2, * + section:not(.caja, .recado)) {
+  margin-top: var(--e5);
+}
+
+:where(#contenido > section:not(.dos), .contenido > section:not(.dos), .hoja, .flujo) > :where(h2 + *, h3 + *) {
+  margin-top: var(--e2);
+}
+
+/*
+ * Un formulario llena la pantalla aunque sea corto: así su barra de guardar está siempre abajo, y no flotando en medio de
+ * la página. Para eso crece todo lo que lo envuelve, desde la app hasta él. (No pesa nada: en el computador #app es una
+ * rejilla, que ya la llena.)
+ */
+:where(#app, #contenido, .contenido, section, .principal-col, .hoja, .formulario):has(.acciones-formulario) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+:where(#app):has(.acciones-formulario) {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* --- La barra de arriba: volver (diciendo adónde) y lo que se puede hacer --- */
+
+.barra {
+  position: var(--fija);
+  top: var(--alto-aviso);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1);
+  min-height: 3.25rem;
+  margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+  padding-block: calc(0.1875rem + env(safe-area-inset-top)) 0.1875rem;
+  /* Los botones llevan su propio aire: así su texto queda en línea con el de la pantalla. */
+  padding-inline: calc(max(var(--margen-izq), var(--lado-izq)) - var(--e2)) calc(max(var(--margen-der), var(--lado-der)) - var(--e2));
+  border-bottom: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+.barra > .hueco {
+  flex: 1;
+}
+
+.barra > .volver {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Con un buscador en vez de «volver» */
+.barra.busca {
+  padding-block: calc(0.375rem + env(safe-area-inset-top)) 0.375rem;
+  padding-inline: max(var(--margen-izq), var(--lado-izq)) max(var(--margen-der), var(--lado-der));
+}
+
+/* La cabeza de una pantalla que va de borde a borde (un capítulo): el título, sus medidas y lo que se puede hacer */
+.cabeza {
+  margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+  padding-block: var(--e4);
+  padding-inline: max(var(--margen-izq), var(--lado-izq)) max(var(--margen-der), var(--lado-der));
+  border-bottom: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+.cabeza > .fila-botones {
+  justify-content: space-between;
+  gap: var(--e1);
+  margin-top: var(--e3);
+}
+
+/* Ajustados, para que dos quepan en un renglón del teléfono */
+.cabeza > .fila-botones > .boton {
+  gap: var(--e1);
+  padding-inline: 0.625rem;
+  font-size: var(--t-menor);
+}
+
+.cabeza > .fila-botones > .boton.llano {
+  padding-inline: var(--e1);
+}
+
+@container (max-width: 24rem) {
+  .cabeza > .fila-botones > .boton {
+    flex: 1 1 auto;
+    font-size: var(--t-minimo);
+  }
+
+  .cabeza > .fila-botones > .boton > .i {
+    display: none;
+  }
+}
+
+/* Un título con botones al lado */
+.cabeza-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--e1);
+}
+
+.cabeza-fila > :is(h1, h2, h3) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Lo primero de la hoja, pegado arriba; y lo que va detrás de la barra, con su aire */
+:where(section, .hoja) > :is(.barra, .cabeza):first-child {
+  margin-top: calc(-1 * var(--arriba, 0rem));
+}
+
+:where(section, .hoja) > .barra + .cabeza {
+  margin-top: 0;
+}
+
+:where(section, .hoja) > .barra + :not(.cabeza) {
+  margin-top: var(--e3);
+}
+
+@container (max-width: 19rem) {
+  .cabeza-fila {
+    flex-wrap: wrap;
+  }
+
+  .cabeza-fila > h1 {
+    flex-basis: 100%;
+  }
+}
+
+/* --- Los avisos que se quedan arriba ---------------------------------------- */
+
+.avisos-fijos {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e2);
+  padding-top: calc(var(--e3) + env(safe-area-inset-top));
+}
+
+/* En la misma columna que el texto de la pantalla */
+.avisos-fijos > * {
+  padding-block: 0;
+}
+
+:where(.avisos-fijos > *) > :where(* + *) {
+  margin-top: var(--e2);
+}
+
+.avisos-fijos:empty,
+.zona-incidencia:empty,
+.zona-actualizacion:empty,
+.zona-recordatorio:empty,
+.zona-instalar:empty {
+  display: none;
+}
+
+/* Si solo tiene zonas vacías, tampoco deja hueco. */
+.avisos-fijos:not(:has(> :not(:empty))) {
+  padding: 0;
+}
+
+/* --- La navegación ---------------------------------------------------------- */
+
+.nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+.nav-lista {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.nav-lista a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  min-height: var(--alto-barra);
+  color: var(--tinta-2);
+  /* La palabra más larga cabe en su quinta parte de la pantalla, sea cual sea la letra. */
+  font-size: min(var(--t-minimo), 4.8vw);
+  font-weight: 500;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+.nav-lista .hueco {
+  display: grid;
+  place-items: center;
+  width: min(3.25rem, 17vw);
+  height: min(1.75rem, 9vw);
+  border-radius: var(--rr);
+}
+
+.nav-lista .i {
+  width: min(1.5rem, 7.5vw);
+  height: min(1.5rem, 7.5vw);
+}
+
+.nav a[aria-current] {
+  color: var(--acento);
+  font-weight: 700;
+}
+
+.nav-lista a[aria-current] .hueco {
+  background: var(--acento-suave);
+}
+
+/* Lo demás solo sale en el computador. En el teléfono está en «Más». */
+.nav-marca,
+.nav-mas,
+.nav-pie {
+  display: none;
+}
+
+/* Teléfono tumbado: el icono y su palabra, en un renglón */
+@media (max-height: 30em) and (min-width: 35em) {
+  .nav-lista a {
+    flex-direction: row;
+    gap: var(--e1);
+  }
+
+  .nav-lista .hueco {
+    width: 2.25rem;
+  }
+}
+
+@media (min-width: 64em) {
+  #app:has(> .nav) {
+    display: grid;
+    grid-template-columns: min(13.5rem, 24vw) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  #app > .avisos-fijos {
+    grid-area: 1 / 2;
+  }
+
+  #app > .contenido {
+    grid-area: 2 / 2;
+  }
+
+  .nav {
+    position: sticky;
+    inset: auto;
+    top: var(--alto-aviso);
+    grid-area: 1 / 1 / 3;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--alto-aviso));
+    height: calc(100dvh - var(--alto-aviso));
+    padding: var(--e4) var(--e3) var(--e4) max(var(--e3), env(safe-area-inset-left));
+    border-top: 0;
+    border-right: 1px solid var(--linea);
+    overflow-y: auto;
+  }
+
+  .nav-marca {
+    display: block;
+    padding: 0 var(--e3) var(--e4);
+    font: 600 1.25rem/1.2 var(--lectura);
+  }
+
+  .nav-lista {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+
+  .nav-lista a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--e3);
+    min-height: var(--toque);
+    padding: 0 var(--e3);
+    border-radius: var(--r2);
+    font-size: var(--t-base);
+  }
+
+  .nav-lista .hueco {
+    width: auto;
+    height: auto;
+  }
+
+  .nav-lista a[aria-current] {
+    background: var(--acento-suave);
+  }
+
+  .nav-mas {
+    display: grid;
+    padding-left: 2.25rem;
+  }
+
+  .nav-mas a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--toque);
+    padding: 0 var(--e3);
+    border-radius: var(--r2);
+    color: var(--tinta-2);
+    font-size: var(--t-dato);
+    text-decoration: none;
+  }
+
+  .nav-pie {
+    display: block;
+    margin-top: auto;
+    padding: var(--e4) var(--e3) 0;
+    color: var(--tinta-2);
+    font-size: var(--t-minimo);
+  }
+}
+
+@media (min-width: 64em) and (hover: hover) {
+  .nav a:not([aria-current]):hover {
+    background: var(--fondo);
+  }
+}
+
+/* --- Dos columnas: la lista y el detalle, o la pantalla y su panel ---------- */
+
+/* En el teléfono son pantallas seguidas: aquí solo se ve la principal. */
+@media not all and (min-width: 64em) {
+  .dos > .panel {
+    display: none;
+  }
+
+  /* Lo que solo tiene sentido en un sitio (volver a la lista que en el computador está al lado): gana a cualquier clase. */
+  .solo-computador {
+    display: none !important;
+  }
+}
+
+@media (min-width: 64em) {
+  .solo-telefono {
+    display: none !important;
+  }
+
+  /* La hoja no se centra: empieza siempre junto a la navegación, y el título no baila al pasar de una pantalla a otra. */
+  :where(#contenido, .contenido) > :where(section):not(.dos),
+  .hoja,
+  .error-inicio,
+  .avisos-fijos > * {
+    --orilla: var(--e6);
+    --arriba: var(--orilla);
+    --lado-izq: var(--orilla);
+    --lado-der: max(var(--orilla), 100cqi - var(--ancho) - var(--orilla));
+  }
+
+  .dos .hoja {
+    --orilla: var(--e5);
+    --arriba: var(--e4);
+  }
+
+  :where(section, .hoja) > .barra + :not(.cabeza) {
+    margin-top: var(--e4);
+  }
+
+  :where(#contenido, .contenido):has(> .dos) {
+    padding-bottom: 0;
+  }
+
+  .dos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(24rem, 32vw);
+    align-items: start;
+    min-height: 100%;
+  }
+
+  .dos.con-lista {
+    grid-template-columns: min(20.5rem, 28vw) minmax(0, 1fr);
+  }
+
+  .principal-col {
+    --final: var(--e6);
+    container-type: inline-size;
+    min-height: 100%;
+    padding-bottom: var(--final);
+  }
+
+  .dos:not(.con-lista) > .principal-col {
+    border-right: 1px solid var(--linea);
+  }
+
+  /* Se queda a la vista y se desplaza por su cuenta. */
+  .panel {
+    container-type: inline-size;
+    position: sticky;
+    top: var(--alto-aviso);
+    height: calc(100vh - var(--alto-aviso));
+    height: calc(100dvh - var(--alto-aviso));
+    overflow-y: auto;
+    scroll-padding-block: var(--e4);
+    background: var(--superficie);
+  }
+
+  /* Lo elegido en la columna principal: su cabeza (de qué es y cerrar) y lo suyo, con margen */
+  .panel.con-margen {
+    padding: 0 var(--e5) var(--e5);
+  }
+
+  .panel-cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 3.375rem;
+    margin: 0 calc(-1 * var(--e5)) var(--e4);
+    padding: 0 var(--e3) 0 var(--e5);
+    border-bottom: 1px solid var(--linea);
+    color: var(--tinta-2);
+    font-size: var(--t-menor);
+  }
+
+  .lista-lado {
+    border-right: 1px solid var(--linea);
+  }
+
+  .barra {
+    min-height: 3.375rem;
+  }
+}
+
+/* --- Provisional: la cabecera de la versión 1 ------------------------------- */
+
+/*
+ * Mientras no esté el armazón nuevo (la navegación de arriba), la app sigue con su cabecera de siempre: aquí solo se
+ * viste. Este bloque se quita entero con ella.
+ */
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e4);
+  padding: calc(var(--e1) + env(safe-area-inset-top)) var(--margen-der) var(--e1) var(--margen-izq);
+  border-bottom: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+.cabecera .marca {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--toque);
+  color: var(--tinta);
+  font: 600 1.25rem/1.2 var(--lectura);
+  text-decoration: none;
+}
+
+.nav-principal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--e1);
+  margin-inline: max(-1 * var(--margen), -1 * var(--e2));
+}
+
+.nav-principal a {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.25em;
+  min-width: 0;
+  min-height: var(--toque);
+  padding: 0 var(--e2);
+  border-radius: var(--r2);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .nav-principal a:hover {
+    background: var(--fondo);
+  }
+}
+
+/* Con la letra al doble, la cabecera empieza en el borde: el aro va por dentro, para que no se corte. */
+.nav-principal a:focus-visible {
+  outline-offset: -3px;
+}
+
+.nav-principal a[aria-current='page'] {
+  background: var(--acento-suave);
+  color: var(--acento);
+  font-weight: 700;
+}
+
+.cuenta-nav {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 40em) {
+  .cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding-inline: max(var(--margen-izq), (100% - 44rem) / 2) max(var(--margen-der), (100% - 44rem) / 2);
+  }
+
+  /* Con la cabecera fija, lo que recibe el foco o la app enseña queda por debajo de ella, no tapado. */
+  :root:has(.cabecera) {
+    --alto-cabecera: 6.25rem;
+  }
+}
+
+/* Con el mismo margen que la pantalla de debajo */
+@media (min-width: 64em) {
+  .cabecera {
+    padding-inline: var(--e6);
+  }
+}

@@ -27,7 +27,7 @@ export function mismaRef(a: Ref, b: Ref): boolean {
 export type Lectura = { ref: Ref; aviso: null } | { ref: null; aviso: string }
 
 /** El nombre del libro (puede faltar, o llevar una cifra delante), el capítulo y el versículo, con letra o sin ella. */
-const FORMA = /^((?:\d\s*)?\p{L}(?:[^\d,:]*?[\p{L}.])?)?\s*(\d{1,6})\s*[,:]\s*(\d{1,6})([a-z]?)$/iu
+const FORMA = /^((?:\d\s*)?\p{L}(?:[^\d,:]*[\p{L}.])?)?\s*(\d{1,6})\s*[,:]\s*(\d{1,6})([a-z]?)$/iu
 
 /** Ninguna referencia es tan larga: un texto mayor (pegado por error, p. ej.) no se mira. */
 const LARGO_MAXIMO = 80

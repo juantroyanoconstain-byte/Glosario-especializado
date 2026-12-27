@@ -1,0 +1,142 @@
+{
+  "queEs": "Qué registros llevan cada huella de la versión 1.0.0 (xi a xxii). Ver LEEME.md.",
+  "generado": {
+    "commit": "3373961e3fc8701d4f8548b19e22533a40d2066c",
+    "versionApp": "1.0.0",
+    "navegador": "Chromium 158.0.8127.88 (Playwright)",
+    "zonaHoraria": "UTC",
+    "diasFicticios": {
+      "uno": "2026-03-02T09:00:00Z",
+      "otroAparato": "2026-03-03T18:00:00Z",
+      "dos": "2026-03-05T10:00:00Z",
+      "tres": "2026-03-10T10:00:00Z",
+      "cuatro": "2026-03-16T10:00:00Z",
+      "cinco": "2026-03-23T10:00:00Z",
+      "seis": "2026-03-30T10:00:00Z"
+    }
+  },
+  "archivoDeLaCopia": "glosario-2026-03-30.json",
+  "huellas": {
+    "xi": {
+      "termino": "6083fef6-fa2d-40c1-a234-a4f548f59c09",
+      "definicion": "464b65c6-4485-463b-a58d-77e0ddc8e40b",
+      "obraDeAntes": "901b7b8d-7ee4-4205-92f9-d30591bfc096",
+      "obra": "285dd910-10d0-49fd-aaa0-a2d2f90e16bd"
+    },
+    "xii": {
+      "definiciones": [
+        "22dba1a6-0c6c-4530-abe8-e5f7fef6cee2",
+        "ee86e0b8-46df-4aad-95fb-fb6eac74ad72"
+      ],
+      "edicionArrastrada": "d606018e-7c7b-47de-931f-e41a81b52745",
+      "edicionBorradaAManoAntes": "ce86c11c-b6f5-4479-a290-3ba8bd8f6e4f",
+      "obra": "d28d43cc-2b8a-4fef-91c7-320bf144be7d",
+      "autor": "e7ffd3f7-e733-4ff9-ab53-877834956d70"
+    },
+    "xiii": {
+      "obra": "285dd910-10d0-49fd-aaa0-a2d2f90e16bd",
+      "definicion": "91614bc8-0f58-4ff3-9601-133b5b6f851f",
+      "cambiadasDeObraAlUnir": {
+        "definicion": "e81d6955-5231-45cf-bc45-7e494c2d81dd",
+        "edicion": "a6eae4f3-7b8c-46d5-b9d4-7f5db379f340"
+      },
+      "edicion": "53289744-ef2f-46fb-a9b3-a97d1111761c"
+    },
+    "xiv": {
+      "termino": "1307d802-15a1-48de-a6e0-0a8a71194504",
+      "conObra": {
+        "definicion": "6faf21ee-2f16-47ca-87bf-e55431ae61b7",
+        "obra": "f77f8b1d-b2ae-4167-b0f8-b931b4fa697d",
+        "edicion": "e2ae98a7-da9e-444c-aded-f7abde9b267a"
+      },
+      "sinObra": {
+        "definicion": "ee2ca62f-6a38-4b4b-a051-2c87a97e838f",
+        "obra": "7b13dd12-3ec3-4665-86df-2ee311af64a3"
+      }
+    },
+    "xv": {
+      "termino": "ee5fa22c-55b3-4db2-922e-a60670decce8",
+      "definicion": "df4fb769-0f95-4fb9-aa76-4a8a59262429"
+    },
+    "xvi": {
+      "porCotejar": "d33ffd25-2713-4c86-b123-94746e0e3792",
+      "sinVerificar": "84f605e1-7eb8-449a-b390-87f806d18dd5"
+    },
+    "xvii": {
+      "obra": "976334b4-44cf-4c38-b1cb-855dce93b472",
+      "tipoDocumento": "Pergamino ficticio"
+    },
+    "xviii": {
+      "obras": [
+        "2eac7ce4-6096-4e36-adf2-fb5782d1de1b",
+        "905515c3-dffb-4415-8528-6478e8f84d6b",
+        "69fab82f-8656-4b0e-b90c-c8c98217c18d",
+        "17da9211-31f9-46c4-a98d-9a94028ff5cd",
+        "4f1168c9-c7db-4f06-8d4b-b56ec5a40c64",
+        "d44191e6-42ef-491a-ba2b-2e428d57b0b4",
+        "f4334538-9a48-4255-80fd-757fbd99423f",
+        "b951ec17-de39-49f7-9bd2-2c440f5c131f"
+      ],
+      "definiciones": [
+        "529eadaf-fe45-4e92-ac86-74e8362d4261",
+        "7b848da3-c122-44e8-b03e-e4d4b765af9c",
+        "166ad2e4-fde7-46aa-8fa8-c4cfaf8cd15f",
+        "d1e8202f-00d4-4ead-b848-58345d4299e5",
+        "8d342010-f0a0-4bd5-a8d6-5acabd098c15",
+        "b567a744-4232-48e9-b83a-9706ac934acd",
+        "b5d22c93-99eb-46a3-9b37-906a4e84acaa",
+        "cc257757-178a-4c9f-8b93-cafca369a428"
+      ]
+    },
+    "xix": {
+      "termino": "c08d79dc-84c4-43c2-904b-def50534c772",
+      "obra": "de3e76c9-8ee1-4848-a2e6-e2e7c8799e7e",
+      "autor": "8159e3dc-b338-4d44-ac0f-5e72a6a90993",
+      "edicion": "59711bb8-8499-4d0d-a31c-e7cc1f50948c",
+      "definicionEnLaPapelera": "fbd945ae-d691-44b5-bd3e-693036d5573f"
+    },
+    "xx": {
+      "autores": [
+        "9997a444-9d4f-43d9-9363-74476408ed81",
+        "584c98b9-e9fb-4367-9d7a-aaae1dd8cc9f"
+      ],
+      "obras": [
+        "976334b4-44cf-4c38-b1cb-855dce93b472",
+        "79302db1-fc7e-4d0d-8307-f4964305950f"
+      ]
+    },
+    "xxi": {
+      "terminoDeAntes": "10e721d7-9dff-49ae-bf41-4289afbcc54c",
+      "termino": "23988ed6-1608-43ad-b95d-ec4cf5d404e1",
+      "definicion": "5e14dd5e-eb61-47e6-9b32-448b7ba2a63b"
+    },
+    "xxii": {
+      "instantaneas": [
+        {
+          "id": "8b23b66b-ab8b-475f-a4fe-5c9a2717a379",
+          "motivo": "importar",
+          "detalle": "Antes de importar «glosario-2026-03-03.json» (Fusionar)",
+          "pendiente": false
+        },
+        {
+          "id": "e7343436-9793-499c-932a-a51032e0cc35",
+          "motivo": "importar",
+          "detalle": "Antes de importar «glosario-2026-03-05.json» (Reemplazar)",
+          "pendiente": false
+        },
+        {
+          "id": "53209516-921c-4bd9-b238-a0b6b34c8c0b",
+          "motivo": "restaurar",
+          "detalle": "Antes de restaurar la instantánea del 05-03-2026 a las 10:00",
+          "pendiente": false
+        },
+        {
+          "id": "e65cfaa1-0ec7-4bae-bbf8-1fa87f694d03",
+          "motivo": "importar",
+          "detalle": "Antes de importar «copia-que-se-corta.json» (Fusionar)",
+          "pendiente": true
+        }
+      ]
+    }
+  }
+}
