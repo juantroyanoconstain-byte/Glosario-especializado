@@ -367,7 +367,8 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('.zona-importacion')).toBeEmpty()
     await expect(page.locator('input[type="file"]')).toBeEnabled()
     // Se cortó antes de guardar: los datos y la «última importación» se guardan juntos, así que no hay ninguna.
-    await expect(page.locator('.zona-deshacer')).toContainText('No hay ninguna importación que deshacer.')
+    await expect(page.locator('.zona-instantaneas')).toHaveText('Todavía no hay ninguna instantánea.')
+    await expect(page.locator('.zona-deshacer')).toBeEmpty()
   })
 
   test('«Reemplazar» pide confirmación y deja exactamente lo de la copia', async ({ browser }) => {

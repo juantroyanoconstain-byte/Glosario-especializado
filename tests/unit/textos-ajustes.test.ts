@@ -53,22 +53,22 @@ describe('informe de una importación: concuerda con los números', () => {
     ...cambios,
   })
 
-  it('«Reemplazar»: «1 registro que no tenías» y «1 que ya no está»', () => {
+  it('«Reemplazar»: «1 elemento que no tenías» y «1 que ya no está»; lo que no hay no se cuenta', () => {
     expect(lineasImportacion(informe({ modo: 'reemplazar', anadidos: 1, actualizados: 1, borrados: 1 }))[1]).toBe(
-      '1 registro que no tenías, 1 con otro contenido y 1 que ya no está.',
+      '1 elemento que no tenías, 1 con otro contenido y 1 que ya no está.',
     )
     expect(lineasImportacion(informe({ modo: 'reemplazar', anadidos: 2, actualizados: 0, borrados: 3 }))[1]).toBe(
-      '2 registros que no tenías, 0 con otro contenido y 3 que ya no están.',
+      '2 elementos que no tenías y 3 que ya no están.',
     )
   })
 
-  it('«Fusionar»: «1 nuevo, 1 actualizado…» y «1 registro se quedó como estaba»', () => {
+  it('«Fusionar»: «1 nuevo, 1 actualizado…» y «1 elemento se quedó como estaba»', () => {
     const [primera, segunda] = lineasImportacion(informe({ anadidos: 1, actualizados: 1, restaurados: 1, borrados: 1, conservados: 1 }))
     expect(primera).toBe('Fusión terminada: 1 nuevo, 1 actualizado, 1 restaurado y 1 borrado (porque el borrado era más reciente).')
-    expect(segunda).toBe('1 registro se quedó como estaba porque tu versión era igual o más reciente.')
+    expect(segunda).toBe('1 elemento se quedó como estaba porque tu versión era igual o más reciente.')
     const [varios, conservados] = lineasImportacion(informe({ anadidos: 2, actualizados: 0, restaurados: 3, borrados: 4, conservados: 5 }))
-    expect(varios).toBe('Fusión terminada: 2 nuevos, 0 actualizados, 3 restaurados y 4 borrados (porque el borrado era más reciente).')
-    expect(conservados).toBe('5 registros se quedaron como estaban porque tu versión era igual o más reciente.')
+    expect(varios).toBe('Fusión terminada: 2 nuevos, 3 restaurados y 4 borrados (porque el borrado era más reciente).')
+    expect(conservados).toBe('5 elementos se quedaron como estaban porque tu versión era igual o más reciente.')
   })
 })
 

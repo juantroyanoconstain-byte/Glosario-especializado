@@ -165,7 +165,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
   test('el foco vuelve a donde estaba', async ({ page }) => {
     await crearDocumentada(page)
     await irA(page, 'copias')
-    const boton = page.locator('#contenido').getByRole('button', { name: 'Descargar copia' })
+    const boton = page.locator('#contenido').getByRole('button', { name: 'Hacer una copia' })
     await Promise.all([page.waitForEvent('download'), boton.click()])
     await cerrarMensaje(page, 'Copia descargada').click()
     await expect(mensaje(page, 'Copia descargada')).toHaveCount(0)
@@ -235,7 +235,7 @@ test('como mucho dos mensajes a la vista, pero nunca se quita el que tiene el ra
   const descargar = () =>
     Promise.all([
       page.waitForEvent('download'),
-      page.locator('#contenido').getByRole('button', { name: 'Descargar copia' }).evaluate((b) => (b as HTMLElement).click()),
+      page.locator('#contenido').getByRole('button', { name: 'Hacer una copia' }).evaluate((b) => (b as HTMLElement).click()),
     ])
   const senalar = (n: number, nombre: string) => avisos.nth(n).evaluate((a, x) => a.setAttribute('data-prueba', x), nombre)
   const nombres = () => avisos.evaluateAll((as) => as.map((a) => a.getAttribute('data-prueba')))

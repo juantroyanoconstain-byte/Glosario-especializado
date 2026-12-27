@@ -9,12 +9,14 @@ import {
   EN_NUEVA_DE_UN_TERMINO,
   FICTICIA,
   guardar,
+  importarFusionando,
   irA,
   rellenarDefinicion,
   respuestaShare,
   simularCompartir,
   simularVersionNueva,
 } from './ayudas'
+import { copiaConAutoresDuplicados } from './sinteticos'
 
 test.describe('Interfaz en tamaño de teléfono', () => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -32,12 +34,11 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 
   test('las barras fijas no tapan lo que recibe el foco (p. ej., un título al que la app lleva): ni la de arriba ni la de navegar', async ({ page }) => {
-    await irA(page, 'copias')
-    const titulo = page.getByRole('heading', { level: 2, name: 'Protección de tus datos' })
+    await importarFusionando(page, copiaConAutoresDuplicados())
+    const titulo = page.locator('summary', { hasText: 'Posibles duplicados' })
     await expect(titulo).toBeVisible()
     const [barra, nav] = [(await page.locator('.barra').boundingBox())!, (await page.locator('.nav').boundingBox())!]
     const [bordeDeArriba, bordeDeAbajo] = [barra.height, nav.y]
-    await titulo.evaluate((el) => ((el as HTMLElement).tabIndex = -1))
     const llevar = async (alto: number) => {
       await titulo.evaluate((el, y) => {
         ;(el as HTMLElement).blur()
@@ -367,7 +368,7 @@ test.describe('Avisos breves', () => {
     await respuestaShare(page, 'fallar')
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     const error = page.locator('.avisos .aviso-error')
-    await expect(error).toContainText('No se pudo enviar la copia. Prueba con «Descargar copia».')
+    await expect(error).toContainText('No se pudo enviar la copia. Prueba con «Hacer una copia».')
     await page.clock.runFor(10 * 60_000)
     await expect(error).toBeVisible()
 
@@ -375,7 +376,7 @@ test.describe('Avisos breves', () => {
     await respuestaShare(page, 'ok')
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     await expect(page.locator('.avisos')).toContainText('Copia enviada o guardada')
-    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
     await expect(page.locator('.avisos')).toContainText('Copia descargada')
     await expect(page.locator('.avisos .aviso')).toHaveCount(2)
     await expect(page.locator('.avisos')).not.toContainText('Copia enviada o guardada')
@@ -394,7 +395,7 @@ test.describe('Avisos breves', () => {
     const aviso = page.locator('.avisos .aviso-exito')
     const descargar = async () => {
       await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
-      await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+      await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
       // El ratón, lejos del mensaje.
       await page.mouse.move(0, 0)
       await expect(aviso).toContainText(/^Copia descargada: glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\./)
@@ -436,7 +437,7 @@ test.describe('Avisos breves', () => {
     const corto = page.locator('.avisos .aviso-exito', { hasText: 'Definición guardada.' })
     await expect(corto).toBeVisible()
     await irA(page, 'copias')
-    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
     const largo = page.locator('.avisos .aviso-exito', { hasText: 'Copia descargada' })
     await expect(largo).toBeVisible()
     await expect(corto).toBeVisible()
@@ -464,6 +465,7 @@ test.describe('Diálogos', () => {
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(dialogo).toHaveCount(0)
-    await expect(page.locator('.zona-deshacer')).toContainText('No hay ninguna importación que deshacer.')
+    await expect(page.locator('.zona-instantaneas')).toHaveText('Todavía no hay ninguna instantánea.')
+    await expect(page.locator('.zona-deshacer')).toBeEmpty()
   })
 })

@@ -175,9 +175,7 @@ describe('fusionar: el informe cuenta lo que cambia la reparación', () => {
     expect(informe).toMatchObject({ anadidos: 3, actualizados: 0, restaurados: 1, borrados: 0, otros: 0, conservados: 0 })
     expect(informe.avisos).toEqual(['Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'])
     // Llegan vivos 4 registros, y la línea del informe los cuenta todos.
-    expect(lineasImportacion({ ...informe, modo: 'fusionar', cambios: true, duplicados: 0 })[0]).toBe(
-      'Fusión terminada: 3 nuevos, 0 actualizados, 1 restaurado y 0 borrados (porque el borrado era más reciente).',
-    )
+    expect(lineasImportacion({ ...informe, modo: 'fusionar', cambios: true, duplicados: 0 })[0]).toBe('Fusión terminada: 3 nuevos y 1 restaurado.')
   })
 
   it('una obra de la papelera de este dispositivo que usa una definición nueva de la copia: restaurada, no «se quedó como estaba»', () => {

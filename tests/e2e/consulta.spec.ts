@@ -262,7 +262,7 @@ test.describe('Criterio 5: búsqueda', () => {
     const texto = copiaSintetica(5000)
     await irA(page, 'inicio')
     await importarFusionando(page, texto)
-    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («Tus datos», en Copias).
+    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («En este aparato», en Copias).
     await expect(page.locator('.recuentos li')).toHaveText([
       '500 términos',
       '5000 definiciones documentadas y 0 en borrador',
@@ -335,7 +335,7 @@ test.describe('Criterio 5: búsqueda', () => {
     // La medida está, y es una sola: cada construcción borra la anterior.
     expect(construcciones, 'medidas de la construcción del índice de búsqueda').toHaveLength(1)
 
-    // Lo medido eran de verdad las 5.000 definiciones: tras recargar, la app las leyó de la base, y «Tus datos» cuenta
+    // Lo medido eran de verdad las 5.000 definiciones: tras recargar, la app las leyó de la base, y Copias cuenta
     // lo mismo que justo después de importar (si se hubieran guardado menos, la A–Z seguiría teniendo 500 términos).
     // Se mira al final, para no tocar nada entre la recarga y las búsquedas medidas.
     await irA(page, 'copias')

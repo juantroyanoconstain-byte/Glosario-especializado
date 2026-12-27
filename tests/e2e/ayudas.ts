@@ -49,7 +49,7 @@ const PANTALLAS = {
   nueva: '#/nueva',
   borradores: '#/borradores',
   papelera: '#/papelera',
-  /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
+  /** Cómo están los datos y hacer una copia, traer una, las instantáneas, los posibles duplicados y lo que hay en este aparato. */
   copias: '#/copias',
   /** Los colores, el tamaño de la letra, el atajo del teclado, instalar, el uso sin conexión y «Acerca de». */
   ajustes: '#/ajustes',
@@ -138,12 +138,12 @@ export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> =
   await expect(page.locator('.tarjeta').first()).toBeVisible()
 }
 
-/** Pulsa «Descargar copia» en Copias y devuelve el texto del archivo descargado. */
+/** Pulsa «Hacer una copia» en Copias y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
   await irA(page, 'copias')
   // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
   await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
-  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
   const ruta = await descarga.path()
   // La app solo da este mensaje después de guardar la fecha de la copia: así, recargar justo
   // después no la pierde (en GitHub, más lento, a veces se recargaba antes de guardarla).
@@ -155,6 +155,12 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
 export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
   await irA(page, 'copias')
   await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
+}
+
+/** Despliega las instantáneas, que en Copias están plegadas (si ya lo están, no hace nada). */
+export async function abrirInstantaneas(page: Page): Promise<void> {
+  const apartado = page.locator('details[data-apartado="instantaneas"]')
+  if (!(await apartado.evaluate((d) => (d as HTMLDetailsElement).open))) await apartado.locator('summary').click()
 }
 
 /** Quita la fecha de exportación para comparar copias hechas en momentos distintos. */

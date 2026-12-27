@@ -298,7 +298,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.locator('.lista-papelera li')).toHaveCount(enLaPapelera.length)
     // Sabe cuándo se hizo la última copia y no enseña la instantánea de la importación que se cortó.
     await irA(page, 'copias')
-    await expect(page.locator('main')).toContainText('Última copia: 30-03-2026')
+    await expect(page.locator('.ultima-copia')).toContainText(/^Última copia: hace \d+ días\. 30-03-2026 a las /)
     await expect(page.locator('main')).toContainText('No hay cambios desde entonces.')
     await expect(page.locator('.zona-instantaneas li')).toHaveCount(3)
     const { texto } = await descargarCopia(page)

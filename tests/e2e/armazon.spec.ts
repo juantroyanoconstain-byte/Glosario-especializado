@@ -125,7 +125,7 @@ test.describe('Lo que hay en cada destino', () => {
     await expect(page.locator('.vista-ajustes')).toContainText('Las copias están ahora en Copias.')
     await page.locator('.vista-ajustes').getByRole('link', { name: 'Copias', exact: true }).click()
     await expect(page).toHaveURL(direccionDe('copias'))
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Tus datos', 'Copias de seguridad', 'Protección de tus datos', 'Instantáneas', 'Posibles duplicados'])
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Traer una copia', 'Instantáneas', 'Posibles duplicados', 'En este aparato', 'Conviene saber'])
   })
 
   test('Localizar y Biblia dicen que todavía no están, y sus botones llevan a algo que ya sirve', async ({ page }) => {
