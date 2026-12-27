@@ -76,7 +76,7 @@ function avisoCopia(repo: Repositorio): Hijo {
       { class: 'lista lista-avisos' },
       filaEnlace({
         ruta: { vista: 'copias' },
-        icono: 'reloj',
+        icono: 'copia',
         texto: ultimaCopia === null ? 'Aún no has hecho ninguna copia' : `Última copia: ${haceCuanto(ultimaCopia)}`,
         detalle: ultimaCopia === null ? 'Tócalo para hacer la primera' : 'Has cambiado cosas después: tócalo para hacer otra',
       }),
