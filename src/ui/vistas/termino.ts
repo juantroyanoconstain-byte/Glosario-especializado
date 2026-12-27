@@ -24,7 +24,7 @@ import { estadoVacio } from '../componentes/estados'
 import { figuraDefiniciones } from '../componentes/lista-terminos'
 import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
-import { enFila } from '../componentes/tira'
+import { asomarElegida, enFila } from '../componentes/tira'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
@@ -458,6 +458,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       autorElegido = autor
       definicionElegida = undefined
       pintarEtiquetas()
+      const tira = etiquetas.get(autor)?.closest<HTMLElement>('.tira')
+      if (tira) asomarElegida(tira)
       pintarLista()
       asomarLaPrimera()
     },

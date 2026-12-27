@@ -62,6 +62,32 @@ test.describe('De quién se ven las definiciones', () => {
     }
   })
 
+  test('al pulsar una etiqueta que solo asoma por el borde, la fila se desliza hasta que se lee entera; si ya se veía, no se mueve', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await page.emulateMedia({ reducedMotion: 'reduce' }) // de golpe: así se puede medir en cuanto se elige
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const deslizada = () => page.locator('.selector-autor').evaluate((fila) => fila.scrollLeft)
+    const orillas = (e: Locator) => caja(e).then(({ x, width }) => ({ izquierda: x, derecha: x + width }))
+
+    const entera = etiquetas(page).nth(1)
+    expect((await orillas(entera)).derecha).toBeLessThan(TELEFONO.width)
+    await entera.click()
+    await expect(tarjetas(page)).toHaveCount(1)
+    expect(await deslizada()).toBe(0)
+
+    const cortada = etiquetas(page).nth(2)
+    const { izquierda, derecha } = await orillas(cortada)
+    expect(izquierda).toBeLessThan(TELEFONO.width - 20)
+    expect(derecha).toBeGreaterThan(TELEFONO.width)
+    // En el trozo que asoma, como con el dedo (click() la traería antes a la vista).
+    await page.mouse.click((izquierda + TELEFONO.width) / 2, (await caja(cortada)).y + 20)
+    await expect(cortada).toHaveAttribute('aria-current', 'true')
+    const despues = await orillas(cortada)
+    expect(despues.izquierda).toBeGreaterThanOrEqual(0)
+    expect(despues.derecha).toBeLessThanOrEqual(TELEFONO.width)
+  })
+
   test('con el teclado, cada etiqueta se ve entera al llegar a ella', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await cargarCuatroFuentes(page)
