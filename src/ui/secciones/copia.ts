@@ -7,14 +7,8 @@ import type { Contexto } from '../vistas/tipos'
 import { importarCopia } from './importar'
 import type { Seccion } from './tipos'
 
-interface SeccionCopia extends Seccion {
-  /** Las dos partes de `refrescar`, por separado: Ajustes pinta otras secciones entre una y otra. */
-  refrescarUltimaCopia(): void
-  refrescarBotones(): void
-}
-
 /** Copias de seguridad: cuándo fue la última, los botones para hacer otra y, debajo, «Importar una copia». */
-export function seccionCopia(ctx: Contexto): SeccionCopia {
+export function seccionCopia(ctx: Contexto): Seccion {
   const { repo } = ctx
   const importacion = importarCopia(ctx)
   const copia = botonesCopia(repo)
@@ -58,8 +52,6 @@ export function seccionCopia(ctx: Contexto): SeccionCopia {
       pintarUltimaCopia()
       copia.refrescar()
     },
-    refrescarUltimaCopia: pintarUltimaCopia,
-    refrescarBotones: copia.refrescar,
     destruir: importacion.destruir,
   }
 }

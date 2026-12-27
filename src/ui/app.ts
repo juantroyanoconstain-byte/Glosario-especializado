@@ -9,6 +9,7 @@ import { vistaAjustes } from './vistas/ajustes'
 import { vistaAutor } from './vistas/autor'
 import { vistaBiblia } from './vistas/biblia'
 import { vistaBorradores } from './vistas/borradores'
+import { vistaCopias } from './vistas/copias'
 import { vistaEditar } from './vistas/editar'
 import { vistaFormulario } from './vistas/formulario'
 import { vistaGlosario } from './vistas/glosario'
@@ -40,8 +41,9 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
       return vistaFormulario(ctx, ruta.id)
     case 'borradores':
       return vistaBorradores(ctx)
+    case 'copias':
+      return vistaCopias(ctx)
     case 'ajustes':
-    case 'copias': // Por ahora, las copias están en Ajustes.
       return vistaAjustes(ctx)
     case 'papelera':
       return vistaPapelera(ctx)

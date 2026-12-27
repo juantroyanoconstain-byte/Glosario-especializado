@@ -27,7 +27,7 @@ export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
 /** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
 export const AVISO_DATOS_DESAPARECIDOS =
-  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Copias › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
@@ -138,7 +138,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               'div',
               { ...atributos, class: `${atributos.class} datos-desaparecidos` },
               h('p', null, AVISO_DATOS_DESAPARECIDOS),
-              // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
+              // Como en Copias: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
               // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
               botonesCopia(repo, { ayuda: true }).el,
               // Cómo fue la copia («Copia descargada…»): aquí, antes de «Recargar», y no abajo tapando estos botones.
@@ -320,7 +320,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
           { class: 'riesgos' },
           h('summary', null, 'Más cosas que pueden borrar tus datos'),
           h('ul', null, RIESGOS_DATOS.map((r) => h('li', null, r))),
-          h('p', null, 'Descarga copias a menudo desde ', h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes'), '.'),
+          h('p', null, 'Descarga copias a menudo desde ', h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'), '.'),
         ),
         h(
           'div',

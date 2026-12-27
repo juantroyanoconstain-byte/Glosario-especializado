@@ -81,7 +81,7 @@ function indiceAZ(repo: Repositorio): Hijo {
 
 /** Glosario: el buscador y, mientras no se busca nada, los términos con definiciones documentadas de la A a la Z. */
 export function vistaGlosario(ctx: Contexto): Vista {
-  const zonaIndice = h('div', { class: 'zona-indice' })
+  const zonaIndice = h('div', { class: 'zona-indice flujo' })
   const buscador = buscadorDelGlosario(ctx, { en: 'glosario', alBuscar: (buscando) => (zonaIndice.hidden = buscando) })
 
   const pintarDatos = () => {

@@ -59,19 +59,19 @@ interface Importaciones {
   /** La copia que se está importando, si hay una importación en curso. */
   enCurso: CopiaElegida | null
   /**
-   * El resultado de la última, si terminó sin ninguna pantalla de Ajustes abierta: se ve al volver. Solo está en la
+   * El resultado de la última, si terminó sin ninguna pantalla de Copias abierta: se ve al volver. Solo está en la
    * memoria de la página: si antes se recarga o se cierra la app, ya no está (el mensaje breve del final lo dice).
    */
   sinVer: ResultadoImportacion | null
-  /** Enseña el resultado en la pantalla de Ajustes abierta (null si no hay ninguna). */
+  /** Enseña el resultado en la pantalla de Copias abierta (null si no hay ninguna). */
   pantalla: ((r: ResultadoImportacion) => void) | null
 }
 
 /**
- * Las importaciones viven fuera de la pantalla (una entrada por repositorio; la app tiene uno). Si se sale de Ajustes
+ * Las importaciones viven fuera de la pantalla (una entrada por repositorio; la app tiene uno). Si se sale de Copias
  * mientras se importa (en el teléfono tarda: antes guarda una instantánea) y se vuelve, se ve que sigue y no se puede
  * empezar otra: la segunda ya no cambiaría nada y su informe («no cambiaba nada») taparía el de la primera, con sus
- * avisos de reparación. Al terminar, el resultado sale en la pantalla de Ajustes abierta; si no hay ninguna, se dice
+ * avisos de reparación. Al terminar, el resultado sale en la pantalla de Copias abierta; si no hay ninguna, se dice
  * en un mensaje breve y se ve al volver.
  */
 const importaciones = new WeakMap<Repositorio, Importaciones>()
@@ -86,14 +86,14 @@ function importacionesDe(repo: Repositorio): Importaciones {
 }
 
 /**
- * El mensaje breve del final de una importación. Con Ajustes abierto, un error sale allí, en su sitio. Si no, se dice
- * cómo fue (un error, tampoco en silencio) y dónde se verá el informe: al volver a Ajustes, si antes no se recarga ni
+ * El mensaje breve del final de una importación. Con Copias abierta, un error sale allí, en su sitio. Si no, se dice
+ * cómo fue (un error, tampoco en silencio) y dónde se verá el informe: al volver a Copias, si antes no se recarga ni
  * se cierra la app (solo está en la memoria de la página; ver `sinVer`). Ese error llega mientras se hace otra cosa
  * (quizá escribir en un formulario): no se lleva el foco.
  */
-function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void {
+function avisarFinImportacion(r: ResultadoImportacion, enCopias: boolean): void {
   if ('error' in r) {
-    if (!enAjustes) avisar(r.error, 'error', { enfocar: false })
+    if (!enCopias) avisar(r.error, 'error', { enfocar: false })
     return
   }
   if (!r.informe.cambios) {
@@ -101,7 +101,7 @@ function avisarFinImportacion(r: ResultadoImportacion, enAjustes: boolean): void
     return
   }
   const hecho = r.informe.modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.'
-  avisar(enAjustes ? hecho : `${hecho} Verás el informe al volver a Ajustes, si la app no se cierra ni se recarga antes.`, 'exito')
+  avisar(enCopias ? hecho : `${hecho} Verás el informe al volver a Copias, si la app no se cierra ni se recarga antes.`, 'exito')
 }
 
 /** Empieza a importar, fuera de la pantalla (ver `importaciones`). */
@@ -175,7 +175,7 @@ export function importarCopia({ repo }: Contexto): { elementos: HTMLElement[]; d
     if (enfocar) espera.focus()
   }
 
-  /** Al terminar la importación (la empezara esta pantalla u otra de Ajustes): el informe o por qué no se pudo. */
+  /** Al terminar la importación (la empezara esta pantalla u otra de Copias): el informe o por qué no se pudo. */
   const mostrarResultado = (r: ResultadoImportacion) => {
     const resultado = elementoResultado(r)
     const llevarFoco = focoLibre(zonaImportacion)
@@ -185,7 +185,7 @@ export function importarCopia({ repo }: Contexto): { elementos: HTMLElement[]; d
     if (llevarFoco) resultado.focus()
   }
 
-  // Una importación cada vez, aunque se salga de Ajustes y se vuelva (ver `importaciones`); y un solo diálogo de
+  // Una importación cada vez, aunque se salga de Copias y se vuelva (ver `importaciones`); y un solo diálogo de
   // «Reemplazar» aunque se pulse dos veces.
   let confirmando = false
   const importar = async (elegida: CopiaElegida, modo: Modo, acciones: HTMLElement) => {
@@ -248,7 +248,7 @@ export function importarCopia({ repo }: Contexto): { elementos: HTMLElement[]; d
     pintarEleccion({ copia: lectura.copia, archivo: archivo.name, migradaDesde: lectura.migradaDesde })
   })
 
-  // Si se salió de Ajustes mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.
+  // Si se salió de Copias mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.
   importacion.pantalla = mostrarResultado
   if (importacion.enCurso) marcarImportando(pintarEleccion(importacion.enCurso), false)
   else if (importacion.sinVer) {

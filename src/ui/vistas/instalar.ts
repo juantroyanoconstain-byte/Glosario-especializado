@@ -3,6 +3,7 @@
  */
 import { estadoPwa, sinConexion, suscribirPwa, TEXTO_SIN_CONEXION } from '../../pwa/estado'
 import { botonInstalar, pintarSinPerderFoco, RIESGOS_DATOS } from '../componentes/avisos-fijos'
+import { barra } from '../componentes/barra'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import type { Contexto, Vista } from './tipos'
@@ -59,6 +60,7 @@ export function vistaInstalar(_ctx: Contexto): Vista {
     el: h(
       'section',
       { class: 'vista-instalar' },
+      barra({ volver: { texto: 'Ajustes', ruta: { vista: 'ajustes' } }, soloTelefono: true }),
       h('h1', { tabindex: '-1' }, 'Cómo instalar'),
       h(
         'p',
@@ -136,7 +138,7 @@ export function vistaInstalar(_ctx: Contexto): Vista {
         'p',
         null,
         'En iPhone, iPad y Mac, la app instalada no ve lo que guardaste en la pestaña de Safari. Antes de instalarla, descarga una copia en ',
-        h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes'),
+        h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'),
         ' y, ya en la app instalada, impórtala con «Fusionar».',
       ),
 
@@ -151,7 +153,7 @@ export function vistaInstalar(_ctx: Contexto): Vista {
         'p',
         null,
         'Por eso conviene descargar copias a menudo desde ',
-        h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes'),
+        h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'),
         '.',
       ),
     ),

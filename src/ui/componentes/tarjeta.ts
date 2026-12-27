@@ -79,7 +79,7 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
     titulo: '¿Mandar esta definición a la papelera?',
     texto: esUltima
       ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término dejará de aparecer en el índice y pasará a Borradores. Podrás restaurarla desde la papelera.`
-      : 'Podrás restaurarla desde la papelera (en Ajustes).',
+      : 'Podrás restaurarla desde la papelera (en Más).',
     aceptar: 'Mandar a la papelera',
     peligro: true,
   })

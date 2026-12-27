@@ -1,4 +1,8 @@
-/* Copias: hacer una, traer datos de otra, deshacer una importación y unir lo que esté repetido. */
+/* Copias: hacer una, traer datos de otra, proteger los datos, deshacer una importación y unir lo que esté repetido. */
+
+.vista-copias > .bloque {
+  margin-top: var(--e4);
+}
 
 .ultima-copia {
   color: var(--tinta-2);
@@ -11,12 +15,17 @@
   overflow-wrap: anywhere;
 }
 
-:where(.zona-importacion, .zona-deshacer, .zona-instantaneas, .resultado-instantaneas, .zona-duplicados) > :where(* + *) {
+:where(.zona-importacion, .zona-proteccion, .zona-deshacer, .zona-instantaneas, .resultado-instantaneas, .zona-duplicados) > :where(* + *) {
   margin-top: var(--e3);
+}
+
+.zona-proteccion > :is(.estado-proteccion, .espacio-usado) {
+  font-size: var(--t-dato);
 }
 
 /* La app lleva el foco a lo que acaba de pasar, para que se lea en voz alta; no se toca, así que no lleva aro. */
 .zona-importacion [tabindex='-1']:focus,
+.estado-proteccion:focus,
 .zona-deshacer p:focus,
 .zona-instantaneas :focus:not(button),
 .zona-duplicados p:focus {

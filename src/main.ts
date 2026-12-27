@@ -23,7 +23,7 @@ escucharInstalacion()
 
 /**
  * Tras el primer guardado de datos (en cada sesión), pide al navegador que no los borre por su cuenta.
- * Si ya lo aceptó, no se vuelve a pedir. Ajustes muestra lo que contestó.
+ * Si ya lo aceptó, no se vuelve a pedir. Copias muestra lo que contestó.
  */
 function pedirProteccionTrasGuardar(repo: Repositorio): void {
   const inicial = repo.ajuste<number>(AJUSTE.ultimoCambio)

@@ -2,6 +2,7 @@ import { enPapelera } from '../../datos/estado'
 import { nombreRegistro } from '../../datos/integridad'
 import type { Registro, Tabla } from '../../dominio/tipos'
 import { avisar, confirmar } from '../avisos'
+import { barraDeMas } from '../componentes/barra'
 import { h } from '../h'
 import type { Contexto, Vista } from './tipos'
 
@@ -66,6 +67,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
     el: h(
       'section',
       { class: 'vista-papelera' },
+      barraDeMas(),
       h('h1', { tabindex: '-1' }, 'Papelera'),
       h(
         'p',

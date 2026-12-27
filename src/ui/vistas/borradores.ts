@@ -1,5 +1,6 @@
 import { entrecomillar } from '../../dominio/cita'
 import { indice, slugDe } from '../consultas'
+import { barraDeMas } from '../componentes/barra'
 import { borrarDefinicion } from '../componentes/tarjeta'
 import { h } from '../h'
 import { enlace } from '../rutas'
@@ -14,6 +15,7 @@ export function vistaBorradores(ctx: Contexto): Vista {
     el: h(
       'section',
       { class: 'vista-borradores' },
+      barraDeMas(),
       h('h1', { tabindex: '-1' }, 'Borradores'),
       h(
         'p',
