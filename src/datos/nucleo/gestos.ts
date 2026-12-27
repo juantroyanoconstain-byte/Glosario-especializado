@@ -25,6 +25,7 @@ import {
   idFamilia,
   idVersiculo,
   marcaDe,
+  partirEnlace,
   porTexto,
 } from './crudo'
 import { estaALaVista, situacionDe } from './efecto'
@@ -151,9 +152,11 @@ export const vaciarPapelera = (): Gesto => (crudo, { derivado }) => {
 
 export const SIN_TERMINO = 'Una definición necesita al menos un término.'
 
-/** Pone un enlace que no se veía puesto. Si ya lo estuvo, la marca de preferida que tuviera entonces no vuelve con él. */
-export function ponerEnlace(e: Escritura, crudo: Crudo, { visto }: Calculo, id: string, nombre: string, preferida: boolean): void {
-  const loFue = [crudo.enlaces.get(id), visto.enlaces.get(id)].some((l) => l?.preferida)
+/** Pone un enlace que no se veía puesto. Si lo estuvo, ahí o en un término unido a ese, la marca de preferida que tuviera no vuelve con él. */
+export function ponerEnlace(e: Escritura, crudo: Crudo, { derivado }: Calculo, id: string, nombre: string, preferida: boolean): void {
+  const { definicionId, terminoId } = partirEnlace(id)
+  const esEl = (x: Id) => (derivado.destino.get(x) ?? x) === terminoId
+  const loFue = [...crudo.enlaces.values()].some((l) => l.preferida && l.definicionId === definicionId && esEl(l.terminoId))
   const existe = { borrado: false, nombre }
   e.enlaces.set(id, preferida || loFue ? { existe, preferida } : { existe })
 }

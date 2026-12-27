@@ -60,6 +60,17 @@ describe('Los términos de una definición', () => {
     expect(hacer(nuncaLoFue, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] })).cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': PUESTO_AHORA })
   })
 
+  it('tampoco si la marca la traía un término unido a ese', () => {
+    const unidos = crudoCon({
+      terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda'), termino('t1')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'otro', { preferida: true, preferidaEn: 30 }), enlace('d1', 'queda'), enlace('d1', 't1')],
+    })
+    expect(seVeEn(ver(unidos), 'd1')).toEqual(['queda*', 't1'])
+    const sinEl = hacer(unidos, cambiarTerminosDe('d1', { poner: [], quitar: ['queda'] }))
+    expect(seVeEn(hacer(sinEl.crudo, cambiarTerminosDe('d1', { poner: ['queda'], quitar: [] }), T + 1).calculo, 'd1')).toEqual(['queda', 't1'])
+  })
+
   it('quitar y poner a la vez: cambiarla de término', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t1'] }))
     expect(x.cambios).toMatchObject({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': QUITADO_AHORA, 'enlaces:d1~t3': PUESTO_AHORA })
