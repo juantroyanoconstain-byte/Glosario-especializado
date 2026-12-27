@@ -85,9 +85,9 @@ test.describe('Criterio 1: validación', () => {
     const borrador = page.locator('.item-borrador')
     await expect(borrador).toHaveCount(1)
     await expect(borrador).toContainText('término solo en borrador')
-    await expect(borrador).toContainText('Falta la localización exacta')
+    await expect(borrador.locator('.falta')).toHaveText('Le falta: la localización exacta.')
     await expect(borrador).toContainText('no sale en el índice A–Z')
-    await expect(borrador.locator('.etiqueta.sin-documentar')).toHaveText('sin definiciones documentadas')
+    await expect(borrador.locator('.sin-documentar')).toHaveText('sin definiciones documentadas')
     // Cada cosa pendiente cuenta una sola vez.
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Borradores 1', exact: true })).toBeVisible()
     await expect(page.locator('.sin-definiciones')).toHaveCount(0)
@@ -127,9 +127,9 @@ test.describe('Criterio 1: validación', () => {
     await expect(borrador).toHaveCount(1)
     await expect(borrador).toContainText(FICTICIA.termino)
     await expect(borrador.locator('.cita-breve')).toHaveText(`«${otraCita}»`)
-    await expect(borrador.locator('.faltan li')).toHaveText([FALTA.localizacion])
+    await expect(borrador.locator('.falta')).toHaveText('Le falta: la localización exacta.')
     // El término sí tiene una documentada: no se avisa de que no tenga ninguna.
-    await expect(borrador.locator('.etiqueta.sin-documentar')).toHaveCount(0)
+    await expect(borrador.locator('.sin-documentar')).toHaveCount(0)
 
     // El término sí sale en la A–Z, con su definición documentada (el borrador no cuenta).
     await irA(page, 'glosario')

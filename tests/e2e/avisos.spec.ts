@@ -62,7 +62,7 @@ test.describe('Un mensaje con botón', () => {
     // Vuelve al Glosario, que es donde se ve si tiene alguna definición documentada: volvió con la suya.
     await expect(page.locator('#contenido').getByRole('link', { name: TERMINO })).toBeVisible()
     await irA(page, 'papelera')
-    await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+    await expect(page.getByText('La papelera está vacía')).toBeVisible()
   })
 
   test('se ve 10 segundos, y no se va mientras tenga el ratón o el foco', async ({ page }) => {

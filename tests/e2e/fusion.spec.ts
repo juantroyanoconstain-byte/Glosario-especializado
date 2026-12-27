@@ -86,7 +86,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     await irA(page, { termino: SLUG })
     await expect(page.locator('.tarjeta')).toHaveCount(0)
     await irA(page, 'papelera')
-    await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+    await expect(page.getByText('La papelera está vacía')).toBeVisible()
     await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos')).toHaveCount(0)
   })

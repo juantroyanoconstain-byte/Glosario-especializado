@@ -271,7 +271,7 @@ export async function vaciarPapelera(page: Page): Promise<void> {
   await irA(page, 'papelera')
   await page.getByRole('button', { name: 'Vaciar la papelera' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
-  await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+  await expect(page.getByText('La papelera está vacía')).toBeVisible()
 }
 
 /**
