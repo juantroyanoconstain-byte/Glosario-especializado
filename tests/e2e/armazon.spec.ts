@@ -220,10 +220,12 @@ test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan
     await contenido.getByRole('link', { name: 'Ir al Glosario' }).click()
     await expect(titulo(page)).toHaveText('Glosario')
   }
-  // Una dirección que no es de ninguna pantalla (mal copiada, por ejemplo): eso no se busca en la papelera.
+  // Una dirección que no es de ninguna pantalla (mal copiada, por ejemplo): eso no se busca en la papelera, y la
+  // navegación no señala ninguno de sus sitios.
   await irA(page, { enlace: `${rutaDe('copias')}/${id}` })
   await expect(titulo(page)).toHaveText('No encontrado')
   await expect(papelera).toHaveCount(0)
+  expect(await senalado(page)).toEqual([])
   await contenido.getByRole('link', { name: 'Ir a Inicio' }).click()
   await expect(titulo(page)).toHaveText('Inicio')
 })

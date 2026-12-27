@@ -52,7 +52,8 @@ export function montarNav(repo: Repositorio): Nav {
 
   /** «page» si el enlace lleva justo a esa pantalla; «true» si se está más adentro. */
   const senalar = (a: HTMLAnchorElement, ruta: Ruta, dentro: boolean) => {
-    if (a.getAttribute('href') === enlace(ruta)) a.setAttribute('aria-current', 'page')
+    // «No encontrado» no es ninguno de estos sitios, aunque para salir de ahí su dirección sea la de Inicio (ver enlace).
+    if (ruta.vista !== 'no-encontrada' && a.getAttribute('href') === enlace(ruta)) a.setAttribute('aria-current', 'page')
     else if (dentro) a.setAttribute('aria-current', 'true')
     else a.removeAttribute('aria-current')
   }
