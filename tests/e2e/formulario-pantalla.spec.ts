@@ -174,6 +174,21 @@ test.describe('Lo que hace falta y lo opcional', () => {
   })
 })
 
+test('sin fecha propia, la cita dice de dónde sale la que se verá; a la obra sin fecha no se le habla de una «propia»', async ({ page }) => {
+  await irA(page, 'nueva')
+  await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
+  const [deLaObra, propia] = [campo(page, 'fechaObra'), campo(page, 'fechaPropia')]
+  await expect(deLaObra.getByLabel('Precisión')).toHaveValue('')
+  await expect(deLaObra).not.toContainText('propia')
+  await tramo(page, 'mas').locator('summary').click()
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
+  await propia.getByLabel('Precisión').selectOption('anio')
+  await propia.getByRole('textbox', { name: 'Año' }).fill('1900')
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «1900».')
+  await propia.getByLabel('Precisión').selectOption('')
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
+})
+
 test('una opción se elige tocando en cualquier sitio de su recuadro, también en su ayuda o en una esquina', async ({ page }) => {
   await page.setViewportSize(TELEFONO)
   await irA(page, 'nueva')

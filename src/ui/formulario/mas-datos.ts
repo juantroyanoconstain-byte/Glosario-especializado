@@ -12,7 +12,8 @@ export function seccionMasDatos({ s, cambio, registrar, texto }: Formulario): HT
         leyenda: 'Fecha propia de esta cita (opcional)',
         valor: s.fechaPropia,
         permitirVacia: true,
-        ayuda: 'Solo si no coincide con la de la obra; si la pones, es la que se muestra.',
+        ayuda: 'Solo si no coincide con la de la obra.',
+        siVacia: 'Se mostrará la de la obra.',
         nombre: 'fechaPropia',
         alCambiar: (v) => {
           s.fechaPropia = v

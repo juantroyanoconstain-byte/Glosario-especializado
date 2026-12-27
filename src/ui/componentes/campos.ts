@@ -353,6 +353,8 @@ export function campoFecha(op: {
   alCambiar: (v: EstadoFecha) => void
   ayuda?: string
   permitirVacia?: boolean
+  /** Lo que se verá si no se pone ninguna, donde no se dice en otro sitio. */
+  siVacia?: string
   nombre?: string
 }): Campo<HTMLFieldSetElement> {
   const s: EstadoFecha = { ...op.valor }
@@ -443,7 +445,7 @@ export function campoFecha(op: {
 
   const mostrarVista = () => {
     if (!s.precision) {
-      vista.textContent = op.permitirVacia ? 'Sin fecha propia.' : ''
+      vista.textContent = op.siVacia ?? ''
       return
     }
     const { fecha, error } = fechaDeEstado(s)
