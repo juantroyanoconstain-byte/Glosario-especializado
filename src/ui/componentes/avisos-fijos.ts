@@ -8,7 +8,8 @@
  * - «Hay una versión nueva.», con «Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días), menos en Copias, que empieza
  *   diciendo eso mismo y con ese mismo botón, y menos con los datos desaparecidos: ya lo pide, y con más prisa, su aviso;
- * - el aviso de instalación, mientras la app no esté instalada.
+ * - el aviso de instalación, mientras la app no esté instalada: en un renglón si a la vez hay que pedir una copia, que va
+ *   antes. Los dos enteros no dejaban ver la pantalla en un teléfono pequeño.
  */
 import { TEXTO_VERSION_DE_PRUEBA, VERSION_DE_PRUEBA } from '../../configuracion'
 import { MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../datos/errores'
@@ -157,6 +158,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     const aviso = i === 'datos-desaparecidos' && zonaRecordatorio.contains(document.activeElement) ? zonaIncidencia.querySelector<HTMLElement>('.aviso-incidencia') : null
     if (aviso) enfocarAviso(aviso)
     pintarRecordatorio()
+    pintarInstalar()
   })
   pintarIncidencia(repo.incidencia)
 
@@ -220,6 +222,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
                 onclick: () => {
                   guardarPospuesto(Date.now() + POSPONER)
                   pintarRecordatorio()
+                  pintarInstalar()
                 },
               },
               'Ahora no',
@@ -266,8 +269,10 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     }
   }
 
-  // --- Instalación ---
+  // --- Instalación (se pinta siempre después del recordatorio, del que depende) ---
   let ultimaInstalar = ''
+  /** Con el recordatorio delante, si se ha pedido ver también este entero. */
+  let pedido = false
   const pintarInstalar = (forzar = false) => {
     const e = estadoPwa()
     if (e.instalada) {
@@ -275,19 +280,25 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       ultimaInstalar = 'instalada'
       return
     }
-    const desplegado = avisoDesplegado({
-      permiteInstalar: e.permiteInstalar,
-      plegadoEn: leerPlegado(),
-      ultimaCopia: repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null,
-      ahora: Date.now(),
-    })
-    const clave = `${desplegado ? 'desplegado' : 'plegado'}|${e.instalable}|${e.permiteInstalar}|${e.recienInstalada}`
+    const cede = botonesRecordatorio !== null
+    if (!cede) pedido = false
+    const desplegado = cede
+      ? pedido
+      : avisoDesplegado({
+          permiteInstalar: e.permiteInstalar,
+          plegadoEn: leerPlegado(),
+          ultimaCopia: repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null,
+          ahora: Date.now(),
+        })
+    // Solo se puede plegar si el navegador no permite instalarla desde aquí, o si ya estaba plegado por el recordatorio.
+    const plegable = !e.permiteInstalar || cede
+    const clave = `${desplegado ? 'desplegado' : 'plegado'}|${e.instalable}|${plegable}|${e.recienInstalada}`
     if (clave === ultimaInstalar && !forzar) return
     ultimaInstalar = clave
-    pintarSinPerderFoco(zonaInstalar, () => pintarAvisoInstalar(e, desplegado))
+    pintarSinPerderFoco(zonaInstalar, () => pintarAvisoInstalar(e, desplegado, plegable))
   }
 
-  const pintarAvisoInstalar = (e: EstadoPwa, desplegado: boolean) => {
+  const pintarAvisoInstalar = (e: EstadoPwa, desplegado: boolean, plegable: boolean) => {
     const idTitulo = idUnico('aviso-instalar')
 
     if (!desplegado) {
@@ -310,6 +321,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               type: 'button',
               class: 'boton llano',
               onclick: () => {
+                pedido = true
                 guardarPlegado(null)
                 // El foco pasa a la primera frase del aviso, que es lo primero que hay que leer.
                 pintarInstalar()
@@ -344,22 +356,22 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
           { class: 'acciones' },
           e.instalable ? botonInstalar() : null,
           h('a', { class: 'boton', href: enlace({ vista: 'instalar' }) }, 'Cómo instalar'),
-          // Solo se puede plegar si el navegador no permite instalarla desde aquí.
-          e.permiteInstalar
-            ? null
-            : h(
+          plegable
+            ? h(
                 'button',
                 {
                   type: 'button',
                   class: 'boton llano boton-plegar',
                   onclick: () => {
+                    pedido = false
                     guardarPlegado(Date.now())
                     pintarInstalar()
                     zonaInstalar.querySelector<HTMLElement>('button')?.focus()
                   },
                 },
                 'Plegar aviso',
-              ),
+              )
+            : null,
         ),
       ),
     )

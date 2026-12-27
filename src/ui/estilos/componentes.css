@@ -2137,10 +2137,34 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   color: var(--acento);
 }
 
-/* En el teléfono, plegado del todo, un solo botón: el que más importa va el primero. */
+/* En el teléfono, sin abrir, el botón que más importa, que va el primero, y el de plegarlo. */
 @media not all and (min-width: 64em) {
-  .aviso-instalar > .riesgos:not([open]) + .acciones > .boton:not(:first-child) {
+  .aviso-instalar > .riesgos:not([open]) + .acciones > .boton:not(:first-child, .boton-plegar) {
     display: none;
+  }
+
+  /* Con los dos no cabe al lado: la frase va entera encima, bien junta. */
+  @container (max-width: 34rem) {
+    .aviso-instalar:has(.boton-plegar) > .riesgos {
+      flex-basis: 100%;
+    }
+
+    .aviso-instalar:has(.boton-plegar):has(> .riesgos:not([open])) {
+      row-gap: var(--e1);
+      padding-block: var(--e2) var(--e1);
+    }
+  }
+}
+
+/* En el computador la flecha va detrás de la última palabra: al otro lado parecía de los botones. */
+@media (min-width: 64em) {
+  .aviso-instalar summary {
+    display: block;
+  }
+
+  .aviso-instalar summary::after {
+    margin: 0 0 0 var(--e2);
+    vertical-align: 0.125em;
   }
 }
 

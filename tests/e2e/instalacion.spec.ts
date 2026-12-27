@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { descargarCopia, direccionDe, irA } from './ayudas'
+import { cargarCuatroFuentes, descargarCopia, direccionDe, irA } from './ayudas'
+import { SLUG_FUENTES } from './sinteticos'
 
 const TEXTO_AVISO =
   'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
@@ -96,6 +97,54 @@ test.describe('Aviso de instalación', () => {
     await ofrecerInstalacion(page)
     await expect(seVen('.boton')).toHaveText(['Instalar'])
     expect(await alto()).toBeLessThanOrEqual(80)
+  })
+
+  test('en un teléfono se puede plegar sin abrirlo', async ({ page }) => {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 700 })
+      await page.goto('./')
+      const plegar = page.getByRole('button', { name: 'Plegar aviso' })
+      await expect(aviso(page).locator('.riesgos')).not.toHaveAttribute('open')
+      await expect(plegar).toBeVisible()
+      // En un renglón, al lado del otro.
+      const [uno, otro] = await aviso(page).locator('.boton:visible').evaluateAll((botones) => botones.map((b) => b.getBoundingClientRect().top))
+      expect(uno, `a ${width} px`).toBe(otro)
+      await plegar.click()
+      await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeFocused()
+      await page.getByRole('button', { name: 'Mostrar aviso' }).click()
+    }
+  })
+
+  test('mientras se pide una copia, que va antes, este se queda en un renglón, y en un teléfono pequeño se ve la pantalla', async ({ page }) => {
+    // El iPhone más pequeño, en Safari: donde no se puede plegar.
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true }))
+    await page.clock.install({ time: new Date('2026-03-01T12:00:00') })
+    await cargarCuatroFuentes(page)
+    await irA(page, 'borradores')
+    await expect(aviso(page)).toContainText('Instálala antes de guardar datos reales.')
+    await page.clock.setSystemTime(new Date('2026-03-09T12:00:00'))
+    await irA(page, { termino: SLUG_FUENTES })
+    const recordatorio = page.locator('.aviso-recordatorio')
+    await expect(recordatorio).toBeVisible()
+    await expect(frase(page)).toHaveText('Aquí, sin instalar, tus datos pueden borrarse.')
+    expect((await aviso(page).boundingBox())!.height).toBeLessThanOrEqual(50)
+    // El título, entero y por encima de la navegación.
+    const titulo = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+    expect(titulo.y + titulo.height).toBeLessThan((await page.locator('.nav').boundingBox())!.y)
+
+    // Si se quiere leer entero, se lee; y aquí sí se puede volver a plegar.
+    await page.getByRole('button', { name: 'Mostrar aviso' }).click()
+    await expect(frase(page)).toBeFocused()
+    await expect(aviso(page).getByRole('link', { name: 'Cómo instalar' })).toBeVisible()
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+    await expect(page.getByRole('button', { name: 'Mostrar aviso' })).toBeFocused()
+
+    // En cuanto deja de pedirse la copia, vuelve a estar como siempre.
+    await recordatorio.getByRole('button', { name: 'Ahora no' }).click()
+    await expect(recordatorio).toHaveCount(0)
+    await expect(aviso(page)).toContainText('Instálala antes de guardar datos reales.')
+    await expect(page.getByRole('button', { name: 'Plegar aviso' })).toHaveCount(0)
   })
 
   test('plegado, vuelve si pasan 7 días sin copia; una copia reciente lo mantiene plegado', async ({ page }) => {
