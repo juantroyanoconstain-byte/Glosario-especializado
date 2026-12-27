@@ -1,7 +1,8 @@
 /**
  * El banco de historias del apartado 12 de DATOS-v2.md: tres o cuatro aparatos, unos con la versión 1 (el código de la 1.0.0) y otros
  * con el núcleo, que trabajan por separado, se pasan copias que llegan tarde, repetidas o dañadas y se actualizan cuando les toca.
- * Después de cada paso se comprueba lo que el diseño promete (P1 a P18, P7b, P14c, PM, PV y PO); está en banco/inspector.ts.
+ * Después de cada paso se comprueba lo que el diseño promete (P1 a P18, P7b, P14c, PM, PV y PO); está en banco/inspector.ts. Lo que se
+ * admite que no se cumpla, casi siempre por un aparato que sigue con la 1, y en cuántas historias, en banco/admitidas.ts.
  *
  * Aquí van unos cientos de historias, siempre las mismas. Si una falla, el error trae su semilla y la historia en español, encogida
  * hasta dejar lo justo para que siga fallando.
@@ -16,11 +17,12 @@
  * DESDE se cuenta desde la primera semilla del perfil (`PERFILES`, en banco/generador.ts), empezando en 0.
  */
 import { describe, expect, it } from 'vitest'
+import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
 import { PROPIEDADES } from './banco/inspector'
 import { crudoDe, repetir, type Mundo } from './banco/mundo'
-import { contar, nadaHecho, probar } from './banco/tandas'
+import { conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
 const cuantas = Number(HISTORIAS ?? 12)
@@ -29,28 +31,45 @@ const perfiles = (PERFIL ? PERFIL.split(',') : Object.keys(PERFILES)) as Perfil[
 const cuanto = HISTORIAS ? Infinity : 1
 const LIMITE = HISTORIAS ? 3_600_000 : 30_000
 const hecho = nadaHecho()
+const admitidas = new Map<string, number>()
+let historias = 0
+
+/** Hace unas historias y cuenta en español lo que no se admite: una de cada clase, y como mucho seis. */
+function loQueFalla(primera: number, ultima: number, hacer: (semilla: number) => Encontrado[]): string {
+  const contados = new Map<string, string>()
+  for (let semilla = primera; semilla <= ultima; semilla++) {
+    const fallos = hacer(semilla)
+    contarAdmitidas(admitidas, fallos)
+    for (const fallo of fallos.filter((f) => !seAdmite(f))) {
+      const clase = `${fallo.propiedad} ${fallo.clase}`
+      if (!contados.has(clase) && contados.size < 6) contados.set(clase, contar(fallo))
+    }
+  }
+  return [...contados.values()].join('\n\n')
+}
 
 describe('el banco de historias', () => {
   it.each(perfiles)('perfil «%s»: se cumple todo lo prometido', (perfil) => {
-    const vistos = new Set<string>()
-    const contados: string[] = []
-    for (let i = 0; i < cuantas; i++) {
-      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, cuanto, hecho).filter((f) => !f.admitida)) {
-        const clase = `${fallo.propiedad} ${fallo.clase}`
-        if (vistos.has(clase) || vistos.size > 5) continue
-        vistos.add(clase)
-        contados.push(contar(fallo))
-      }
-    }
-    expect(contados.join('\n\n')).toBe('')
+    const primera = PERFILES[perfil].desde + desde
+    historias += cuantas
+    expect(loQueFalla(primera, primera + cuantas - 1, (semilla) => probar(perfil, semilla, cuanto, hecho))).toBe('')
   }, LIMITE)
+
+  // De las de arriba, la 1.0.0 solo sabe hacer una de cada seis.
+  it.skipIf(HISTORIAS || PERFIL)('y en otras 150, nunca se ve peor que en la 1.0.0', () => {
+    expect(loQueFalla(900_001, 900_150, (semilla) => conLaV1(inventar('migracion', semilla).historia, semilla, hecho))).toBe('')
+  }, LIMITE)
+
+  it.skipIf(PERFIL)('lo que se admite no sale más de la cuenta', () => {
+    expect(salenDeMas(admitidas, historias, hecho.conLaV1.historias)).toEqual([])
+  })
 
   it.skipIf(HISTORIAS || PERFIL)('ninguna propiedad se queda sin comprobar', () => {
     expect(PROPIEDADES.filter((p) => (hecho.veces.get(p) ?? 0) < 20)).toEqual([])
     // Una historia hecha en dos mundos se deja a medias si uno no deja hacer lo que el otro sí: si fueran casi todas, no se compararía nada.
-    expect(hecho.conLaV1.hastaElFinal).toBeGreaterThan(25)
-    expect(hecho.conLaV1.campos).toBeGreaterThan(50_000)
-    expect(hecho.conLaV1.preferidas).toBeGreaterThan(500)
+    expect(hecho.conLaV1.hastaElFinal).toBeGreaterThan(110)
+    expect(hecho.conLaV1.campos).toBeGreaterThan(300_000)
+    expect(hecho.conLaV1.preferidas).toBeGreaterThan(5_000)
     expect(hecho.sinVaciar.hastaElFinal).toBeGreaterThan(80)
   })
 

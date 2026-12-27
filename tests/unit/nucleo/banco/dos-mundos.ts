@@ -3,7 +3,7 @@
  *
  * P13. Nunca peor que la 1.0.0: hecha entera con el código de la versión 1 y hecha con aparatos que tienen la 2 desde el principio o se
  * actualizan a medias. Lo que la 1 deja a la vista, la 2 lo deja a la vista; lo que deja en la papelera, también, o vivo; y donde la 1 enseña
- * lo último que se escribió, la 2 también (lo-escrito.ts).
+ * lo último que se escribió, la 2 también (lo-escrito.ts). En lo que se admite, y cuánto, manda admitidas.ts.
  *
  * P14. Vaciar la papelera, o no vaciarla nunca, da lo mismo en lo que se ve vivo.
  */
