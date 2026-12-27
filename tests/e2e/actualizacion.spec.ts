@@ -23,7 +23,7 @@ async function publicar(page: Page, version: 'a' | 'b' | 'c'): Promise<void> {
 
 async function versionQueSeVe(page: Page): Promise<string> {
   await irA(page, 'ajustes')
-  const texto = await page.locator('.vista-ajustes').getByText(/Glosario espiritual, versión/).innerText()
+  const texto = await page.locator('.vista-ajustes').getByText(/Glosario bíblico, versión/).innerText()
   return texto.replace(/^.*versión\s+/, '').replace(/\.$/, '')
 }
 
