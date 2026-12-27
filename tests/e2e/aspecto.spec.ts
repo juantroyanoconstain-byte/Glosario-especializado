@@ -48,6 +48,22 @@ test.describe('La barra de guardar', () => {
     expect(altos).toHaveLength(3)
     expect(new Set(altos).size, altos.join(', ')).toBe(1)
   })
+
+  test('encima del formulario, un botón o una etiqueta sueltos miden lo que su texto: no se estiran de lado a lado', async ({ page }) => {
+    await page.goto('#/nueva')
+    // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
+    const anchos = await page.locator('#contenido > section').evaluate((pantalla) =>
+      (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
+        const [etiqueta, ...clases] = cual.split('.')
+        const pieza = document.createElement(etiqueta!)
+        pieza.className = clases.join(' ')
+        pieza.textContent = 'Uno'
+        pantalla.prepend(pieza)
+        return { cual, ancho: pieza.getBoundingClientRect().width }
+      }),
+    )
+    expect(anchos.filter((p) => p.ancho > 120)).toEqual([])
+  })
 })
 
 test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro', async ({ page }) => {
