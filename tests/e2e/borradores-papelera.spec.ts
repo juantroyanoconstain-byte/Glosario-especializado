@@ -103,16 +103,19 @@ test('en el teléfono, un término sin definiciones lleva su botón al lado, com
   await irA(page, 'borradores')
   const filas = page.locator('.sin-definiciones .registro')
   await expect(filas).toHaveCount(2)
-  const medidas = await filas.evaluateAll((todas) =>
-    todas.map((fila) => {
-      const [nombre, boton] = [fila.querySelector('.termino-nombre')!, fila.querySelector('.boton')!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect]
-      return { alLado: boton.left > nombre.left && boton.top < nombre.bottom && boton.bottom > nombre.top, hastaElBorde: Math.round(fila.getBoundingClientRect().right - boton.right) }
-    }),
-  )
-  expect(medidas).toEqual([
-    { alLado: true, hastaElBorde: 16 },
-    { alLado: true, hastaElBorde: 16 },
-  ])
+  const medir = () =>
+    filas.evaluateAll((todas) =>
+      todas.map((fila) => {
+        const [nombre, boton] = [fila.querySelector('.termino-nombre')!, fila.querySelector('.boton')!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect]
+        return { alLado: boton.top < nombre.bottom && boton.bottom > nombre.top, hastaElBorde: Math.round(fila.getBoundingClientRect().right - boton.right) }
+      }),
+    )
+  const alLado = { alLado: true, hastaElBorde: 16 }
+  expect(await medir()).toEqual([alLado, alLado])
+  // En el más estrecho ya no caben: baja, sin irse a la otra punta.
+  await page.setViewportSize({ width: 320, height: 568 })
+  const debajo = { alLado: false, hastaElBorde: 16 }
+  expect(await medir()).toEqual([debajo, debajo])
 })
 
 test('sin nada que enseñar, las dos dicen qué las llenaría', async ({ page }) => {

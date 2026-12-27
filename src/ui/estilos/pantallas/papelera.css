@@ -17,8 +17,3 @@
 .cuanto-hay > .boton {
   margin-left: calc(-1 * var(--e2));
 }
-
-/* «Restaurar», siempre a la derecha, baje o no de renglón */
-.vista-papelera .registro > .acciones {
-  margin-left: auto;
-}

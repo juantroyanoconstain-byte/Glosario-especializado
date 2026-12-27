@@ -1032,6 +1032,11 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   margin-top: var(--e1);
 }
 
+/* Si solo lleva un botón («Restaurar»), siempre a la derecha, baje o no de renglón. */
+.registro > .acciones:has(> .boton:only-child) {
+  margin-left: auto;
+}
+
 /* De una cita larga, el principio: basta para saber cuál es, y así se ven varias de una vez. */
 .registro .cita-breve {
   display: -webkit-box;
