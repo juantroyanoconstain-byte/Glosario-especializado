@@ -263,18 +263,33 @@ function cerrarDialogos(): void {
 
 /**
  * Empieza una pantalla: arriba, con el foco en su título; o, si la dirección lleva a algo de dentro (Vista.llegada), por
- * ahí, y se sostiene a la vista mientras la página termina de crecer.
+ * ahí.
  */
 export function alPrincipio(): void {
   const destino = vista?.llegada?.() ?? null
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-  if (!destino) {
-    enfocar(titulo())
-    return
-  }
+  if (destino) llegarA(destino)
+  else enfocar(titulo())
+}
+
+/** Va a algo de dentro de la pantalla, con el foco, y lo sostiene a la vista mientras la página termina de crecer. */
+function llegarA(destino: HTMLElement): void {
   soltar()
   destino.scrollIntoView({ block: 'start', behavior: 'instant' })
   volverAlSitio(fotografiar(destino), true)
+}
+
+/** Lo que tiene que verse de algo para saber qué es: por dónde empieza, y dos o tres renglones (en puntos). */
+const SU_PRINCIPIO = 100
+
+/** Que se vea lo que se acaba de guardar: si desde donde se está no se ve su principio, se va a ello. */
+function asomar(guardado: HTMLElement | null): void {
+  // Si se está en ello (se corrigió desde ahí), ya se ve.
+  if (!guardado || guardado.contains(document.activeElement)) return
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement)
+  const { top } = guardado.getBoundingClientRect()
+  const fondo = window.innerHeight - (parseFloat(scrollPaddingBottom) || 0)
+  if (top < (parseFloat(scrollPaddingTop) || 0) || top + SU_PRINCIPIO > fondo) llegarA(guardado)
 }
 
 /** Enseña la pantalla de la entrada de ahora. Si la que hay la atiende ella misma, la página y el foco son cosa suya. */
@@ -316,8 +331,11 @@ function volver(marca: Marca, hash: string): void {
   const guardado = suyo ? suyo.estado : suyosDe(marca)
   cerrarDialogos()
   if (!vista?.cambiarRuta?.(actual.ruta, guardado)) pintar(guardado)
+  // Antes de colocar la página: si un filtro lo escondía, ahora se ven más cosas.
+  const loGuardado = enCamino?.guardado && enCamino.n === marca.n ? (vista?.ensenar?.(enCamino.guardado) ?? null) : null
   if (vista) op.alMostrar(vista, actual.ruta)
   volverAlSitio(suyo?.sitio ?? { y: marca.y, foco: null, anclas: [], desplegados: new Map() }, true)
+  asomar(loGuardado)
 }
 
 /** Cambió la dirección: por un enlace, por «atrás» o «adelante», o porque se escribió a mano. */
@@ -394,18 +412,18 @@ function esLaAnteriorConOtroNombre(ruta: Ruta, antigua: Ruta | undefined): boole
 
 /** «Atrás» tarda un poco: mientras, un segundo toque no vuelve atrás otra vez (sacaría de la app). */
 const EN_CAMINO = 1_000
-let enCamino: { n: number; ruta: Ruta | undefined; tiempo: number } | null = null
+let enCamino: { n: number; ruta: Ruta | undefined; guardado: string | undefined; tiempo: number } | null = null
 
 function terminarVuelta(): void {
   window.clearTimeout(enCamino?.tiempo)
   enCamino = null
 }
 
-/** `ruta`: la dirección que tiene ahora la pantalla a la que se vuelve, si ha cambiado. */
-function atras(pasos = 1, ruta?: Ruta): void {
+/** `ruta`: la dirección que tiene ahora la pantalla a la que se vuelve, si ha cambiado. `guardado`, como en terminarEn. */
+function atras(pasos = 1, ruta?: Ruta, guardado?: string): void {
   if (enCamino) return
   guardarSitio()
-  enCamino = { n: actual.n - pasos, ruta, tiempo: window.setTimeout(terminarVuelta, EN_CAMINO) }
+  enCamino = { n: actual.n - pasos, ruta, guardado, tiempo: window.setTimeout(terminarVuelta, EN_CAMINO) }
   history.go(-pasos)
 }
 
@@ -421,12 +439,16 @@ export function volverO(ruta: Ruta, antigua?: Ruta): void {
 
 /**
  * Termina en `ruta`: vuelve a ella, a donde se estaba, si es la anterior; si no, la pone en lugar de esta. En los dos
- * casos, atrás ya no enseña el formulario recién guardado. `antigua`, como en volverO.
+ * casos, atrás ya no enseña el formulario recién guardado. `antigua`, como en volverO. `guardado`: lo que se acaba de
+ * guardar (su identificador), que allí se tiene que ver (ver Vista.ensenar).
  */
-export function terminarEn(ruta: Ruta, antigua?: Ruta): void {
-  if (esLaAnterior(ruta)) atras()
-  else if (esLaAnteriorConOtroNombre(ruta, antigua)) atras(1, ruta)
-  else sustituirPor(ruta)
+export function terminarEn(ruta: Ruta, antigua?: Ruta, guardado?: string): void {
+  if (esLaAnterior(ruta)) atras(1, undefined, guardado)
+  else if (esLaAnteriorConOtroNombre(ruta, antigua)) atras(1, ruta, guardado)
+  else {
+    sustituirPor(ruta)
+    asomar((guardado && vista?.ensenar?.(guardado)) || null)
+  }
 }
 
 /**

@@ -379,6 +379,69 @@ test.describe('Al salir de un formulario', () => {
     await expect(titulo(page)).toHaveText('Glosario')
   })
 
+  test('lo que se acaba de guardar se ve: ni la etiqueta de otro autor ni un filtro lo esconden, y si queda lejos se va a ello', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    const etiqueta = (nombre: string) => page.locator('.selector-autor').getByRole('link', { name: nombre })
+    const conLaCita = (cita: string) => page.locator('.tarjeta').filter({ hasText: cita })
+    const anadir = async (obra: string, cita: string) => {
+      await page.locator('.dos-datos').getByRole('link', { name: 'Añadir definición' }).click()
+      await campo(page, 'obra').getByRole('combobox').fill(obra)
+      await campo(page, 'cita').getByRole('textbox').fill(cita)
+      await campo(page, 'localizacion').getByRole('textbox').fill('n. 9')
+      await campo(page, 'url').getByRole('textbox').fill('https://ejemplo.invalid/nueve')
+      await guardar(page)
+      await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    }
+
+    // Con la etiqueta de un autor, una de otro.
+    await etiqueta('Santo Ficticio Antiguo').click()
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await anadir('Catecismo Inventado', 'Primera cita añadida, inventada.')
+    await expect(page.locator('.tarjeta')).toHaveCount(5)
+    await expect(etiqueta('Todas')).toHaveAttribute('aria-current', 'true')
+    await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES }))
+    await expect(conLaCita('Primera cita')).toHaveClass(/elegida/)
+    await expect(conLaCita('Primera cita').locator('.cita')).toBeInViewport({ ratio: 1 })
+    await expect(conLaCita('Primera cita')).toBeFocused()
+
+    // Con un filtro que no cumple.
+    await page.locator('[data-accion="filtros"]').click()
+    await page.locator('[data-filtro="siglo"]').selectOption({ label: 'Siglo VI' })
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+    await anadir('Exhortación Inventada', 'Segunda cita añadida, inventada.')
+    await expect(page.locator('.tarjeta')).toHaveCount(6)
+    await expect(page.locator('[data-filtro="siglo"]')).toHaveValue('')
+    await expect(conLaCita('Segunda cita').locator('.cita')).toBeInViewport({ ratio: 1 })
+
+    // Al corregir una y cambiarla de obra, deja de ser del autor de la etiqueta: se vuelve a ella, con las demás alrededor.
+    await etiqueta('Santo Ficticio Antiguo').click()
+    await enElMenuDe(page.locator('.tarjeta'), 'Editar')
+    await campo(page, 'obra').getByRole('combobox').fill('Tratado Inventado')
+    await campo(page, 'cita').getByRole('textbox').fill('Tercera cita, corregida e inventada.')
+    await guardar(page)
+    await expect(page.locator('.tarjeta')).toHaveCount(6)
+    const mas = masDe(conLaCita('Tercera cita'))
+    await expect(mas).toBeFocused()
+    await expect(mas).toBeInViewport({ ratio: 1 })
+
+    // Si no la esconde nada y ya se ve, no se mueve nada: ni la página ni la etiqueta.
+    await etiqueta('Autora Ficticia Medieval').click()
+    await expect(page.locator('.tarjeta')).toHaveCount(2)
+    const y = await ponerALaVista(mas)
+    await enElMenuDe(conLaCita('Tercera cita'), 'Editar')
+    await campo(page, 'localizacion').getByRole('textbox').fill('n. 10')
+    await guardar(page)
+    await expect(conLaCita('Tercera cita').locator('.referencia')).toContainText('n. 10')
+    await expect(etiqueta('Autora Ficticia Medieval')).toHaveAttribute('aria-current', 'true')
+    await expect(mas).toBeFocused()
+    await esperarAltura(page, y)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+  })
+
   test('«Guardar» viniendo de otra pantalla lleva a la ficha, en el lugar del formulario; sin completar, a Borradores', async ({ page }) => {
     await irA(page, 'glosario')
     await rellenarDefinicion(page, FICTICIA)

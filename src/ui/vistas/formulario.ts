@@ -170,7 +170,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
       else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
       // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
-      if (form.isConnected) terminarEn(ruta, alEntrar)
+      if (form.isConnected) terminarEn(ruta, alEntrar, documentada ? def.id : undefined)
     } catch (err) {
       if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')

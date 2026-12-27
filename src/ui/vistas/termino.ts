@@ -137,6 +137,8 @@ export interface OpcionesFicha {
 
 export interface Ficha {
   el: HTMLElement
+  /** De quién se ven las definiciones: de todos, si no se dice. */
+  readonly autor: Id | undefined
   estado(): EstadoFicha
   /** Enseña solo las de ese autor (o todas), sin tocar lo demás. */
   elegir(autor: Id | undefined): void
@@ -439,6 +441,9 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
 
   return {
     el,
+    get autor() {
+      return autorElegido
+    },
     estado,
     elegir(autor) {
       autorElegido = autor

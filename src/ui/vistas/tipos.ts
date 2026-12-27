@@ -1,4 +1,5 @@
 import type { Repositorio } from '../../datos/repositorio'
+import type { Id } from '../../dominio/tipos'
 import type { Ruta } from '../rutas'
 
 /** Lo que devuelve cada pantalla. */
@@ -44,6 +45,11 @@ export interface Vista {
    * por el título. Null, si no pide nada en concreto. Tiene que poder recibir el foco (tabindex="-1").
    */
   llegada?: () => HTMLElement | null
+  /**
+   * Se acaba de guardar algo que sale en esta pantalla (una definición): lo señala, aunque para que se vea tenga que quitar
+   * un filtro, y lo devuelve. Como en `llegada`, tiene que poder recibir el foco.
+   */
+  ensenar?: (id: Id) => HTMLElement | null
   destruir?: () => void
 }
 

@@ -506,6 +506,16 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       return true
     },
     llegada: () => (ruta.vista === 'termino' && ruta.definicion ? (ficha?.senalar(ruta.definicion) ?? null) : null),
+    ensenar: (definicion) => {
+      const suya = ficha?.senalar(definicion) ?? null
+      if (ruta.vista === 'termino' && ruta.autor && !ficha?.autor) {
+        // Es de otro autor que el de la etiqueta, que ya no está puesta: la dirección, tampoco la lleva.
+        const { autor, ...sinEtiqueta } = ruta
+        ruta = sinEtiqueta
+        cambiarDireccion(ruta)
+      }
+      return suya
+    },
     destruir: () => {
       ancho.removeEventListener('change', alCambiarAncho)
       window.removeEventListener('scroll', marcarLetra)
