@@ -88,8 +88,8 @@ export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, 
  * Unir no cambia ninguna preferida del que queda (el primero), y donde no tenía trae la de los otros, por orden.
  *
  * Las demás pierden la marca: si no, se vería la más reciente, y no la suya. Y como una misma definición podía estar en dos de
- * los términos, y ahí se ve lo último que se decidió, que pudo ser un «no» en el otro, se mira cómo quedaría: si falta alguna
- * de las que tienen que verse, se vuelve a marcar.
+ * los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira cómo quedaría: si falta alguna de las que
+ * tienen que verse, se vuelve a marcar; y si sale una donde no había ninguna, deja de serlo.
  */
 function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: readonly Id[]): void {
   const queda = terminos[0] ?? ''
@@ -108,9 +108,13 @@ function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: r
     if (suya && suya.terminoId !== l.terminoId && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
   }
 
-  const unidas = preferidasDe(comoSeVeria(crudo, e))
+  const despues = comoSeVeria(crudo, e)
+  const unidas = preferidasDe(despues)
   for (const [acepcion, l] of tienenQueVerse) {
     if (unidas.get(grupoDe(queda, acepcion))?.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: true })
+  }
+  for (const l of unidas.values()) {
+    if (l.terminoId === queda && !tienenQueVerse.has(clave(acepcionDe(c, l)))) escribirEnlace(e, crudo, despues, l.id, { preferida: false })
   }
 }
 

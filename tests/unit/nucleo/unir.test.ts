@@ -5,7 +5,7 @@ import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { unirAutores, unirObras, unirTerminos } from '../../../src/datos/nucleo/unir'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { A_LA_PAPELERA, hacer, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
-import { seVeEn, situacion } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 const SUYA = { actualizadoEn: T }
 const FECHA = { precision: 'anio', anio: 1900 } as const
@@ -127,6 +127,7 @@ describe('Unir términos', () => {
 
     it('las de un término que no se une no se tocan', () => {
       expect(unidos([enlace('d1', 'queda', SI(20)), enlace('d2', 'ajeno', SI(30)), enlace('d3', 'ajeno', SI(25))])).toEqual({ preferidas: ['d1'], cambios: {} })
+      expect(unidos([enlace('d2', 'ajeno', SI(30))])).toEqual({ preferidas: [], cambios: {} })
     })
 
     it('la misma en los dos se queda como está', () => {
@@ -148,6 +149,23 @@ describe('Unir términos', () => {
     it('ni al revés: en el que queda no era la preferida, pero no había otra', () => {
       const x = unidos([enlace('d1', 'queda', { preferidaEn: 50 }), enlace('d1', 'otro', SI(30))])
       expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d1~otro': { preferidaEn: T } } })
+    })
+
+    it('si no la tenía ninguno, ninguna: tampoco una que lo fue en el que queda, si otro aparato la había cambiado de término', () => {
+      // Las dos venían de la versión 1. Manda la más reciente, y d1 se veía solo en «otro»; al llegar, vuelve a contar lo que se dijo en «queda».
+      const x = unidos([enlace('d1', 'queda', { ...SI(30), segunV1: 15 }), enlace('d1', 'otro', { segunV1: 20 })])
+      expect(x).toEqual({ preferidas: [], cambios: { 'enlaces:d1~queda': SIN_PREFERIDA } })
+    })
+
+    it('ni una quitada de los dos que se van, y que se ve solo para no quedarse sin término', () => {
+      const quitado = { actualizadoEn: 40, borradoEn: 40 }
+      const base = crudoCon({
+        terminos: ['queda', 'otro', 'otro-2'].map((t) => termino(t)),
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 'otro', { ...SI(30), ...quitado }), enlace('d1', 'otro-2', quitado)],
+      })
+      expect(seVeEn(ver(base), 'd1')).toEqual(['otro-2'])
+      expect(seVeEn(hacer(base, unirTerminos('queda', ['otro', 'otro-2'])).calculo, 'd1')).toEqual(['queda'])
     })
 
     it('aunque en el otro se viera solo para no quedarse sin término: ahora queda puesta allí, y sin marca', () => {
