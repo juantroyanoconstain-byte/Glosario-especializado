@@ -27,6 +27,9 @@ import type { Contexto, Vista } from './tipos'
 /** Lo que puede quedar entre la tira de letras y el rótulo de aquella a la que se va, y algo más (en puntos). */
 const CERCA = 24
 
+/** Las veces que se pinta la pantalla mientras se sostiene la lista donde se la ha llevado: de sobra para que se asiente. */
+const CUADROS = 10
+
 type RutaGlosario = Extract<Ruta, { vista: 'glosario' | 'termino' }>
 type RutaFicha = Extract<Ruta, { vista: 'termino' }>
 
@@ -71,14 +74,48 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   let alDia = false
   /** El que se está viendo, si está en la lista solo por eso: aún no tiene definiciones. */
   let deInvitado: Id | null = null
+  /** El último salto a una letra, y dónde dejó la lista. Las del final no llegan arriba: mientras siga ahí, se va por esa. */
+  let salto: { letra: string; y: number } | null = null
+  /** Por dónde va la lista: en un computador se desplaza por su cuenta; en un teléfono, con la página. */
+  const bajada = () => (ancho.matches ? panel.scrollTop : window.scrollY)
 
   const zonaLista = h('div', { class: 'zona-lista' })
+
+  let sostener: (() => void) | null = null
+  let cuadro = 0
+  const soltar = () => {
+    sostener = null
+    cancelAnimationFrame(cuadro)
+  }
+  /**
+   * Mueve la lista, y vuelve a hacerlo si al llegar cambia de tamaño. Con muchos términos, los que quedan lejos no se
+   * colocan hasta que hace falta, y mientras cuentan lo que miden casi todos (ver `.larga`, en pantallas/glosario.css):
+   * los que hay donde se llega pueden ocupar más, y echarían fuera de la pantalla lo que se ha ido a ver.
+   */
+  const llevar = (mover: () => void) => {
+    soltar()
+    mover()
+    sostener = mover
+    const contar = (quedan: number) => {
+      cuadro = requestAnimationFrame(() => (quedan > 0 ? contar(quedan - 1) : soltar()))
+    }
+    contar(CUADROS)
+  }
+  // Avisa después de colocar la página y antes de que se vea: no se nota.
+  const alCrecer = new ResizeObserver(() => sostener?.())
+  alCrecer.observe(zonaLista)
+
   const letras = saltoDeLetras((letra, enfocar) => {
     const rotulo = lista?.titulo(letra)
     if (!rotulo) return
-    // En el computador se mueve solo la lista. (Con scrollIntoView se movería también la página, y con ella la ficha.)
-    if (ancho.matches) panel.scrollTop += rotulo.getBoundingClientRect().top - bajoLaCabeza()
-    else rotulo.scrollIntoView({ block: 'start', behavior: 'instant' })
+    llevar(() => {
+      // En el computador se mueve solo la lista. (Con scrollIntoView se movería también la página, y con ella la ficha.)
+      if (ancho.matches) panel.scrollTop += rotulo.getBoundingClientRect().top - bajoLaCabeza()
+      else rotulo.scrollIntoView({ block: 'start', behavior: 'instant' })
+      salto = { letra, y: bajada() }
+      // Si la lista ya estaba ahí, no avisa de que se ha movido.
+      marcarLetra()
+    })
     if (enfocar) rotulo.focus({ preventScroll: true })
   })
   const MOSTRAR_FALTAN = 'Mostrar también los que faltan por definir'
@@ -101,6 +138,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
 
   /** Pone en la lista los términos que tocan. */
   const ponerTerminos = () => {
+    soltar()
+    salto = null
     const invitado = !faltan && termino && !indice(repo).documentadasPor.has(termino.id) ? termino : null
     deInvitado = invitado?.id ?? null
     const terminos = terminosDefinidosY(faltan ? sinDefinir : invitado ? [invitado] : [], repo)
@@ -199,12 +238,14 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     if (!ancho.matches || !termino || zonaIndice.hidden) return
     const fila = lista?.fila(termino.id)
     if (!fila) return
-    const arriba = bajoLaCabeza()
-    // Con un aviso arriba, la columna sobresale por debajo de la ventana hasta que se baja un poco.
-    const abajo = Math.min(panel.getBoundingClientRect().bottom, window.innerHeight)
-    const suya = fila.getBoundingClientRect()
-    if (suya.top >= arriba && suya.bottom <= abajo) return
-    panel.scrollTop += (suya.top + suya.bottom - arriba - abajo) / 2
+    llevar(() => {
+      const arriba = bajoLaCabeza()
+      // Con un aviso arriba, la columna sobresale por debajo de la ventana hasta que se baja un poco.
+      const abajo = Math.min(panel.getBoundingClientRect().bottom, window.innerHeight)
+      const suya = fila.getBoundingClientRect()
+      if (suya.top >= arriba && suya.bottom <= abajo) return
+      panel.scrollTop += (suya.top + suya.bottom - arriba - abajo) / 2
+    })
   }
 
   /** Dice por qué letra va la lista: al moverla, una vez por cada vez que se pinta la pantalla. */
@@ -213,7 +254,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     pendiente ||= requestAnimationFrame(() => {
       pendiente = 0
       if (!lista || letras.tira.hidden || zonaIndice.hidden || !seVeLaLista()) return
-      letras.marcar(lista.letraEn(CERCA + (ancho.matches ? bajoLaCabeza() : letras.tira.getBoundingClientRect().bottom)))
+      if (salto && Math.abs(bajada() - salto.y) > CERCA) salto = null
+      letras.marcar(salto?.letra ?? lista.letraEn(CERCA + (ancho.matches ? bajoLaCabeza() : letras.tira.getBoundingClientRect().bottom)))
     })
   }
 
@@ -221,6 +263,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
 
   const principal = h('div', { class: 'principal-col' })
   const el = h('section', { class: 'vista-glosario dos con-lista' }, panel, principal)
+  // Si nada más llevar la lista a un sitio se hace otra cosa (bajar, pulsar, escribir), ya no se la devuelve a él.
+  for (const gesto of ['wheel', 'touchmove', 'pointerdown', 'keydown']) el.addEventListener(gesto, soltar, { capture: true, passive: true })
 
   /** Al otro lado de la lista, mientras no se elige ninguno. (En un teléfono no se ve: ahí la pantalla es la lista.) */
   const resumen = (): HTMLElement => {
@@ -359,6 +403,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   alPonerla.observe(panel)
 
   const alCambiarAncho = () => {
+    soltar()
     ponerLista()
     mostrarElegido()
     marcarLetra()
@@ -419,7 +464,9 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       ancho.removeEventListener('change', alCambiarAncho)
       window.removeEventListener('scroll', marcarLetra)
       cancelAnimationFrame(pendiente)
+      soltar()
       alPonerla.disconnect()
+      alCrecer.disconnect()
       buscador.destruir()
       lista?.destruir()
       ficha?.destruir()

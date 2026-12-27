@@ -34,6 +34,16 @@ const renglon = (page: Page, nombre: string) => terminos(page).filter({ has: pag
 const nombres = (deLetras: string, cuantos: number): string[] =>
   [...deLetras].flatMap((l) => Array.from({ length: cuantos }, (_, i) => `${l}ente ficticio ${String(i + 1).padStart(2, '0')}`))
 
+/**
+ * 364 términos, y uno de cada tres con un nombre de varios renglones. Con más de 300, los que quedan lejos no se colocan hasta
+ * que hace falta: antes de verlos, cuentan como si todos midieran igual.
+ */
+const MUCHOS_Y_LARGOS = copiaConTerminos(
+  [...'abcdefghijklmnopqrstuv'].flatMap((l, i) =>
+    nombres(l, i < 16 ? 22 : 2).map((nombre, n) => (n % 3 ? nombre : `${nombre} con un nombre bastante largo que ocupa más de un renglón en la columna`)),
+  ),
+)
+
 const bajadaDe = (algo: Locator) => algo.evaluate((e) => Math.round(e.scrollTop))
 const alturaDeLaPagina = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 
@@ -146,6 +156,29 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
         return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
       })
     expect(sobra).toBeGreaterThanOrEqual(0)
+  })
+
+  test('con el aviso de arriba la columna empieza más abajo y no cabe entera; aun así, se ven la última letra y el último término', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefg', 3)))
+    const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
+    const seVeElFinal = async (como: string, fuera: number) => {
+      await irA(page, 'glosario')
+      await irA(page, { termino: 'gente-ficticio-03' })
+      await expect(elegido(page)).toHaveText(/^gente ficticio 03/)
+      const { y, height } = (await columna(page).boundingBox())!
+      expect(y + height - COMPUTADOR.height, como).toBeGreaterThan(fuera)
+      await expect(elegido(page), como).toBeInViewport({ ratio: 1 })
+
+      await columna(page).evaluate((lista) => (lista.scrollTop = 0))
+      await expect(desplegable).toHaveValue('A')
+      await desplegable.selectOption('G')
+      await expect(page.getByRole('heading', { level: 2, name: 'G', exact: true }), como).toBeInViewport({ ratio: 1 })
+      await expect(elegido(page), como).toBeInViewport({ ratio: 1 })
+      expect(await alturaDeLaPagina(page), como).toBe(0)
+    }
+    await seVeElFinal('desplegado', 100)
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+    await seVeElFinal('plegado', 50)
   })
 
   test('un término que aún no tiene definiciones sale en la lista mientras se ve su ficha', async ({ page }) => {
@@ -313,6 +346,94 @@ test.describe('Las letras', () => {
     await expect(desplegable).toHaveValue('T')
     expect(await alturaDeLaPagina(page)).toBe(0)
     await expect(titulo(page)).toHaveText('aente ficticio 02')
+  })
+
+  test('las últimas no llegan arriba: al ir a una se señala esa, y no la que quede encima, hasta que se mueve la lista', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abcdefg', 3)))
+    await irA(page, 'glosario')
+    const rotulo = (l: string) => page.getByRole('heading', { level: 2, name: l, exact: true })
+    /** La letra señalada se cambia al pintar la pantalla siguiente, después de moverse la lista. */
+    const yaPintada = () => page.evaluate(() => new Promise((ya) => requestAnimationFrame(() => requestAnimationFrame(ya))))
+
+    await page.setViewportSize(TELEFONO)
+    const senalada = letras(page).locator('[aria-current="true"]')
+    for (const l of ['F', 'G']) {
+      await letras(page).getByRole('button', { name: `Letra ${l}`, exact: true }).click()
+      await expect(rotulo(l)).toBeInViewport({ ratio: 1 })
+      await yaPintada()
+      await expect(senalada).toHaveText(l)
+    }
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(senalada).toHaveText('A')
+
+    await page.setViewportSize(COMPUTADOR)
+    const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
+    await expect(desplegable).toHaveValue('A')
+    await desplegable.selectOption('G')
+    expect(await bajadaDe(columna(page))).toBeGreaterThan(0)
+    await yaPintada()
+    await expect(desplegable).toHaveValue('G')
+    await columna(page).evaluate((lista) => (lista.scrollTop = 0))
+    await expect(desplegable).toHaveValue('A')
+  })
+
+  test('con muchos términos, y nombres que ocupan varios renglones, también se llega a la letra y al término que se elige', async ({ page }) => {
+    await importarFusionando(page, MUCHOS_Y_LARGOS)
+    await page.setViewportSize(COMPUTADOR)
+    await irA(page, 'glosario')
+    const rotulo = (l: string) => page.getByRole('heading', { level: 2, name: l, exact: true })
+    const debajoDe = async (algo: Locator, l: string) => (await rotulo(l).boundingBox())!.y - (await algo.boundingBox().then((c) => c!.y + c!.height))
+    const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
+    for (const l of ['H', 'P', 'C']) {
+      await desplegable.selectOption(l)
+      await expect.poll(() => debajoDe(page.locator('.cabeza-lista'), l), l).toBeLessThan(24)
+      expect(await debajoDe(page.locator('.cabeza-lista'), l), l).toBeGreaterThanOrEqual(-1)
+    }
+    for (const termino of ['pente-ficticio-02', 'vente-ficticio-02', 'dente-ficticio-11']) {
+      await irA(page, { termino })
+      await expect(titulo(page)).toHaveText(termino.replaceAll('-', ' '))
+      await expect(elegido(page), termino).toBeInViewport({ ratio: 1 })
+    }
+
+    await page.setViewportSize(TELEFONO)
+    await irA(page, 'glosario')
+    for (const l of ['H', 'P', 'C']) {
+      await letras(page).getByRole('button', { name: `Letra ${l}`, exact: true }).click()
+      await expect.poll(() => debajoDe(letras(page), l), l).toBeLessThan(40)
+      expect(await debajoDe(letras(page), l), l).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  test('si nada más llegar a una letra se sigue bajando, o cambia el ancho de la ventana, la lista no vuelve a ella', async ({ page }) => {
+    await importarFusionando(page, MUCHOS_Y_LARGOS)
+    await irA(page, 'glosario')
+    await page.setViewportSize(COMPUTADOR)
+    const lista = columna(page)
+    /** Elige una letra y, sin esperar a que se pinte, hace como quien baja con la rueda. Devuelve dónde la deja, y dónde está al rato. */
+    const elegirYBajar = (letra: string) =>
+      lista.evaluate(async (panel, l) => {
+        const desplegable = panel.querySelector('select')!
+        desplegable.value = l
+        desplegable.dispatchEvent(new Event('change'))
+        const enLaLetra = panel.scrollTop
+        panel.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 3000 }))
+        panel.scrollTop += 3000
+        await new Promise((ya) => setTimeout(ya, 500))
+        return panel.scrollTop - enLaLetra
+      }, letra)
+    // Lo que se ha bajado puede cambiar algo, al colocarse los nombres largos que hay por el camino.
+    expect(await elegirYBajar('E')).toBeGreaterThan(2000)
+
+    await lista.evaluate((panel) => (panel.scrollTop = 0))
+    await page.setViewportSize(TELEFONO)
+    // Con los cuadros parados: así, lo que se hace mientras la lista se asienta no depende de la prisa que se dé la prueba.
+    await page.evaluate(() => (window.requestAnimationFrame = () => 0))
+    await letras(page).getByRole('button', { name: 'Letra M', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'M', exact: true })).toBeInViewport()
+    await page.setViewportSize(COMPUTADOR)
+    await expect(page.getByRole('combobox', { name: 'Ir a la letra' })).toBeVisible()
+    await page.waitForTimeout(200)
+    expect(await bajadaDe(lista)).toBe(0)
   })
 
   test('con una sola letra no hay adónde saltar: no salen', async ({ page }) => {

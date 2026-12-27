@@ -194,8 +194,17 @@
     scroll-margin-top: 7rem;
   }
 
+  /*
+   * Con un aviso arriba, la columna empieza más abajo y su final queda fuera de la ventana hasta que se baja la página. Con
+   * este aire, algo más de lo que ocupa el aviso, el último término sube hasta donde se ve.
+   */
   .lista-lado > .hoja {
-    padding: 0;
+    padding: 0 0 7rem;
+  }
+
+  /* El de instalar la app ocupa más si está desplegado; y donde se puede instalar, lo está siempre. */
+  .avisos-fijos:has(.aviso-instalar:not(.plegado)) + .contenido .lista-lado > .hoja {
+    padding-bottom: 17rem;
   }
 
   .lista-lado > .hoja > * {
