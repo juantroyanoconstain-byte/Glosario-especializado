@@ -25,7 +25,7 @@ import {
   vaciarPapelera,
   type PlanTerminos,
 } from '../../../../src/datos/nucleo/gestos'
-import type { Estado, Modificable, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Edicion, Estado, Modificable, Registro, Termino } from '../../../../src/datos/nucleo/tipos'
 import { unirAutores, unirObras, unirTerminos, type TablaUnible } from '../../../../src/datos/nucleo/unir'
 import { clonarEstado, type Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import * as v1 from '../../../datos/v1/codigo/datos/operaciones'
@@ -139,8 +139,12 @@ const formulario = ({ op, tabla, id: propuesto, campos, en }: Extract<Pedido, { 
   const previa = fichas.get(id)
   if (op === 'corregir' && previa?.borradoEn !== null) throw new ErrorOperacion(NO_ESTA)
   if (!losTiene(c.visto, campos)) throw new ErrorOperacion(NO_ESTA)
+  // El formulario de una edición no la pasa a otra obra si la usa alguna definición: se queda como en la versión 1.
+  const cambiaDeObra = tabla === 'ediciones' && previa !== undefined && 'obraId' in campos && campos.obraId !== (previa as Edicion).obraId
+  if (cambiaDeObra && [...c.visto.definiciones.values()].some((d) => d.borradoEn === null && d.edicionId === id)) throw new ErrorOperacion('Esta edición la usan definiciones de su obra.')
   const base: Registro = previa ?? { ...VACIAS[tabla], id, creadoEn: 1, actualizadoEn: 1, existeEn: 1, borradoEn: null }
-  fichas.set(id, { ...base, ...campos })
+  // El formulario limpia lo que se escribe, como en la versión 1: una variante que se llama igual que el término no se guarda.
+  fichas.set(id, { ...base, ...campos, ...(tabla === 'terminos' && v1.limpiarTermino({ ...base, ...campos } as Termino)) })
   if (en) dejarEn(clon, id, en)
   return escrituraDeFormulario(crudo, c, clon)
 }

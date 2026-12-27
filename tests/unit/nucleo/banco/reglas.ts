@@ -5,6 +5,7 @@
  */
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
+import type { Contenido } from '../../../../src/datos/nucleo/escritura'
 import type { Calculo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import { cambiosDe, comoEsta, texto, type Cambio } from './guardado'
@@ -131,7 +132,7 @@ function camposDe(paso: Gesto, tabla: Tabla, id: Id): 'todos' | string[] | null 
   const esNueva = !antes.crudo[tabla].has(id)
   if (p.op === 'crear') return esNueva && tabla === p.tabla ? 'todos' : null
   if (p.op === 'crearTerminos') return esNueva && tabla === 'terminos' ? 'todos' : null
-  if (p.op === 'corregir') return tabla === p.tabla && id === p.id ? [...Object.keys(p.campos), ...('obraId' in p.campos ? ['edicionId'] : [])] : null
+  if (p.op === 'corregir') return tabla === p.tabla && id === p.id ? [...Object.keys(p.campos), ...deRebote(p.campos, antes.calculo.visto[tabla].get(id)!)] : null
   if (p.op !== 'unir') return null
   const guardada = antes.crudo[tabla].get(id) as { autorId?: Id; promulgadoPorId?: Id; obraId?: Id; url?: string; fecha?: unknown } | undefined
   const usaba = (que: Id | null | undefined): boolean => typeof que === 'string' && p.otros.includes(que)
@@ -139,6 +140,14 @@ function camposDe(paso: Gesto, tabla: Tabla, id: Id): 'todos' | string[] | null 
   if (p.tabla === 'autores' && tabla === 'obras') return [...(usaba(guardada?.autorId) ? ['autorId'] : []), ...(usaba(guardada?.promulgadoPorId) ? ['promulgadoPorId'] : [])]
   if (p.tabla !== 'obras' || !usaba(guardada?.obraId)) return null
   return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+}
+
+/** Lo que cambia en un formulario al cambiar otra cosa: la edición, con su obra; y las variantes, si una se llama como el nombre nuevo. */
+function deRebote(campos: Contenido, ficha: object): string[] {
+  if ('obraId' in campos) return ['edicionId']
+  const { nombre } = campos as { nombre?: string }
+  const { variantes = [] } = ficha as { variantes?: readonly string[] }
+  return nombre !== undefined && variantes.some((v) => clave(v) === clave(nombre)) ? ['variantes'] : []
 }
 
 /** Lo que unir puede escribir en la que queda: los nombres o los tipos de las otras, y los datos que ella enseñaba vacíos. Nunca otro. */

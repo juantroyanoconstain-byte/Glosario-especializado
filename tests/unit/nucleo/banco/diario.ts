@@ -140,13 +140,13 @@ function apuntarEnV1(d: Diario, { n, pedido: p, antes, despues }: Extract<Paso, 
 }
 
 /**
- * Lo último que se hizo con algo, entre lo que sabe el aparato. A igual fecha vale quitarlo; y si dos aparatos lo mandaron a la papelera y lo
- * unieron a otro en el mismo instante, lo que quedó guardado (`unidoA`), que solo puede ser uno. Si alguna copia le llegó dañada, puede que
- * de lo último no tenga nada: vale hasta lo que tiene guardado, y a igual fecha, eso.
+ * Lo último que se hizo con algo, entre lo que sabe el aparato. A igual fecha vale quitarlo, antes que llevárselo con lo suyo; y si dos
+ * aparatos lo mandaron a la papelera y lo unieron a otro en el mismo instante, lo que quedó guardado (`unidoA`), que solo puede ser uno. Si
+ * alguna copia le llegó dañada, puede que de lo último no tenga nada: vale hasta lo que tiene guardado, y a igual fecha, eso.
  */
 function ultimo(d: Diario, sabe: ReadonlySet<number>, clave: string, guardado: { en: number; vivo: boolean; unidoA?: Id | undefined }): Apunte | undefined {
   const danada = sabe.has(LE_FALTAN_FILAS)
-  const peso = (x: Apunte): number => (danada && x.vida === guardado.vivo ? 3 : 0) + (x.vida ? 0 : x.unidoA === guardado.unidoA ? 2 : 1)
+  const peso = (x: Apunte): number => (danada && x.vida === guardado.vivo ? 4 : 0) + (x.vida ? 0 : x.vida === null ? 1 : x.unidoA === guardado.unidoA ? 3 : 2)
   return (d.hojas.get(clave) ?? [])
     .filter((x) => sabe.has(x.n) && (x.fecha <= guardado.en || !danada))
     .reduce<Apunte | undefined>((a, b) => (!a || b.fecha > a.fecha || (b.fecha === a.fecha && peso(b) > peso(a)) ? b : a), undefined)
