@@ -2,7 +2,7 @@
  * Lo del aspecto que se estropea sin que falle nada más: una barra que se despega del borde, un botón suelto en medio de
  * un renglón, un recuadro que se queda sin vestir. Los colores y las letras los vigila tests/unit/estilos.test.ts.
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { cargarCuatroFuentes, crearDocumentada } from './ayudas'
 
 const TELEFONO = { width: 390, height: 844 }
@@ -60,4 +60,43 @@ test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro',
   expect(margen).toBeGreaterThanOrEqual(8)
   // Y «Formato» se lee como lo que es: el nombre de lo que se elige debajo.
   await expect(dialogo.getByText('Formato', { exact: true })).toHaveCSS('font-weight', '600')
+})
+
+test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
+  const medir = (raiz: Locator) =>
+    raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>
+      etiquetas.map((l) => {
+        const dibujo = l.querySelector('input')!.getBoundingClientRect()
+        // Renglón a renglón, solo las letras: las cajas que las envuelven no cuentan.
+        const renglones: DOMRect[] = []
+        const textos = document.createTreeWalker(l, NodeFilter.SHOW_TEXT)
+        while (textos.nextNode()) {
+          const trozo = document.createRange()
+          trozo.selectNodeContents(textos.currentNode)
+          renglones.push(...[...trozo.getClientRects()].filter((r) => r.width > 1))
+        }
+        const primero = renglones[0]!
+        return {
+          texto: l.textContent!.trim(),
+          renglones: new Set(renglones.map((r) => Math.round(r.top))).size,
+          diferencia: Math.abs((dibujo.top + dibujo.bottom) / 2 - (primero.top + primero.bottom) / 2),
+          alto: l.getBoundingClientRect().height,
+        }
+      }),
+    )
+  const comprobar = (medidas: Awaited<ReturnType<typeof medir>>) => {
+    expect(medidas.some((m) => m.renglones > 1), 'alguna ocupa más de un renglón').toBe(true)
+    expect(medidas.filter((m) => m.diferencia > 1.5)).toEqual([])
+    expect(medidas.filter((m) => m.alto < 43.9)).toEqual([])
+  }
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('#/editar/autores/prueba-autor-medieval')
+  await expect(page.getByRole('group', { name: 'Tipos (puedes marcar varios)' })).toBeVisible()
+  comprobar(await medir(page.locator('form')))
+
+  await page.goto('#/termino/palabra-ficticia')
+  await page.locator('.tarjeta').first().getByRole('button', { name: 'Copiar o compartir' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  comprobar(await medir(page.getByRole('dialog')))
 })
