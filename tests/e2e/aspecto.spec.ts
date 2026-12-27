@@ -4,7 +4,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
-import { cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
+import { campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
 import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
@@ -412,7 +412,7 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
 
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
-    raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>
+    raiz.locator('.casilla > label, .opcion > label').evaluateAll((etiquetas) =>
       etiquetas.map((l) => {
         const dibujo = l.querySelector('input')!.getBoundingClientRect()
         // Renglón a renglón, solo las letras: las cajas que las envuelven no cuentan.
@@ -432,23 +432,27 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
         }
       }),
     )
-  const comprobar = (medidas: Awaited<ReturnType<typeof medir>>) => {
-    expect(medidas.some((m) => m.renglones > 1), 'alguna ocupa más de un renglón').toBe(true)
+  const comprobar = (medidas: Awaited<ReturnType<typeof medir>>, algunaLarga = true) => {
+    expect(medidas.some((m) => m.renglones > 1), 'alguna ocupa más de un renglón').toBe(algunaLarga)
     expect(medidas.filter((m) => m.diferencia > 1.5)).toEqual([])
     expect(medidas.filter((m) => m.alto < 43.9)).toEqual([])
   }
   await cargarCuatroFuentes(page)
-  // En un teléfono, algún tipo de autor no cabe en un renglón; en la tableta, algún trozo de la cita que se puede copiar.
+  // En un teléfono no caben en un renglón ni algún tipo de autor ni una edición, con su traductor, su editorial y su año.
   await page.setViewportSize({ width: 390, height: 844 })
   await irA(page, { editar: 'autores', id: ID_FUENTES.medieval })
   await expect(page.getByRole('group', { name: 'Tipos (puedes marcar varios)' })).toBeVisible()
   comprobar(await medir(page.locator('form')))
+  await irA(page, { definicion: ID_FUENTES.defRegla })
+  await expect(campo(page, 'edicion')).toBeVisible()
+  comprobar(await medir(campo(page, 'edicion')))
 
+  // Los formatos de una cita son cortos, y llevan su ayuda debajo.
   await page.setViewportSize({ width: 768, height: 1024 })
   await irA(page, { termino: SLUG_FUENTES })
   await page.locator('.tarjeta').first().getByRole('button', { name: /^Copiar la cita de / }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  comprobar(await medir(page.getByRole('dialog')))
+  comprobar(await medir(page.getByRole('dialog')), false)
 })
 
 test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfono', async ({ page }) => {
