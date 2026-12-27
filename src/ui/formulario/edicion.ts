@@ -39,7 +39,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
       texto('Editorial', 'editorial'),
       texto('Lugar', 'lugar'),
       texto('Año de la edición', 'anio'),
-      texto('Otros datos', 'detalles', 'Número de edición, tomo… p. ej. «3.ª ed.».'),
+      texto('Otros datos', 'detalles', 'Número de edición, tomo… p.\u00a0ej. «3.ª\u00a0ed.».'),
       texto('Enlace de la edición (opcional)', 'url', undefined, 'url'),
     )
     const error = h('p', { class: 'error-campo', hidden: true })

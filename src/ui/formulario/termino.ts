@@ -22,7 +22,7 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
     valor: s.termino,
     obligatorio: true,
     lista: idListaTerminos,
-    ayuda: 'La palabra que defines, p. ej. «testigo».',
+    ayuda: 'La palabra que defines, p.\u00a0ej. «testigo».',
     nombre: 'termino',
     alCambiar: (v) => {
       s.termino = v
@@ -39,7 +39,7 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
         'termino',
         'Término',
         registrar('termino', campoTermino),
-        texto('acepcion', 'Acepción (opcional)', { ayuda: 'Solo si es de un sentido concreto, p. ej. «testigo en un juicio».' }),
+        texto('acepcion', 'Acepción (opcional)', { ayuda: 'Solo si es de un sentido concreto, p.\u00a0ej. «testigo en un juicio».' }),
       ),
   }
 }

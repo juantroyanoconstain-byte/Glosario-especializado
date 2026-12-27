@@ -79,7 +79,7 @@ function pintarAutorNuevo({ repo, s, cambio, registrar, listas, idListaAutores }
     etiqueta: 'Autor (persona u organización)',
     valor: s.autor,
     lista: idListaAutores,
-    ayuda: 'El nombre tal como quieres verlo, p. ej. «San Juan Pablo II» o «Iglesia Católica».',
+    ayuda: 'El nombre tal como quieres verlo, p.\u00a0ej. «San Juan Pablo II» o «Iglesia Católica».',
     nombre: 'autor',
     alCambiar: (v) => {
       s.autor = v
@@ -305,7 +305,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     etiqueta: 'Obra',
     valor: s.obra,
     lista: idListaObras,
-    ayuda: 'El título del documento o del libro, p. ej. «Regla» o «Catecismo».',
+    ayuda: 'El título del documento o del libro, p.\u00a0ej. «Regla» o «Catecismo».',
     nombre: 'obra',
     alCambiar: (v) => {
       s.obra = v

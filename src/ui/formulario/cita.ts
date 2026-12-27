@@ -15,7 +15,7 @@ export function seccionCita({ s, cambio, registrar, texto }: Formulario): HTMLEl
     }),
     texto('localizacion', 'Localización exacta', {
       obligatorio: true,
-      ayuda: 'El número, el capítulo, el canon… p. ej. «n. 144» o «II-II, q. 104, a. 2».',
+      ayuda: 'El número, el capítulo, el canon… p.\u00a0ej. «n.\u00a0144» o «II-II, q.\u00a0104, a.\u00a02».',
     }),
     texto('pagina', 'Página', { ayuda: 'La de la edición que usaste. Si no tiene páginas fijas: capítulo, sección o posición; en audio o video, el minuto.' }),
     registrar(

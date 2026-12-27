@@ -111,6 +111,7 @@ export interface OpcionesTexto {
   etiqueta: string
   valor: string
   alCambiar: (valor: string) => void
+  /** Si lleva ejemplos, con \u00a0 entre cada abreviatura y lo suyo («p. ej.», «n. 144»): así no se quedan en dos renglones. */
   ayuda?: string
   tipo?: 'text' | 'url' | 'date'
   multilinea?: boolean

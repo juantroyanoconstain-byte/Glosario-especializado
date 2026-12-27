@@ -4,7 +4,7 @@
  * el campo en el que se está. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { campo, cargarCuatroFuentes, FICTICIA, guardar, irA, rutaDe, type Destino } from './ayudas'
+import { campo, cargarCuatroFuentes, FICTICIA, guardar, irA, partidos, rutaDe, type Destino } from './ayudas'
 import { ID_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
@@ -187,6 +187,18 @@ test('sin fecha propia, la cita dice de dónde sale la que se verá; a la obra s
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «1900».')
   await propia.getByLabel('Precisión').selectOption('')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
+})
+
+test('los ejemplos de las ayudas («p. ej. «n. 144»») no se parten por dentro, a ningún ancho', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  const EJEMPLOS = /p\.\sej\.|\b[anq]\.\s\d+|\d\.ª\sed\./g
+  await irA(page, 'nueva')
+  // Con todos a la vista: la obra y su edición son nuevas, y se piden sus datos.
+  await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
+  await campo(page, 'edicion').getByLabel('Añadir la edición que usé').check()
+  expect(await partidos(page, EJEMPLOS)).toEqual([])
+  await irA(page, { editar: 'autores', id: ID_FUENTES.papa })
+  expect(await partidos(page, EJEMPLOS)).toEqual([])
 })
 
 test('una opción se elige tocando en cualquier sitio de su recuadro, también en su ayuda o en una esquina', async ({ page }) => {

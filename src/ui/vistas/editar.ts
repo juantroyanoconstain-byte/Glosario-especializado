@@ -284,7 +284,7 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
   campos.set('otroTipo', campoTexto({ etiqueta: 'Otro tipo (se añadirá a la lista)', valor: s.otroTipo, alCambiar: (v) => (s.otroTipo = v) }))
   campos.set(
     'notaFechas',
-    campoTexto({ etiqueta: 'Fechas de vida o pontificado (opcional)', valor: s.notaFechas, ayuda: 'Texto libre, p. ej. «papa de 1978 a 2005».', alCambiar: (v) => (s.notaFechas = v) }),
+    campoTexto({ etiqueta: 'Fechas de vida o pontificado (opcional)', valor: s.notaFechas, ayuda: 'Texto libre, p.\u00a0ej. «papa de 1978 a 2005».', alCambiar: (v) => (s.notaFechas = v) }),
   )
   return pantalla(repo, 'Editar autor u organización', {
     campos,

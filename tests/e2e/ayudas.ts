@@ -316,3 +316,32 @@ export const terminarShare = (page: Page) => page.evaluate(() => (window as unkn
 /** Los archivos que recibió el `share` simulado, con su texto y si se llamó dentro del toque. */
 export const compartidos = (page: Page) =>
   page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)
+
+/**
+ * De lo que encaja con `patron` en la pantalla abierta, lo que queda repartido entre dos renglones y con qué ancho: se mira
+ * desde un teléfono pequeño hasta un computador. Lo que está plegado no cuenta; y si no hay nada que mirar, falla.
+ */
+export async function partidos(page: Page, patron: RegExp): Promise<string[]> {
+  const mal: string[] = []
+  for (let ancho = 320; ancho <= 1280; ancho += 24) {
+    await page.setViewportSize({ width: ancho, height: 800 })
+    const vistos = await page.locator('#contenido').evaluate((e, patron) => {
+      const letras: { nodo: Text; en: number }[] = []
+      const paseo = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+      for (let n = paseo.nextNode() as Text | null; n; n = paseo.nextNode() as Text | null) for (let en = 0; en < n.length; en++) letras.push({ nodo: n, en })
+      return [...(e.textContent ?? '').matchAll(patron)].flatMap((m) => {
+        const alturas = letras.slice(m.index, m.index + m[0].length).map(({ nodo, en }) => {
+          const letra = document.createRange()
+          letra.setStart(nodo, en)
+          letra.setEnd(nodo, en + 1)
+          const { top, height } = letra.getBoundingClientRect()
+          return height ? Math.round(top) : null
+        })
+        return alturas.includes(null) ? [] : [{ texto: m[0], entero: new Set(alturas).size === 1 }]
+      })
+    }, patron)
+    expect(vistos.length, `nada que encaje con ${patron} a ${ancho} px`).toBeGreaterThan(0)
+    mal.push(...vistos.filter((v) => !v.entero).map((v) => `${v.texto} a ${ancho} px`))
+  }
+  return mal
+}
