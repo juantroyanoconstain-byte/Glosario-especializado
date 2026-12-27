@@ -1506,8 +1506,9 @@ details[open] > summary > .gira {
 /*
  * Con barra de guardar, la pantalla y su formulario son columnas que la llenan (armazon.css). Lo que en un texto iría en
  * línea (un botón, una etiqueta, un número de párrafo sueltos) sigue midiendo lo suyo: no se estira de lado a lado.
+ * (Sin esa barra no son columnas, y esto no hace nada: no hace falta preguntarlo, que con :has() sale caro.)
  */
-:where(section, .hoja, .formulario):has(.acciones-formulario) > :is(a, button, span) {
+:where(#contenido > section, .contenido > section, .hoja, .formulario) > :is(a, button, span) {
   align-self: flex-start;
 }
 

@@ -163,8 +163,32 @@
   --pie-seguro: env(safe-area-inset-bottom); /* el borde de abajo del teléfono, si no lo cubre ya la de navegar */
   --pie-fijo: 0rem; /* lo que ocupa, encima de ella, la de guardar */
   --fija: sticky; /* si la de arriba y la de guardar se quedan a la vista al bajar */
-  --mensajes: 0rem; /* lo que tapan los mensajes breves (.avisos, en componentes.css) mientras están… */
-  --mensajes-abajo: var(--mensajes); /* …abajo o, en los formularios, arriba */
+}
+
+/*
+ * Lo que tapan los mensajes breves (.avisos, en componentes.css) mientras están: abajo o, en los formularios, arriba.
+ *
+ * Cambian con cada mensaje, y solo las usa la propia página (scroll-padding, en base.css): por eso no las hereda nadie. Si
+ * se heredaran, sacar uno obligaría al navegador a repasar todo lo que hay a la vista, y con el glosario entero se nota.
+ */
+@property --mensajes {
+  syntax: '*';
+  inherits: false;
+}
+
+@property --mensajes-abajo {
+  syntax: '*';
+  inherits: false;
+}
+
+@property --mensajes-arriba {
+  syntax: '*';
+  inherits: false;
+}
+
+:root {
+  --mensajes: 0rem;
+  --mensajes-abajo: var(--mensajes);
   --mensajes-arriba: 0rem;
 }
 

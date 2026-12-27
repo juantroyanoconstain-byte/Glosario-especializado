@@ -113,7 +113,7 @@
   font: 400 var(--t-minimo) / 1.35 var(--letra);
 }
 
-.propuestas label:has(:not(:checked)) > span {
+.propuestas input:not(:checked) + span {
   font-weight: 400;
 }
 

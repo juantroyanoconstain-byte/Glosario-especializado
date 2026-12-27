@@ -322,6 +322,41 @@ describe('variables', () => {
   })
 })
 
+describe('lo que le cuesta al navegador', () => {
+  /** Las partes de un selector, de izquierda a derecha («a > b:has(c d) e»: a, b:has(c d), e). */
+  const partesDe = (selector: string): string[] => {
+    const salida = ['']
+    let nivel = 0
+    for (const c of selector) {
+      if (c === '(' || c === '[') nivel++
+      if (c === ')' || c === ']') nivel--
+      if (nivel === 0 && /[\s>+~]/.test(c)) salida.push('')
+      else salida[salida.length - 1] += c
+    }
+    return salida.filter(Boolean)
+  }
+
+  it('después de un :has() no va una etiqueta suelta: a cada cambio habría que repasar todas las de la página', () => {
+    // Con «x:has(y) > span», cada vez que entra o sale algo el navegador mira otra vez todos los <span>. Con el glosario
+    // entero a la vista son miles, y un mensaje breve da un tirón. Lo mide tests/e2e/aspecto.spec.ts.
+    const selectores = [...new Set(TODAS.map((d) => d.dentro.at(-1)!).filter((s) => !s.startsWith('@')))].flatMap(partes)
+    expect(selectores.some((s) => s.includes(':has('))).toBe(true)
+    const caros = selectores.filter((selector) => {
+      const trozos = partesDe(selector.trim())
+      return trozos.slice(0, -1).some((x) => x.includes(':has(')) && !/[.#[]/.test(trozos.at(-1)!)
+    })
+    expect(caros).toEqual([])
+  })
+
+  it('lo que cambia con cada mensaje breve no lo hereda nadie: si no, habría que repasar la página entera', () => {
+    const queCambian = new Set(VARIABLES.filter((d) => d.dentro.at(-1)!.includes('.aviso)') || d.dentro.at(-1)!.includes('.aviso +')).map((d) => d.propiedad))
+    expect([...queCambian]).toEqual(['--mensajes'])
+    // Y las que se calculan con ella.
+    const conElla = new Set(VARIABLES.filter((d) => d.valor.includes('var(--mensajes)')).map((d) => d.propiedad))
+    for (const variable of [...queCambian, ...conElla]) expect(variablesDe(`@property ${variable}`).get('inherits'), variable).toBe('false')
+  })
+})
+
 describe('teléfonos y tabletas', () => {
   it('lo del teléfono es justo lo contrario de lo del computador: ningún ancho se queda sin lo uno ni lo otro', () => {
     // Con zoom hay anchos con decimales (1023,9 px): entre «max-width: 63.99em» y «min-width: 64em» quedaría un hueco.
