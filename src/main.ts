@@ -8,6 +8,7 @@ import { registrarServiceWorker } from './pwa/registro'
 import { prepararApariencia } from './ui/apariencia'
 import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
+import { estadoCarga } from './ui/componentes/estados'
 import { h } from './ui/h'
 
 // Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
@@ -65,6 +66,8 @@ function pantallaInicio(raiz: HTMLElement, titulo: string, ...parrafos: (HTMLEle
 async function iniciar(): Promise<void> {
   const raiz = document.getElementById('app')
   if (!raiz) return
+  // En un aparato lento, o con el glosario muy lleno, abrirlo puede llevar un rato. Si es un momento, no llega a verse.
+  raiz.replaceChildren(estadoCarga('Abriendo tu glosario…'))
   let terminado = false
   // Si la actualización de la estructura espera a otra pestaña o ventana y no sigue enseguida, se explica qué hacer.
   const alBloquear = () => {

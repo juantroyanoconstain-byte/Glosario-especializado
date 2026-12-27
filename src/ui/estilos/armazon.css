@@ -61,6 +61,12 @@
   --ancho: 42rem;
 }
 
+/* Mientras se abre el glosario no hay nada más: en mitad de la pantalla */
+#app > .cargando {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 /* Lo que va dentro, una cosa debajo de otra con el mismo aire. No pesa nada: cada pieza lo cambia si le hace falta. */
 :where(#contenido > section:not(.dos), .contenido > section:not(.dos), .hoja, .error-inicio, .flujo) > :where(* + *) {
   margin-top: var(--e3);

@@ -144,3 +144,36 @@ test.describe('Lo que hay en cada destino', () => {
     }
   })
 })
+
+test('si abrir los datos tarda, dice que está en ello; en cuanto se abren, la app', async ({ page, context }) => {
+  await crearDocumentada(page)
+  // Otra pestaña tiene cogidos los datos: esta los tiene que esperar.
+  await page.evaluate(async () => {
+    const bd = await new Promise<IDBDatabase>((resolver, fallar) => {
+      const peticion = indexedDB.open('glosario-espiritual')
+      peticion.onsuccess = () => resolver(peticion.result)
+      peticion.onerror = () => fallar(peticion.error!)
+    })
+    const tx = bd.transaction([...bd.objectStoreNames], 'readwrite')
+    const w = window as unknown as { soltar?: boolean }
+    const seguir = () => {
+      if (!w.soltar) tx.objectStore('terminos').count().onsuccess = seguir
+      else bd.close()
+    }
+    seguir()
+  })
+  const otra = await context.newPage()
+  await otra.goto('./')
+  const espera = otra.getByRole('status')
+  await expect(espera).toHaveText('Abriendo tu glosario…')
+  // Si es un momento no llega a verse, para que no parpadee: sale a los 300 ms.
+  expect(await espera.evaluate((el) => el.getAnimations().map((a) => a.effect?.getTiming().delay))).toEqual([300])
+  await expect(espera).toHaveCSS('opacity', '1')
+  const caja = (await espera.boundingBox())!
+  expect(caja.width).toBe(otra.viewportSize()!.width)
+  await expect(otra.locator('.nav')).toHaveCount(0)
+
+  await page.evaluate(() => void ((window as unknown as { soltar?: boolean }).soltar = true))
+  await expect(titulo(otra)).toHaveText('Inicio')
+  await expect(otra.getByText('Abriendo tu glosario…')).toHaveCount(0)
+})
