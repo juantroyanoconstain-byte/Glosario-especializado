@@ -503,6 +503,21 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(cambios).toEqual({ 'terminos:otro': { ...VIVA, unidoA: 'quitado' } })
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['otro'], ['otro*']])
     })
+
+    it.each([
+      ['llega de un tercero, en el que no estaba marcada', enlace('d1', 'tercero')],
+      ['ya estaba puesta, sin marcar', enlace('d1', 'queda')],
+    ])('y si sigue en el que queda porque %s, tampoco: no hay marca que quitar', (_, sinMarcar) => {
+      const base = crudoCon({
+        terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda'), borrada(termino('tercero'), 60, 'queda')],
+        definiciones: [definicion('d1'), definicion('d2')],
+        enlaces: [enlace('d1', 'otro', { preferida: true, preferidaEn: 20 }), sinMarcar, enlace('d2', 'otro', { preferida: true, preferidaEn: 30 })],
+      })
+      expect([seVeEn(ver(base), 'd1'), seVeEn(ver(base), 'd2')]).toEqual([['queda'], ['queda*']])
+      const { cambios, calculo } = hacer(base, escribe({ existencia: { 'terminos:otro': { borrada: false } } }))
+      expect(cambios).toEqual({ 'terminos:otro': { ...VIVA, unidoA: 'quitado' } }) // con un «no» quedaría puesta ahí para siempre, aunque se restaurara también el tercero
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['otro', 'queda'], ['otro*']])
+    })
   })
 
   it('sin preferidas ni enlaces de por medio, no añade nada', () => {

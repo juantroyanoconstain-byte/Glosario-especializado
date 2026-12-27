@@ -265,13 +265,16 @@ const lasQueVuelvenDondeHayOtra = (antes: Calculo, despues: Calculo, e: Escritur
 /**
  * Las que la vista tenía apagadas donde ya no se vería la que les ganaba. Las que tampoco se verían ahí no se tocan: si su término se
  * une a otro, lo suyo se ve en el que queda; y si llegaban de uno que se restaura, vuelven con él, y escribirlas las dejaría
- * puestas en los dos.
+ * puestas en los dos. Tampoco las que siguen ahí por otro término en el que no estaban marcadas: la marca se fue con el primero.
  */
 function lasQueSaldrian(antes: Calculo, despues: Calculo, e: Escritura): string[] {
   const sigueIgual = (id: string, gana: string) =>
     grupoDePreferida(despues, gana) === grupoDePreferida(antes, gana) && grupoDePreferida(despues, id) === null
-  const seFue = (id: string) => despues.visto.enlaces.get(id)?.borradoEn !== null
-  return [...antes.derivado.apagadas].filter(([id, gana]) => !sigueIgual(id, gana) && !seFue(id) && !diceSiEsPreferida(e, id)).map(([id]) => id)
+  const sigueMarcada = (id: string) => {
+    const l = despues.visto.enlaces.get(id)
+    return l?.borradoEn === null && (l.preferida || despues.derivado.apagadas.has(id))
+  }
+  return [...antes.derivado.apagadas].filter(([id, gana]) => !sigueIgual(id, gana) && sigueMarcada(id) && !diceSiEsPreferida(e, id)).map(([id]) => id)
 }
 
 /**
