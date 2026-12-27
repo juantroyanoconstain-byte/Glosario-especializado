@@ -1,0 +1,52 @@
+{
+  "queEs": "Todo lo que la versión 1.0.0 tenía en localStorage con seis formularios a medias, llenos (datos ficticios). Ver LEEME.md.",
+  "origen": "http://localhost:4373",
+  "generado": {
+    "commit": "3373961e3fc8701d4f8548b19e22533a40d2066c",
+    "versionApp": "1.0.0",
+    "navegador": "Chromium 158.0.8127.88 (Playwright)",
+    "zonaHoraria": "UTC",
+    "diasFicticios": {
+      "uno": "2026-03-02T09:00:00Z",
+      "otroAparato": "2026-03-03T18:00:00Z",
+      "dos": "2026-03-05T10:00:00Z",
+      "tres": "2026-03-10T10:00:00Z",
+      "cuatro": "2026-03-16T10:00:00Z",
+      "cinco": "2026-03-23T10:00:00Z",
+      "seis": "2026-03-30T10:00:00Z"
+    }
+  },
+  "casos": {
+    "definicionNueva": {
+      "clave": "glosario-espiritual:formulario:nueva"
+    },
+    "edicionDeDefinicion": {
+      "clave": "glosario-espiritual:formulario:3b320eaa-bacf-4726-a8c0-97b52bc35e4f",
+      "definicion": "3b320eaa-bacf-4726-a8c0-97b52bc35e4f"
+    },
+    "edicionDeTermino": {
+      "clave": "glosario-espiritual:formulario:terminos:47c44326-c5f8-4292-ad7d-de36372bd12c",
+      "termino": "47c44326-c5f8-4292-ad7d-de36372bd12c"
+    },
+    "edicionDeAutor": {
+      "clave": "glosario-espiritual:formulario:autores:08dfb777-c06d-4cdb-a409-7ed9acd0574e",
+      "autor": "08dfb777-c06d-4cdb-a409-7ed9acd0574e"
+    },
+    "edicionDeObra": {
+      "clave": "glosario-espiritual:formulario:obras:285dd910-10d0-49fd-aaa0-a2d2f90e16bd",
+      "obra": "285dd910-10d0-49fd-aaa0-a2d2f90e16bd"
+    },
+    "edicionDeEdicion": {
+      "clave": "glosario-espiritual:formulario:ediciones:b62c2e81-1fdc-4ff6-8ede-329226a37796",
+      "edicion": "b62c2e81-1fdc-4ff6-8ede-329226a37796"
+    }
+  },
+  "localStorage": {
+    "glosario-espiritual:formulario:3b320eaa-bacf-4726-a8c0-97b52bc35e4f": "{\"v\":1,\"ids\":{\"definicion\":\"f306f982-3140-410a-af55-e71a0c1d3ff8\",\"obra\":\"44ab5e55-f9a2-4a13-a127-2b5048eb09d2\",\"edicion\":\"bdbca6bf-ca98-4811-877c-16eefcd274e2\",\"autor\":\"fdf58be9-ff65-41ef-adaa-ff2be474a057\",\"promulgador\":\"3a8f8d96-2df5-4cdb-9d86-c3195611e467\"},\"termino\":\"  término 2  a medias \",\"acepcion\":\"acepción 2 a medias\",\"obra\":\"Libro Inventado Repetido\",\"obraElegida\":\"nueva\",\"autor\":\"Concilio Ficticio 2 a Medias\",\"autorClase\":\"organizacion\",\"autorTipos\":[\"Concilio\",\"Magisterio\"],\"tipoDocumento\":\"Decreto ficticio 2\",\"fechaObra\":{\"precision\":\"intervalo\",\"anio\":\"312\",\"ac\":true,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"300\",\"acFin\":true,\"aprox\":true,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"datación 2 a medias\",\"idiomaObra\":\"idioma 2 a medias\",\"urlObra\":\"https://ejemplo.invalid/a-medias/2/obra\",\"promulgadoPor\":\"Papa Ficticio 2 a Medias\",\"edicion\":\"nueva\",\"edicionNueva\":{\"titulo\":\"Edición 2 a Medias\",\"traductor\":\"Traductora Ficticia 2\",\"editorial\":\"Editorial 2 a Medias\",\"lugar\":\"Ciudad Inventada 2\",\"anio\":\"1972\",\"detalles\":\"tomo ficticio 2\",\"url\":\"https://ejemplo.invalid/a-medias/2/edicion\"},\"cita\":\"Cita inventada 2 a medias.\\nCon dos líneas de relleno.\",\"localizacion\":\"can. 2 a medias\",\"pagina\":\"22-23\",\"fechaPropia\":{\"precision\":\"dia\",\"anio\":\"305\",\"ac\":true,\"mes\":\"6\",\"dia\":\"7\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"formal\",\"url\":\"https://ejemplo.invalid/a-medias/2/cita\",\"fechaConsulta\":\"2026-03-12\",\"tomadaDe\":\"Antología Ficticia 2, p. 4\",\"estado\":\"verificada\",\"fechaVerificacion\":\"2026-03-22\",\"cotejadaCon\":\"la página ficticia 2 a medias\",\"notaVerificacion\":\"nota de cotejo 2 a medias\",\"textoOriginal\":\"Textus fictus 2 dimidius.\",\"miNota\":\"mi nota 2 a medias\",\"preferida\":true,\"base\":{\"v\":1,\"ids\":{\"definicion\":\"24082e60-60df-4753-861e-970a0e794577\",\"obra\":\"2495bd0c-c26c-4bb6-9266-1f1fa95928b1\",\"edicion\":\"14d1e685-117c-406a-9bbe-43d702872212\",\"autor\":\"156104ce-2123-4874-ab8d-c179117e9499\",\"promulgador\":\"6e9d309b-ee87-4c3b-b8de-23056ef52074\"},\"termino\":\"término completo ficticio\",\"acepcion\":\"acepción completa ficticia\",\"obra\":\"Cuaderno Inventado\",\"obraElegida\":\"f77f8b1d-b2ae-4167-b0f8-b931b4fa697d\",\"autor\":\"\",\"autorClase\":\"persona\",\"autorTipos\":[],\"tipoDocumento\":\"\",\"fechaObra\":{\"precision\":\"\",\"anio\":\"\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"\",\"idiomaObra\":\"\",\"urlObra\":\"\",\"promulgadoPor\":\"\",\"edicion\":\"b62c2e81-1fdc-4ff6-8ede-329226a37796\",\"edicionNueva\":{\"titulo\":\"\",\"traductor\":\"\",\"editorial\":\"\",\"lugar\":\"\",\"anio\":\"\",\"detalles\":\"\",\"url\":\"\"},\"cita\":\"Cita inventada B29: frase de relleno que no dice nada, escrita para las pruebas.\",\"localizacion\":\"hoja 29\",\"pagina\":\"29\",\"fechaPropia\":{\"precision\":\"mes\",\"anio\":\"1902\",\"ac\":false,\"mes\":\"9\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"ensenanza\",\"url\":\"https://ejemplo.invalid/cuaderno-inventado/29\",\"fechaConsulta\":\"2026-03-23\",\"tomadaDe\":\"Antología Inventada, p. 9\",\"estado\":\"por-cotejar\",\"fechaVerificacion\":\"\",\"cotejadaCon\":\"\",\"notaVerificacion\":\"Falta cotejarla con la edición ficticia.\",\"textoOriginal\":\"Textus fictus plenus.\",\"miNota\":\"Nota personal inventada.\",\"preferida\":false}}",
+    "glosario-espiritual:formulario:autores:08dfb777-c06d-4cdb-a409-7ed9acd0574e": "{\"v\":1,\"base\":{\"nombre\":\"Autor Ficticio de Cuadernos\",\"clase\":\"persona\",\"tipos\":[],\"otroTipo\":\"\",\"notaFechas\":\"\"},\"escrito\":{\"nombre\":\"Cabildo Ficticio a Medias\",\"clase\":\"organizacion\",\"tipos\":[\"Concilio\",\"Organización\"],\"otroTipo\":\"Tipo ficticio a medias\",\"notaFechas\":\"fechas inventadas a medias\"}}",
+    "glosario-espiritual:formulario:ediciones:b62c2e81-1fdc-4ff6-8ede-329226a37796": "{\"v\":1,\"base\":{\"titulo\":\"Cuaderno Inventado, edición completa ficticia\",\"traductor\":\"Traductor Ficticio\",\"editorial\":\"Editorial Inventada Completa\",\"lugar\":\"Villa Imaginaria\",\"anio\":\"1955\",\"detalles\":\"2.ª ed.\",\"url\":\"https://ejemplo.invalid/cuaderno-inventado/edicion\"},\"escrito\":{\"titulo\":\"Edición a Medias\",\"traductor\":\"Traductora Ficticia a Medias\",\"editorial\":\"Editorial a Medias\",\"lugar\":\"Ciudad Inventada a Medias\",\"anio\":\"1970-1971\",\"detalles\":\"tomo ficticio a medias\",\"url\":\"https://ejemplo.invalid/a-medias/edicion\"}}",
+    "glosario-espiritual:formulario:nueva": "{\"v\":1,\"ids\":{\"definicion\":\"913497c2-2131-4bb6-9952-e06a53ca26a8\",\"obra\":\"7c24d2b2-1a2a-4699-b807-1326bb7c25be\",\"edicion\":\"fa146eae-888a-4057-9f92-0b7f9a90b13a\",\"autor\":\"bf0c5f26-440f-4134-b050-7b6b04864576\",\"promulgador\":\"efca9f97-3c08-4eeb-b09c-a086b435a273\"},\"termino\":\"  término 1  a medias \",\"acepcion\":\"acepción 1 a medias\",\"obra\":\"Libro Inventado Repetido\",\"obraElegida\":\"nueva\",\"autor\":\"Concilio Ficticio 1 a Medias\",\"autorClase\":\"organizacion\",\"autorTipos\":[\"Concilio\",\"Magisterio\"],\"tipoDocumento\":\"Decreto ficticio 1\",\"fechaObra\":{\"precision\":\"intervalo\",\"anio\":\"312\",\"ac\":true,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"300\",\"acFin\":true,\"aprox\":true,\"siglo\":\"\",\"sigloAc\":false},\"notaFechaObra\":\"datación 1 a medias\",\"idiomaObra\":\"idioma 1 a medias\",\"urlObra\":\"https://ejemplo.invalid/a-medias/1/obra\",\"promulgadoPor\":\"Papa Ficticio 1 a Medias\",\"edicion\":\"nueva\",\"edicionNueva\":{\"titulo\":\"Edición 1 a Medias\",\"traductor\":\"Traductora Ficticia 1\",\"editorial\":\"Editorial 1 a Medias\",\"lugar\":\"Ciudad Inventada 1\",\"anio\":\"1971\",\"detalles\":\"tomo ficticio 1\",\"url\":\"https://ejemplo.invalid/a-medias/1/edicion\"},\"cita\":\"Cita inventada 1 a medias.\\nCon dos líneas de relleno.\",\"localizacion\":\"can. 1 a medias\",\"pagina\":\"12-13\",\"fechaPropia\":{\"precision\":\"dia\",\"anio\":\"305\",\"ac\":true,\"mes\":\"6\",\"dia\":\"7\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"clase\":\"formal\",\"url\":\"https://ejemplo.invalid/a-medias/1/cita\",\"fechaConsulta\":\"2026-03-11\",\"tomadaDe\":\"Antología Ficticia 1, p. 4\",\"estado\":\"verificada\",\"fechaVerificacion\":\"2026-03-21\",\"cotejadaCon\":\"la página ficticia 1 a medias\",\"notaVerificacion\":\"nota de cotejo 1 a medias\",\"textoOriginal\":\"Textus fictus 1 dimidius.\",\"miNota\":\"mi nota 1 a medias\",\"preferida\":true}",
+    "glosario-espiritual:formulario:obras:285dd910-10d0-49fd-aaa0-a2d2f90e16bd": "{\"v\":1,\"base\":{\"titulo\":\"Libro Inventado Repetido\",\"autor\":\"Autor Ficticio Doble\",\"promulgadoPor\":\"\",\"tipoDocumento\":\"Libro\",\"fecha\":{\"precision\":\"anio\",\"anio\":\"1901\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"\",\"sigloAc\":false},\"notaFecha\":\"\",\"idiomaOriginal\":\"\",\"url\":\"https://ejemplo.invalid/libro-inventado-corregido\"},\"escrito\":{\"titulo\":\"Libro Inventado a Medias\",\"autor\":\"Autora Ficticia a Medias\",\"promulgadoPor\":\"Papa Ficticio a Medias\",\"tipoDocumento\":\"Libro ficticio a medias\",\"fecha\":{\"precision\":\"siglo\",\"anio\":\"1901\",\"ac\":false,\"mes\":\"\",\"dia\":\"\",\"anioFin\":\"\",\"acFin\":false,\"aprox\":false,\"siglo\":\"4\",\"sigloAc\":true},\"notaFecha\":\"datación a medias\",\"idiomaOriginal\":\"idioma a medias\",\"url\":\"https://ejemplo.invalid/a-medias/libro\"}}",
+    "glosario-espiritual:formulario:terminos:47c44326-c5f8-4292-ad7d-de36372bd12c": "{\"v\":1,\"base\":{\"nombre\":\"término de apoyo ficticio\",\"variantes\":\"\"},\"escrito\":{\"nombre\":\"  término de apoyo a medias \",\"variantes\":\"variante ficticia una\\n variante ficticia dos\\n\\nvariante ficticia tres\"}}"
+  }
+}

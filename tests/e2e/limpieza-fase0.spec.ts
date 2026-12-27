@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { RUTA_BASE } from '../../ruta-base.ts'
-import { campo, crearDocumentada } from './ayudas'
+import { campo, crearDocumentada, irA } from './ayudas'
 
 /**
  * Limpieza de lo que pudo dejar en el aparato la página de prueba de la fase 0 (src/datos/limpieza-fase0.ts, llamada
@@ -51,7 +51,10 @@ interface Volcado {
   sitios: string[]
 }
 
-/** Todo lo que guarda el navegador para este origen, sea de quien sea. No crea ni cambia nada. */
+/**
+ * Todo lo que guarda el navegador para este origen, sea de quien sea. No crea ni cambia nada. Lo abre todo para leerlo: si
+ * la app borrara algo a la vez, fallaría. Tras arrancar la app, antes hay que esperar a que limpie (con quedaPorBorrar).
+ */
 function volcar(page: Page): Promise<Volcado> {
   return page.evaluate(async () => {
     const pedir = <T>(peticion: IDBRequest<T>) =>
@@ -175,6 +178,26 @@ function quedaDeLaPrueba(v: Volcado): string[] {
   ].sort()
 }
 
+/**
+ * Lo mismo, pero se puede mirar mientras la app limpia: solo los nombres de lo que hay en el navegador, sin abrir nada (lo
+ * que se abre puede no estar ya, y una caché se crearía otra vez).
+ */
+function quedaPorBorrar(page: Page): Promise<string[]> {
+  return page.evaluate(async (deLaPrueba) => {
+    const carpetas: string[] = []
+    const raiz = (await navigator.storage.getDirectory()) as unknown as { keys(): AsyncIterable<string> }
+    for await (const nombre of raiz.keys()) carpetas.push(nombre)
+    const hay = {
+      bases: (await indexedDB.databases()).map((b) => b.name),
+      carpetas,
+      local: Object.keys(localStorage),
+      caches: await caches.keys(),
+      sitios: (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname),
+    }
+    return (Object.keys(hay) as (keyof typeof hay)[]).flatMap((donde) => deLaPrueba[donde].filter((nombre) => hay[donde].includes(nombre)))
+  }, DE_LA_PRUEBA)
+}
+
 /** El volcado, sin nada de lo que dejó la página de prueba: lo que tiene que quedar tras la limpieza. */
 function sinLoDeLaPrueba(v: Volcado): Volcado {
   const sin = <T>(objeto: Record<string, T>, sobra: (clave: string) => boolean): Record<string, T> =>
@@ -221,7 +244,7 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     // El glosario, con datos (ficticios), un formulario a medias y listo para usarse sin conexión.
     await abrirApp(page)
     await crearDocumentada(page)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await campo(page, 'termino').getByRole('combobox').fill(A_MEDIAS)
     await expect.poll(() => page.evaluate((c) => localStorage.getItem(c) ?? '', CLAVE_A_MEDIAS)).toContain(A_MEDIAS)
 
@@ -257,14 +280,14 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     // Se abre la app: lo de la página de prueba desaparece solo, y todo lo demás queda idéntico, byte a byte.
     const oido = escuchar(page)
     await abrirApp(page)
-    await expect.poll(async () => quedaDeLaPrueba(await volcar(page))).toEqual([])
+    await expect.poll(() => quedaPorBorrar(page)).toEqual([])
     expect(await volcar(page)).toStrictEqual(sinLoDeLaPrueba(antes))
     await comprobarSinAvisos(page)
 
     // Y la app sigue como siempre: el término en la A–Z, lo escrito a medias y su propio service worker al mando.
     await expect(page.locator('.lista-terminos a')).toHaveCount(1)
     expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null)).toBe(`${ORIGEN}${RUTA_BASE}sw.js`)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue(A_MEDIAS)
     expect(oido).toEqual([])
   })
@@ -287,8 +310,10 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
 
     await page.goto('./')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('No se pudo abrir el glosario')
-    await expect.poll(async () => quedaDeLaPrueba(await volcar(page))).toEqual([])
-    expect((await volcar(page)).bases['glosario-espiritual']).toStrictEqual(antes.bases['glosario-espiritual'])
+    await expect.poll(() => quedaPorBorrar(page)).toEqual([])
+    const despues = await volcar(page)
+    expect(quedaDeLaPrueba(despues)).toEqual([])
+    expect(despues.bases['glosario-espiritual']).toStrictEqual(antes.bases['glosario-espiritual'])
   })
 
   test('donde nunca se abrió la página de prueba, la limpieza no deja nada suyo ni se nota', async ({ page, context }) => {
@@ -346,7 +371,8 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     // Se cierra la otra pestaña y se vuelve a abrir la app: ya no queda nada, y lo del glosario sigue.
     await otra.close()
     await abrirApp(page)
-    await expect.poll(async () => quedaDeLaPrueba(await volcar(page))).toEqual([])
+    await expect.poll(() => quedaPorBorrar(page)).toEqual([])
+    expect(quedaDeLaPrueba(await volcar(page))).toEqual([])
     await expect(page.locator('.lista-terminos a')).toHaveCount(1)
     await comprobarSinAvisos(page)
     expect(oido).toEqual([])

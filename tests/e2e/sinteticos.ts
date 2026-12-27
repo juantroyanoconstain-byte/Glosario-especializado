@@ -110,7 +110,7 @@ export const SLUG_FUENTES = 'palabra-ficticia'
 /** Los identificadores de las cuatro fuentes ficticias (ver copiaCuatroFuentes). */
 export const ID_FUENTES = {
   termino: 'prueba-termino-palabra-ficticia',
-  antiguo: 'prueba-autor-antiguo',
+  antiguo: 'prueba-autor-santo-antiguo',
   medieval: 'prueba-autor-medieval',
   organizacion: 'prueba-autor-organizacion',
   papa: 'prueba-autor-papa',
@@ -128,19 +128,20 @@ export const ID_FUENTES = {
 /**
  * Cuatro definiciones documentadas de «palabra ficticia», cada una de una fuente inventada:
  *
- * - A · Autor Ficticio Antiguo (Santo/a), «Regla Inventada» (s. VI). Sin clasificar, verificada. Citada de una
+ * - A · Santo Ficticio Antiguo (Santo/a), «Regla Inventada» (s. VI). Sin clasificar, verificada. Citada de una
  *   edición, con su página; el enlace es el de la edición.
  * - B · Autora Ficticia Medieval (Santo/a, Doctor/a de la Iglesia), «Tratado Inventado» (c. 1301–1305). Definición
  *   formal, por cotejar. El enlace es el de la obra.
  * - C · Organización Ficticia (organización; Magisterio), «Catecismo Inventado» (1950), promulgado por el autor de D.
  *   Con acepción, definición formal, verificada. El enlace es el suyo.
- * - D · Papa Ficticio (Papa, Santo/a), «Exhortación Inventada» (3 de marzo de 1975). Enseñanza, verificada. El enlace
+ * - D · Papa Ficticio (Papa, Santo/a), «Exhortación Inventada» (14 de marzo de 1975). Enseñanza, verificada. El enlace
  *   es el suyo, aunque la obra tenga otro más general.
  *
  * Así, entre las cuatro, cada filtro da un resultado distinto (Papa, D; Santo/a, A, B y D; siglo XX, C y D; formal, B
  * y C; por cotejar, B), y cada una enlaza a un solo sitio. En las listas van por orden de identificador, como en las
- * copias de la app (catecismo, exhortación, regla, tratado), que no es el cronológico (A, B, C, D) ni el inverso: si
- * se ven en orden cronológico, es por sus fechas.
+ * copias de la app (catecismo, exhortación, regla, tratado), que no es el cronológico (A, B, C, D) ni el inverso; por el
+ * nombre de su autor tampoco salen así (B, C, D, A), ni por el título de la obra (C, D, A, B): si se ven en orden
+ * cronológico, es por sus fechas. Y el día de la de D no se puede confundir con el mes: no hay mes 14.
  *
  * La usan también las pruebas unitarias (tests/unit/cuatro-fuentes.test.ts fija sus referencias).
  */
@@ -156,7 +157,7 @@ export function copiaCuatroFuentes(): string {
     ...tiempo(),
   })
   const autores = [
-    autor(I.antiguo, 'Autor Ficticio Antiguo', 'persona', ['Santo/a']),
+    autor(I.antiguo, 'Santo Ficticio Antiguo', 'persona', ['Santo/a']),
     autor(I.medieval, 'Autora Ficticia Medieval', 'persona', ['Santo/a', 'Doctor/a de la Iglesia']),
     autor(I.organizacion, 'Organización Ficticia', 'organizacion', ['Magisterio']),
     autor(I.papa, 'Papa Ficticio', 'persona', ['Papa', 'Santo/a'], 'Papa imaginario de 1970 a 1980.'),
@@ -176,7 +177,7 @@ export function copiaCuatroFuentes(): string {
   })
   const obras = [
     obra(I.catecismo, 'Catecismo Inventado', I.organizacion, 'Catecismo', { precision: 'anio', anio: 1950 }, { promulgadoPorId: I.papa }),
-    obra(I.exhortacion, 'Exhortación Inventada', I.papa, 'Exhortación apostólica', { precision: 'dia', dia: 3, mes: 3, anio: 1975 }, {
+    obra(I.exhortacion, 'Exhortación Inventada', I.papa, 'Exhortación apostólica', { precision: 'dia', dia: 14, mes: 3, anio: 1975 }, {
       url: 'https://ejemplo.invalid/exhortacion-inventada',
     }),
     obra(I.regla, 'Regla Inventada', I.antiguo, 'Regla', { precision: 'siglo', siglo: 6 }),

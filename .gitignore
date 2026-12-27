@@ -13,9 +13,11 @@ blob-report/
 # (encargo de la versión 2, sección 10). Si alguno entra a la fuerza, «npm run controles» falla.
 paginas-leidas/
 /bibliotecas/
-*vatican*/
-*conferenciaepiscopal*/
+*vatican[._-]va*/
+*vatican*[._-]va/
+*conferenciaepiscopal[._-]es*/
 *.biblioteca
+*.gbib
 *.jsonl
 *.ndjson
 *.sqlite

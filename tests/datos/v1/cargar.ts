@@ -59,7 +59,17 @@ export interface FormulariosV1 {
   localStorage: Record<string, string>
 }
 
-/** Qué registros llevan cada huella (LEEME.md las explica). */
+/** Lo mismo en la segunda foto: uno de cada pantalla en la que se escribe, con todos sus campos llenos. */
+export interface FormulariosBV1 {
+  casos: FormulariosV1['casos'] & {
+    edicionDeTermino: { clave: string; termino: string }
+    edicionDeObra: { clave: string; obra: string }
+    edicionDeEdicion: { clave: string; edicion: string }
+  }
+  localStorage: Record<string, string>
+}
+
+/** Qué registros llevan cada huella de la primera foto (LEEME.md las explica). */
 export interface HuellasV1 {
   i: { termino: string; definicionBorradaAManoAntes: string; definicionesArrastradas: string[] }
   ii: { termino: string; definicionRestaurada: string; definicionQueSigueEnLaPapelera: string }
@@ -87,11 +97,45 @@ export interface HuellasV1 {
   x: { termino: string; preferidaEnLaPapelera: string; preferidaViva: string }
 }
 
+/** Qué registros llevan cada huella de la segunda. */
+export interface HuellasBV1 {
+  xi: { termino: string; definicion: string; obraDeAntes: string; obra: string }
+  xii: { definiciones: string[]; edicionArrastrada: string; edicionBorradaAManoAntes: string; obra: string; autor: string }
+  xiii: { obra: string; definicion: string; cambiadasDeObraAlUnir: { definicion: string; edicion: string }; edicion: string }
+  xiv: { termino: string; conObra: { definicion: string; obra: string; edicion: string }; sinObra: { definicion: string; obra: string } }
+  xv: { termino: string; definicion: string }
+  xvi: { porCotejar: string; sinVerificar: string }
+  xvii: { obra: string; tipoDocumento: string }
+  xviii: { obras: string[]; definiciones: string[] }
+  xix: { termino: string; obra: string; autor: string; edicion: string; definicionEnLaPapelera: string }
+  xx: { autores: string[]; obras: string[] }
+  xxi: { terminoDeAntes: string; termino: string; definicion: string }
+  xxii: { instantaneas: { id: string; motivo: string; detalle: string; pendiente: boolean }[] }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Leer los archivos (cada llamada da objetos nuevos: cambiarlos no estropea nada)
 // ---------------------------------------------------------------------------------------------------------------
 
-export const ARCHIVOS_V1 = ['copia-1.0.0.json', 'base-1.0.0.json', 'formularios-a-medias-1.0.0.json', 'huellas-1.0.0.json'] as const
+/** Las dos fotos: «a», la primera (generar.mjs), y «b», las formas que le faltan a la primera (generar-b.mjs). */
+export const FOTOS_V1 = ['a', 'b'] as const
+export type FotoV1 = (typeof FOTOS_V1)[number]
+
+const COPIA = { a: 'copia-1.0.0.json', b: 'copia-1.0.0-b.json' } as const
+const BASE = { a: 'base-1.0.0.json', b: 'base-1.0.0-b.json' } as const
+
+/** Todos los archivos congelados. */
+export const ARCHIVOS_V1 = [
+  COPIA.a,
+  BASE.a,
+  'formularios-a-medias-1.0.0.json',
+  'huellas-1.0.0.json',
+  COPIA.b,
+  BASE.b,
+  'formularios-a-medias-1.0.0-b.json',
+  'huellas-1.0.0-b.json',
+  'base-1.0.0-recien-estrenada.json',
+] as const
 
 /** El texto de un archivo congelado (en Windows, Git puede descargarlo con otros saltos de línea). */
 export const textoV1 = (archivo: (typeof ARCHIVOS_V1)[number]): string => readFileSync(new URL(archivo, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -99,13 +143,18 @@ export const textoV1 = (archivo: (typeof ARCHIVOS_V1)[number]): string => readFi
 const leer = <T>(archivo: (typeof ARCHIVOS_V1)[number]): T => JSON.parse(textoV1(archivo)) as T
 
 /** El archivo que dio el botón «Descargar copia» de la 1.0.0, letra por letra. */
-export const textoCopiaV1 = (): string => textoV1('copia-1.0.0.json')
-export const copiaV1 = (): CopiaV1 => leer<CopiaV1>('copia-1.0.0.json')
+export const textoCopiaV1 = (foto: FotoV1 = 'a'): string => textoV1(COPIA[foto])
+export const copiaV1 = (foto: FotoV1 = 'a'): CopiaV1 => leer<CopiaV1>(COPIA[foto])
 /** Todo lo que la 1.0.0 tenía en IndexedDB. */
-export const basesV1 = (): BaseCongelada[] => leer<{ bases: BaseCongelada[] }>('base-1.0.0.json').bases
-/** Todo lo que la 1.0.0 tenía en localStorage, con tres formularios a medias. */
+export const basesV1 = (foto: FotoV1 = 'a'): BaseCongelada[] => leer<{ bases: BaseCongelada[] }>(BASE[foto]).bases
+/** Lo mismo, en un aparato en el que solo se abrió la app. */
+export const basesRecienEstrenadasV1 = (): BaseCongelada[] => leer<{ bases: BaseCongelada[] }>('base-1.0.0-recien-estrenada.json').bases
+/** Todo lo que la 1.0.0 tenía en localStorage en la primera foto, con tres formularios a medias. */
 export const formulariosV1 = (): FormulariosV1 => leer<FormulariosV1>('formularios-a-medias-1.0.0.json')
+/** Y en la segunda, con seis formularios a medias, llenos. */
+export const formulariosBV1 = (): FormulariosBV1 => leer<FormulariosBV1>('formularios-a-medias-1.0.0-b.json')
 export const huellasV1 = (): HuellasV1 => leer<{ huellas: HuellasV1 }>('huellas-1.0.0.json').huellas
+export const huellasBV1 = (): HuellasBV1 => leer<{ huellas: HuellasBV1 }>('huellas-1.0.0-b.json').huellas
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ponerlos en IndexedDB y volver a leerla, solo con la API del navegador

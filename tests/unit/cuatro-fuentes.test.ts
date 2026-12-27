@@ -24,7 +24,7 @@ const CRONOLOGICO = [I.defRegla, I.defTratado, I.defCatecismo, I.defExhortacion]
 /** Referencias fijadas: si cambia lo que muestra o copia la app, la prueba falla. */
 const BREVES: Record<string, string> = {
   [I.defRegla]:
-    '«Cita inventada de la regla: primera frase de relleno. Segunda frase que tampoco enseña nada.» — Autor Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI).',
+    '«Cita inventada de la regla: primera frase de relleno. Segunda frase que tampoco enseña nada.» — Santo Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI).',
   [I.defTratado]:
     '«Cita inventada del tratado: una definición de mentira, sin contenido real.» — Autora Ficticia Medieval, Tratado Inventado, II-II, q. 10, a. 3, respuesta (c. 1301–1305).',
   [I.defCatecismo]:
@@ -36,7 +36,7 @@ const BREVES: Record<string, string> = {
 const COMPLETAS: Record<string, string> = {
   [I.defRegla]: [
     '«Cita inventada de la regla: primera frase de relleno. Segunda frase que tampoco enseña nada.»',
-    '— Autor Ficticio Antiguo, Regla Inventada (Regla; s. VI), cap. V, vv. 1–2, p. 53 de la edición (p. 51 del archivo).',
+    '— Santo Ficticio Antiguo, Regla Inventada (Regla; s. VI), cap. V, vv. 1–2, p. 53 de la edición (p. 51 del archivo).',
     'Edición: trad. Traductor Ficticio, Editorial Inventada, 2008, 3.ª ed.',
     'https://ejemplo.invalid/regla-inventada/edicion-2008 (consultado el 02-01-2026).',
   ].join('\n'),
@@ -54,7 +54,7 @@ const COMPLETAS: Record<string, string> = {
   ].join('\n'),
   [I.defExhortacion]: [
     '«Cita inventada de la exhortación: una frase bastante más larga que las otras, para comprobar que en la ficha se ve entera, aunque ocupe varias líneas, y que se copia tal cual, sin perder ni una coma por el camino.»',
-    '— Papa Ficticio, Exhortación Inventada (Exhortación apostólica; 3 de marzo de 1975), n. 91, 2.º párrafo.',
+    '— Papa Ficticio, Exhortación Inventada (Exhortación apostólica; 14 de marzo de 1975), n. 91, 2.º párrafo.',
     'https://ejemplo.invalid/exhortacion-inventada/91 (consultado el 02-01-2026).',
   ].join('\n'),
 }
@@ -109,10 +109,22 @@ describe('Las cuatro fuentes ficticias', () => {
     const enOrden = [...definiciones].sort((a, b) => valorOrden(fechaEfectiva(a, f)) - valorOrden(fechaEfectiva(b, f)))
     expect(enOrden.map((d) => d.id)).toEqual(CRONOLOGICO)
     expect(enOrden.map((d) => fechaEfectiva(d, f)?.precision)).toEqual(['siglo', 'intervalo', 'anio', 'dia'])
-    // Por orden de identificador (como salen de la base) no van en orden cronológico ni al revés.
-    const porId = definiciones.map((d) => d.id).sort(comparar)
-    expect(porId).not.toEqual(CRONOLOGICO)
-    expect(porId).not.toEqual([...CRONOLOGICO].reverse())
+    // Puestas en orden por otra cosa, no van en orden cronológico ni al revés: si la app las ordenara por el nombre del
+    // autor, o las dejara como salen de la base (por identificador), se notaría en la ficha.
+    const otrosOrdenes: Record<string, (d: Definicion) => string> = {
+      'su identificador': (d) => d.id,
+      'el nombre de su autor': (d) => autorDe(d, f)?.nombre ?? '',
+      'el identificador de su autor': (d) => autorDe(d, f)?.id ?? '',
+      'el título de su obra': (d) => obraDe(d, f)?.titulo ?? '',
+      'el identificador de su obra': (d) => obraDe(d, f)?.id ?? '',
+      'su cita': (d) => d.cita,
+      'cuándo se creó': (d) => String(d.creadoEn),
+    }
+    for (const [por, valor] of Object.entries(otrosOrdenes)) {
+      const ids = [...definiciones].sort((a, b) => comparar(valor(a), valor(b))).map((d) => d.id)
+      expect(ids, por).not.toEqual(CRONOLOGICO)
+      expect([...ids].reverse(), por).not.toEqual(CRONOLOGICO)
+    }
 
     // El enlace: el de la edición, el de la obra y el propio (también cuando la obra tiene otro más general).
     const de = (id: string) => definiciones.find((d) => d.id === id)!

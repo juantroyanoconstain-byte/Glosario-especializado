@@ -6,8 +6,8 @@
  * privado (encargo de la versión 2, secciones 5 y 10). Como podrían llegar con cualquier nombre, las listas de aquí son
  * cerradas: lo que no está en ellas no pasa, y añadir algo es una decisión que se toma a propósito.
  *
- * Lo que esto no ve: el texto de un documento copiado, sin sus etiquetas, en un archivo corriente. Eso lo busca el
- * control de fragmentos del almacén privado, que es el que tiene los textos para comparar.
+ * Lo que esto no ve: el texto de un documento copiado en un archivo corriente, sin sus etiquetas o con muy pocas. Eso lo
+ * busca el control de fragmentos del almacén privado, que es el que tiene los textos para comparar.
  */
 import { base64De, buscar } from './direcciones.mjs'
 
@@ -16,10 +16,10 @@ import { base64De, buscar } from './direcciones.mjs'
 /** @typedef {{ regla: string, sitio?: number }} Problema */
 
 /** Nadie necesita aquí un archivo así de grande; una parte de la biblioteca, sí. */
-export const TAMANO_MAXIMO = 1_000_000
+const TAMANO_MAXIMO = 1_000_000
 
-/** Desde cuántas etiquetas de cierre (</p>, </td>…) un texto es un trozo de página, y no código que escribe un poco. */
-export const MUCHAS_ETIQUETAS = 20
+/** Desde cuántas etiquetas (</p>, </td>… o <p>, <br>…) un texto es un trozo de página, y no código que escribe un poco. */
+const MUCHAS_ETIQUETAS = 20
 
 /** Los archivos admitidos en el proyecto. @type {[RegExp, Clase][]} */
 const DEL_PROYECTO = [
@@ -28,11 +28,13 @@ const DEL_PROYECTO = [
   [/\.(?:ts|mjs|md)$/, 'texto'],
   [/\.(?:css|svg)$/, 'datos'],
   [/^\.github\/workflows\/[^/]+\.yml$/, 'datos'],
-  [/^tests\/datos\/.+\.json$/, 'datos'],
+  // Lo que dejó la 1.0.0. En ninguna otra carpeta: una parte de una biblioteca es también un .json. Si unas pruebas
+  // necesitan otros datos, su carpeta se añade aquí, a propósito.
+  [/^tests\/datos\/v1\/[^/]+\.json$/, 'datos'],
   [/^(?:public|docs)\/.+\.png$/, 'imagen'],
-  // Las letras de la app (fase 1), con su licencia al lado.
+  // Las letras de la app (fase 1) y sus licencias, que se publican con ella.
   [/^src\/ui\/letras\/[^/]+\.woff2$/, 'letra'],
-  [/^src\/ui\/letras\/[^/]+\.txt$/, 'datos'],
+  [/^public\/licencias\/[^/]+\.txt$/, 'datos'],
 ]
 
 /** Los admitidos en dist/ (rutas desde dist/). Sin «.map»: llevaría dentro el código con sus comentarios. @type {[RegExp, Clase][]} */
@@ -42,6 +44,7 @@ const DE_LA_BUILD = [
   [/\.(?:css|svg|webmanifest)$/, 'datos'],
   [/\.png$/, 'imagen'],
   [/\.woff2$/, 'letra'],
+  [/^licencias\/[^/]+\.txt$/, 'datos'],
 ]
 
 /**
@@ -49,7 +52,7 @@ const DE_LA_BUILD = [
  * esta solo sirve para explicarlo mejor y para comprobar que .gitignore las ignora todas.
  */
 export const DE_BIBLIOTECA_O_PAGINA = [
-  'biblioteca', 'jsonl', 'ndjson', 'sqlite', 'sqlite3', 'db', 'bin',
+  'biblioteca', 'gbib', 'jsonl', 'ndjson', 'sqlite', 'sqlite3', 'db', 'bin',
   'gz', 'tgz', 'br', 'zst', 'xz', 'bz2', 'lz4', 'zip', '7z', 'rar', 'tar',
   'htm', 'mht', 'mhtml', 'warc', 'pdf', 'epub',
 ]
@@ -126,6 +129,8 @@ const EMPIEZA_COMO_PAGINA = new RegExp(String.raw`^\s*(?:(?:<\?[^>]*>|<!--(?:(?!
 const PAGINA_DENTRO = new RegExp(String.raw`${ES_PAGINA}|</(?:html|head|body)\s*>`, 'gi')
 const CIERRES =
   /<\/(?:p|div|font|span|a|b|i|u|em|strong|sup|sub|h[1-6]|li|ul|ol|dd|dt|dl|td|th|tr|tbody|table|center|blockquote|section|article|main|header|footer|nav)\s*>/gi
+/** Las que muchas páginas, sobre todo las antiguas, abren y no cierran. */
+const SIN_CERRAR = /<(?:p|br|hr|li|dd|dt|td|th|tr)(?:\s[^<>]*)?\/?>/gi
 
 /**
  * HTML que no es la página de la app.
@@ -133,8 +138,10 @@ const CIERRES =
  */
 function paginaGuardada(clase, formas) {
   const regla = 'parece una página web guardada, entera o en parte: solo puede estar la de la app'
-  const cierres = buscar(formas, CIERRES)
-  if (cierres.length >= MUCHAS_ETIQUETAS) return { regla, sitio: cierres[0]?.desde }
+  for (const etiquetas of [CIERRES, SIN_CERRAR]) {
+    const halladas = buscar(formas, etiquetas)
+    if (halladas.length >= MUCHAS_ETIQUETAS) return { regla, sitio: halladas[0]?.desde }
+  }
   if (clase === 'pagina') {
     return buscar(formas, /\sid="app"/g).length === 1 ? undefined : { regla }
   }
@@ -165,11 +172,11 @@ export function problemasDelArchivo(ruta, bytes, formas, enBuild) {
     problemas.push({
       regla: DE_BIBLIOTECA_O_PAGINA.includes(terminacion)
         ? 'por su nombre es una biblioteca, un archivo comprimido o una página guardada: aquí no puede estar'
-        : 'no está en la lista cerrada de archivos admitidos (scripts/controles/archivos.mjs)',
+        : `no está en la lista cerrada de archivos admitidos (${enBuild ? 'DE_LA_BUILD' : 'DEL_PROYECTO'}, en scripts/controles/archivos.mjs)`,
     })
   }
   if (bytes.length > TAMANO_MAXIMO) {
-    problemas.push({ regla: 'pesa más de 1 MB: parece una biblioteca' })
+    problemas.push({ regla: `pesa más de 1 MB: ${clase === 'imagen' || clase === 'letra' ? 'redúcela' : 'parece una biblioteca'}` })
   }
 
   const firma = firmaDe(bytes)
@@ -179,6 +186,8 @@ export function problemasDelArchivo(ruta, bytes, formas, enBuild) {
     const problema =
       clase === 'imagen' ? problemaDeImagen(bytes)
       : clase === 'letra' ? problemaDeLetra(bytes)
+      // Si no está en la lista, ya no pasa: que no sea un texto no es otro problema (una foto .jpg no lo es, y está bien).
+      : clase === undefined ? undefined
       : problemaDeTexto(bytes, enBuild)
     if (problema !== undefined) problemas.push({ regla: problema })
   }

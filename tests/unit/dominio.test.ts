@@ -37,7 +37,7 @@ describe('fechas', () => {
       [{ precision: 'siglo', siglo: 6 }, 's. VI', 's. VI'],
       [{ precision: 'intervalo', anio: 1301, anioFin: 1305, aprox: true }, 'c. 1301–1305', 'c. 1301–1305'],
       [{ precision: 'anio', anio: 1950 }, '1950', '1950'],
-      [{ precision: 'dia', dia: 3, mes: 3, anio: 1975 }, '1975', '3 de marzo de 1975'],
+      [{ precision: 'dia', dia: 14, mes: 3, anio: 1975 }, '1975', '14 de marzo de 1975'],
     ]
     for (const [fecha, corta, larga] of casos) expect([fechaCorta(fecha), fechaLarga(fecha)]).toEqual([corta, larga])
     // Y van en ese orden, del siglo al día.
