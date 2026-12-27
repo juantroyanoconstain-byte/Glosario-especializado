@@ -377,6 +377,7 @@ export function campoFecha(op: {
   }
   let dicho = loQueSeDice()
   let pausa: number | undefined
+  let quitarlo: number | undefined
   const anunciarAlParar = () => {
     window.clearTimeout(pausa)
     pausa = window.setTimeout(() => {
@@ -385,7 +386,8 @@ export function campoFecha(op: {
       dicho = texto
       anuncio.textContent = texto
       // Ya dicho, se quita: quien repase el formulario con el lector de pantalla no lo encuentra repetido.
-      pausa = window.setTimeout(() => anuncio.replaceChildren(), TRAS_DECIRLO)
+      window.clearTimeout(quitarlo)
+      quitarlo = window.setTimeout(() => anuncio.replaceChildren(), TRAS_DECIRLO)
     }, PAUSA_AL_ESCRIBIR)
   }
 
