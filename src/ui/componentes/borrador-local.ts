@@ -114,16 +114,16 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
 export function notaDeLoAnotado(e: Estado, tabla: Tabla, id: Id, clave: string, hayImportacion: boolean): string {
   if (leerBorradorLocal(clave) === null) return ''
   if (mapa(e, tabla).has(id)) {
-    return 'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'
+    return 'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'
   }
   if (e.marcas.get(id)?.tabla === tabla) {
     if (hayImportacion) {
-      return 'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
+      return 'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
     }
     borrarBorradorLocal(clave)
     return 'Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.'
   }
-  return 'Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
+  return 'Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
 }
 
 /**

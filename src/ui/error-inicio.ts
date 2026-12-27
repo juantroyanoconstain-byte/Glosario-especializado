@@ -22,7 +22,7 @@ export function textoErrorApertura(err: unknown): { explicacion: string; detalle
   if (esFaltaDeEspacio(err) || (err instanceof ErrorInstantanea && err.faltaEspacio))
     return {
       explicacion:
-        'No queda espacio en este dispositivo para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».',
+        'No queda espacio en este aparato para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».',
       detalle: null,
     }
   if (mensaje === MENSAJE_DATOS_MAS_NUEVOS) return { explicacion: mensaje, detalle: null }
