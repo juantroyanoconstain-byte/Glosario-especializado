@@ -1,7 +1,7 @@
 import { TABLAS } from '../../dominio/tipos'
 import { leerCopia, type Copia } from '../../datos/copias'
 import type { InformeImportacion, Repositorio } from '../../datos/repositorio'
-import { avisar, confirmar } from '../avisos'
+import { avisar, confirmar, enfocarAviso } from '../avisos'
 import { estadoError } from '../componentes/estados'
 import { botonesCopia } from '../componentes/exportar'
 import { h, idUnico, vaciarYPoner } from '../h'
@@ -209,7 +209,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
     vaciarYPoner(zonaImportacion, resultado)
     pintarElegir()
     if ('informe' in r && r.informe.cambios) alImportar()
-    if (llevarFoco) resultado.focus()
+    if (llevarFoco) enfocarAviso(resultado)
   }
 
   // Una importación cada vez, aunque se salga de Copias y se vuelva (ver `importaciones`); y un solo diálogo de

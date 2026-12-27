@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { crearDocumentada, descargarCopia, elegirCopia, importarFusionando, irA } from './ayudas'
-import { copiaConAutoresDuplicados, copiaConTerminos } from './sinteticos'
+import { copiaConAutoresDuplicados, copiaConObraEnPapelera, copiaConTerminos, juntarCopias } from './sinteticos'
 
 const apartado = (page: Page, clave: string) => page.locator(`details[data-apartado="${clave}"]`)
 const elegirArchivo = (page: Page) => page.locator('label', { hasText: 'Elegir archivo de copia…' })
@@ -64,6 +64,21 @@ test('el informe de una importación se quita al deshacerla, y lo que se dijo al
   await importarFusionando(page, copiaConTerminos(['segundo ficticio']))
   await expect(informes).toHaveCount(1)
   await expect(informes).toContainText('Fusión terminada: 4 nuevos.')
+})
+
+test('si el informe no cabe en la pantalla, se abre por el principio, donde dice lo que ha pasado', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, 'copias')
+  await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+  // Con dos cosas que contar: una obra ha salido de la papelera, porque se usa, y hay dos autoras que parecen la misma.
+  await elegirCopia(page, juntarCopias(copiaConObraEnPapelera(), copiaConAutoresDuplicados()))
+  await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+  const informe = page.locator('.informe')
+  await expect(informe).toBeFocused()
+  const { y, height } = (await informe.boundingBox())!
+  expect(height).toBeGreaterThan(480)
+  expect(y).toBeGreaterThanOrEqual(0)
+  expect(y).toBeLessThan(100)
 })
 
 test('lo que casi nunca hace falta está plegado, dice cómo está y se queda como se deje al volver', async ({ page }) => {
