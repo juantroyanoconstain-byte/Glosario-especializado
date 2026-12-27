@@ -129,9 +129,15 @@ export const vaciarPapelera = (): Gesto => (crudo, { derivado }) => {
     }
   }
 
+  /** La lista nueva de cada marca, una sola por marca: copiarla entera por cada ficha haría esperar segundos con miles de ellas. */
+  const listas = new Map<Id, Record<Id, number>>()
   const anotar = (tabla: 'terminos' | 'obras', dueno: Id, suya: Registro | undefined) => {
     const marca = e.marcas.get(dueno) ?? marcaDe(crudo, tabla, dueno)
-    if (marca && suya) e.marcas.set(dueno, { ...marca, con: { ...marca.con, [suya.id]: suya.existeEn } })
+    if (!marca || !suya) return
+    const con = listas.get(dueno) ?? { ...marca.con }
+    con[suya.id] = suya.existeEn
+    if (!listas.has(dueno)) e.marcas.set(dueno, { ...marca, con })
+    listas.set(dueno, con)
   }
   for (const [id, terminos] of [...derivado.conSuTermino, ...derivado.conTerminoVaciado]) {
     for (const t of terminos) anotar('terminos', t, crudo.definiciones.get(id))

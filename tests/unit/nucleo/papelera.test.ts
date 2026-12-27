@@ -3,7 +3,7 @@ import type { Tabla } from '../../../src/dominio/tipos'
 import { EN_LA_PAPELERA, mandarAPapelera, restaurar, vaciarPapelera } from '../../../src/datos/nucleo/gestos'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
-import { A_LA_PAPELERA, hacer, noHaceNada, seNiega, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
+import { A_LA_PAPELERA, contador, hacer, noHaceNada, seNiega, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
 import { seVeEn, situacion, ver } from './ayudas-vista'
 
 const quitado = (en: number) => ({ actualizadoEn: en, borradoEn: en })
@@ -343,6 +343,18 @@ describe('Vaciar la papelera', () => {
       const x = hacer(crudoCon({ ediciones: [edicion('e1', 'o9', { existeEn: 20 })] }), vaciarPapelera())
       expect([x.cambios, movimientos(x)]).toEqual([{ 'marcas:e1': marca('ediciones', 'e1', 20) }, ['e1: papelera → no se ve']])
     })
+  })
+
+  it('miles de definiciones que se fueron con el mismo término no hacen esperar', () => {
+    const ids = Array.from({ length: 6_000 }, (_, i) => `d${i}`)
+    const base = crudoCon({ terminos: [borrada(termino('t1'), 50)], definiciones: ids.map((id) => definicion(id)), enlaces: ids.map((id) => enlace(id, 't1')) })
+    const calculo = ver(base)
+    const empieza = performance.now()
+    const { marcas } = vaciarPapelera()(base, calculo, contador())
+    const tarda = performance.now() - empieza
+    expect(Object.keys(marcas.get('t1')?.con ?? {})).toHaveLength(ids.length)
+    // Copiar la lista entera por cada definición tardaba unos 5 segundos, con la pantalla parada; apuntarlas en la misma, unas centésimas.
+    expect(tarda).toBeLessThan(1_000)
   })
 
   it('hacerlo dos veces no cambia nada la segunda, ni con la papelera vacía', () => {
