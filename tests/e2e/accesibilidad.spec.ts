@@ -15,6 +15,16 @@ test.describe('Los campos, con un lector de pantalla', () => {
     }
   })
 
+  test('en un intervalo de años se oye de qué año es cada «a. C.»', async ({ page }) => {
+    await rellenarDefinicion(page, { ...FICTICIA, anio: '' })
+    const fecha = campo(page, 'fechaObra')
+    await fecha.getByLabel('Precisión').selectOption('intervalo')
+    const eras = fecha.getByRole('checkbox', { name: 'a. C.' })
+    await expect(eras).toHaveCount(2)
+    await expect(eras.first()).toHaveAccessibleDescription('Desde el año')
+    await expect(eras.last()).toHaveAccessibleDescription('hasta el año')
+  })
+
   test('cómo queda la fecha se dice al dejar de escribir, y solo si cambió', async ({ page }) => {
     await page.clock.install()
     await rellenarDefinicion(page, { ...FICTICIA, anio: '' })

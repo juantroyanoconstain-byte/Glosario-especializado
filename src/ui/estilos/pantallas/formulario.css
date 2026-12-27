@@ -38,11 +38,15 @@
   margin-top: var(--e1);
 }
 
-.fecha-detalles {
+.fecha-detalles,
+.con-era {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: var(--e2) var(--e3);
+}
+
+.fecha-detalles {
   margin-top: var(--e3);
 }
 

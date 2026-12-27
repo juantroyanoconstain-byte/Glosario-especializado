@@ -332,33 +332,42 @@ export function campoFecha(op: {
     return h('div', { class: 'campo en-linea' }, h('label', { for: id }, 'Mes'), sel)
   }
 
+  // Un año (o un siglo) y su «a. C.» van en la misma caja: en un teléfono no caben en un renglón con lo demás, y un «a. C.»
+  // que baja solo al siguiente parece de otro dato. Y un lector de pantalla dice de qué año es cada uno.
+  const conEra = (etiqueta: string, clave: 'anio' | 'anioFin' | 'siglo', claveEra: 'ac' | 'acFin' | 'sigloAc') => {
+    const campo = numero(etiqueta, clave)
+    const era = marca('a. C.', claveEra)
+    const rotulo = campo.querySelector('label')!
+    rotulo.id = idUnico('rotulo')
+    era.querySelector('input')!.setAttribute('aria-describedby', rotulo.id)
+    return h('div', { class: 'con-era' }, campo, era)
+  }
+
   const pintarDetalles = () => {
     switch (s.precision) {
       case 'dia':
-        vaciarYPoner(detalles, numero('Día', 'dia'), mes(), numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, numero('Día', 'dia'), mes(), conEra('Año', 'anio', 'ac'))
         break
       case 'mes':
-        vaciarYPoner(detalles, mes(), numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, mes(), conEra('Año', 'anio', 'ac'))
         break
       case 'anio':
-        vaciarYPoner(detalles, numero('Año', 'anio'), marca('a. C.', 'ac'), marca('Aproximada (c.)', 'aprox'))
+        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'), marca('Aproximada (c.)', 'aprox'))
         break
       case 'intervalo':
         vaciarYPoner(
           detalles,
-          numero('Desde el año', 'anio'),
-          marca('a. C.', 'ac'),
-          numero('hasta el año', 'anioFin'),
-          marca('a. C.', 'acFin'),
+          conEra('Desde el año', 'anio', 'ac'),
+          conEra('hasta el año', 'anioFin', 'acFin'),
           marca('Aproximado (c.)', 'aprox'),
         )
         break
       case 'antes':
       case 'despues':
-        vaciarYPoner(detalles, numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'))
         break
       case 'siglo':
-        vaciarYPoner(detalles, numero('Siglo (en números: 6 = s. VI)', 'siglo'), marca('a. C.', 'sigloAc'))
+        vaciarYPoner(detalles, conEra('Siglo (en números: 6 = s. VI)', 'siglo', 'sigloAc'))
         break
       default:
         vaciarYPoner(detalles)

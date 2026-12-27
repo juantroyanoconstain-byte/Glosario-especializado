@@ -156,6 +156,26 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
   comprobar(await medir(page.getByRole('dialog')))
 })
 
+test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfono', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.goto('#/editar/obras/prueba-obra-tratado')
+  const fecha = page.getByRole('group', { name: 'Fecha del texto' })
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const precision of ['dia', 'mes', 'anio', 'intervalo', 'antes', 'siglo']) {
+      await fecha.getByLabel('Precisión').selectOption(precision)
+      const alLado = await fecha.getByRole('checkbox', { name: 'a. C.' }).evaluateAll((casillas) =>
+        casillas.map((c) => {
+          const antes = [...c.closest('fieldset')!.querySelectorAll('input.corto')].filter((n) => n.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)
+          const [a, b] = [antes.at(-1)!.getBoundingClientRect(), c.getBoundingClientRect()]
+          return b.left > a.right && b.top > a.top && b.bottom < a.bottom
+        }),
+      )
+      expect(alLado, `${precision}, a ${width} px`).toEqual(precision === 'intervalo' ? [true, true] : [true])
+    }
+  }
+})
+
 test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   /** Las de la copia congelada de la versión 1: nombres largos, varios autores, borradores y papelera. Todo es ficticio. */
   const { autores, obras, ediciones, definiciones, terminos } = copiaV1().datos
