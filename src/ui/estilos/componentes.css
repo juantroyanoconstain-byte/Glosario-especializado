@@ -488,6 +488,57 @@ label.opcion :is(strong, .ayuda) {
 }
 
 /*
+ * Elegir una entre varias (grupoRadios, en src/ui/componentes/campos.ts): cada opción en su recuadro, que se toca entero, y
+ * la elegida, teñida. Van seguidas y saltan de renglón; si alguna lleva su ayuda, una debajo de otra, a lo ancho.
+ */
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+
+.opciones:has(> .opcion > .ayuda) {
+  flex-direction: column;
+}
+
+.opciones > .opcion {
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  padding-inline: var(--e3);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  overflow-wrap: anywhere;
+}
+
+/* Se toca el recuadro entero, también su ayuda: la etiqueta lo cubre. El círculo queda encima, y se sigue tocando igual. */
+.opciones > .opcion > label::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.opciones > .opcion input {
+  position: relative;
+  z-index: 1;
+}
+
+.opciones > .opcion:has(:checked) {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.opciones > .opcion:has(:focus-visible) {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.opciones > .opcion input:focus-visible {
+  outline: 0;
+}
+
+/*
  * Una opción en forma de pastilla: elegir de una tira. Botón con aria-pressed, enlace con aria-current o casilla.
  * Con un renglón es redonda del todo; con más, un recuadro de esquinas suaves, para que no se coma el texto.
  */
@@ -981,6 +1032,50 @@ label.opcion :is(strong, .ayuda) {
   margin-bottom: var(--e2);
   color: var(--tinta-2);
   font-size: var(--t-menor);
+}
+
+/*
+ * Un renglón de una lista que se despliega (src/ui/componentes/apartado.ts): el título y, debajo, cómo está lo de dentro.
+ */
+.apartado {
+  padding-inline: var(--e4);
+}
+
+.apartado > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--e3);
+  min-height: 3.75rem;
+  padding-block: var(--e2);
+}
+
+.apartado > summary > h2 {
+  color: var(--tinta);
+  font-size: var(--t-dato);
+}
+
+.apartado > summary > small {
+  grid-column: 1;
+  color: var(--tinta-2);
+  font-weight: 400;
+}
+
+.apartado > summary > small.ojo {
+  color: var(--ojo);
+}
+
+.apartado > summary > small.mal {
+  color: var(--mal);
+}
+
+.apartado > summary::after {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.apartado > .dentro {
+  padding-bottom: var(--e4);
 }
 
 /* Cosas una debajo de otra, con el mismo aire */
@@ -1525,7 +1620,8 @@ details[open] > summary > .gira {
   margin-top: var(--e4);
 }
 
-.formulario > :has(+ .acciones-formulario) {
+/* Lo último que se ve antes de la barra: lo de detrás puede estar escondido (las ediciones de una obra que no tiene). */
+.formulario > :is(:has(+ .acciones-formulario), :has(+ [hidden] + .acciones-formulario)) {
   margin-bottom: var(--e5);
 }
 
@@ -1538,45 +1634,36 @@ details[open] > summary > .gira {
   align-self: flex-start;
 }
 
-/* Un apartado del formulario: su título y sus campos */
-.seccion > legend,
-.seccion > summary {
-  margin-bottom: 0;
+/*
+ * Un tramo del formulario (tramo, en src/ui/formulario/comun.ts): su título y sus campos. En el teléfono, los campos van
+ * de lado a lado, sobre el fondo; con sitio, en su caja, como los tramos de las demás pantallas.
+ */
+.seccion > :is(legend, h2) {
+  margin-bottom: var(--e2);
+}
+
+:is(.seccion > h2, .seccion > legend > h2) {
   color: var(--tinta);
   font-size: var(--t-lugar);
   font-weight: 700;
   line-height: 1.3;
 }
 
-:where(.seccion, .obra-nueva, .edicion-nueva, .zona-obra, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
+@container (min-width: 36rem) {
+  .seccion > .dentro {
+    padding: var(--e4) var(--e5) var(--e5);
+    border: 1px solid var(--linea);
+    border-radius: var(--r3);
+    background: var(--superficie);
+  }
+}
+
+:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-obra, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
   margin-top: var(--e3);
 }
 
-:where(.seccion, .obra-nueva, .edicion-nueva) > .campo + .campo {
+:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-verificacion) > .campo + .campo {
   margin-top: var(--e4);
-}
-
-/* El apartado que se despliega: de lado a lado, con una línea encima */
-details.seccion {
-  border-top: 1px solid var(--linea);
-}
-
-details.seccion > summary {
-  justify-content: space-between;
-  min-height: 3.25rem;
-}
-
-.formulario > details.seccion + details.seccion {
-  margin-top: 0;
-}
-
-/* Abierto: lo primero, cerca de su título; y lo último, tan lejos de la línea que viene como el título siguiente. */
-details.seccion > summary + * {
-  margin-top: var(--e1);
-}
-
-details.seccion[open] {
-  padding-bottom: var(--e4);
 }
 
 /* Qué falta o qué está mal, todo junto y arriba */

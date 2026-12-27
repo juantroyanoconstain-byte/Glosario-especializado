@@ -31,6 +31,7 @@ import {
 } from '../formulario/estado'
 import { aplicarFormulario, FaltanParaDocumentada, resolverObra, yaGuardado } from '../formulario/guardar'
 import { seccionMasDatos } from '../formulario/mas-datos'
+import { panelNecesario } from '../formulario/necesario'
 import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
 import { seccionVerificacion } from '../formulario/verificacion'
@@ -154,8 +155,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     obra.seccion(),
     seccionCita(f),
     seccionConsulta(f, edicion.zona),
-    verificacion,
-    seccionMasDatos(f),
+    h('ul', { class: 'lista' }, h('li', null, verificacion), h('li', null, seccionMasDatos(f))),
     h('div', { class: 'acciones acciones-formulario' }, botonGuardar, botonBorrador, botonCancelar),
     botonCancelarFinal,
   )
@@ -221,11 +221,24 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     tieneCambios: () => borrador.modificado(),
     el: h(
       'section',
-      { class: 'vista-formulario' },
-      h('h1', { tabindex: '-1' }, titulo),
-      aviso,
-      h('p', { class: 'ayuda' }, 'Para que salga en la ficha necesita: término, obra con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.'),
-      form,
+      { class: 'dos vista-formulario' },
+      h(
+        'div',
+        { class: 'principal-col' },
+        h(
+          'div',
+          { class: 'hoja' },
+          h('h1', { tabindex: '-1' }, titulo),
+          aviso,
+          h(
+            'p',
+            { class: 'ayuda solo-telefono' },
+            'Para que salga en la ficha necesita: término, obra con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.',
+          ),
+          form,
+        ),
+      ),
+      panelNecesario(f),
     ),
     destruir: () => borrador.destruir(),
   }

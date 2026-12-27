@@ -1,13 +1,18 @@
 /** El estado de verificación: sin verificar, por cotejar o verificada (con qué se cotejó y cuándo). */
 import { hoyISO } from '../../dominio/fechas'
 import type { EstadoVerificacion } from '../../dominio/tipos'
+import { apartado } from '../componentes/apartado'
 import { campoTexto, grupoRadios } from '../componentes/campos'
 import { h, vaciarYPoner } from '../h'
 import type { Formulario } from './comun'
 
+const NOMBRE_ESTADO: Record<EstadoVerificacion, string> = { 'sin-verificar': 'Sin verificar', 'por-cotejar': 'Por cotejar', verificada: 'Verificada' }
+
 export function seccionVerificacion({ s, cambio, registrar }: Formulario): HTMLElement {
   const zonaVerificacion = h('div', { class: 'zona-verificacion' })
+  const verificacion = apartado('verificacion', 'Verificación', [zonaVerificacion], 'seccion')
   const pintarVerificacion = () => {
+    verificacion.decir(NOMBRE_ESTADO[s.estado])
     vaciarYPoner(
       zonaVerificacion,
       registrar(
@@ -16,9 +21,9 @@ export function seccionVerificacion({ s, cambio, registrar }: Formulario): HTMLE
           leyenda: 'Estado de verificación',
           nombre: 'estado',
           opciones: [
-            { valor: 'sin-verificar', etiqueta: 'Sin verificar', ayuda: 'Aún no la comparé con la fuente.' },
-            { valor: 'por-cotejar', etiqueta: 'Por cotejar', ayuda: 'Pendiente de comparar con el original o con la edición.' },
-            { valor: 'verificada', etiqueta: 'Verificada', ayuda: 'La comparé palabra por palabra con la fuente.' },
+            { valor: 'sin-verificar', etiqueta: NOMBRE_ESTADO['sin-verificar'], ayuda: 'Aún no la comparé con la fuente.' },
+            { valor: 'por-cotejar', etiqueta: NOMBRE_ESTADO['por-cotejar'], ayuda: 'Pendiente de comparar con el original o con la edición.' },
+            { valor: 'verificada', etiqueta: NOMBRE_ESTADO.verificada, ayuda: 'La comparé palabra por palabra con la fuente.' },
           ],
           valor: s.estado,
           alCambiar: (v) => {
@@ -76,5 +81,5 @@ export function seccionVerificacion({ s, cambio, registrar }: Formulario): HTMLE
   }
   pintarVerificacion()
 
-  return h('details', { class: 'seccion plegable', 'data-seccion': 'verificacion' }, h('summary', null, 'Verificación'), zonaVerificacion)
+  return verificacion.el
 }

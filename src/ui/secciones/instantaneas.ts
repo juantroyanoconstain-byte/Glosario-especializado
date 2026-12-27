@@ -1,6 +1,7 @@
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
 import type { InformeRestauracion, UltimaImportacion } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
+import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
 import { estadoError } from '../componentes/estados'
 import { h, vaciarYPoner } from '../h'
@@ -8,7 +9,7 @@ import { icono } from '../svg'
 import { fechaHora, haceCuanto, plural } from '../texto'
 import { enumerar, mensajeEnAjustes, textoSiFalla } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
-import { apartado, listaAvisos } from './comun'
+import { listaAvisos } from './comun'
 import type { Seccion } from './tipos'
 
 /** Si ya hay tantas instantáneas como se guardan, al guardar otra (antes de deshacer o restaurar) se va la más antigua. */

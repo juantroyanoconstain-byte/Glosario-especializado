@@ -5,12 +5,12 @@ import { enPapelera as enPapeleraDe, vivos } from '../../datos/estado'
 import { crearReloj } from '../../datos/reloj'
 import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '../../datos/unir'
 import { avisar, confirmar } from '../avisos'
+import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
 import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
-import { apartado } from './comun'
 import type { Seccion } from './tipos'
 
 /** El comienzo de un texto, para reconocerlo (sin cortar palabras). */

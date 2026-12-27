@@ -58,7 +58,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
   function pintarEdicion(): void {
     const r = resolverObra(repo.estado, s)
     if (r.tipo === 'vacia' || r.tipo === 'varias') {
-      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Primero indica la obra.'))
+      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Para indicar la edición que usaste, primero di cuál es la obra.'))
       return
     }
     // La edición nueva de este formulario, si ya se guardó, no sale entre las registradas: es la «nueva».
@@ -68,7 +68,6 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
     const radios = grupoRadios({
       leyenda: 'Edición o traducción que usaste',
       nombre: 'edicion',
-      ayuda: 'Necesaria si no hay enlace: con editorial, año y página.',
       opciones: [
         { valor: '', etiqueta: 'No indicar edición' },
         ...ediciones.map((x) => ({ valor: x.id, etiqueta: describirEdicion(x) })),

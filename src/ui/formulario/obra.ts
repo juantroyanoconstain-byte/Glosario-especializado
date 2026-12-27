@@ -8,7 +8,8 @@ import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
 import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
-import type { Formulario } from './comun'
+import { icono } from '../svg'
+import { tramo, type Formulario } from './comun'
 import { autorPorNombre, resolverObra, yaGuardadoDe } from './guardar'
 
 /** El autor de la obra nueva, al final de `contenedor`: uno ya registrado o uno nuevo, con sus datos. */
@@ -206,7 +207,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     if (firma === firmaObra) return
     firmaObra = firma
     if (r.tipo === 'vacia') {
-      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Escribe el título de la obra de donde sale la cita. Si ya está registrada, no tendrás que repetir sus datos.'))
+      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Si ya la tienes, no hará falta repetir su autor ni su fecha.'))
     } else if (r.tipo === 'existente') {
       const o = r.obra
       const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
@@ -215,6 +216,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
         h(
           'div',
           { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
+          icono('hecho'),
           h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
           h(
             'p',
@@ -226,12 +228,12 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
           h(
             'p',
             { class: 'acciones' },
-            h('a', { href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
+            h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
             h(
               'button',
               {
                 type: 'button',
-                class: 'boton-enlace',
+                class: 'boton llano',
                 onclick: () => {
                   s.obraElegida = 'nueva'
                   s.edicion = ''
@@ -303,7 +305,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     etiqueta: 'Obra',
     valor: s.obra,
     lista: idListaObras,
-    ayuda: 'Título del documento o libro, p. ej. «Regla» o «Catecismo».',
+    ayuda: 'El título del documento o del libro, p. ej. «Regla» o «Catecismo».',
     nombre: 'obra',
     alCambiar: (v) => {
       s.obra = v
@@ -314,7 +316,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
   })
 
   return {
-    seccion: () => h('fieldset', { class: 'seccion' }, h('legend', null, 'Obra y autor'), registrar('obra', campoObra), zonaObra),
+    seccion: () => tramo('obra', 'Obra y autor', registrar('obra', campoObra), zonaObra),
     pintar: pintarObra,
   }
 }

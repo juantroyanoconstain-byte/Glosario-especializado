@@ -49,7 +49,7 @@
   overflow-wrap: anywhere;
 }
 
-:where(.zona-importacion, .zona-proteccion, .deshacer, .zona-deshacer, .zona-instantaneas, .zona-duplicados, .apartado > .dentro) > :where(* + *) {
+:where(.zona-importacion, .zona-proteccion, .deshacer, .zona-deshacer, .zona-instantaneas, .zona-duplicados) > :where(* + *) {
   margin-top: var(--e3);
 }
 
@@ -142,48 +142,6 @@
   align-items: center;
   gap: var(--e3);
   color: var(--tinta-2);
-}
-
-/* Lo que se despliega: el título y, debajo, cómo está */
-.apartado {
-  padding-inline: var(--e4);
-}
-
-.apartado > summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 var(--e3);
-  min-height: 3.75rem;
-  padding-block: var(--e2);
-}
-
-.apartado > summary > h2 {
-  color: var(--tinta);
-  font-size: var(--t-dato);
-}
-
-.apartado > summary > small {
-  grid-column: 1;
-  color: var(--tinta-2);
-  font-weight: 400;
-}
-
-.apartado > summary > small.ojo {
-  color: var(--ojo);
-}
-
-.apartado > summary > small.mal {
-  color: var(--mal);
-}
-
-.apartado > summary::after {
-  grid-column: 2;
-  grid-row: 1 / 3;
-}
-
-.apartado > .dentro {
-  padding-bottom: var(--e4);
 }
 
 /* Cada copia guardada en este aparato: por qué se guardó, cuándo y qué tiene */
