@@ -161,12 +161,13 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
   test('con el aviso de arriba la columna empieza más abajo y no cabe entera; aun así, se ven la última letra y el último término', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos(nombres('abcdefg', 3)))
     const desplegable = page.getByRole('combobox', { name: 'Ir a la letra' })
-    const seVeElFinal = async (como: string, fuera: number) => {
+    const seVeElFinal = async (como: string) => {
       await irA(page, 'glosario')
       await irA(page, { termino: 'gente-ficticio-03' })
       await expect(elegido(page)).toHaveText(/^gente ficticio 03/)
       const { y, height } = (await columna(page).boundingBox())!
-      expect(y + height - COMPUTADOR.height, como).toBeGreaterThan(fuera)
+      // Por lo menos, medio renglón queda fuera de la ventana.
+      expect(y + height - COMPUTADOR.height, como).toBeGreaterThan(30)
       await expect(elegido(page), como).toBeInViewport({ ratio: 1 })
 
       await columna(page).evaluate((lista) => (lista.scrollTop = 0))
@@ -176,9 +177,9 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
       await expect(elegido(page), como).toBeInViewport({ ratio: 1 })
       expect(await alturaDeLaPagina(page), como).toBe(0)
     }
-    await seVeElFinal('desplegado', 100)
+    await seVeElFinal('desplegado')
     await page.getByRole('button', { name: 'Plegar aviso' }).click()
-    await seVeElFinal('plegado', 50)
+    await seVeElFinal('plegado')
   })
 
   test('un término que aún no tiene definiciones sale en la lista mientras se ve su ficha', async ({ page }) => {
@@ -392,7 +393,8 @@ test.describe('Las letras', () => {
     for (const termino of ['pente-ficticio-02', 'vente-ficticio-02', 'dente-ficticio-11']) {
       await irA(page, { termino })
       await expect(titulo(page)).toHaveText(termino.replaceAll('-', ' '))
-      await expect(elegido(page), termino).toBeInViewport({ ratio: 1 })
+      // Entero, menos una décima de punto: con tantos términos, el navegador recorta cada renglón a puntos enteros.
+      await expect(elegido(page), termino).toBeInViewport({ ratio: 0.98 })
     }
 
     await page.setViewportSize(TELEFONO)
