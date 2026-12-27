@@ -11,7 +11,7 @@ import { crearAzar } from './azar'
 import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { comoEsta } from './guardado'
 import type { Fallo } from './inspector'
-import { crearMundo, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
+import { crearMundo, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
 import { comparados, distintas, loVivo, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
 
 // ---------------------------------------------------------------------------
@@ -134,6 +134,11 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
     const ultima = lector.ficha(tabla, id)
     if (ultima && seQuedoSola(diario, b.sabe, ultima)) {
       anotar(true, `la versión 1 se la llevó con lo suyo, y lo recuperó sin ella (${tabla})`, k)
+      continue
+    }
+    // Con su misma fecha, pero sin él en la copia: no se puede saber que se fue con él, y queda en la papelera por su cuenta.
+    if (ultima?.con !== undefined && b.sabe.has(LE_FALTAN_FILAS) && b.crudo[tabla].get(id)?.borradoEn === ultima.fecha) {
+      anotar(true, `se fue con lo suyo, y la copia dañada no lo traía (${tabla})`, k)
       continue
     }
     if (tabla === 'terminos' && noLlego(id)) {
