@@ -14,9 +14,16 @@ export interface Vista {
   tieneCambios?: () => boolean
   /** Si existe, se llama cuando cambian los datos en vez de volver a pintar la pantalla. */
   alCambiarDatos?: () => void
+  /**
+   * Cómo está la pantalla (lo que se busca en ella, cuánto hay pintado de una lista larga…), para pintarla igual al
+   * volver: quien la crea otra vez lo recibe en `Contexto.guardado`.
+   */
+  estado?: () => unknown
   destruir?: () => void
 }
 
 export interface Contexto {
   repo: Repositorio
+  /** Si se vuelve a una pantalla, lo que dio su `estado()` al salir. Cada pantalla comprueba lo que recibe. */
+  guardado?: unknown
 }

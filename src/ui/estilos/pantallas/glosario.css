@@ -1,12 +1,5 @@
 /* Glosario: el buscador, los resultados y los términos de la A a la Z. */
 
-.busqueda > label {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
 /* Cuántos resultados hay. Guarda su sitio para que lo de abajo no salte al escribir. */
 .estado-busqueda {
   min-height: 1.4em;

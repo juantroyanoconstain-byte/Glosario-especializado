@@ -11,6 +11,7 @@ import { vistaBiblia } from './vistas/biblia'
 import { vistaBorradores } from './vistas/borradores'
 import { vistaEditar } from './vistas/editar'
 import { vistaFormulario } from './vistas/formulario'
+import { vistaGlosario } from './vistas/glosario'
 import { vistaInicio } from './vistas/inicio'
 import { vistaInstalar } from './vistas/instalar'
 import { vistaLocalizar } from './vistas/localizar'
@@ -22,10 +23,11 @@ import type { Contexto, Vista } from './vistas/tipos'
 function crearVista(ruta: Ruta, ctx: Contexto): Vista {
   switch (ruta.vista) {
     case 'inicio':
-    case 'glosario': // Por ahora, el índice A–Z está en Inicio.
       return vistaInicio(ctx)
     case 'biblia':
       return vistaBiblia(ctx)
+    case 'glosario':
+      return vistaGlosario(ctx)
     case 'localizar':
       return vistaLocalizar(ctx)
     case 'mas':

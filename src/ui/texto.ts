@@ -3,6 +3,11 @@ export function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`
 }
 
+/** Cuántas definiciones tiene un término, al lado de su nombre. */
+export function cuentaDefiniciones(n: number): string {
+  return plural(n, 'definición', 'definiciones')
+}
+
 /** «18-12-2026 a las 16:04» (hora local). */
 export function fechaHora(ms: number): string {
   const d = new Date(ms)
