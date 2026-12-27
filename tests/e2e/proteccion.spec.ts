@@ -322,7 +322,7 @@ test.describe('Recordatorio de copia', () => {
     await page.clock.setSystemTime(new Date('2026-03-10T11:00:00Z'))
     await irA(page, 'inicio')
     await expect(recordatorio).toBeVisible()
-    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Descargar copia' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Hacer una copia' }).click()])
     expect(descarga.suggestedFilename()).toBe('glosario-2026-03-10.json')
     await expect(recordatorio).toHaveCount(0)
     // El foco no se pierde al desaparecer el aviso.
@@ -554,7 +554,7 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
 })
 
 test.describe('Se borran los datos del sitio con la app abierta', () => {
-  test('lo dice, no guarda nada, «Descargar copia» lleva lo que se veía y, tras recargar, esa copia lo recupera', async ({ page }) => {
+  test('lo dice, no guarda nada, «Hacer una copia» lleva lo que se veía y, tras recargar, esa copia lo recupera', async ({ page }) => {
     await crearDocumentada(page, { termino: 'guardado antes de borrar' })
     // Como «Borrar datos del sitio» en los ajustes del navegador, con la app abierta.
     const cdp = await page.context().newCDPSession(page)
@@ -574,7 +574,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await expect(page).toHaveURL(direccionDe('nueva'))
 
     // La copia se hace con lo que la pestaña aún tiene en memoria.
-    const [descarga] = await Promise.all([page.waitForEvent('download'), aviso.getByRole('button', { name: 'Descargar copia' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), aviso.getByRole('button', { name: 'Hacer una copia' }).click()])
     const copia = await readFile(await descarga.path(), 'utf8')
     expect(copia).toContain('guardado antes de borrar')
     // Lo dice dentro del aviso, antes de «Recargar» (abajo, en un teléfono, taparía sus botones).
@@ -605,11 +605,11 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await crearDocumentada(page, { termino: 'guardado antes de borrar' })
     const aviso = await borrarDatosDelSitio(page)
 
-    // «Descargar copia» es el principal; después, «Enviar o guardar en Archivos» con su ayuda, y al final «Recargar».
-    await expect(aviso.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
-    await expect(aviso.getByRole('button', { name: 'Descargar copia' })).toHaveClass(/\bprimario\b/)
+    // «Hacer una copia» es el principal; después, «Enviar o guardar en Archivos» con su ayuda, y al final «Recargar».
+    await expect(aviso.getByRole('button')).toHaveText(['Hacer una copia', 'Enviar o guardar en Archivos', 'Recargar'])
+    await expect(aviso.getByRole('button', { name: 'Hacer una copia' })).toHaveClass(/\bprimario\b/)
     expect(await aviso.locator('button, .ayuda').allTextContents()).toEqual([
-      'Descargar copia',
+      'Hacer una copia',
       'Enviar o guardar en Archivos',
       'En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos» y elige «Guardar en Archivos».',
       'Recargar',
@@ -635,7 +635,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
     await expect(dialogo).toContainText('Si recargas sin guardar antes una copia, lo que ves se perderá')
-    await expect(dialogo.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar', 'Cancelar'])
+    await expect(dialogo.getByRole('button')).toHaveText(['Hacer una copia', 'Enviar o guardar en Archivos', 'Recargar', 'Cancelar'])
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
     await dialogo.getByRole('button', { name: 'Cancelar' }).click()
     await expect(dialogo).toHaveCount(0)
@@ -665,7 +665,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await simularVersionNueva(page)
     await expect(aviso).toContainText('Los datos guardados en este navegador se han borrado o sustituido')
     await expect(aviso).not.toContainText('La app se actualizó')
-    await expect(aviso.getByRole('button')).toHaveText(['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+    await expect(aviso.getByRole('button')).toHaveText(['Hacer una copia', 'Enviar o guardar en Archivos', 'Recargar'])
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
     await expect(dialogo).toBeVisible()
@@ -696,7 +696,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     await aviso.getByRole('button', { name: 'Recargar' }).click()
     const dialogo = page.getByRole('dialog', { name: '¿Recargar sin guardar una copia?' })
     await expect(dialogo).toBeVisible()
-    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Descargar copia' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Hacer una copia' }).click()])
     expect(await readFile(await descarga.path(), 'utf8')).toContain('guardado antes de borrar')
     await dialogo.getByRole('button', { name: 'Cancelar' }).click()
     await expect(dialogo).toHaveCount(0)
@@ -713,7 +713,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
 
-    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Descargar copia' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Hacer una copia' }).click()])
     expect(await readFile(await descarga.path(), 'utf8')).toContain('guardado antes de borrar')
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toBeFocused()

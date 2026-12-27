@@ -208,7 +208,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
     await elegirCopia(page, texto, 'copia-ficticia.json')
     await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     const dialogo = page.getByRole('dialog')
-    const boton = dialogo.getByRole('button', { name: 'Descargar copia de lo actual' })
+    const boton = dialogo.getByRole('button', { name: 'Hacer una copia de lo actual' })
     await Promise.all([page.waitForEvent('download'), boton.click()])
     await dialogo.getByRole('button', { name: 'Cerrar aviso' }).click()
     await expect(boton).toBeFocused()

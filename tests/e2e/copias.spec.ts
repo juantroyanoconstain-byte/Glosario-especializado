@@ -385,7 +385,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await pb.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     const dialogo = pb.getByRole('dialog')
     await expect(dialogo).toContainText('¿Reemplazar todos tus datos?')
-    await expect(dialogo.getByRole('button', { name: 'Descargar copia de lo actual' })).toBeVisible()
+    await expect(dialogo.getByRole('button', { name: 'Hacer una copia de lo actual' })).toBeVisible()
     await dialogo.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     await expect(pb.locator('.informe')).toContainText('Datos reemplazados')
     await irA(pb, 'glosario')

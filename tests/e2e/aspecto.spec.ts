@@ -158,7 +158,7 @@ test.describe('Los avisos que se quedan arriba', () => {
     await page.clock.setSystemTime(new Date('2026-03-20T10:00:00Z'))
     await irA(page, 'borradores')
     const aviso = page.locator('.aviso-recordatorio')
-    const [copiar, despues] = [aviso.getByRole('button', { name: 'Descargar copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
+    const [copiar, despues] = [aviso.getByRole('button', { name: 'Hacer una copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
       await page.setViewportSize(pantalla)
       await expect(despues).toBeVisible()

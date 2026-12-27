@@ -140,7 +140,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
         // Si después falla otra cosa (aquí, enviar la copia), su error sustituye al de antes, también dentro.
         await respuestaShare(page, 'fallar')
         await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
-        await avisoIncidenciaALaVista(page, 'No se pudo enviar la copia. Prueba con «Descargar copia».')
+        await avisoIncidenciaALaVista(page, 'No se pudo enviar la copia. Prueba con «Hacer una copia».')
         await aviso.getByRole('button', { name: 'Recargar' }).click({ trial: true, timeout: 1000 })
 
         // Al abrir un formulario, el error ya es de algo de antes y se quita; el aviso sigue.
@@ -165,7 +165,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
       await expect(aviso.locator('.error-incidencia')).toHaveText('No se guardó.')
       await expect(aviso.locator('.error-incidencia')).toBeInViewport()
       await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
-      for (const nombre of ['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+      for (const nombre of ['Hacer una copia', 'Enviar o guardar en Archivos', 'Recargar'])
         await aviso.getByRole('button', { name: nombre }).click({ trial: true, timeout: 1000 })
     })
   })
@@ -219,13 +219,13 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     test.describe(`a ${width}×${height}, con la copia hecha desde el aviso de los datos borrados`, () => {
       test.use({ viewport: { width, height } })
 
-      for (const forma of ['Descargar copia', 'Enviar o guardar en Archivos'] as const) {
+      for (const forma of ['Hacer una copia', 'Enviar o guardar en Archivos'] as const) {
         test(`(«${forma}») el mensaje sale dentro del aviso, antes de «Recargar», y no tapa sus botones`, async ({ page }) => {
           await simularCompartir(page, { aceptaJson: true })
           await crearDocumentada(page)
           const aviso = await borrarDatosDelSitio(page)
           const boton = aviso.getByRole('button', { name: forma })
-          if (forma === 'Descargar copia') await Promise.all([page.waitForEvent('download'), boton.click()])
+          if (forma === 'Hacer una copia') await Promise.all([page.waitForEvent('download'), boton.click()])
           else await boton.click()
           const mensaje = aviso.locator('.avisos-incidencia')
           await expect(mensaje).toHaveText(
@@ -353,7 +353,7 @@ test.describe('Avisos breves', () => {
     await expect(zona).toHaveCount(1)
     await expect(zona).toBeEmpty()
 
-    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Descargar copia de lo actual' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Hacer una copia de lo actual' }).click()])
     const aviso = zona.locator('.aviso')
     await expect(aviso).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
     await expect(aviso).toBeVisible()
@@ -463,8 +463,8 @@ test.describe('Diálogos', () => {
     await elegirCopia(page, texto, 'copia-ficticia.json')
     await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     const dialogo = page.getByRole('dialog')
-    // Su texto lleva «Descargar copia de lo actual» antes de «Reemplazar mis datos» y «Cancelar».
-    await expect(dialogo.getByRole('button')).toHaveText(['Descargar copia de lo actual', 'Reemplazar mis datos', 'Cancelar'])
+    // Su texto lleva «Hacer una copia de lo actual» antes de «Reemplazar mis datos» y «Cancelar».
+    await expect(dialogo.getByRole('button')).toHaveText(['Hacer una copia de lo actual', 'Reemplazar mis datos', 'Cancelar'])
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(dialogo).toHaveCount(0)

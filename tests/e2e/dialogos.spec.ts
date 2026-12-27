@@ -50,7 +50,7 @@ for (const { nombre, width, height, letra } of TAMANOS) {
     for (const n of ['Reemplazar mis datos', 'Cancelar']) expect(await seVeEntero(boton(page, n)), n).toBe(true)
 
     // Con el teclado se llega a lo que quedaba más abajo, y los botones no lo tapan.
-    const descargar = boton(page, 'Descargar copia de lo actual')
+    const descargar = boton(page, 'Hacer una copia de lo actual')
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Shift+Tab')
     await expect(descargar).toBeFocused()
@@ -101,7 +101,7 @@ test('con la página muy ampliada, los botones van al final para no tapar lo que
   const titulo = dialogo(page).getByRole('heading')
   await expect(titulo).toBeFocused()
   expect(await seVeEntero(titulo)).toBe(true)
-  for (const n of ['Descargar copia de lo actual', 'Reemplazar mis datos', 'Cancelar']) {
+  for (const n of ['Hacer una copia de lo actual', 'Reemplazar mis datos', 'Cancelar']) {
     await page.keyboard.press('Tab')
     await expect(boton(page, n)).toBeFocused()
     expect(await seVeEntero(boton(page, n)), n).toBe(true)
