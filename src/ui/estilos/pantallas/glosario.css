@@ -94,6 +94,16 @@
   font-size: var(--t-base);
 }
 
+/*
+ * Con muchos términos, los que quedan lejos de la pantalla no se colocan hasta que hace falta. Con 5 000 en la lista,
+ * pasar de una ficha a otra, ir a una letra del final o dejar de buscar tardan la tercera parte. Mientras, cada renglón
+ * cuenta lo que mide casi siempre (el nombre en una línea y los datos en otra) y, una vez visto, lo que mide de verdad.
+ */
+.indice-az.larga .lista-terminos > li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 3.93rem;
+}
+
 /* --- Los resultados de una búsqueda --------------------------------------------- */
 
 .resultados-busqueda > :first-child {

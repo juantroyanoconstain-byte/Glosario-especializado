@@ -83,6 +83,9 @@ export interface ListaTerminos {
   destruir(): void
 }
 
+/** Con más, el navegador deja sin colocar los que quedan lejos de la pantalla (ver `.larga`, en pantallas/glosario.css). */
+const MUCHOS = 300
+
 interface Fila {
   li: HTMLElement
   enlace: HTMLAnchorElement
@@ -98,6 +101,8 @@ interface Grupo {
 export function listaTerminos(terminos: readonly Termino[], op: OpcionesLista): ListaTerminos {
   let todos = porLetras(terminos)
   const lista = h('div', { class: 'indice-az' })
+  const medir = () => lista.classList.toggle('larga', todos.length > MUCHOS)
+  medir()
   const filas = new Map<Id, Fila>()
   const grupos = new Map<string, Grupo>()
   let elegido: Id | null = null
@@ -167,6 +172,7 @@ export function listaTerminos(terminos: readonly Termino[], op: OpcionesLista): 
       // Los nuevos se suman a los que ya se veían: el que está a la vista no se queda sin pintar porque lleguen otros antes.
       const hasta = tramos.pintados - 1 + Math.max(0, otros.length - todos.length)
       todos = porLetras(otros)
+      medir()
       // Primero se quita lo que sobra o ya no dice lo mismo: así lo que se queda no se mueve de donde está, y conserva el foco.
       const siguen = new Set<Id>()
       const letras = new Set<string>()
