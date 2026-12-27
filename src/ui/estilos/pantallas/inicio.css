@@ -55,7 +55,7 @@ ol.primeros-pasos > li {
   color: var(--sobre-acento);
 }
 
-ol.primeros-pasos h2 {
+ol.primeros-pasos :is(h2, h3) {
   margin-bottom: var(--e1);
   font-size: var(--t-lugar);
 }

@@ -1253,6 +1253,12 @@ details[open] > summary > .gira {
   background: var(--superficie);
 }
 
+/* Aquella a la que se llega desde un resultado de la búsqueda: hay que ver cuál es, sin tapar nada ni teñir la cita. */
+.tarjeta.elegida {
+  border-color: var(--acento);
+  box-shadow: 0 0 0 1px var(--acento);
+}
+
 .tarjeta > * {
   padding-inline: var(--dentro);
 }
@@ -1965,6 +1971,10 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   .aviso,
   .dialogo {
     border: 2px solid CanvasText;
+  }
+
+  .tarjeta.elegida {
+    border: 3px solid Highlight;
   }
 }
 
