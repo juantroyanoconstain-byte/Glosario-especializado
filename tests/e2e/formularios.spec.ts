@@ -70,11 +70,6 @@ async function salirYVolver(page: Page, destino: Destino): Promise<void> {
 
 const CLAVE_NUEVA = 'glosario-espiritual:formulario:nueva'
 
-/** Abre en «Añadir definición» la sección plegable «Dónde consultarla» (allí se elige la edición). */
-async function abrirConsulta(page: Page): Promise<void> {
-  await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
-}
-
 /**
  * Guarda una definición documentada, pero el formulario no llega a borrar lo anotado, como si la respuesta se hubiera
  * perdido justo después de guardar (p. ej., al cortarse la conexión en iPhone). Después se recarga. `rellenar` escribe
@@ -178,7 +173,6 @@ test.describe('«Añadir definición»', () => {
     }, CLAVE_NUEVA)
     await irA(page, 'nueva')
     await expect(page.getByText(RECUPERADO)).toBeVisible()
-    await abrirConsulta(page)
     // Es la nueva de este formulario: ni sale entre las registradas ni se ofrece «otra».
     await expect(page.getByRole('radio', { name: 'Añadir la edición que usé' })).toBeChecked()
     await expect(page.getByRole('radio', { name: /Editorial Ficticia/ })).toHaveCount(0)
@@ -191,7 +185,6 @@ test.describe('«Añadir definición»', () => {
     // La obra sigue con una sola edición: la misma, corregida.
     await irA(page, 'nueva')
     await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
-    await abrirConsulta(page)
     await expect(campo(page, 'edicion').getByRole('radio')).toHaveCount(3)
     await expect(page.getByRole('radio', { name: 'Editorial Ficticia Corregida', exact: true })).toBeVisible()
   })

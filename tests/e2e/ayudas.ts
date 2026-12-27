@@ -115,11 +115,8 @@ export async function rellenarDefinicion(page: Page, d: DatosFormulario): Promis
   }
   if (d.cita) await campo(page, 'cita').getByRole('textbox').fill(d.cita)
   if (d.localizacion) await campo(page, 'localizacion').getByRole('textbox').fill(d.localizacion)
-  if (d.url || d.tomadaDe) {
-    await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
-    if (d.url) await campo(page, 'url').getByRole('textbox').fill(d.url)
-    if (d.tomadaDe) await campo(page, 'tomadaDe').getByRole('textbox').fill(d.tomadaDe)
-  }
+  if (d.url) await campo(page, 'url').getByRole('textbox').fill(d.url)
+  if (d.tomadaDe) await campo(page, 'tomadaDe').getByRole('textbox').fill(d.tomadaDe)
 }
 
 export async function guardar(page: Page): Promise<void> {

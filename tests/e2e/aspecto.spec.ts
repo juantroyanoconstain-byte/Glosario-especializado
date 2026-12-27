@@ -72,19 +72,23 @@ test.describe('La barra de guardar', () => {
   })
 
   test('encima del formulario, un botón o una etiqueta sueltos miden lo que su texto: no se estiran de lado a lado', async ({ page }) => {
-    await irA(page, 'nueva')
-    // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
-    const anchos = await page.locator('#contenido > section').evaluate((pantalla) =>
-      (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
-        const [etiqueta, ...clases] = cual.split('.')
-        const pieza = document.createElement(etiqueta!)
-        pieza.className = clases.join(' ')
-        pieza.textContent = 'Uno'
-        pantalla.prepend(pieza)
-        return { cual, ancho: pieza.getBoundingClientRect().width }
-      }),
-    )
-    expect(anchos.filter((p) => p.ancho > 120)).toEqual([])
+    await cargarCuatroFuentes(page)
+    // Una lleva el formulario en la columna principal (al lado, en el computador, dice lo que hace falta); la otra, suelto.
+    for (const destino of ['nueva', { editar: 'obras', id: ID_FUENTES.tratado }] satisfies Destino[]) {
+      await irA(page, destino)
+      // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
+      const anchos = await page.locator('form.formulario').evaluate((formulario) =>
+        (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
+          const [etiqueta, ...clases] = cual.split('.')
+          const pieza = document.createElement(etiqueta!)
+          pieza.className = clases.join(' ')
+          pieza.textContent = 'Uno'
+          formulario.parentElement!.prepend(pieza)
+          return { cual, ancho: pieza.getBoundingClientRect().width }
+        }),
+      )
+      expect(anchos.filter((p) => p.ancho > 120), rutaDe(destino)).toEqual([])
+    }
   })
 })
 
@@ -414,11 +418,13 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
     expect(medidas.filter((m) => m.alto < 43.9)).toEqual([])
   }
   await cargarCuatroFuentes(page)
-  await page.setViewportSize({ width: 768, height: 1024 })
+  // En un teléfono, algún tipo de autor no cabe en un renglón; en la tableta, algún trozo de la cita que se puede copiar.
+  await page.setViewportSize({ width: 390, height: 844 })
   await irA(page, { editar: 'autores', id: ID_FUENTES.medieval })
   await expect(page.getByRole('group', { name: 'Tipos (puedes marcar varios)' })).toBeVisible()
   comprobar(await medir(page.locator('form')))
 
+  await page.setViewportSize({ width: 768, height: 1024 })
   await irA(page, { termino: SLUG_FUENTES })
   await page.locator('.tarjeta').first().getByRole('button', { name: 'Copiar o compartir' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()

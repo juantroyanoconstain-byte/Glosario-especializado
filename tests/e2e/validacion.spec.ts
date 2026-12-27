@@ -218,7 +218,7 @@ const PAGINA = '12'
 /** Término de la definición (en borrador) que se guarda antes solo para registrar una obra. */
 const TERMINO_AUXILIAR = 'término auxiliar ficticio'
 
-/** Abre una sección plegable del formulario («consulta», «verificacion» o «mas»). */
+/** Abre una sección plegable del formulario («verificacion» o «mas»). */
 async function abrirSeccion(page: Page, seccion: string): Promise<void> {
   await page.locator(`details[data-seccion="${seccion}"]`).evaluate((el) => ((el as HTMLDetailsElement).open = true))
 }
@@ -239,7 +239,6 @@ interface DatosEdicion {
 
 /** Elige «Añadir la edición que usé» y escribe sus datos (lo que no se indique, queda vacío). */
 async function edicionNueva(page: Page, d: DatosEdicion): Promise<void> {
-  await abrirSeccion(page, 'consulta')
   await page.getByRole('radio', { name: 'Añadir la edición que usé' }).check()
   const zona = campo(page, 'edicionNueva')
   if (d.traductor) await zona.getByLabel('Traductor', { exact: true }).fill(d.traductor)
@@ -481,7 +480,6 @@ const CASOS: CasoFaltante[] = [
       const obra = { obra: 'Obra Inventada Con Edición', autor: FICTICIA.autor, tipoDocumento: FICTICIA.tipoDocumento, anio: FICTICIA.anio }
       await registrarObra(page, obra, { traductor: EDICION.traductor })
       await conObraRegistrada(page, obra.obra, { url: '' })
-      await abrirSeccion(page, 'consulta')
       await page.getByRole('radio', { name: `trad. ${EDICION.traductor}`, exact: true }).check()
       await escribirPagina(page, PAGINA)
     },

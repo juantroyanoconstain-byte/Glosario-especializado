@@ -355,7 +355,6 @@ test.describe('Al salir de un formulario', () => {
     await campo(page, 'obra').getByRole('combobox').fill(DE_LA_MISMA_OBRA.obra)
     await campo(page, 'cita').getByRole('textbox').fill(DE_LA_MISMA_OBRA.cita)
     await campo(page, 'localizacion').getByRole('textbox').fill(DE_LA_MISMA_OBRA.localizacion)
-    await page.locator('details[data-seccion="consulta"] summary').click()
     await campo(page, 'url').getByRole('textbox').fill(DE_LA_MISMA_OBRA.url)
     await guardar(page)
     await expect(titulo(page)).toHaveText(FICTICIA.termino)
