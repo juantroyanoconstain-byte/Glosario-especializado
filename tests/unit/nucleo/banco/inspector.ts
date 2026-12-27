@@ -7,7 +7,7 @@
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import { claveDeAviso } from '../../../../src/datos/nucleo/avisos'
-import { clonar, crudoVacio } from '../../../../src/datos/nucleo/crudo'
+import { clonar, crudoVacio, partirEnlace } from '../../../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
 import { efectoDe } from '../../../../src/datos/nucleo/efecto'
 import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
@@ -64,6 +64,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const diario = diarioVacio()
   const ultimoGesto = new Map<number, PasoGesto>()
   const enV1 = new Map<number, EstadoV1[]>()
+  /** Lo que quedó guardado en cada aparato al actualizarse. */
+  const recienActualizados = new Map<number, Crudo>()
   /** Los aparatos que han vaciado el glosario: sus copias de antes traen lo que ya no tienen. */
   const vaciados = new Set<number>()
   let n: number | null = null
@@ -156,6 +158,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   function trasLaV1(paso: PasoV1): void {
     const anteriores = enV1.get(paso.aparato) ?? []
     if (paso.que === 'actualizar') {
+      recienActualizados.set(paso.aparato, paso.despues.crudo)
       comprobar('P8', 'actualizarse cambia lo que se ve', () => comparar(retratoV1(paso.antes), retrato(paso.despues.calculo)), 1)
       comprobar('P8', 'no se guarda como dice el diseño', () => loQueSeConvierteMal(paso.antes, paso.despues.crudo), 1)
       comprobar('P7', 'en el limbo', () => enElLimbo(paso.despues))
@@ -209,10 +212,12 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       for (const [i, a] of mundo.aparatos.entries()) {
         if (a.version === 1) continue
         comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(a))
-        if (vaciados.has(i)) continue
-        comprobar('P8', 'su propia copia de la versión 1 le cambia algo', () =>
-          [...mundo.copias.values()].filter((c) => c.version === 1 && c.de === i && !c.danada).flatMap((c) => loQueLeCambia(a, crudoDeCopia(c))),
-        )
+        const deEntonces = recienActualizados.get(i)
+        if (!deEntonces || vaciados.has(i) || !toca('P8')) continue
+        for (const c of mundo.copias.values()) {
+          if (c.version !== 1 || c.de !== i || c.danada) continue
+          for (const [motivo, x] of loQueLeCambia(a, deEntonces, crudoDeCopia(c))) mal('P8', `su propia copia de la versión 1 le cambia algo${motivo && `, ${motivo}`}`, x, motivo !== '')
+        }
       }
       if (solo && solo !== 'P14') return
       // Un mundo entero junto, y vaciado antes o después de juntarlo. Sin copias dañadas: donde faltan filas, la papelera enseña de más.
@@ -227,13 +232,13 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
 }
 
 /**
- * Lo que la versión 1 pierde y la 2 no: un aparato manda a la papelera un término, y otro, después, corrige su definición. Si el primero une
- * la obra de la que sale, la escribe otra vez, entera y en la papelera, y al juntarlos en la 1 manda eso. En la 2 cuenta cuándo se fue con su
- * término: lo que hizo el otro es posterior, y se sigue viendo.
+ * Lo que la versión 1 pierde y la 2 no: un aparato manda a la papelera un término, y otro, después, corrige su definición, o la pasa a un
+ * término que manda también a la papelera. Si el primero une la obra de la que sale, la escribe otra vez, entera y en la papelera, y al
+ * juntarlos en la 1 manda eso. En la 2 cuenta cuándo se fue con su término: lo que hizo el otro es posterior, y se sigue viendo.
  */
 function laReescribio(antes: EstadoV1, despues: EstadoV1, definicionId: Id): boolean {
   const [era, es] = [antes.definiciones.get(definicionId), despues.definiciones.get(definicionId)]
-  return typeof es?.borradoEn === 'number' && es.actualizadoEn > es.borradoEn && era?.borradoEn === null && era.actualizadoEn > es.borradoEn
+  return !!era && typeof es?.borradoEn === 'number' && es.actualizadoEn > es.borradoEn && (era.borradoEn ?? era.actualizadoEn) > es.borradoEn
 }
 
 /**
@@ -252,19 +257,22 @@ function deEsas({ antes, despues }: Pick<PasoV1, 'antes'> & { despues: EstadoV1 
 }
 
 /**
- * Lo que le cambia a un aparato, al final, su propia copia de cuando tenía la versión 1: nada, salvo por las fichas que la 1, al vaciar, borró de
- * verdad. Si no ha vuelto, la trae la copia: queda debajo de su marca, y quien la usa la enseña otra vez. Y si volvió de otro aparato con lo de
- * antes, la copia trae lo último que ponía. Por eso no puede dejar de verse nada, ni cambiar de sitio.
+ * P8. Al final, a un aparato no le cambia nada su propia copia de cuando tenía la versión 1. Salvo por lo que la 1 ya había perdido cuando se
+ * actualizó, y la copia trae otra vez: lo que borró de verdad al vaciar, y lo que tenía la misma fecha que otra cosa y no se quedó. Eso también
+ * se lo habría cambiado recién actualizado: ahí se sabe qué es. Devuelve cada diferencia con su motivo; sin motivo, es un fallo.
  */
-function loQueLeCambia(a: Momento, suya: Crudo): string[] {
-  const lasQueFaltan = clonar(suya)
-  for (const tabla of TODAS_LAS_TABLAS) for (const id of a.crudo[tabla].keys()) lasQueFaltan[tabla].delete(id)
-  const con = (llega: Crudo): Retrato => retrato(vista(fusionarCrudo(a.crudo, llega).crudo))
-  const [era, vuelven, es] = [retrato(a.calculo), con(lasQueFaltan), con(suya)]
-  const masNuevas = new Set(TABLAS.flatMap((tabla) => [...suya[tabla].values()].filter((f) => f.actualizadoEn > (a.crudo[tabla].get(f.id)?.actualizadoEn ?? Infinity)).map((f) => `${tabla}:${f.id}`)))
-  const peor = distintas(era, vuelven).filter((k) => situacion(vuelven, k) === 'no se ve' || (seVe(era, k) && !seVe(vuelven, k)))
-  const cambian = distintas(vuelven, es).filter((k) => !(masNuevas.has(k) && situacion(vuelven, k) === situacion(es, k)))
-  return [...(peor.length > 0 ? [comparados(era, vuelven, peor)] : []), ...(cambian.length > 0 ? [comparados(vuelven, es, cambian)] : [])]
+function loQueLeCambia(a: Momento, recienActualizado: Crudo, suya: Crudo): (readonly [motivo: string, detalle: string])[] {
+  const con = (llega: Crudo): string[] => comparar(retrato(a.calculo), retrato(vista(fusionarCrudo(a.crudo, llega).crudo)))
+  const loDemas = clonar(suya)
+  const motivos = new Set<string>()
+  for (const { tabla, id } of cambiosDe(recienActualizado, fusionarCrudo(recienActualizado, suya).crudo)) {
+    const [suTabla, suId] = tabla === 'enlaces' ? (['definiciones', partirEnlace(id).definicionId] as const) : ([tabla as Tabla, id] as const)
+    const [tenia, trae] = [recienActualizado[suTabla].get(suId), suya[suTabla].get(suId)]
+    if (tenia && tenia.actualizadoEn !== trae?.actualizadoEn) continue // el término que la definición tenía antes: la vista tiene que quitarlo sola
+    motivos.add(tenia ? 'por un empate exacto de fechas' : 'porque ella, al vaciar, lo había borrado de verdad')
+    loDemas[tabla].delete(id)
+  }
+  return [...con(loDemas).map((x) => ['', x] as const), ...(motivos.size > 0 ? con(suya) : []).map((x) => [[...motivos].sort().join(' y '), x] as const)]
 }
 
 const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })
