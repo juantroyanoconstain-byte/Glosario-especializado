@@ -67,6 +67,7 @@
   float: left;
   width: 100%;
   margin-bottom: var(--e2);
+  font-size: var(--t-base);
   font-weight: 700;
 }
 

@@ -74,12 +74,6 @@
   margin-block: var(--e3);
 }
 
-.propuestas > legend {
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
 .propuestas li {
   display: flex;
   align-items: center;

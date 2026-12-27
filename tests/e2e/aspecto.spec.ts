@@ -3,7 +3,7 @@
  * un renglón, un recuadro que se queda sin vestir. Los colores y las letras los vigila tests/unit/estilos.test.ts.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { cargarCuatroFuentes } from './ayudas'
+import { cargarCuatroFuentes, crearDocumentada } from './ayudas'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -47,4 +47,17 @@ test.describe('La barra de guardar', () => {
     expect(altos).toHaveLength(3)
     expect(new Set(altos).size, altos.join(', ')).toBe(1)
   })
+})
+
+test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro', async ({ page }) => {
+  await crearDocumentada(page)
+  await page.locator('.tarjeta').getByRole('button', { name: 'Copiar o compartir' }).click()
+  const dialogo = page.getByRole('dialog')
+  const texto = dialogo.getByLabel('Texto que se copiará')
+  await expect(texto).toBeVisible()
+  await expect(texto).toHaveCSS('border-top-width', '1px')
+  const margen = await texto.evaluate((e) => Number.parseFloat(getComputedStyle(e).paddingLeft))
+  expect(margen).toBeGreaterThanOrEqual(8)
+  // Y «Formato» se lee como lo que es: el nombre de lo que se elige debajo.
+  await expect(dialogo.getByText('Formato', { exact: true })).toHaveCSS('font-weight', '600')
 })
