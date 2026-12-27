@@ -96,7 +96,7 @@ export function ensayar(crudo: Crudo, calculo: Calculo, gesto: Gesto, T: number,
   let nuevo = aplicar(crudo, escritura, T)
   let despues = vista(nuevo)
   // Lo que solo se sabe mirando cómo queda (3, 4 y 5 de `completar`). Casi nunca sobra ninguna, y entonces ya está hecho.
-  for (const lasQueSobran of [lasQuePasarianASerlo, lasQueVuelvenDondeHayOtra, lasQueSaldrian]) {
+  for (const lasQueSobran of [lasQueLaTraerian, lasQueVuelvenDondeHayOtra, lasQueSaldrian]) {
     const sobran = lasQueSobran(calculo, despues, escritura)
     if (sobran.length === 0) continue
     for (const id of sobran) escribirEnlace(escritura, crudo, despues, id, { preferida: false })
@@ -202,7 +202,7 @@ const deUnaDefinicion = (e: Escritura, id: Id): Partial<Campos<'definiciones'>> 
  *
  * Y, sin adivinar, mirando cómo queda (`ensayar`):
  *
- * 3. Poner una definición en un término no la hace la preferida, aunque lo fuera cuando estuvo ahí o la marca la traiga otro
+ * 3. Poner una definición en un término no le pone la marca de preferida, aunque la tuviera cuando estuvo ahí o la traiga otro
  *    término unido a ese.
  * 4. Si una definición que deja viva vuelve a verse en otro término con la marca que tuviera allí, no le quita la preferida a la
  *    que ya se ve: el gesto no iba con ese término.
@@ -252,9 +252,11 @@ const seVeia = (antes: Calculo, idDeEnlace: string): boolean => {
   return l !== undefined && enlaceALaVista(antes, l)
 }
 
-/** Las que pone el gesto y pasarían a ser las preferidas sin que él lo diga. */
-const lasQuePasarianASerlo = (antes: Calculo, despues: Calculo, e: Escritura): string[] =>
-  [...e.enlaces.keys()].filter((id) => grupoDePreferida(despues, id) !== null && grupoDePreferida(antes, id) === null && !diceSiEsPreferida(e, id))
+/** Las que pone el gesto y traerían la marca de preferida sin que él lo diga: se viera, o la tapara otra (y saldría el aviso de que hay dos). */
+function lasQueLaTraerian(antes: Calculo, despues: Calculo, e: Escritura): string[] {
+  const laTiene = (c: Calculo, id: string) => grupoDePreferida(c, id) !== null || c.derivado.apagadas.has(id)
+  return [...e.enlaces.keys()].filter((id) => laTiene(despues, id) && !laTiene(antes, id) && !diceSiEsPreferida(e, id))
+}
 
 /** De cada dos que coinciden marcadas en un término y una acepción, la que no se veía ahí. */
 const lasQueVuelvenDondeHayOtra = (antes: Calculo, despues: Calculo, e: Escritura): string[] =>

@@ -243,6 +243,27 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(hacer(unidos, escribe(poner)).calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
+    it('ni la trae escondida debajo de la que ya lo es: saldría el aviso de que hay dos', () => {
+      const conOtra = crudoCon({
+        terminos: [termino('t1'), borrada(termino('otro'), 50, 't1'), termino('t2')],
+        definiciones: [definicion('d1'), definicion('d9')],
+        enlaces: [enlace('d1', 'otro', { preferida: true }), enlace('d1', 't1', quitado), enlace('d9', 't1', { preferida: true, preferidaEn: 60 })],
+      })
+      const { calculo } = hacer(conOtra, escribe(poner))
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd9'), calculo.derivado.apagadas.size]).toEqual([['t1', 't2'], ['t1*'], 0])
+    })
+
+    it('ni ninguna de dos que lo fueron, si se ponen a la vez', () => {
+      const dos = crudoCon({
+        terminos: [termino('t1'), termino('t2')],
+        definiciones: [definicion('d1'), definicion('d2')],
+        enlaces: ['d1', 'd2'].flatMap((d, i) => [enlace(d, 't1', { ...quitado, preferida: true, preferidaEn: 30 + i }), enlace(d, 't2')]),
+      })
+      const existe = { borrado: false, nombre: 'Palabra ficticia t1' }
+      const x = hacer(dos, escribe({ enlaces: { 'd1~t1': { existe }, 'd2~t1': { existe } } }))
+      expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2')]).toEqual([['t1', 't2'], ['t1', 't2']])
+    })
+
     it.each([
       ['sin la marca que tuviera antes el que queda', { preferida: true, preferidaEn: 25 }, { preferida: false, preferidaEn: 26 }],
       ['si tampoco la tenía el que queda, no se decide nada de eso', { preferidaEn: 25 }, {}],
