@@ -46,7 +46,7 @@ export function seccionProteccion(): Seccion {
         h(
           'p',
           { class: `estado-proteccion marca${e.persistente === true ? ' bien' : ''}`, tabindex: '-1', 'data-foco': '' },
-          icono(e.persistente === true ? 'escudo' : 'info'),
+          icono(e.persistente === true ? 'escudo' : 'info', true),
           h('span', null, textoProteccion(e)),
         ),
         h('p', { class: 'espacio-usado' }, sinPartir(textoEspacio(e))),

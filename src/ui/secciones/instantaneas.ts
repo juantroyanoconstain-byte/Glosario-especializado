@@ -33,7 +33,7 @@ function informeRestauracion(inf: InformeRestauracion, como: string): HTMLElemen
     h(
       'p',
       { class: inf.cambios ? 'marca bien' : 'marca' },
-      icono(inf.cambios ? 'hecho' : 'info'),
+      icono(inf.cambios ? 'hecho' : 'info', true),
       h('strong', null, inf.cambios ? `Listo: tus datos vuelven a estar ${como}.` : 'Tus datos ya estaban exactamente así: no se cambió nada.'),
     ),
     partes.length ? h('p', null, `${enumerar(partes)}.`) : '',

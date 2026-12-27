@@ -66,6 +66,32 @@ test('el informe de una importación se quita al deshacerla, y lo que se dijo al
   await expect(informes).toContainText('Fusión terminada: 4 nuevos.')
 })
 
+/** De cada estado que se ve («Fusión terminada…», «El navegador no se ha…»), cuánto se aparta su dibujo del centro de su primer renglón. */
+const dibujosTorcidos = (page: Page) =>
+  page.locator('.vista-copias .marca').evaluateAll((marcas) =>
+    marcas.flatMap((marca) => {
+      const dibujo = marca.querySelector('.i')!.getBoundingClientRect()
+      const letra = document.createRange()
+      letra.setStart(document.createTreeWalker(marca, NodeFilter.SHOW_TEXT).nextNode()!, 0)
+      letra.collapse(true)
+      const renglon = letra.getBoundingClientRect()
+      const aparta = dibujo.top + dibujo.height / 2 - renglon.top - renglon.height / 2
+      return Math.abs(aparta) <= 1 ? [] : [`${marca.textContent}: ${aparta} px`]
+    }),
+  )
+
+test('el dibujo de cada estado va a la altura de su primer renglón', async ({ page }) => {
+  const estados = page.locator('.vista-copias .marca')
+  await importarFusionando(page, copiaConTerminos(['primero ficticio']))
+  await expect(estados).toHaveCount(2)
+  expect(await dibujosTorcidos(page)).toEqual([])
+  await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Deshacer la importación' }).click()
+  await expect(estados.first()).toContainText('Listo')
+  await expect(estados).toHaveCount(2)
+  expect(await dibujosTorcidos(page)).toEqual([])
+})
+
 test('si el informe no cabe en la pantalla, se abre por el principio, donde dice lo que ha pasado', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await irA(page, 'copias')

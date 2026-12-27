@@ -47,7 +47,7 @@ function informeImportacion(inf: InformeImportacion): HTMLElement {
   return h(
     'div',
     { class: 'informe', role: 'status', tabindex: '-1' },
-    h('p', { class: inf.cambios ? 'marca bien' : 'marca' }, icono(inf.cambios ? 'hecho' : 'info'), h('strong', null, titulo)),
+    h('p', { class: inf.cambios ? 'marca bien' : 'marca' }, icono(inf.cambios ? 'hecho' : 'info', true), h('strong', null, titulo)),
     lineas.map((l) => h('p', null, l)),
     listaAvisos(inf.avisos),
     inf.duplicados
