@@ -14,8 +14,8 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* Lo que recibe el foco, o lo que la app enseña, se para donde ninguna barra lo tapa. */
-  scroll-padding-top: calc(var(--alto-aviso) + var(--alto-cabecera) + var(--e3));
-  scroll-padding-bottom: calc(var(--pie) + var(--pie-fijo) + var(--e4));
+  scroll-padding-top: calc(var(--alto-aviso) + max(var(--alto-cabecera), var(--mensajes-arriba)) + var(--e3));
+  scroll-padding-bottom: calc(var(--pie) + var(--pie-fijo) + var(--mensajes-abajo) + var(--e4));
 }
 
 body {

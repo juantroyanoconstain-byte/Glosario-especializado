@@ -4,7 +4,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
-import { cargarCuatroFuentes, crearDocumentada, importarFusionando } from './ayudas'
+import { cargarCuatroFuentes, crearDocumentada, importarFusionando, respuestaShare, simularCompartir } from './ayudas'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -61,6 +61,41 @@ test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro',
   expect(margen).toBeGreaterThanOrEqual(8)
   // Y «Formato» se lee como lo que es: el nombre de lo que se elige debajo.
   await expect(dialogo.getByText('Formato', { exact: true })).toHaveCSS('font-weight', '600')
+})
+
+test('los mensajes breves no tapan lo que recibe el foco al ir con el tabulador', async ({ page }) => {
+  await simularCompartir(page, { aceptaJson: true })
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize(TELEFONO)
+  await page.goto('#/ajustes')
+  await respuestaShare(page, 'fallar')
+  await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+  // El de error no se va solo: sigue ahí en las demás pantallas.
+  await expect(page.locator('.avisos > .aviso-error')).toBeVisible()
+  for (const [ruta, titulo] of [['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
+    await page.goto(ruta)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
+    await page.locator('#contenido h1').focus()
+    const paradas: { que: string; tapado: boolean }[] = []
+    for (;;) {
+      await page.keyboard.press('Tab')
+      const parada = await page.evaluate(() => {
+        const e = document.activeElement
+        if (!e?.closest('#contenido')) return null
+        // Al principio y al final de la página no hay más que subir o bajar: ahí hay que cerrarlos.
+        const tope = window.scrollY < 1 || window.scrollY + window.innerHeight > document.documentElement.scrollHeight - 1
+        const tapado = [...document.querySelectorAll('.avisos > .aviso')].some((aviso) => {
+          const [a, b] = [e.getBoundingClientRect(), aviso.getBoundingClientRect()]
+          return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        })
+        return { que: `${e.tagName} «${e.textContent!.trim()}»`, tapado: tapado && !tope }
+      })
+      if (!parada) break
+      paradas.push(parada)
+    }
+    expect(paradas.length, ruta).toBeGreaterThan(9)
+    expect(paradas.filter((p) => p.tapado), ruta).toEqual([])
+  }
 })
 
 test.describe('Los avisos que se quedan arriba', () => {

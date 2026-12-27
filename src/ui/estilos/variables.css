@@ -163,6 +163,25 @@
   --pie-seguro: env(safe-area-inset-bottom); /* el borde de abajo del teléfono, si no lo cubre ya la de navegar */
   --pie-fijo: 0rem; /* lo que ocupa, encima de ella, la de guardar */
   --fija: sticky; /* si la de arriba y la de guardar se quedan a la vista al bajar */
+  --mensajes: 0rem; /* lo que tapan los mensajes breves (.avisos, en componentes.css) mientras están… */
+  --mensajes-abajo: var(--mensajes); /* …abajo o, en los formularios, arriba */
+  --mensajes-arriba: 0rem;
+}
+
+:root:has(.acciones-formulario):not(:has(.aviso-incidencia)) {
+  --mensajes-abajo: 0rem;
+  --mensajes-arriba: var(--mensajes);
+}
+
+/* Uno o dos, de tres renglones cada uno. Con poca altura no se cuentan: no quedaría sitio para lo que se quiere ver. */
+@media (min-height: 30.01em) {
+  :root:has(.avisos > .aviso) {
+    --mensajes: 7rem;
+  }
+
+  :root:has(.avisos > .aviso + .aviso) {
+    --mensajes: 13.5rem;
+  }
 }
 
 :root:has(.acciones-formulario) {
