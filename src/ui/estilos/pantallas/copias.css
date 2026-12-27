@@ -1,0 +1,80 @@
+/* Copias: hacer una, traer datos de otra, deshacer una importación y unir lo que esté repetido. */
+
+.ultima-copia {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+/* Aquí salen nombres de archivo («Última importación: «…»»): si son largos y sin espacios, se cortan donde haga falta. */
+.zona-importacion,
+.zona-deshacer {
+  overflow-wrap: anywhere;
+}
+
+:where(.zona-importacion, .zona-deshacer, .zona-instantaneas, .resultado-instantaneas, .zona-duplicados) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
+/* La app lleva el foco a lo que acaba de pasar, para que se lea en voz alta; no se toca, así que no lleva aro. */
+.zona-importacion [tabindex='-1']:focus,
+.zona-deshacer p:focus,
+.zona-instantaneas :focus:not(button),
+.zona-duplicados p:focus {
+  outline: none;
+}
+
+/* Mientras se importa, «Elegir archivo de copia…» tampoco se puede pulsar (y se nota, como los botones). */
+.visualmente-oculto:disabled + .boton {
+  border-color: var(--linea);
+  background: var(--hundido);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+.importando {
+  color: var(--tinta-2);
+}
+
+/* Cada copia guardada en este aparato */
+.instantaneas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e2);
+}
+
+.instantaneas > li {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--hundido);
+  overflow-wrap: anywhere;
+}
+
+.instantaneas > li > * + * {
+  margin-top: var(--e2);
+}
+
+/* Lo que parece repetido: cuál se queda */
+.grupo-duplicados {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--hundido);
+  overflow-wrap: anywhere;
+}
+
+.grupo-duplicados > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e2);
+  font-size: var(--t-base);
+  font-weight: 700;
+}
+
+.grupo-duplicados > legend + * {
+  clear: both;
+}
+
+.contenido-candidato {
+  margin-top: var(--e1);
+}

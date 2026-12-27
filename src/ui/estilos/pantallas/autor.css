@@ -1,0 +1,21 @@
+/* La ficha de un autor: quién es, sus fechas, sus documentos y las definiciones que se le citan. */
+
+.nota-fechas {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.vista-autor > .etiquetas {
+  margin-top: 0.625rem;
+}
+
+/* Sus definiciones ya son tarjetas: el bloque no pone otra caja alrededor. */
+.definiciones-autor {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.documento-promulgado {
+  padding-block: var(--e1);
+}

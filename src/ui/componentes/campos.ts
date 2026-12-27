@@ -9,30 +9,36 @@ export interface Campo<E extends HTMLElement = HTMLElement> {
   mostrarError(mensaje: string | null): void
 }
 
-function conError<E extends HTMLElement>(envoltorio: HTMLElement, control: E, idAyuda: string | null): Campo<E> {
+/** Lo que se marca como no válido cuando hay un error, con su propia ayuda (si la tiene). */
+interface Marcable {
+  el: HTMLElement
+  idAyuda: string | null
+}
+
+/**
+ * Pone el mensaje de error al final del campo. Con un error, se marca (`aria-invalid`) y se une al mensaje lo que recibe
+ * el foco: el propio control o, en un grupo, los suyos. Un grupo (`fieldset`) no puede estar «no válido»: ahí no se lee.
+ */
+function conError<E extends HTMLElement>(envoltorio: HTMLElement, control: E, marcables: Marcable[]): Campo<E> {
   const error = h('p', { class: 'error-campo', id: idUnico('error'), hidden: true })
   envoltorio.appendChild(error)
   const describir = (conErr: boolean) => {
-    const ids = [conErr ? error.id : null, idAyuda].filter(Boolean).join(' ')
-    if (ids) control.setAttribute('aria-describedby', ids)
-    else control.removeAttribute('aria-describedby')
+    for (const { el, idAyuda } of marcables) {
+      const ids = [conErr ? error.id : null, idAyuda].filter(Boolean).join(' ')
+      if (ids) el.setAttribute('aria-describedby', ids)
+      else el.removeAttribute('aria-describedby')
+      if (conErr) el.setAttribute('aria-invalid', 'true')
+      else el.removeAttribute('aria-invalid')
+    }
   }
   describir(false)
   return {
     envoltorio,
     control,
     mostrarError(mensaje) {
-      if (mensaje) {
-        error.textContent = mensaje
-        error.hidden = false
-        control.setAttribute('aria-invalid', 'true')
-        envoltorio.classList.add('con-error')
-      } else {
-        error.textContent = ''
-        error.hidden = true
-        control.removeAttribute('aria-invalid')
-        envoltorio.classList.remove('con-error')
-      }
+      error.textContent = mensaje ?? ''
+      error.hidden = !mensaje
+      envoltorio.classList.toggle('con-error', Boolean(mensaje))
       describir(Boolean(mensaje))
     },
   }
@@ -85,6 +91,13 @@ export function campoTexto(op: OpcionesTexto): Campo<HTMLInputElement | HTMLText
   }
   control.addEventListener('input', avisarCambio)
   control.addEventListener('change', avisarCambio)
+  if (op.multilinea) {
+    // Al llegar con el tabulador, Chrome solo asegura que se vea el renglón donde se va a escribir: el resto del recuadro
+    // podría quedar debajo de la barra de guardar. (Al pulsar en él, no: la página se movería debajo del dedo.)
+    control.addEventListener('keyup', (e) => {
+      if ((e as KeyboardEvent).key === 'Tab') control.scrollIntoView({ block: 'nearest' })
+    })
+  }
   const envoltorio = h(
     'div',
     { class: `campo${op.clase ? ` ${op.clase}` : ''}`, 'data-campo': op.nombre },
@@ -92,7 +105,7 @@ export function campoTexto(op: OpcionesTexto): Campo<HTMLInputElement | HTMLText
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     control,
   )
-  return conError(envoltorio, control, idAyuda)
+  return conError(envoltorio, control, [{ el: control, idAyuda }])
 }
 
 export function casilla(op: { etiqueta: string; valor: boolean; alCambiar: (v: boolean) => void; ayuda?: string; nombre?: string }): Campo<HTMLInputElement> {
@@ -106,7 +119,7 @@ export function casilla(op: { etiqueta: string; valor: boolean; alCambiar: (v: b
     h('label', { for: id }, control, ' ', op.etiqueta),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
   )
-  return conError(envoltorio, control, idAyuda)
+  return conError(envoltorio, control, [{ el: control, idAyuda }])
 }
 
 export function grupoRadios<V extends string>(op: {
@@ -119,21 +132,29 @@ export function grupoRadios<V extends string>(op: {
 }): Campo<HTMLFieldSetElement> {
   const nombreGrupo = idUnico('radio')
   const idAyuda = op.ayuda ? `${nombreGrupo}-ayuda` : null
+  const radios: Marcable[] = []
   const fieldset = h(
     'fieldset',
-    { class: 'campo radios', 'data-campo': op.nombre },
+    { class: 'campo radios', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
     h('legend', null, op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     op.opciones.map((o) => {
       const id = idUnico('op')
+      const idSuAyuda = o.ayuda ? `${id}-ayuda` : null
       const radio = h('input', { type: 'radio', id, name: nombreGrupo, value: o.valor, checked: o.valor === op.valor })
       radio.addEventListener('change', () => {
         if (radio.checked) op.alCambiar(o.valor)
       })
-      return h('div', { class: 'opcion' }, h('label', { for: id }, radio, ' ', o.etiqueta), o.ayuda ? h('p', { class: 'ayuda' }, o.ayuda) : '')
+      radios.push({ el: radio, idAyuda: idSuAyuda })
+      return h(
+        'div',
+        { class: 'opcion' },
+        h('label', { for: id }, radio, ' ', o.etiqueta),
+        idSuAyuda ? h('p', { class: 'ayuda', id: idSuAyuda }, o.ayuda) : '',
+      )
     }),
   )
-  return conError(fieldset, fieldset, idAyuda)
+  return conError(fieldset, fieldset, radios)
 }
 
 export function seleccion(op: {
@@ -159,7 +180,7 @@ export function seleccion(op: {
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     control,
   )
-  return conError(envoltorio, control, idAyuda)
+  return conError(envoltorio, control, [{ el: control, idAyuda }])
 }
 
 // ---------------------------------------------------------------------------
@@ -253,6 +274,12 @@ export function fechaDeEstado(s: EstadoFecha): { fecha: Fecha | null; error: str
   return error ? { fecha: null, error } : { fecha: f, error: null }
 }
 
+/** Cuánto hay que dejar de escribir una fecha para que se diga en voz alta cómo queda. */
+const PAUSA_AL_ESCRIBIR = 700
+
+/** Cuánto se deja puesto lo que se dijo (si se quita enseguida, algún lector de pantalla no llega a decirlo). */
+const TRAS_DECIRLO = 5000
+
 export function campoFecha(op: {
   leyenda: string
   valor: EstadoFecha
@@ -265,9 +292,10 @@ export function campoFecha(op: {
   const cambiar = () => {
     op.alCambiar({ ...s })
     mostrarVista()
+    anunciarAlParar()
   }
   const idAyuda = op.ayuda ? idUnico('ayuda') : null
-  const vista = h('p', { class: 'ayuda vista-previa', 'aria-live': 'polite' })
+  const vista = h('p', { class: 'ayuda vista-previa' })
   const detalles = h('div', { class: 'fecha-detalles' })
 
   const numero = (etiqueta: string, clave: 'anio' | 'anioFin' | 'dia' | 'siglo', ayuda?: string) => {
@@ -304,33 +332,42 @@ export function campoFecha(op: {
     return h('div', { class: 'campo en-linea' }, h('label', { for: id }, 'Mes'), sel)
   }
 
+  // Un año (o un siglo) y su «a. C.» van en la misma caja: en un teléfono no caben en un renglón con lo demás, y un «a. C.»
+  // que baja solo al siguiente parece de otro dato. Y un lector de pantalla dice de qué año es cada uno.
+  const conEra = (etiqueta: string, clave: 'anio' | 'anioFin' | 'siglo', claveEra: 'ac' | 'acFin' | 'sigloAc') => {
+    const campo = numero(etiqueta, clave)
+    const era = marca('a. C.', claveEra)
+    const rotulo = campo.querySelector('label')!
+    rotulo.id = idUnico('rotulo')
+    era.querySelector('input')!.setAttribute('aria-describedby', rotulo.id)
+    return h('div', { class: 'con-era' }, campo, era)
+  }
+
   const pintarDetalles = () => {
     switch (s.precision) {
       case 'dia':
-        vaciarYPoner(detalles, numero('Día', 'dia'), mes(), numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, numero('Día', 'dia'), mes(), conEra('Año', 'anio', 'ac'))
         break
       case 'mes':
-        vaciarYPoner(detalles, mes(), numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, mes(), conEra('Año', 'anio', 'ac'))
         break
       case 'anio':
-        vaciarYPoner(detalles, numero('Año', 'anio'), marca('a. C.', 'ac'), marca('Aproximada (c.)', 'aprox'))
+        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'), marca('Aproximada (c.)', 'aprox'))
         break
       case 'intervalo':
         vaciarYPoner(
           detalles,
-          numero('Desde el año', 'anio'),
-          marca('a. C.', 'ac'),
-          numero('hasta el año', 'anioFin'),
-          marca('a. C.', 'acFin'),
+          conEra('Desde el año', 'anio', 'ac'),
+          conEra('hasta el año', 'anioFin', 'acFin'),
           marca('Aproximado (c.)', 'aprox'),
         )
         break
       case 'antes':
       case 'despues':
-        vaciarYPoner(detalles, numero('Año', 'anio'), marca('a. C.', 'ac'))
+        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'))
         break
       case 'siglo':
-        vaciarYPoner(detalles, numero('Siglo (en números: 6 = s. VI)', 'siglo'), marca('a. C.', 'sigloAc'))
+        vaciarYPoner(detalles, conEra('Siglo (en números: 6 = s. VI)', 'siglo', 'sigloAc'))
         break
       default:
         vaciarYPoner(detalles)
@@ -344,6 +381,30 @@ export function campoFecha(op: {
     }
     const { fecha, error } = fechaDeEstado(s)
     vista.textContent = fecha ? `Se mostrará: «${fechaLarga(fecha)}».` : error ? `Aún no es válida: ${error}` : ''
+  }
+
+  // Lo que se ve cambia a cada tecla; en voz alta se dice aparte, al dejar de escribir y solo si es distinto de lo último
+  // que se dijo: si no, se oiría «1», «19», «190» y «1900» encima de lo que se escribe.
+  const anuncio = h('p', { class: 'visualmente-oculto', 'aria-live': 'polite' })
+  const loQueSeDice = (): string => {
+    const { fecha, error } = fechaDeEstado(s)
+    if (error) return `${op.leyenda}: aún no es válida. ${error}`
+    return fecha ? `${op.leyenda}: ${fechaLarga(fecha)}` : ''
+  }
+  let dicho = loQueSeDice()
+  let pausa: number | undefined
+  let quitarlo: number | undefined
+  const anunciarAlParar = () => {
+    window.clearTimeout(pausa)
+    pausa = window.setTimeout(() => {
+      const texto = loQueSeDice()
+      if (texto === dicho) return
+      dicho = texto
+      anuncio.textContent = texto
+      // Ya dicho, se quita: quien repase el formulario con el lector de pantalla no lo encuentra repetido.
+      window.clearTimeout(quitarlo)
+      quitarlo = window.setTimeout(() => anuncio.replaceChildren(), TRAS_DECIRLO)
+    }, PAUSA_AL_ESCRIBIR)
   }
 
   const idSel = idUnico('precision')
@@ -373,14 +434,16 @@ export function campoFecha(op: {
 
   const fieldset = h(
     'fieldset',
-    { class: 'campo fecha', 'data-campo': op.nombre },
+    { class: 'campo fecha', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
     h('legend', null, op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     h('div', { class: 'campo en-linea' }, h('label', { for: idSel }, 'Precisión'), selPrecision),
     detalles,
     vista,
+    anuncio,
   )
   pintarDetalles()
   mostrarVista()
-  return conError(fieldset, fieldset, idAyuda)
+  // El error es de la fecha entera: se une a lo primero que se elige en ella, que siempre está.
+  return conError(fieldset, fieldset, [{ el: selPrecision, idAyuda: null }])
 }

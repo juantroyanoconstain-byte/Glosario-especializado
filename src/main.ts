@@ -1,4 +1,4 @@
-import './ui/estilos.css'
+import './ui/estilos/indice.css'
 import { limpiarRestosFase0 } from './datos/limpieza-fase0'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'

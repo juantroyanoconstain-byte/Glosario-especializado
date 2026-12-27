@@ -95,7 +95,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2,txt}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         // La primera vez, el service worker toma el control sin recargar (así se ve «Lista para usar sin conexión»).

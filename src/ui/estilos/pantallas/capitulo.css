@@ -1,0 +1,160 @@
+/* Un capítulo de la Biblia: cuánto va hecho, cada versículo con sus términos y dónde añadir otro. */
+
+/* Con definiciones y con la revisión terminada: las cifras y su barra, en la cabeza */
+.medidas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--e4);
+  margin-top: var(--e3);
+  font-size: var(--t-menor);
+}
+
+@media (min-width: 64em) {
+  .medidas {
+    max-width: 34rem;
+  }
+}
+
+.medidas > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: space-between; /* las dos barras, a la misma altura, aunque solo una de las cifras baje de renglón */
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3125rem var(--e1);
+}
+
+.medidas dt {
+  color: var(--tinta-2);
+}
+
+.medidas dd {
+  font-weight: 700;
+}
+
+/* En un teléfono estrecho no caben al lado: van debajo las dos, no solo la que no cabe. */
+@container (max-width: 24rem) {
+  .medidas dd {
+    flex-basis: 100%;
+  }
+}
+
+/* Un versículo, de borde a borde. Nunca lleva su texto: la app solo guarda la cita y los términos. */
+.versiculo {
+  margin-top: var(--e2);
+  margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+  border-block: 1px solid var(--linea);
+  background: var(--superficie);
+}
+
+.v-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e2);
+  min-height: var(--toque);
+  padding-inline: max(var(--margen-izq), var(--lado-izq)) calc(max(var(--margen-der), var(--lado-der)) - var(--e2));
+}
+
+.v-cabeza > :is(h2, h3) {
+  font-size: var(--t-base);
+}
+
+.v-cabeza > .muda {
+  flex: 1;
+  font-size: var(--t-menor);
+}
+
+.versiculo > ul > li {
+  border-top: 1px solid var(--linea);
+}
+
+.versiculo .termino {
+  padding-left: max(var(--margen-izq), var(--lado-izq));
+}
+
+/* Añadir un término: lo que se escribe y las formas que se proponen */
+.anadir {
+  padding: 0 max(var(--margen-der), var(--lado-der)) var(--margen) max(var(--margen-izq), var(--lado-izq));
+}
+
+.propuestas {
+  margin-block: var(--e3);
+}
+
+.propuestas li {
+  display: flex;
+  align-items: center;
+}
+
+.propuestas li > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--e3);
+  min-width: 0;
+  min-height: 3rem;
+  padding: var(--e1) 0 var(--e1) var(--e3);
+  cursor: pointer;
+}
+
+.propuestas li > label > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--e2);
+  min-width: 0;
+  font: 400 var(--t-base) / 1.35 var(--lectura); /* igual marcada o no: si cambiara de grosor, el texto daría un salto */
+  overflow-wrap: anywhere;
+}
+
+.propuestas small {
+  color: var(--tinta-2);
+  font: 400 var(--t-minimo) / 1.35 var(--letra);
+}
+
+/* Lo que cierra el capítulo: ir al siguiente, darlo por terminado */
+.fin {
+  display: grid;
+  gap: var(--e3);
+  padding: var(--e5) max(0rem, var(--margen-der) - var(--lado-der)) var(--e2) max(0rem, var(--margen-izq) - var(--lado-izq));
+}
+
+@container (min-width: 36rem) {
+  .fin > .boton {
+    justify-self: start;
+    width: auto; /* de lado a lado, solo en un teléfono */
+  }
+}
+
+/* El término elegido, al lado (computador, en un .panel.con-margen): su nombre, cómo va, su cita preferida y adónde ir */
+.panel .nombre {
+  font: 600 1.875rem / 1.2 var(--lectura);
+  overflow-wrap: anywhere;
+}
+
+.panel .nombre + .datos {
+  margin-top: var(--e2);
+}
+
+.panel-cita {
+  margin-top: var(--e5);
+}
+
+.panel-cita .cita {
+  font-size: 1.3125rem;
+}
+
+.panel-cita .referencia {
+  margin-top: var(--e3);
+}
+
+.panel-cita .marcas {
+  margin-top: var(--e2);
+}
+
+.botonera {
+  display: grid;
+  gap: var(--e2);
+  margin-top: var(--e5);
+}

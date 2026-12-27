@@ -101,6 +101,11 @@ test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
     await abrirVersionA(page)
     await irA(page, 'inicio')
     await publicarVersionB(page)
+    // En un teléfono, el botón va al lado del texto: el aviso ocupa un renglón, no dos.
+    await page.setViewportSize({ width: 390, height: 844 })
+    const aviso = page.locator('.aviso-actualizacion')
+    const [texto, boton] = [(await aviso.locator('p').boundingBox())!, (await aviso.getByRole('button').boundingBox())!]
+    expect(boton.x).toBeGreaterThanOrEqual(texto.x + texto.width)
     const recarga = page.waitForEvent('load')
     await page.getByRole('button', { name: 'Actualizar' }).click()
     await recarga

@@ -1,0 +1,26 @@
+/* La papelera: qué hay, cuándo se borró y cómo restaurarlo. */
+
+/* La lista ya es una caja: el bloque no pone otra alrededor. */
+.vista-papelera > .bloque {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.lista-papelera > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1) var(--e4);
+  padding: var(--e2) var(--e2) var(--e2) var(--e4);
+  overflow-wrap: anywhere;
+}
+
+.lista-papelera > li > span:first-child {
+  flex: 1 1 12rem;
+}
+
+/* «Restaurar», siempre a la derecha, baje o no de renglón */
+.lista-papelera > li > .boton {
+  margin-left: auto;
+}
