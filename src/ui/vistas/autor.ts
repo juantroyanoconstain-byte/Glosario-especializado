@@ -10,14 +10,14 @@ import { h } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
 import { plural } from '../texto'
-import { vistaNoEncontrada } from './termino'
+import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
 /** Página de un autor u organización: sus definiciones y, aparte, los documentos que promulgó. */
 export function vistaAutor(ctx: Contexto, id: string): Vista {
   const { repo } = ctx
   const a = repo.estado.autores.get(id)
-  if (!a || a.borradoEn !== null) return vistaNoEncontrada('Ese autor u organización no existe (o está en la papelera).')
+  if (!a || a.borradoEn !== null) return vistaYaNoEsta('Ese autor u organización')
   const f = repo.fuentes
   const e = repo.estado
   const ind = indice(repo)

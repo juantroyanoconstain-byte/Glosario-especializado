@@ -38,6 +38,7 @@ import { seccionVerificacion } from '../formulario/verificacion'
 import { h } from '../h'
 import { terminarEn, volverO } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
+import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
 export { conLoGuardado, formularioDe, formularioRecuperado, formularioVacio, recuperarFormulario, type EstadoFormulario } from '../formulario/estado'
@@ -47,18 +48,7 @@ export { aplicarFormulario, FaltanParaDocumentada, resolverObra, yaGuardado } fr
 function definicionNoEncontrada(repo: Repositorio, idDefinicion: Id): Vista {
   // Si quedó algo escrito aquí sin guardar, qué pasa con ello (ver notaDeLoAnotado).
   const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
-  const nota = notaDeLoAnotado(repo.estado, 'definiciones', idDefinicion, idDefinicion, hayImportacion)
-  return {
-    titulo: 'Definición no encontrada',
-    el: h(
-      'section',
-      null,
-      h('h1', { tabindex: '-1' }, 'Definición no encontrada'),
-      h('p', null, 'Puede que se haya borrado o que esté en la papelera.'),
-      nota ? h('p', null, nota) : '',
-      h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
-    ),
-  }
+  return vistaYaNoEsta('Esa definición', notaDeLoAnotado(repo.estado, 'definiciones', idDefinicion, idDefinicion, hayImportacion))
 }
 
 /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */

@@ -21,6 +21,7 @@ import { alPrincipio, cambiarDireccion } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
 import { icono } from '../svg'
 import { plural } from '../texto'
+import { NO_ENCONTRADO, yaNoEsta } from './no-encontrada'
 import { fichaGuardada, fichaTermino, type Ficha } from './termino'
 import type { Contexto, Vista } from './tipos'
 
@@ -304,18 +305,6 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   const conVolver = (...hijos: Hijo[]): HTMLElement =>
     h('div', { class: 'hoja' }, barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }), hijos)
 
-  const noEsta = (): HTMLElement =>
-    conVolver(
-      h('h1', { tabindex: '-1' }, 'No encontrado'),
-      h('p', null, 'Ese término no existe (o está en la papelera).'),
-      h(
-        'div',
-        { class: 'fila-botones' },
-        h('a', { class: 'boton', href: enlace({ vista: 'glosario' }) }, 'Ver el Glosario'),
-        h('a', { class: 'boton llano', href: enlace({ vista: 'papelera' }) }, 'Mirar en la papelera'),
-      ),
-    )
-
   /** Varios términos con el mismo enlace, porque sus nombres se escriben casi igual: que elija cuál. */
   const elegirCual = (suyos: Termino[]): HTMLElement =>
     conVolver(
@@ -359,8 +348,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       const suyos = terminosDe(ruta, guardado)
       const [suyo] = suyos
       if (!suyo) {
-        titulo = 'No encontrado'
-        contenido = noEsta()
+        titulo = NO_ENCONTRADO
+        contenido = conVolver(yaNoEsta('Ese término'))
       } else if (suyos.length > 1) {
         titulo = '¿Cuál de ellos?'
         contenido = elegirCual(suyos)

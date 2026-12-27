@@ -1,6 +1,6 @@
 /** El armazón: la navegación (abajo en el teléfono, a un lado en el computador) y las pantallas a las que lleva. */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { crearDocumentada, descargarCopia, direccionDe, FICTICIA, guardarComoBorrador, irA, rellenarDefinicion, SLUG, type Destino } from './ayudas'
+import { crearDocumentada, descargarCopia, direccionDe, FICTICIA, guardarComoBorrador, irA, rellenarDefinicion, rutaDe, SLUG, type Destino } from './ayudas'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -145,6 +145,36 @@ test.describe('Lo que hay en cada destino', () => {
       }
     }
   })
+})
+
+test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan por dónde seguir', async ({ page }) => {
+  await crearDocumentada(page)
+  const contenido = page.locator('#contenido')
+  const papelera = contenido.getByRole('link', { name: 'Mirar en la papelera' })
+  const id = 'no-esta'
+  for (const [destino, que] of [
+    [{ termino: id }, 'Ese término'],
+    [{ autor: id }, 'Ese autor u organización'],
+    [{ definicion: id }, 'Esa definición'],
+    [{ editar: 'terminos', id }, 'Ese término'],
+    [{ editar: 'autores', id }, 'Ese autor u organización'],
+    [{ editar: 'obras', id }, 'Esa obra'],
+    [{ editar: 'ediciones', id }, 'Esa edición'],
+  ] satisfies [Destino, string][]) {
+    await irA(page, destino)
+    await expect(titulo(page), rutaDe(destino)).toHaveText('No encontrado')
+    await expect(page).toHaveTitle(/^No encontrado/)
+    await expect(contenido.getByText(`${que} no existe o está en la papelera.`, { exact: true }), rutaDe(destino)).toBeVisible()
+    await expect(papelera).toHaveAttribute('href', rutaDe('papelera'))
+    await contenido.getByRole('link', { name: 'Ir al Glosario' }).click()
+    await expect(titulo(page)).toHaveText('Glosario')
+  }
+  // Una dirección que no es de ninguna pantalla (mal copiada, por ejemplo): eso no se busca en la papelera.
+  await irA(page, { enlace: `${rutaDe('copias')}/${id}` })
+  await expect(titulo(page)).toHaveText('No encontrado')
+  await expect(papelera).toHaveCount(0)
+  await contenido.getByRole('link', { name: 'Ir a Inicio' }).click()
+  await expect(titulo(page)).toHaveText('Inicio')
 })
 
 test('si abrir los datos tarda, dice que está en ello; en cuanto se abren, la app', async ({ page, context }) => {

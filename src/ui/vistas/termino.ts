@@ -29,22 +29,6 @@ import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
 import { plural } from '../texto'
-import type { Vista } from './tipos'
-
-/** Lo que se dice cuando ya no está lo que se buscaba. */
-export function vistaNoEncontrada(texto = 'No se encontró lo que buscabas.', nota = ''): Vista {
-  return {
-    titulo: 'No encontrado',
-    el: h(
-      'section',
-      null,
-      h('h1', { tabindex: '-1' }, 'No encontrado'),
-      h('p', null, texto),
-      nota ? h('p', null, nota) : '',
-      h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
-    ),
-  }
-}
 
 export interface Filtros {
   tipoAutor: string

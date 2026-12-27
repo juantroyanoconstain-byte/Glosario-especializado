@@ -20,8 +20,8 @@ import { vistaInicio } from './vistas/inicio'
 import { vistaInstalar } from './vistas/instalar'
 import { vistaLocalizar } from './vistas/localizar'
 import { vistaMas } from './vistas/mas'
+import { vistaNoEncontrada } from './vistas/no-encontrada'
 import { vistaPapelera } from './vistas/papelera'
-import { vistaNoEncontrada } from './vistas/termino'
 import type { Contexto, Vista } from './vistas/tipos'
 
 function crearVista(ruta: Ruta, ctx: Contexto): Vista {

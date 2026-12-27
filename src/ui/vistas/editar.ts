@@ -32,7 +32,7 @@ import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
 import { deshacerBorrado } from '../restaurar'
 import { enlace, type Ruta, type TablaEditable } from '../rutas'
-import { vistaNoEncontrada } from './termino'
+import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
 function autorPorNombre(e: Estado, nombre: string) {
@@ -80,9 +80,9 @@ function conBorrador<V extends Valores>(tabla: TablaEditable, id: Id, guardado: 
  * El registro ya no existe o está en la papelera: no se puede editar (ni se resucita). Si quedó algo escrito aquí sin
  * guardar (ver conBorrador), se dice qué pasa con ello, sin prometer lo que no puede ser (ver notaDeLoAnotado).
  */
-function noEncontrado(repo: Repositorio, tabla: TablaEditable, id: Id, texto: string): Vista {
+function noEncontrado(repo: Repositorio, tabla: TablaEditable, id: Id, que: string): Vista {
   const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
-  return vistaNoEncontrada(texto, notaDeLoAnotado(repo.estado, tabla, id, `${tabla}:${id}`, hayImportacion))
+  return vistaYaNoEsta(que, notaDeLoAnotado(repo.estado, tabla, id, `${tabla}:${id}`, hayImportacion))
 }
 
 interface Formulario {
@@ -195,7 +195,7 @@ const valoresTermino = (t: Termino) => ({ nombre: t.nombre, variantes: t.variant
 
 function editarTermino(repo: Repositorio, id: Id): Vista {
   const t = repo.estado.terminos.get(id)
-  if (!t || t.borradoEn !== null) return noEncontrado(repo, 'terminos', id, 'Ese término no existe o está en la papelera.')
+  if (!t || t.borradoEn !== null) return noEncontrado(repo, 'terminos', id, 'Ese término')
   const escrito = conBorrador('terminos', id, valoresTermino(t), 'este término')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()
@@ -243,7 +243,7 @@ const valoresAutor = (a: Autor) => ({ nombre: a.nombre, clase: a.clase as ClaseA
 
 function editarAutor(repo: Repositorio, id: Id): Vista {
   const a = repo.estado.autores.get(id)
-  if (!a || a.borradoEn !== null) return noEncontrado(repo, 'autores', id, 'Ese autor no existe o está en la papelera.')
+  if (!a || a.borradoEn !== null) return noEncontrado(repo, 'autores', id, 'Ese autor u organización')
   const escrito = conBorrador('autores', id, valoresAutor(a), 'este autor')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()
@@ -329,7 +329,7 @@ const valoresObra = (e: Estado, o: Obra) => ({
 
 function editarObra(repo: Repositorio, id: Id): Vista {
   const o = repo.estado.obras.get(id)
-  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Esa obra no existe o está en la papelera.')
+  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Esa obra')
   const e = repo.estado
   const escrito = conBorrador('obras', id, valoresObra(e, o), 'esta obra')
   const { s, base } = escrito
@@ -441,7 +441,7 @@ const valoresEdicion = (x: Edicion) => ({
 
 function editarEdicion(repo: Repositorio, id: Id): Vista {
   const x = repo.estado.ediciones.get(id)
-  if (!x || x.borradoEn !== null) return noEncontrado(repo, 'ediciones', id, 'Esa edición no existe o está en la papelera.')
+  if (!x || x.borradoEn !== null) return noEncontrado(repo, 'ediciones', id, 'Esa edición')
   const escrito = conBorrador('ediciones', id, valoresEdicion(x), 'esta edición')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()

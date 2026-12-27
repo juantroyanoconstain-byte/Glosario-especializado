@@ -69,6 +69,8 @@ export type Destino =
   | { nuevaDe: string }
   /** «Editar definición», por el identificador de la definición. */
   | { definicion: string }
+  /** La página de un autor u organización, por su identificador. */
+  | { autor: string }
   /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
   | { editar: 'terminos' | 'autores' | 'obras' | 'ediciones'; id: string }
   /** Una dirección que da la propia app: el `href` de uno de sus enlaces. */
@@ -83,6 +85,7 @@ export function rutaDe(destino: Destino): string {
   }
   if ('nuevaDe' in destino) return `#/nueva?nombre=${encodeURIComponent(destino.nuevaDe)}`
   if ('definicion' in destino) return `#/definicion/${destino.definicion}`
+  if ('autor' in destino) return `#/autor/${destino.autor}`
   if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
   return destino.enlace
 }
