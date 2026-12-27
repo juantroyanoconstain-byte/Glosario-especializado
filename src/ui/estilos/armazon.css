@@ -179,9 +179,9 @@
   min-width: 0;
 }
 
-/* Lo primero de la hoja, pegado arriba (o, si hay un aviso encima, con --tras-aviso); y lo que va detrás de la barra, con su aire */
+/* Lo primero de la hoja, pegado arriba; y lo que va detrás de la barra, con su aire */
 :where(section, .hoja) > :is(.barra, .cabeza):first-child {
-  margin-top: calc(var(--tras-aviso, 0rem) - var(--arriba, 0rem));
+  margin-top: calc(-1 * var(--arriba, 0rem));
 }
 
 :where(section, .hoja) > .barra + .cabeza {
@@ -235,8 +235,13 @@
 }
 
 /* Y si hay alguno, la barra de la pantalla no se le pega: deja el mismo aire que tiene el aviso por encima. */
-.avisos-fijos:has(> :not(:empty)) + .contenido {
-  --tras-aviso: var(--e3);
+.avisos-fijos:has(> :not(:empty)) + .contenido > section > :is(.barra, .cabeza):first-child {
+  margin-top: calc(var(--e3) - var(--arriba, 0rem));
+}
+
+/* Con dos columnas, el aire va entre el aviso y las dos. */
+.avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos:not(.sin-terminos)) {
+  padding-bottom: var(--e3);
 }
 
 /* --- La navegación ---------------------------------------------------------- */
@@ -457,7 +462,7 @@
   }
 
   :where(section, .hoja) > .barra.solo-telefono + .cabeza {
-    margin-top: calc(var(--tras-aviso, 0rem) - var(--arriba, 0rem));
+    margin-top: calc(-1 * var(--arriba, 0rem));
   }
 
   :where(#contenido, .contenido):has(> .dos) {
