@@ -4,17 +4,20 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { crearDocumentada, descargarCopia, direccionDe, elegirCopia, importarFusionando, irA } from './ayudas'
-import { copiaConTerminos, copiaParaEditar } from './sinteticos'
+import { copiaConTerminos, copiaParaEditar, juntarCopias } from './sinteticos'
 
 const TERMINO = 'término para editar ficticio'
 
 const mensaje = (page: Page, texto: string) => page.locator('.avisos .aviso', { hasText: texto })
 const cerrarMensaje = (page: Page, texto: string) => mensaje(page, texto).getByRole('button', { name: 'Cerrar aviso' })
 
-/** Con el Glosario detrás, manda el término ficticio a la papelera. Devuelve el mensaje que sale, con su botón. */
+/**
+ * Con el Glosario detrás, manda el término ficticio a la papelera. Devuelve el mensaje que sale, con su botón. Queda otro
+ * término: así el Glosario sigue teniendo su lista y su buscador.
+ */
 async function mandarALaPapelera(page: Page) {
   await page.goto('./')
-  await importarFusionando(page, copiaParaEditar())
+  await importarFusionando(page, juntarCopias(copiaParaEditar(), copiaConTerminos(['otro término ficticio'])))
   await irA(page, 'glosario')
   await irA(page, { editar: 'terminos', id: 'prueba-termino-editar' })
   await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
@@ -23,6 +26,13 @@ async function mandarALaPapelera(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   return mensaje(page, 'Enviado a la papelera.')
 }
+
+/** Si el foco está en lo primero que se puede pulsar o escribir después del título: adonde iría Tab si no hubiera mensaje. */
+const sigueTrasElTitulo = (page: Page) =>
+  page.getByRole('heading', { level: 1 }).evaluate((titulo) => {
+    const todos = [...document.querySelectorAll('#contenido :is(a[href], button, input)')].filter((el) => el.checkVisibility())
+    return document.activeElement === todos.find((el) => titulo.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })
 
 /** Dos términos sueltos en la papelera, con su pantalla abierta. */
 async function abrirPapeleraConDos(page: Page) {
@@ -113,7 +123,7 @@ test.describe('Un mensaje con botón', () => {
     await expect(titulo).toBeFocused()
     // A partir de ahí, Tab lleva a lo siguiente de la pantalla, como siempre.
     await page.keyboard.press('Tab')
-    await expect(page.locator('#contenido .entrada-busqueda')).toBeFocused()
+    await expect.poll(() => sigueTrasElTitulo(page)).toBe(true)
   })
 
   test('al pasar de su último botón, sigue por lo que iba después', async ({ page }) => {
@@ -122,7 +132,7 @@ test.describe('Un mensaje con botón', () => {
     await page.keyboard.press('Tab')
     await expect(aviso.getByRole('button', { name: 'Cerrar aviso' })).toBeFocused()
     await page.keyboard.press('Tab')
-    await expect(page.locator('#contenido .entrada-busqueda')).toBeFocused()
+    await expect.poll(() => sigueTrasElTitulo(page)).toBe(true)
   })
 
   test('no se queda atrapado en él quien estaba en lo último de la página', async ({ page }) => {
@@ -144,7 +154,9 @@ test.describe('Un mensaje con botón', () => {
 
   test('si antes se escribe algo, Tab va al campo siguiente, y no al mensaje', async ({ page }) => {
     const aviso = await mandarALaPapelera(page)
-    await page.locator('#contenido .entrada-busqueda').focus()
+    const buscador = page.locator('#contenido .entrada-busqueda')
+    await buscador.focus()
+    await expect(buscador).toBeFocused()
     await page.keyboard.type('ficticio')
     await page.keyboard.press('Tab')
     await expect(aviso).toBeVisible()
