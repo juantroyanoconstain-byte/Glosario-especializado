@@ -9,8 +9,8 @@ import { clave } from '../../dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
 import { nombreDe } from './avisos'
 import { crearConsultas } from './consultas'
-import { claveDeFicha, idVersiculo, iguales, porTexto } from './crudo'
-import type { Apunte, Calculo, Enlace, EnlaceExpresion, Registro, VersiculoDeTermino } from './tipos'
+import { claveDeFicha, idVersiculo, iguales, partirClave, porTexto } from './crudo'
+import type { Apunte, Calculo, Enlace, Registro, VersiculoDeTermino } from './tipos'
 
 /**
  * Dónde está una ficha para el dueño: viva; «en uso», que está en la papelera o vaciada pero se sigue viendo porque otra
@@ -82,35 +82,45 @@ export function preferidasDe(c: Calculo): Map<string, Enlace> {
 }
 
 export function efectoDe(antes: Calculo, despues: Calculo): Efecto {
-  const enlaces = losQueCambian(antes, despues, ({ visto }) => visto.enlaces, enlaceALaVista)
-  const expresiones = losQueCambian(antes, despues, ({ visto }) => visto.expresiones, expresionALaVista)
-  const capitulos = losQueCambian(antes, despues, ({ visto }) => visto.capitulos, (_, x) => x.borradoEn === null)
+  const cambian = fichas(antes, despues)
+  const seVe = (s: Situacion) => s === 'viva' || s === 'en uso'
+  const mudadas = new Set(cambian.filter((f) => seVe(f.antes) !== seVe(f.despues)).map((f) => f.id))
+
+  const apuntes = <A extends Apunte>(tablaDe: (c: Calculo) => ReadonlyMap<string, A>, une: (a: A) => readonly [Tabla, Id][]) =>
+    losQueCambian(antes, despues, mudadas, tablaDe, une)
+  const enlaces = apuntes(({ visto }) => visto.enlaces, (l) => [['terminos', l.terminoId], ['definiciones', l.definicionId]])
+  const susVersiculos = apuntes(({ visto }) => visto.versiculos, (a) => [['terminos', a.terminoId]])
+  const expresiones = apuntes(({ visto }) => visto.expresiones, (x) => [['terminos', x.expresionId], ['terminos', x.palabraId]])
+  const capitulos = apuntes(({ visto }) => visto.capitulos, () => [])
   return {
-    fichas: fichas(antes, despues),
+    fichas: cambian,
     enlaces: enlaces.map(({ apunte: { definicionId, terminoId }, aparece }) => ({ definicionId, terminoId, aparece })),
     preferidas: preferidas(antes, despues),
-    versiculos: versiculos(antes, despues),
+    versiculos: versiculos(antes, despues, susVersiculos.map(({ apunte }) => apunte)),
     familias: familias(antes, despues),
     expresiones: expresiones.map(({ apunte: { expresionId, palabraId }, aparece }) => ({ expresionId, palabraId, aparece })),
     capitulos: capitulos.map(({ apunte: { libro, capitulo }, aparece }) => ({ libro, capitulo, terminado: aparece })),
   }
 }
 
-const expresionALaVista = (c: Calculo, x: EnlaceExpresion): boolean =>
-  x.borradoEn === null && estaALaVista(c, 'terminos', x.expresionId) && estaALaVista(c, 'terminos', x.palabraId)
-
-/** Los apuntes que se ven en una de las dos vistas y no en la otra. */
+/**
+ * Los apuntes que se ven en una de las dos vistas y no en la otra. `une` dice qué fichas une: tienen que verse todas. `mudadas`: las
+ * que empiezan o dejan de verse. Casi todos los apuntes son el mismo en las dos vistas y unen lo de siempre: esos no se miran más.
+ */
 function losQueCambian<A extends Apunte>(
   antes: Calculo,
   despues: Calculo,
+  mudadas: ReadonlySet<Id>,
   tablaDe: (c: Calculo) => ReadonlyMap<string, A>,
-  seVe: (c: Calculo, a: A) => boolean,
+  une: (a: A) => readonly [Tabla, Id][],
 ): { apunte: A; aparece: boolean }[] {
+  const seVe = (c: Calculo, a: A | undefined): boolean => a?.borradoEn === null && une(a).every(([tabla, id]) => estaALaVista(c, tabla, id))
   const losQueSoloSeVenEn = (esta: Calculo, otra: Calculo): A[] => {
     const deLaOtra = tablaDe(otra)
     return [...tablaDe(esta).values()].filter((a) => {
       const b = deLaOtra.get(a.id)
-      return seVe(esta, a) && !(b && seVe(otra, b))
+      if (a === b && !(mudadas.size > 0 && une(a).some(([, id]) => mudadas.has(id)))) return false
+      return seVe(esta, a) && !seVe(otra, b)
     })
   }
   const seVan = losQueSoloSeVenEn(antes, despues).map((apunte) => ({ apunte, aparece: false }))
@@ -129,12 +139,15 @@ export function camposDistintos(a: Registro, b: Registro): string[] {
 }
 
 function fichas(antes: Calculo, despues: Calculo): CambioDeFicha[] {
+  // Casi todas son la misma en las dos vistas: solo pueden haber cambiado las que se ven por necesidad, que no lo dicen ellas.
+  const enUso = new Set([antes, despues].flatMap(({ derivado }) => [...derivado.porNecesidad.keys()]).map((k) => partirClave(k).id))
   const cambios: CambioDeFicha[] = []
   for (const tabla of TABLAS) {
     const suyos: CambioDeFicha[] = []
     for (const id of new Set([...antes.visto[tabla].keys(), ...despues.visto[tabla].keys()])) {
       const a: Registro | undefined = antes.visto[tabla].get(id)
       const b: Registro | undefined = despues.visto[tabla].get(id)
+      if (a === b && !enUso.has(id)) continue
       const cambio = {
         antes: situacionDe(antes, tabla, id),
         despues: situacionDe(despues, tabla, id),
@@ -161,7 +174,8 @@ function preferidas(antes: Calculo, despues: Calculo): Efecto['preferidas'] {
   })
 }
 
-function versiculos(antes: Calculo, despues: Calculo): Efecto['versiculos'] {
+/** Con qué forma se ve un término en cada versículo en el que empieza o deja de verse alguna de sus dos formas. */
+function versiculos(antes: Calculo, despues: Calculo, cambian: readonly VersiculoDeTermino[]): Efecto['versiculos'] {
   const seVe = (c: Calculo, id: string): boolean => {
     const a = c.visto.versiculos.get(id)
     return a?.borradoEn === null && estaALaVista(c, 'terminos', a.terminoId)
@@ -172,13 +186,10 @@ function versiculos(antes: Calculo, despues: Calculo): Efecto['versiculos'] {
     return seVe(c, idVersiculo(a.terminoId, a, true)) ? 'otra' : null
   }
   const cambios = new Map<string, Efecto['versiculos'][number]>()
-  for (const { visto } of [antes, despues]) {
-    for (const [id, a] of visto.versiculos) {
-      if (seVe(antes, id) === seVe(despues, id)) continue
-      const { terminoId, libro, capitulo, versiculo } = a
-      const cambio = { terminoId, libro, capitulo, versiculo, antes: forma(antes, a), despues: forma(despues, a) }
-      if (cambio.antes !== cambio.despues) cambios.set(idVersiculo(terminoId, a, false), cambio)
-    }
+  for (const a of cambian) {
+    const { terminoId, libro, capitulo, versiculo } = a
+    const cambio = { terminoId, libro, capitulo, versiculo, antes: forma(antes, a), despues: forma(despues, a) }
+    if (cambio.antes !== cambio.despues) cambios.set(idVersiculo(terminoId, a, false), cambio)
   }
   return [...cambios].sort(([x], [y]) => porTexto(x, y)).map(([, cambio]) => cambio)
 }
