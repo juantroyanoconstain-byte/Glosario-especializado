@@ -16,13 +16,19 @@ export interface OpcionesTramos<T> {
   hasta?: number
 }
 
-export interface ListaPorTramos {
+export interface ListaPorTramos<T = unknown> {
   /** La lista con su botón, para poner en la pantalla. */
   el: HTMLElement
   /** Cuántos hay pintados. Para volver al mismo sitio, se guarda al salir de la pantalla. */
   readonly pintados: number
   /** Pinta de golpe hasta el elemento de ese índice (y no menos de lo que ya hay) y lo devuelve, si existe. */
   pintarHasta(indice: number): HTMLElement | null
+  /**
+   * Lo que hay que enseñar es otro (cambiaron los datos): vuelve a pedirle a `pintar` los del principio, hasta el índice
+   * `hasta`, sin sacar la lista de la página. Es para las listas en las que `pintar` pone cada uno en su sitio: puede
+   * devolver los que ya estaban, y quitar los que sobren es cosa de quien los puso.
+   */
+  cambiarDatos(datos: readonly T[], hasta?: number): void
   /** Al salir de la pantalla: deja de mirar cuándo se llega abajo. */
   destruir(): void
 }
@@ -70,8 +76,8 @@ function enfocar(el: HTMLElement): void {
  * no se mueve de donde está. Y con el foco en el botón no se pinta nada solo: los nuevos saldrían antes de él y quien va
  * con el teclado se los saltaría.
  */
-export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos {
-  const total = op.datos.length
+export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos<T> {
+  let { datos } = op
   const tramo = Math.max(1, op.tramo ?? TRAMO)
   const lista = op.lista ?? h('ul', { class: 'lista' })
   const elementos: HTMLElement[] = []
@@ -82,18 +88,19 @@ export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos {
   const pie = h('div', { class: 'mostrar-mas' }, cuenta, boton)
 
   const pintarSiguientes = (hasta?: number): void => {
+    const total = datos.length
     const fin = finDeTramo({ total, pintados: elementos.length, tramo, ...(hasta === undefined ? {} : { hasta }) })
     // De una sola vez: el navegador coloca la página una vez, no una por elemento.
     const nuevos = document.createDocumentFragment()
     for (let i = elementos.length; i < fin; i++) {
-      const el = op.pintar(op.datos[i] as T, i)
+      const el = op.pintar(datos[i] as T, i)
       if (!el.parentNode) nuevos.appendChild(el)
       elementos.push(el)
     }
     lista.appendChild(nuevos)
     cuenta.textContent = `Se ven ${elementos.length.toLocaleString('es')} de ${total.toLocaleString('es')}`
     if (elementos.length >= total) {
-      destruir()
+      vigia?.disconnect()
       pie.remove()
     }
   }
@@ -116,7 +123,7 @@ export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos {
   /** Solo avisa cuando algo cambia: si tras pintar un tramo el botón sigue cerca, hay que volver a preguntar. */
   const vigilar = (): void => {
     vigia?.unobserve(pie)
-    if (!fuera && elementos.length < total) vigia?.observe(pie)
+    if (!fuera && elementos.length < datos.length) vigia?.observe(pie)
   }
   const destruir = (): void => {
     fuera = true
@@ -142,11 +149,18 @@ export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos {
       return elementos.length
     },
     pintarHasta(indice) {
-      if (indice >= elementos.length && elementos.length < total) {
+      if (indice >= elementos.length && elementos.length < datos.length) {
         pintarSiguientes(indice)
         vigilar()
       }
       return elementos[indice] ?? null
+    },
+    cambiarDatos(otros, hasta) {
+      datos = otros
+      elementos.length = 0
+      if (!pie.parentNode) el.appendChild(pie)
+      pintarSiguientes(hasta)
+      vigilar()
     },
     destruir,
   }

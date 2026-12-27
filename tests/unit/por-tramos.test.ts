@@ -288,6 +288,44 @@ describe('la lista', () => {
     expect(grupos.map((g) => g.childNodes.length)).toEqual([7, 7, 7, 4])
   })
 
+  it('si cambian los datos, se vuelven a pedir los que se veían, sin sacar la lista de su sitio', () => {
+    const lista = new Elemento('ul')
+    const puestos = new Map<string, HTMLElement>()
+    // Coloca cada uno en su sitio, y el que ya estaba lo devuelve tal cual.
+    const pintar = (d: string) => {
+      const li = puestos.get(d) ?? fila(d)
+      puestos.set(d, li)
+      lista.appendChild(li as unknown as Elemento)
+      return li
+    }
+    const { t, el, vigia } = montar({ cuantos: 25, lista, pintar })
+    t.pintarHasta(24)
+    expect(el.childNodes).toHaveLength(1)
+    const primero = lista.childNodes[0]
+
+    // Llegan más: siguen los mismos y vuelve a hacer falta el botón, que dice cuántos hay ahora.
+    t.cambiarDatos(datos(45), 24)
+    expect(t.pintados).toBe(30)
+    expect(el.childNodes[0]).toBe(lista)
+    expect(lista.childNodes[0]).toBe(primero)
+    expect(el.childNodes[1]?.textContent).toContain('Se ven 30 de 45')
+    vigia?.llegar()
+    expect(t.pintados).toBe(40)
+    expect(t.pintarHasta(500)).toBeNull()
+    expect(el.childNodes).toHaveLength(1)
+
+    // Se van casi todos.
+    t.cambiarDatos(datos(3))
+    expect(t.pintados).toBe(3)
+    expect(vigia?.mirando.size).toBe(0)
+
+    // Y al salir de la pantalla ya no mira nadie, aunque falten por pintar.
+    t.cambiarDatos(datos(45))
+    expect(vigia?.mirando.size).toBe(1)
+    t.destruir()
+    expect(vigia?.mirando.size).toBe(0)
+  })
+
   it('al salir de la pantalla deja de mirar, también si el foco estaba en el botón', () => {
     const { t, vigia, boton } = montar({ cuantos: 25 })
     boton?.focus()
