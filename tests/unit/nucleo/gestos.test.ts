@@ -56,7 +56,11 @@ describe('Los términos de una definición', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }))
     expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': { ...PUESTO_AHORA, ...SIN_PREFERIDA } })
     // Si no lo era, de eso no se dice nada: quizá en otro aparato la han marcado mientras.
-    const nuncaLoFue = { ...base, enlaces: new Map(base.enlaces).set('d1~t3', enlace('d1', 't3', quitado)) }
+    const nuncaLoFue = {
+      ...base,
+      definiciones: new Map(base.definiciones).set('d2', definicion('d2')),
+      enlaces: new Map(base.enlaces).set('d1~t3', enlace('d1', 't3', quitado)).set('d2~t3', enlace('d2', 't3', { preferida: true })),
+    }
     expect(hacer(nuncaLoFue, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] })).cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': PUESTO_AHORA })
   })
 
