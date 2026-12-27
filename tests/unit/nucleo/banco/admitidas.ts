@@ -32,8 +32,12 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   // Las preferidas: unir no cambia la del que queda, ninguna vuelve sola, y una marca de la 1 no gana a la que se puso en la 2.
   'P13 no es la última preferida: al unir términos, la 2 dejó la del que queda o la del primero que la traía': 1,
   'P13 no es la última preferida: se veía otra y, al dejar de estar esa, la 2 no saca la de antes': 1,
+  'P13 no es la última preferida: una de las dos se ve devuelta, con la marca que tenía ahí cuando se quitó': 1,
+  'P13 no es la última preferida: lo último se dijo en un término que se ha unido a ese, y de aquel se había quitado en otro aparato': 1,
+  'P13 no es la última preferida: en la 2 ya estaba guardada así, y al guardarla igual no se vuelve a escribir la marca': 1,
   'P13 no es la última preferida: se marcó con la versión 1, y en la 2 se dijo otra cosa': 1,
   'P13 no es la última preferida: se marcó con la versión 1, y otro aparato con ella guardó la ficha después': 1,
+  'P13 no es la última preferida: lo último cambió de rebote, y en la 2 se ve lo último que marcó el dueño': 1,
 
   // Con aparatos que siguen con la 1 (apartado 14): escribe fichas enteras que el dueño no ha tocado, borra de verdad al vaciar y repara.
   'P16 resucita, porque la versión 1 escribió la ficha después': 12,
