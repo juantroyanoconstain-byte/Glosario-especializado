@@ -162,7 +162,7 @@ describe('Los programas que fabricaron los datos de la 1.0.0, lanzados aquí', (
   const lanzar = (programa: string, ...salida: string[]) =>
     spawnSync(process.execPath, [`tests/datos/v1/${programa}`, ...salida], { cwd: RAIZ, encoding: 'utf8', timeout: 60_000 })
 
-  it.each(['generar.mjs'])('%s no escribe nada con el código de ahora, ni encima de lo congelado, ni sin decirle dónde', (programa) => {
+  it.each(['generar.mjs', 'generar-b.mjs'])('%s no escribe nada con el código de ahora, ni encima de lo congelado, ni sin decirle dónde', (programa) => {
     const salida = path.join(carpeta, `salida-de-${programa}`)
     const conEsteCodigo = lanzar(programa, salida)
     // (Lo segundo, en una copia de git que no tenga el historial entero, como la de GitHub Actions.)

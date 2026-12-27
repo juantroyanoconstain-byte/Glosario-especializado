@@ -301,8 +301,8 @@ export async function abrirAparato(navegador, cuando) {
   const esperarAviso = (texto) => page.locator('.avisos .aviso', { hasText: texto }).first().waitFor()
   const abrirSeccion = (nombre) => page.locator(`details[data-seccion="${nombre}"]`).evaluate((el) => (el.open = true))
 
-  /** Las filas de un almacén de la base principal, leídas tal cual. */
-  const filas = (almacen) =>
+  /** Las filas de un almacén de la base principal (o de otra), leídas tal cual. */
+  const filas = (almacen, base = NOMBRE_BD) =>
     page.evaluate(
       ([bd, nombre]) =>
         new Promise((resolver, rechazar) => {
@@ -318,7 +318,7 @@ export async function abrirAparato(navegador, cuando) {
             }
           }
         }),
-      [NOMBRE_BD, almacen],
+      [base, almacen],
     )
 
   const uno = async (almacen, condicion, que) => {
@@ -381,7 +381,8 @@ export async function abrirAparato(navegador, cuando) {
     if (d.obra !== undefined) {
       const o = d.obra
       await campo('obra').getByRole('combobox').fill(o.titulo)
-      if (o.registrada) await campo('obraRegistrada').waitFor()
+      if (o.registrada || o.otraIgual) await campo('obraRegistrada').waitFor()
+      if (o.otraIgual) await page.getByRole('button', { name: 'Es otra obra con el mismo título' }).click()
       if (o.autor !== undefined) await campo('autor').getByRole('combobox').fill(o.autor)
       if (o.autorNuevo) {
         if (o.autorNuevo.clase === 'organizacion') await page.locator('.zona-autor').getByRole('radio', { name: 'Organización', exact: true }).check()
@@ -402,9 +403,10 @@ export async function abrirAparato(navegador, cuando) {
     if (d.localizacion !== undefined) await campo('localizacion').getByRole('textbox').fill(d.localizacion)
     if (d.pagina !== undefined) await campo('pagina').getByRole('textbox').fill(d.pagina)
     if (d.clase) await page.getByRole('group', { name: 'Clase', exact: true }).getByLabel(NOMBRE_CLASE[d.clase], { exact: true }).check()
-    if (d.url !== undefined || d.edicion !== undefined || d.tomadaDe !== undefined) {
+    if (d.url !== undefined || d.fechaConsulta !== undefined || d.edicion !== undefined || d.tomadaDe !== undefined) {
       await abrirSeccion('consulta')
       if (d.url !== undefined) await campo('url').getByRole('textbox').fill(d.url)
+      if (d.fechaConsulta !== undefined) await campo('fechaConsulta').locator('input').fill(d.fechaConsulta)
       if (d.edicion !== undefined) {
         const nueva = typeof d.edicion === 'object'
         const etiqueta = nueva ? (d.edicion.otra ? 'Otra edición (nueva)' : 'Añadir la edición que usé') : d.edicion
@@ -426,6 +428,7 @@ export async function abrirAparato(navegador, cuando) {
     if (d.estado || d.cotejadaCon !== undefined || d.notaVerificacion !== undefined) {
       await abrirSeccion('verificacion')
       if (d.estado) await campo('estado').getByLabel(NOMBRE_ESTADO[d.estado], { exact: true }).check()
+      if (d.fechaVerificacion !== undefined) await campo('fechaVerificacion').locator('input').fill(d.fechaVerificacion)
       if (d.cotejadaCon !== undefined) await campo('cotejadaCon').getByRole('textbox').fill(d.cotejadaCon)
       if (d.notaVerificacion !== undefined) await page.getByLabel('Nota de verificación').fill(d.notaVerificacion)
     }
@@ -465,7 +468,6 @@ export async function abrirAparato(navegador, cuando) {
     obraViva,
     ponerFecha,
     rellenar,
-    guardarDefinicion,
     quitarAvisos,
     esperarAviso,
 
@@ -531,6 +533,9 @@ export async function abrirAparato(navegador, cuando) {
       await esperarAviso('Cambios guardados.')
     },
 
+    /** Espera a que lo escrito en un formulario quede anotado en el aparato. */
+    anotado: (clave) => page.waitForFunction((k) => localStorage.getItem(k) !== null, PREFIJO_FORMULARIOS + clave),
+
     async abrirEditarTermino(nombre) {
       const t = await termino(nombre)
       await page.goto(`#/termino/${t.id}`)
@@ -553,6 +558,14 @@ export async function abrirAparato(navegador, cuando) {
       await page.goto(`#/editar/obras/${o.id}`)
       await page.getByRole('heading', { level: 1, name: 'Editar obra' }).waitFor()
       return o.id
+    },
+
+    /** «Editar edición», por su editorial. Se abre por su dirección, por lo mismo. */
+    async abrirEditarEdicion(editorial) {
+      const x = await uno('ediciones', (e) => e.editorial === editorial && e.borradoEn === null, editorial)
+      await page.goto(`#/editar/ediciones/${x.id}`)
+      await page.getByRole('heading', { level: 1, name: 'Editar edición' }).waitFor()
+      return x.id
     },
 
     async restaurarDeLaPapelera(texto) {
@@ -1047,8 +1060,7 @@ async function usarComputador(navegador, telefono) {
   await page.locator('[data-campo="obraRegistrada"]').waitFor()
   await page.locator('[data-campo="cita"]').getByRole('textbox').fill(CITA.medias)
   await page.locator('[data-campo="localizacion"]').getByRole('textbox').fill('cap. a medias')
-  const anotado = (clave) => page.waitForFunction((k) => localStorage.getItem(k) !== null, PREFIJO_FORMULARIOS + clave)
-  await anotado('nueva')
+  await pc.anotado('nueva')
   // Formulario 2: «Editar definición», a medias.
   const a02 = await pc.definicion('A02')
   await page.goto(`#/definicion/${a02.id}`)
@@ -1056,12 +1068,12 @@ async function usarComputador(navegador, telefono) {
   await page.locator('[data-campo="localizacion"]').getByRole('textbox').fill('parte 2, cuestión 10, art. 4 (cambio a medias)')
   await page.locator('details[data-seccion="mas"]').evaluate((el) => (el.open = true))
   await page.locator('[data-campo="miNota"]').getByRole('textbox').fill('Nota inventada escrita a medias.')
-  await anotado(a02.id)
+  await pc.anotado(a02.id)
   // Formulario 3: «Editar autor», a medias.
   const medieval = await pc.abrirEditarAutor('Autora Ficticia Medieval')
   await page.locator('fieldset.tipos').getByLabel('Místico/a', { exact: true }).check()
   await page.getByLabel('Fechas de vida o pontificado').fill('fechas inventadas, escritas a medias')
-  await anotado(`autores:${medieval}`)
+  await pc.anotado(`autores:${medieval}`)
   // Al salir de cada pantalla sin guardar, lo escrito se queda anotado.
   await page.goto('#/')
   await page.getByRole('heading', { level: 1 }).waitFor()
@@ -1096,7 +1108,7 @@ async function usarComputador(navegador, telefono) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** El volcado como texto: la estructura, sangrada; cada fila, en una línea (así se puede comparar a ojo). */
-function textoVolcado(cabecera, bases) {
+export function textoVolcado(cabecera, bases) {
   const s = JSON.stringify
   const lineas = ['{']
   for (const [k, v] of Object.entries(cabecera)) lineas.push(`  ${s(k)}: ${s(v)},`)

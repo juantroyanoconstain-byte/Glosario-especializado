@@ -1,0 +1,86 @@
+{
+  "queEs": "Lo que la versión 1.0.0 tenía en IndexedDB en un aparato en el que solo se abrió la app. Ver LEEME.md.",
+  "origen": "http://localhost:4373",
+  "generado": {"commit":"3373961e3fc8701d4f8548b19e22533a40d2066c","versionApp":"1.0.0","navegador":"Chromium 158.0.8127.88 (Playwright)","zonaHoraria":"UTC","diasFicticios":{"uno":"2026-03-02T09:00:00Z"}},
+  "bases": [
+    {
+      "nombre": "glosario-espiritual",
+      "version": 10,
+      "almacenes": [
+        {
+          "nombre": "ajustes",
+          "rutaDeClave": "clave",
+          "autoincremento": false,
+          "indices": [],
+          "filas": [
+            {"clave":"idBase","valor":{"clave":"idBase","valor":"fceee85a-cf7f-4690-bf06-64d20e327a76"}},
+            {"clave":"operaciones","valor":{"clave":"operaciones","valor":["bd09452a-9f16-43d7-bf18-707ea2cff121"]}},
+            {"clave":"revision","valor":{"clave":"revision","valor":1}}
+          ]
+        },
+        {
+          "nombre": "autores",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "definiciones",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "ediciones",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "marcas",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "obras",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "terminos",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        }
+      ]
+    },
+    {
+      "nombre": "glosario-espiritual-instantaneas",
+      "version": 10,
+      "almacenes": [
+        {
+          "nombre": "contenidos",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [],
+          "filas": []
+        },
+        {
+          "nombre": "instantaneas",
+          "rutaDeClave": "id",
+          "autoincremento": false,
+          "indices": [{"nombre":"creadaEn","rutaDeClave":"creadaEn","unico":false,"multiEntrada":false}],
+          "filas": []
+        }
+      ]
+    }
+  ]
+}
