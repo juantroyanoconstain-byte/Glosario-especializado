@@ -1237,14 +1237,18 @@ p.vacio {
 
 /* --- Lo que se despliega ------------------------------------------------------ */
 
-/* Con algo de aire a los lados, que no corre el texto: el aro del foco va por dentro y taparía la primera letra. */
+/*
+ * Con algo de aire a los lados, que no corre el texto: el aro del foco va por dentro y taparía la primera letra. (Nunca más
+ * que el margen de la pantalla, que con la letra muy ampliada no crece: se saldría de ella.)
+ */
 summary {
+  --aire: min(var(--e2), 2.5vw);
   display: flex;
   align-items: center;
   gap: var(--e2);
   min-height: var(--toque);
-  margin-inline: calc(-1 * var(--e2));
-  padding-inline: var(--e2);
+  margin-inline: calc(-1 * var(--aire));
+  padding-inline: var(--aire);
   color: var(--acento);
   font-size: var(--t-dato);
   font-weight: 600;
