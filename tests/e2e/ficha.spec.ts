@@ -197,6 +197,22 @@ test.describe('Lo que se hace con cada definición', () => {
     expect(await enOrden()).toEqual(deSiempre)
   })
 
+  test('tras mandar una a la papelera, el mensaje lleva «Deshacer», que la devuelve a su ficha', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const suya = tarjetaDe(page, ID_FUENTES.defCatecismo)
+    await enElMenuDe(suya, 'Mandar a la papelera…')
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(tarjetas(page)).toHaveCount(3)
+    await expect(suya).toHaveCount(0)
+    // Con las mismas palabras que al borrar un término o una obra desde su pantalla (avisos.spec.ts).
+    await page.locator('.avisos .aviso', { hasText: 'Enviado a la papelera.' }).getByRole('button', { name: 'Deshacer' }).click()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Restaurado.'])
+    await expect(suya).toBeVisible()
+    await expect(tarjetas(page)).toHaveCount(4)
+  })
+
   test('si es la última de su término, se avisa antes de mandarla a la papelera; el término queda entre los que faltan por definir', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'brújula ficticia']))
     await irA(page, { termino: 'abrigo-ficticio' })
@@ -209,6 +225,7 @@ test.describe('Lo que se hace con cada definición', () => {
     await enElMenuDe(tarjetas(page), 'Mandar a la papelera…')
     await dialogo.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.getByRole('heading', { name: '«abrigo ficticio» todavía no tiene definiciones' })).toBeVisible()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Enviado a la papelera. «abrigo ficticio» ya no tiene definiciones documentadas.'])
     await irA(page, 'glosario')
     await expect(nombresEnLaLista(page)).toHaveText(['brújula ficticia'])
     await irA(page, 'glosarioConLosQueFaltan')

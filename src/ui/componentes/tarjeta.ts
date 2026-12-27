@@ -9,6 +9,7 @@ import { avisar, confirmar } from '../avisos'
 import { indice, slugDe } from '../consultas'
 import { h, type Hijo } from '../h'
 import { ir } from '../navegacion'
+import { deshacerBorrado } from '../restaurar'
 import { enlace } from '../rutas'
 import { icono, type Icono } from '../svg'
 import { mensajeDe } from '../texto'
@@ -101,7 +102,9 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   if (!ok) return false
   try {
     await repo.mandarAPapelera('definiciones', d.id)
-    avisar(esUltima ? `Definición en la papelera. «${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.` : 'Definición en la papelera.', 'exito')
+    avisar(['Enviado a la papelera.', esUltima && `«${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.`].filter(Boolean).join(' '), 'exito', {
+      accion: deshacerBorrado(repo, 'definiciones', d.id),
+    })
     return true
   } catch (err) {
     avisar(mensajeDe(err), 'error')
