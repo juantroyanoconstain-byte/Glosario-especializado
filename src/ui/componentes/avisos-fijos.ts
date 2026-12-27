@@ -7,7 +7,7 @@
  *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
  * - «Hay una versión nueva.», con «Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días), menos en Copias, que empieza
- *   diciendo eso mismo y con ese mismo botón;
+ *   diciendo eso mismo y con ese mismo botón, y menos con los datos desaparecidos: ya lo pide, y con más prisa, su aviso;
  * - el aviso de instalación, mientras la app no esté instalada.
  */
 import { TEXTO_VERSION_DE_PRUEBA, VERSION_DE_PRUEBA } from '../../configuracion'
@@ -18,7 +18,7 @@ import { avisoDesplegado, guardarPlegado, leerPlegado } from '../../pwa/aviso-in
 import { estadoPwa, suscribirPwa, type EstadoPwa } from '../../pwa/estado'
 import { instalar } from '../../pwa/instalacion'
 import { pedirActualizacion } from '../../pwa/registro'
-import { avisar, confirmar, zonaAvisosIncidencia } from '../avisos'
+import { avisar, confirmar, enfocarAviso, zonaAvisosIncidencia } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
@@ -150,7 +150,13 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       ),
     )
   }
-  repo.suscribirIncidencias(pintarIncidencia)
+  repo.suscribirIncidencias((i) => {
+    pintarIncidencia(i)
+    // Si lo ha descubierto un botón del recordatorio, el foco sigue en lo mismo: en el aviso que lo sustituye.
+    const aviso = i === 'datos-desaparecidos' && zonaRecordatorio.contains(document.activeElement) ? zonaIncidencia.querySelector<HTMLElement>('.aviso-incidencia') : null
+    if (aviso) enfocarAviso(aviso)
+    pintarRecordatorio()
+  })
   pintarIncidencia(repo.incidencia)
 
   // --- Recordatorio de copia ---
@@ -160,6 +166,9 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     const ultimaCopia = repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null
     const toca =
       !document.querySelector('.vista-copias') &&
+      // Su aviso pide esa misma copia, con esos mismos botones. Y ya no se puede anotar cuándo se hizo: el recordatorio
+      // seguiría pidiéndola después.
+      repo.incidencia !== 'datos-desaparecidos' &&
       tocaRecordarCopia({
         ultimaCopia,
         ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,

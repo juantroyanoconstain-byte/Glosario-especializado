@@ -699,6 +699,30 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar === true)).toBe(true)
   })
 
+  test('el recordatorio de copia se quita (el aviso ya la pide) y, si lo descubre su botón, el foco pasa a ese aviso', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-02T10:00:00Z') })
+    await crearDocumentada(page, { termino: 'guardado antes de borrar' })
+    await page.clock.setSystemTime(new Date('2026-03-12T10:00:00Z'))
+    await irA(page, 'borradores')
+    const recordatorio = page.locator('.aviso-recordatorio')
+    await expect(recordatorio).toBeVisible()
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
+
+    const [descarga] = await Promise.all([page.waitForEvent('download'), recordatorio.getByRole('button', { name: 'Descargar copia' }).click()])
+    expect(await readFile(await descarga.path(), 'utf8')).toContain('guardado antes de borrar')
+    const aviso = page.locator('.aviso-incidencia')
+    await expect(aviso).toBeFocused()
+    await expect(aviso.locator('.avisos-incidencia')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
+    // Un solo sitio para hacerla: dos avisos con el mismo botón no dicen cuál hay que atender. Tampoco vuelve al cambiar
+    // de pantalla (como la fecha de esa copia no se puede anotar, seguiría pidiéndola).
+    await expect(recordatorio).toHaveCount(0)
+    await irA(page, 'ajustes')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
+    await expect(recordatorio).toHaveCount(0)
+    await expect(aviso).toBeVisible()
+  })
+
   for (const forma of ['Hacer una copia', 'Enviar o guardar en Archivos'] as const) {
     test(`si es la copia («${forma}») lo que descubre que se borraron, cuenta como copia de lo que se ve`, async ({ page }) => {
       await simularCompartir(page, { aceptaJson: true })

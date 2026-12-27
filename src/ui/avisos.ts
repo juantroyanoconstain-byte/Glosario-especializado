@@ -106,7 +106,7 @@ function avisarEnElAvisoDeArriba(texto: string, tipo: TipoAviso): boolean {
  * el principio: lo que pasó y qué hacer van antes que sus botones, que quedan al bajar. (Por sí solo, el navegador lo
  * centraría y se perdería el principio.)
  */
-function enfocarAviso(aviso: HTMLElement): void {
+export function enfocarAviso(aviso: HTMLElement): void {
   // Lo que queda a la vista entre las barras fijas: la de arriba de la pantalla y, en el teléfono, las de abajo.
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement)
   const hueco = window.innerHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0)
