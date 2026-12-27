@@ -133,7 +133,8 @@
  * Un botón llano no tiene borde: si empieza un renglón (porque es el primero o porque no cabe al lado y baja), su texto va
  * en línea con lo de encima. Lo que se corre a la izquierda lo lleva de más el hueco: al lado de otro, no se le acerca.
  */
-:is(.fila-botones, .acciones, .aviso-instalar.plegado) > .boton.llano {
+:is(.fila-botones, .acciones) > .boton.llano,
+.aviso-instalar.plegado > .boton {
   margin-left: calc(-1 * var(--e2));
 }
 

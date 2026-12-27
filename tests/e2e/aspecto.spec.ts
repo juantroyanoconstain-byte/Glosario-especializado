@@ -436,6 +436,14 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
     // (Un píxel es su borde, que no se ve.)
     expect(separados.filter((d) => Math.abs(d) > 1), rutaDe(destino)).toEqual([])
   }
+  // Con sitio, los dos de cada borrador van uno encima de otro: ahí no se corre ninguno.
+  await page.setViewportSize(COMPUTADOR)
+  await page.evaluate(() => delete document.documentElement.dataset.letra)
+  await irA(page, 'borradores')
+  const botones = page.locator('.item-borrador').first().locator('.acciones > .boton')
+  await expect(botones).toHaveCount(2)
+  const [completar, mandar] = await botones.evaluateAll((dos) => dos.map((b) => b.getBoundingClientRect()).map(({ left, width }) => ({ left, width })))
+  expect(mandar).toEqual(completar)
 })
 
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
