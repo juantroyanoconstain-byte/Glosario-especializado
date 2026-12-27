@@ -1911,6 +1911,56 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   flex-basis: 8rem;
 }
 
+/* El de instalar: lo que dice se despliega; sus botones, al lado o, si está desplegado, debajo */
+.aviso-instalar:not(.plegado) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e4);
+}
+
+.aviso-instalar > .riesgos {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.aviso-instalar > .riesgos[open] {
+  flex-basis: 100%;
+}
+
+.aviso-instalar > .acciones {
+  margin-top: 0;
+}
+
+.aviso-instalar summary {
+  color: var(--tinta);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.aviso-instalar summary::after {
+  color: var(--acento);
+}
+
+/* En el teléfono, plegado del todo, un solo botón: el que más importa va el primero. */
+@media not all and (min-width: 64em) {
+  .aviso-instalar > .riesgos:not([open]) + .acciones > .boton:not(:first-child) {
+    display: none;
+  }
+}
+
+/* Plegado, un renglón sin caja */
+.aviso-instalar.plegado {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tinta-2);
+}
+
+.aviso-instalar.plegado > p {
+  flex-basis: 10rem;
+}
+
 /* El recordatorio de copia: el texto y, debajo, todos sus botones seguidos, aunque vengan en dos grupos */
 .aviso-recordatorio {
   display: flex;

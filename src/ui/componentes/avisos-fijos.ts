@@ -5,7 +5,7 @@
  *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
  *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
  *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
- * - «Hay una versión nueva — Actualizar»;
+ * - «Hay una versión nueva.», con «Actualizar»;
  * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
  * - el aviso de instalación, mientras la app no esté instalada.
  */
@@ -232,7 +232,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
           h(
             'div',
             { class: 'aviso-fijo aviso-actualizacion' },
-            h('p', null, 'Hay una versión nueva — '),
+            h('p', null, 'Hay una versión nueva.'),
             h('button', { type: 'button', class: 'boton primario', onclick: () => pedirActualizacion() }, 'Actualizar'),
           ),
         )
@@ -289,16 +289,16 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
             // Lo que se dice aquí es cierto aunque la app esté instalada en el dispositivo: habla de esta pestaña.
             e.recienInstalada
               ? [h('strong', null, 'App instalada.'), ' Ábrela desde su icono para usarla.']
-              : [h('strong', null, 'Aquí la usas en el navegador, sin instalar:'), ' tus datos pueden borrarse.'],
+              : [h('strong', null, 'Aquí, sin instalar,'), ' tus datos pueden borrarse.'],
           ),
           h(
             'button',
             {
               type: 'button',
-              class: 'boton boton-pequeno',
+              class: 'boton llano',
               onclick: () => {
                 guardarPlegado(null)
-                // El foco pasa al texto del aviso, que es lo primero que hay que leer.
+                // El foco pasa a la primera frase del aviso, que es lo primero que hay que leer.
                 pintarInstalar()
               },
             },
@@ -314,13 +314,17 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       h(
         'section',
         { class: 'aviso-fijo aviso-instalar', 'aria-labelledby': idTitulo },
-        h('p', { tabindex: '-1', 'data-foco': '' }, h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO), ' ', AVISO_INSTALAR_TEXTO),
+        // En un teléfono sale en todas las pantallas y se llevaba media: solo se ve la primera frase, con un botón, y lo
+        // demás se lee al tocarla.
         h(
           'details',
           { class: 'riesgos' },
-          h('summary', null, 'Más cosas que pueden borrar tus datos'),
+          h('summary', { 'data-foco': '' }, h('span', null, h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO), h('span', { class: 'solo-computador' }, ` ${AVISO_INSTALAR_TEXTO}`))),
+          h('p', { class: 'solo-telefono' }, AVISO_INSTALAR_TEXTO),
+          h('p', null, 'Más cosas que pueden borrar tus datos:'),
           h('ul', null, RIESGOS_DATOS.map((r) => h('li', null, r))),
-          h('p', null, 'Descarga copias a menudo desde ', h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'), '.'),
+          h('p', null, 'Haz copias a menudo desde ', h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'), '.'),
+          h('p', { class: 'ayuda' }, '¿Ya la instalaste? Ábrela desde su icono: allí este aviso no sale.'),
         ),
         h(
           'div',
@@ -334,7 +338,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
                 'button',
                 {
                   type: 'button',
-                  class: 'boton boton-plegar',
+                  class: 'boton llano boton-plegar',
                   onclick: () => {
                     guardarPlegado(Date.now())
                     pintarInstalar()
@@ -344,7 +348,6 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
                 'Plegar aviso',
               ),
         ),
-        h('p', { class: 'ayuda' }, '¿Ya la instalaste? Ábrela desde su icono: allí este aviso no sale.'),
       ),
     )
   }

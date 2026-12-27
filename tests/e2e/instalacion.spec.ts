@@ -70,6 +70,31 @@ test.describe('Aviso de instalación', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
   })
 
+  test('en un teléfono es una frase con un botón: lo demás se lee al tocarla; y plegado, un renglón', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./')
+    const alto = async () => (await aviso(page).boundingBox())!.height
+    const seVen = (selector: string) => aviso(page).locator(selector).filter({ visible: true })
+    const porque = 'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla)'
+    await expect(aviso(page).getByText('Instálala antes de guardar datos reales.')).toBeVisible()
+    await expect(aviso(page)).not.toContainText(porque, { useInnerText: true })
+    await expect(seVen('.boton')).toHaveText(['Cómo instalar'])
+    expect(await alto()).toBeLessThanOrEqual(80)
+
+    await aviso(page).getByText('Instálala antes de guardar datos reales.').click()
+    await expect(aviso(page)).toContainText(porque, { useInnerText: true })
+    await expect(seVen('.riesgos li')).toHaveCount(3)
+    await expect(seVen('.boton')).toHaveText(['Cómo instalar', 'Plegar aviso'])
+    await page.getByRole('button', { name: 'Plegar aviso' }).click()
+    expect(await alto()).toBeLessThanOrEqual(50)
+
+    // Si se puede instalar desde aquí, el botón es ese.
+    await page.getByRole('button', { name: 'Mostrar aviso' }).click()
+    await ofrecerInstalacion(page)
+    await expect(seVen('.boton')).toHaveText(['Instalar'])
+    expect(await alto()).toBeLessThanOrEqual(80)
+  })
+
   test('plegado, vuelve si pasan 7 días sin copia; una copia reciente lo mantiene plegado', async ({ page }) => {
     await page.goto('./')
     await page.getByRole('button', { name: 'Plegar aviso' }).click()
