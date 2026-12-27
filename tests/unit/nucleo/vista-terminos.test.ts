@@ -279,6 +279,16 @@ describe('c 5) Sin ningún enlace, o con todos quitados', () => {
     expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['sin-palabra'])
   })
 
+  it('y si el dueño puso ahí otra definición, se ven las dos, y las dos lo hacen necesario', () => {
+    const c = ver(crudoCon({
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d2', 'p-d1', { nombre: 'Término sin nombre (recuperado)' })],
+    }))
+    expect([seVeEn(c, 'd1'), seVeEn(c, 'd2')]).toEqual([['p-d1'], ['p-d1']])
+    expect(c.derivado.porNecesidad.get('terminos:p-d1')).toMatchObject({ desde: 'recreada', por: { definiciones: ['d1', 'd2'] } })
+    expect(c.derivado.avisos.map((a) => [a.clase, a.con])).toEqual([['sin-palabra', ['definiciones:d1', 'definiciones:d2']]])
+  })
+
   it('y si el dueño restauró ese término y le puso nombre, se ve en él', () => {
     const c = ver(crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' })], definiciones: [definicion('d1')] }))
     expect(seVeEn(c, 'd1')).toEqual(['p-d1'])
