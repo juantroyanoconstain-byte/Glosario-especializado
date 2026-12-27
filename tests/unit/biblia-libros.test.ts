@@ -7,6 +7,12 @@ import { describe, expect, it } from 'vitest'
 import { buscarLibro, existeRef, LIBROS, primeroDe, siguiente, urlOficial, versiculosDe, type Libro, type Ref } from '../../src/dominio/biblia/libros'
 import { FICTICIO_A, FICTICIO_B, FICTICIOS } from './ayudas-biblia'
 
+/**
+ * El encargo del dueño. Lo que la tabla toma de él se compara con él mismo: escrito otra vez aquí, una errata podría
+ * estar en los dos sitios.
+ */
+const ENCARGO = readFileSync(new URL('../../docs/prompt-v2-glosario-biblico.md', import.meta.url), 'utf8')
+
 /** Un libro inventado con esos capítulos, para probar cómo se leen. */
 const conCapitulos = (...capitulos: string[]): readonly Libro[] => [{ ...FICTICIO_A, capitulos }]
 
@@ -46,9 +52,7 @@ describe('Lucas', () => {
   })
 
   it('cada capítulo llega hasta el versículo que dice el anexo A del encargo', () => {
-    // Se leen del propio encargo: escritos otra vez aquí, una errata podría estar en los dos sitios.
-    const encargo = readFileSync(new URL('../../docs/prompt-v2-glosario-biblico.md', import.meta.url), 'utf8')
-    const frase = /Último versículo de cada capítulo: ([\d, y]+)\./.exec(encargo)?.[1] ?? ''
+    const frase = /Último versículo de cada capítulo: ([\d, y]+)\./.exec(ENCARGO)?.[1] ?? ''
     const ultimos = frase.split(/, | y /)
     expect(ultimos).toHaveLength(24)
     expect(capitulos.map((c) => c.at(-1))).toEqual(ultimos)
@@ -137,6 +141,11 @@ describe('el versículo siguiente', () => {
 })
 
 describe('la página oficial', () => {
+  it('la de Lucas es, letra por letra, la que da el encargo', () => {
+    const direccion = urlOficial('lucas', 1)?.url
+    expect(ENCARGO.includes(`\`${direccion}\``), direccion).toBe(true)
+  })
+
   it('la de Lucas lleva a cada uno de sus 24 capítulos', () => {
     const pagina = buscarLibro('lucas')?.web?.url ?? ''
     expect(pagina).not.toBe('')
