@@ -23,6 +23,7 @@ import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
 import { botonesCopia, hayCopiaDeLoQueSeVe, type BotonesCopia } from './exportar'
+import { conFechasEnteras } from './fecha-entera'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
@@ -203,7 +204,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
             h('strong', { id: idTitulo }, 'Haz una copia de tus datos.'),
             ' ',
             ultimaCopia
-              ? `Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`
+              ? conFechasEnteras(`Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`)
               : 'Todavía no has hecho ninguna copia de lo que has guardado.',
             ' Guárdala fuera de este aparato.',
           ),

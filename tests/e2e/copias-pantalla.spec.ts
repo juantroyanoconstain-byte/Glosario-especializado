@@ -3,7 +3,7 @@
  * deshacerlo, siempre en un solo sitio y sin contradecirse; y lo que casi nunca hace falta, plegado y con su estado a la
  * vista. Los datos son ficticios.
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { crearDocumentada, descargarCopia, elegirCopia, importarFusionando, irA } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConObraEnPapelera, copiaConTerminos, juntarCopias } from './sinteticos'
 
@@ -79,6 +79,38 @@ test('si el informe no cabe en la pantalla, se abre por el principio, donde dice
   expect(height).toBeGreaterThan(480)
   expect(y).toBeGreaterThanOrEqual(0)
   expect(y).toBeLessThan(100)
+})
+
+/** Las fechas («18-12-2026 a las 16:04») que salen partidas en dos renglones dentro de `algo`, y a qué ancho. */
+const fechasPartidas = (algo: Locator, ancho: number) =>
+  algo.evaluate((e, a) => {
+    const letras: { nodo: Text; en: number }[] = []
+    const paseo = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+    for (let n = paseo.nextNode() as Text | null; n; n = paseo.nextNode() as Text | null) for (let en = 0; en < n.length; en++) letras.push({ nodo: n, en })
+    return [...(e.textContent ?? '').matchAll(/\d{2}-\d{2}-\d{4}(?= a las )/g)].flatMap((m) => {
+      const alturas = letras.slice(m.index, m.index + 10).map(({ nodo, en }) => {
+        const letra = document.createRange()
+        letra.setStart(nodo, en)
+        letra.setEnd(nodo, en + 1)
+        return Math.round(letra.getBoundingClientRect().top)
+      })
+      return new Set(alturas).size === 1 ? [] : [`${m[0]} a ${a} px`]
+    })
+  }, ancho)
+
+test('una fecha dentro de una frase no se parte por sus guiones, a ningún ancho', async ({ page }) => {
+  await importarFusionando(page, copiaConAutoresDuplicados())
+  await irA(page, 'copias')
+  await expect(page.getByText('Última importación: ')).toBeVisible()
+  await page.locator('[data-apartado]').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
+  // La copia elegida también dice de cuándo es.
+  await elegirCopia(page, copiaConTerminos(['Palabra ficticia']))
+  const partidas: string[] = []
+  for (let width = 320; width <= 1280; width += 24) {
+    await page.setViewportSize({ width, height: 800 })
+    partidas.push(...(await fechasPartidas(page.locator('#contenido'), width)))
+  }
+  expect(partidas).toEqual([])
 })
 
 test('lo que casi nunca hace falta está plegado, dice cómo está y se queda como se deje al volver', async ({ page }) => {
