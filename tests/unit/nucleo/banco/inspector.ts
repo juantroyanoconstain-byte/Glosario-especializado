@@ -7,7 +7,7 @@
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import { claveDeAviso } from '../../../../src/datos/nucleo/avisos'
-import { crudoVacio } from '../../../../src/datos/nucleo/crudo'
+import { clonar, crudoVacio } from '../../../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
 import { efectoDe } from '../../../../src/datos/nucleo/efecto'
 import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
@@ -210,16 +210,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
         if (a.version === 1) continue
         comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(a))
         if (vaciados.has(i)) continue
-        // Su propia copia de cuando tenía la versión 1, importada al final, no le cambia nada; salvo lo que pone en una ficha que la 1, al
-        // vaciar, borró de verdad: si se ve sin ella, o ha vuelto de otro aparato con lo de antes, la copia trae lo último que ponía.
         comprobar('P8', 'su propia copia de la versión 1 le cambia algo', () =>
-          [...mundo.copias.values()].filter((c) => c.version === 1 && c.de === i && !c.danada).flatMap((c) => {
-            const suya = crudoDeCopia(c)
-            const laBorro = new Set(TABLAS.flatMap((tabla) => [...suya[tabla].values()].filter((f) => f.actualizadoEn > (a.crudo[tabla].get(f.id)?.actualizadoEn ?? 0)).map((f) => `${tabla}:${f.id}`)))
-            const [era, es] = [retrato(a.calculo), retrato(vista(fusionarCrudo(a.crudo, suya).crudo))]
-            const cambian = distintas(era, es).filter((k) => !(laBorro.has(k) && situacion(era, k) === situacion(es, k)))
-            return cambian.length > 0 ? [comparados(era, es, cambian)] : []
-          }),
+          [...mundo.copias.values()].filter((c) => c.version === 1 && c.de === i && !c.danada).flatMap((c) => loQueLeCambia(a, crudoDeCopia(c))),
         )
       }
       if (solo && solo !== 'P14') return
@@ -257,6 +249,22 @@ function deEsas({ antes, despues }: Pick<PasoV1, 'antes'> & { despues: EstadoV1 
     })
     return [...suyas, ...conEllas]
   }))
+}
+
+/**
+ * Lo que le cambia a un aparato, al final, su propia copia de cuando tenía la versión 1: nada, salvo por las fichas que la 1, al vaciar, borró de
+ * verdad. Si no ha vuelto, la trae la copia: queda debajo de su marca, y quien la usa la enseña otra vez. Y si volvió de otro aparato con lo de
+ * antes, la copia trae lo último que ponía. Por eso no puede dejar de verse nada, ni cambiar de sitio.
+ */
+function loQueLeCambia(a: Momento, suya: Crudo): string[] {
+  const lasQueFaltan = clonar(suya)
+  for (const tabla of TODAS_LAS_TABLAS) for (const id of a.crudo[tabla].keys()) lasQueFaltan[tabla].delete(id)
+  const con = (llega: Crudo): Retrato => retrato(vista(fusionarCrudo(a.crudo, llega).crudo))
+  const [era, vuelven, es] = [retrato(a.calculo), con(lasQueFaltan), con(suya)]
+  const masNuevas = new Set(TABLAS.flatMap((tabla) => [...suya[tabla].values()].filter((f) => f.actualizadoEn > (a.crudo[tabla].get(f.id)?.actualizadoEn ?? Infinity)).map((f) => `${tabla}:${f.id}`)))
+  const peor = distintas(era, vuelven).filter((k) => situacion(vuelven, k) === 'no se ve' || (seVe(era, k) && !seVe(vuelven, k)))
+  const cambian = distintas(vuelven, es).filter((k) => !(masNuevas.has(k) && situacion(vuelven, k) === situacion(es, k)))
+  return [...(peor.length > 0 ? [comparados(era, vuelven, peor)] : []), ...(cambian.length > 0 ? [comparados(vuelven, es, cambian)] : [])]
 }
 
 const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })

@@ -90,6 +90,7 @@ function leerEnV1(texto: string): EstadoV1 {
 }
 const enTexto = (datos: EstadoV1): string => textoCopia(crearCopia(datos, null, new Date(0), 'pruebas'))
 const juntas = (a: Sabe, b: Sabe): Sabe => new Set([...a, ...b])
+export const deAntesDeActualizarse = (aparato: number): string => `de ${NOMBRES[aparato]} antes de actualizarse`
 
 /** Hace un suceso. Devuelve lo que ha pasado, o null si no se podía hacer en ese aparato: no pasa nada. */
 export function suceder(mundo: Mundo, suceso: Suceso, n: number): Paso | null {
@@ -135,7 +136,7 @@ export function suceder(mundo: Mundo, suceso: Suceso, n: number): Paso | null {
     case 'actualizar': {
       if (a.version === 2) return null
       // Una copia de antes de actualizarse, que alguien importará más tarde.
-      mundo.copias.set(`de ${NOMBRES[aparato]} antes de actualizarse`, { de: aparato, danada: false, sabe: a.sabe, version: 1, texto: enTexto(a.datos) })
+      mundo.copias.set(deAntesDeActualizarse(aparato), { de: aparato, danada: false, sabe: a.sabe, version: 1, texto: enTexto(a.datos) })
       const despues = conCrudo(desdeV1(a.datos))
       queda(despues, a.sabe)
       return { ...base, que: 'actualizar', antes: a.datos, despues }

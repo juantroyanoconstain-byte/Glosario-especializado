@@ -11,7 +11,7 @@ import { crearAzar } from './azar'
 import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { comoEsta } from './guardado'
 import type { Fallo } from './inspector'
-import { crearMundo, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
+import { crearMundo, deAntesDeActualizarse, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
 import { comparados, distintas, loVivo, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
 
 // ---------------------------------------------------------------------------
@@ -48,11 +48,15 @@ export function peorQueLaV1(historia: Historia): Fallo[] {
   const fallos: Fallo[] = []
   const vistas = new Set<string>()
   for (const [n, suceso] of historia.sucesos.entries()) {
-    const conLa1 = suceso.que === 'actualizar' ? null : suceder(enLa1, suceso, n)
+    const { aparato, hora } = suceso
+    const seguiaEnLa1 = enLa2.aparatos[aparato]!.version === 1
     const conLa2 = hacerEnLa2(enLa2, suceso, n, diario)
+    // Al actualizarse queda una copia de como estaba, que otro puede importar más tarde: aquí se hace a la vez, o ya no serían la misma historia.
+    if (seguiaEnLa1 && enLa2.aparatos[aparato]!.version === 2) suceder(enLa1, { que: 'copiar', aparato, copia: deAntesDeActualizarse(aparato), hora }, n)
+    const conLa1 = suceso.que === 'actualizar' ? null : suceder(enLa1, suceso, n)
     // Lo que una deja hacer y la otra no separa las dos historias: ya no son la misma.
     if ((conLa1?.que === 'negado') !== (conLa2?.que === 'negado')) return fallos
-    const [a, b] = [enLa1.aparatos[suceso.aparato]!, enLa2.aparatos[suceso.aparato]!]
+    const [a, b] = [enLa1.aparatos[aparato]!, enLa2.aparatos[aparato]!]
     if (b.version === 1) continue
     for (const { clase, detalle, admitida } of comparar(retratoDe(a), b, diario)) {
       if (vistas.has(detalle)) continue
