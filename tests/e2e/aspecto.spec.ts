@@ -153,15 +153,33 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
   expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
 })
 
-test('en el índice, una cuenta larga no estruja el nombre del término', async ({ page }) => {
+test('en el índice, la cuenta no estruja el nombre del término, y con la letra más grande va debajo, en línea con él', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 320, height: 568 })
   await page.goto('#/')
-  const parte = await page.locator('.lista-terminos > li').first().evaluate((fila) => {
-    fila.querySelector('.cuenta')!.textContent = '12 definiciones y 3 borradores de prueba'
-    return fila.querySelector('a')!.getBoundingClientRect().width / fila.getBoundingClientRect().width
+  const fila = page.locator('.lista-terminos > li').first()
+  const parte = await fila.evaluate((f) => {
+    const cuenta = f.querySelector('.cuenta')!
+    const antes = cuenta.textContent
+    cuenta.textContent = '12 definiciones y 3 borradores de prueba'
+    const ancho = f.querySelector('a')!.getBoundingClientRect().width / f.getBoundingClientRect().width
+    cuenta.textContent = antes
+    return ancho
   })
   expect(parte).toBeGreaterThan(0.4)
+
+  await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+  const [nombre, cuenta] = await fila.evaluate((f) =>
+    [f.querySelector('a')!, f.querySelector('.cuenta')!].map((e) => {
+      const letras = document.createRange()
+      letras.selectNodeContents(e)
+      const { left, top, bottom } = letras.getBoundingClientRect()
+      return { left, top, bottom, renglones: letras.getClientRects().length }
+    }),
+  )
+  expect(cuenta!.top).toBeGreaterThan(nombre!.top)
+  expect(Math.abs(cuenta!.left - nombre!.left)).toBeLessThan(2)
+  expect(cuenta!.renglones).toBe(1)
 })
 
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {

@@ -55,6 +55,10 @@
   .dos-datos p {
     flex-basis: 60%;
   }
+
+  .dos-datos .boton {
+    max-width: 100%; /* si no cabe al lado, baja */
+  }
 }
 
 @container (min-width: 42rem) {
