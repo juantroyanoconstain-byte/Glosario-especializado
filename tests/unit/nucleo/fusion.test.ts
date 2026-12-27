@@ -217,6 +217,7 @@ describe('Qué se queda y quién ganó', () => {
     versiculos: [versiculo('t1', '1'), versiculo('t1', '2'), versiculo('t1', '3')],
     marcas: [marca('obras', 'o1', 30), marca('terminos', 't3', 20)],
   })
+  const [aquiAntes, copiaAntes] = [clonar(aqui), clonar(copia)]
   const { crudo, gano } = fusionarCrudo(aqui, copia)
 
   it('se dice registro a registro, y solo de lo que trae la copia y no estaba igual', () => {
@@ -253,10 +254,8 @@ describe('Qué se queda y quién ganó', () => {
   })
 
   it('no cambia ninguna de las dos copias', () => {
-    const [a, b] = [clonar(aqui), clonar(copia)]
-    fusionarCrudo(aqui, copia)
-    expect(mismoCrudo(a, aqui)).toBe(true)
-    expect(mismoCrudo(b, copia)).toBe(true)
+    expect(mismoCrudo(aquiAntes, aqui)).toBe(true)
+    expect(mismoCrudo(copiaAntes, copia)).toBe(true)
   })
 
   it('en un aparato vacío reproduce la copia exactamente', () => {

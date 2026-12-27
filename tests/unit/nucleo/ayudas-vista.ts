@@ -42,17 +42,18 @@ function lasDosGarantias(crudo: Crudo, { visto, derivado }: Calculo): string[] {
   return malos
 }
 
+const seVe = (visto: Calculo['visto'], tabla: Tabla, id: Id): boolean => visto[tabla].get(id)?.borradoEn === null
+
 /** Lo que se ve tiene que casar entre sí: toda definición, en algún término; lo que usa algo, con ese algo a la vista… */
 function loQueNoCasa({ visto }: Calculo): string[] {
   const malos: string[] = []
-  const seVe = (tabla: Tabla, id: Id) => visto[tabla].get(id)?.borradoEn === null
   const pedir = (quien: Registro, tabla: Tabla, id: Id | null) => {
-    if (id !== null && !seVe(tabla, id)) malos.push(`${quien.id} usa algo de ${tabla} que no se ve: ${id}`)
+    if (id !== null && !seVe(visto, tabla, id)) malos.push(`${quien.id} usa algo de ${tabla} que no se ve: ${id}`)
   }
   const seVen = <R extends Registro>(tabla: ReadonlyMap<Id, R>) => [...tabla.values()].filter((r) => r.borradoEn === null)
 
   const enlaces = [...visto.enlaces.values()].filter(
-    (l) => l.borradoEn === null && seVe('definiciones', l.definicionId) && seVe('terminos', l.terminoId),
+    (l) => l.borradoEn === null && seVe(visto, 'definiciones', l.definicionId) && seVe(visto, 'terminos', l.terminoId),
   )
   const conTermino = new Set(enlaces.map((l) => l.definicionId))
   for (const d of seVen(visto.definiciones)) {
@@ -88,4 +89,13 @@ export function situacion({ visto, derivado }: Calculo, tabla: Tabla, id: Id): s
   if (!ficha) return visto.marcas.get(id)?.tabla === tabla ? 'no se ve' : 'no existe'
   if (ficha.borradoEn !== null) return 'papelera'
   return derivado.porNecesidad.has(`${tabla}:${id}`) ? 'en uso' : 'viva'
+}
+
+/** En qué términos se ve una definición («t1*» si en él es la preferida). En ninguno, si está en la papelera o no se ve. */
+export function seVeEn({ visto }: Calculo, definicionId: Id): string[] {
+  if (!seVe(visto, 'definiciones', definicionId)) return []
+  return [...visto.enlaces.values()]
+    .filter((l) => l.definicionId === definicionId && l.borradoEn === null && seVe(visto, 'terminos', l.terminoId))
+    .map((l) => l.terminoId + (l.preferida ? '*' : ''))
+    .sort()
 }

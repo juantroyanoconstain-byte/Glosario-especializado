@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Calculo, Crudo, Enlace } from '../../../src/datos/nucleo/tipos'
+import type { Crudo, Enlace } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, enlace, expresion, familia, marca, termino, versiculo } from './ayudas'
-import { situacion, ver } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 /** «t1» se mandó a la papelera en el momento 50 (y se vació en ese mismo momento, si se dice). */
 const EN_PAPELERA = borrada(termino('t1'), 50)
 const VACIADO = marca('terminos', 't1', 50)
-
-const seVeEn = ({ visto }: Calculo, definicionId: string) =>
-  [...visto.enlaces.values()]
-    .filter((l) => l.definicionId === definicionId && l.borradoEn === null && visto.terminos.get(l.terminoId)?.borradoEn === null)
-    .map((l) => l.terminoId)
-    .sort()
 
 describe('c) Una definición que el dueño mandó a la papelera, o vació', () => {
   it('se ve en la papelera aunque sus términos estén vivos, y no hace que se vea ninguno', () => {

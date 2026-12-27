@@ -2,16 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Calculo, Crudo, Enlace } from '../../../src/datos/nucleo/tipos'
 import { vista } from '../../../src/datos/nucleo/vista'
 import { borrada, crudoCon, definicion, enlace, expresion, familia, marca, termino, versiculo } from './ayudas'
-import { situacion, ver } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 /** «x» se unió a «n» en el momento 50. */
 const UNIDOS = [termino('n', { actualizadoEn: 50, existeEn: 50 }), borrada(termino('x'), 50, 'n')]
-
-const seVeEn = ({ visto }: Calculo, definicionId: string) =>
-  [...visto.enlaces.values()]
-    .filter((l) => l.definicionId === definicionId && l.borradoEn === null && visto.terminos.get(l.terminoId)?.borradoEn === null)
-    .map((l) => l.terminoId + (l.preferida ? '*' : ''))
-    .sort()
 
 describe('b) Un término unido a otro', () => {
   it('sigue en la papelera, y todo lo suyo se ve en el que queda', () => {

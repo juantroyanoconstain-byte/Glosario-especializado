@@ -3,10 +3,10 @@ import type { Estado as EstadoV1 } from '../../../src/datos/estado'
 import { conExistencia, mismoCrudo } from '../../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../../src/datos/nucleo/desde-v1'
 import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
-import type { Calculo, Registro } from '../../../src/datos/nucleo/tipos'
+import type { Registro } from '../../../src/datos/nucleo/tipos'
 import type * as V1 from '../../../src/dominio/tipos'
 import * as v2 from './ayudas'
-import { situacion, ver } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 /** Fichas de la versión 1: las mismas, con una sola fecha para todo. */
 const sinExistencia = <F extends Registro>({ existeEn: _, ...ficha }: F) => ficha
@@ -35,11 +35,6 @@ const v1Con = (cosas: { [T in keyof V1.RegistroPorTabla]?: V1.RegistroPorTabla[T
     marcas: porId(cosas.marcas),
   }
 }
-
-const seVeEn = ({ visto }: Calculo, definicionId: string) =>
-  [...visto.enlaces.values()]
-    .filter((l) => l.definicionId === definicionId && l.borradoEn === null)
-    .map((l) => l.terminoId + (l.preferida ? '*' : ''))
 
 describe('1. Las fichas', () => {
   it('la existencia empieza con la única fecha que había; lo demás, igual', () => {
