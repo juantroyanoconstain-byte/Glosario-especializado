@@ -3,7 +3,7 @@
  * se agrupan los resultados (términos, autores, definiciones y, aparte, borradores).
  */
 import { crearBuscador, type Buscador, type DocumentoBusqueda } from '../busqueda/buscador'
-import type { Autor, Definicion, Termino } from '../dominio/tipos'
+import type { Autor, Definicion, Id, Termino } from '../dominio/tipos'
 import { autorDe, obraDe } from '../dominio/validacion'
 import type { Repositorio } from '../datos/repositorio'
 import { indice } from './consultas'
@@ -23,6 +23,8 @@ export interface ResultadosBusqueda {
   definiciones: Grupo<Definicion>
   borradores: Grupo<ResultadoBorrador>
   total: number
+  /** Las palabras encontradas en cada uno (por su identificador), para señalarlas. */
+  palabras: Map<Id, ReadonlySet<string>>
 }
 
 function* documentosDe(repo: Repositorio): Generator<DocumentoBusqueda> {
@@ -109,8 +111,10 @@ function anadir<T>(g: Grupo<T>, x: T | undefined, limite: number): void {
 /** Busca y agrupa: términos, autores y definiciones documentadas; aparte, los borradores. */
 export function buscar(repo: Repositorio, consulta: string, limite = 20): ResultadosBusqueda {
   const e = repo.estado
-  const r: ResultadosBusqueda = { terminos: grupo(), autores: grupo(), definiciones: grupo(), borradores: grupo(), total: 0 }
+  const palabras: ResultadosBusqueda['palabras'] = new Map()
+  const r: ResultadosBusqueda = { terminos: grupo(), autores: grupo(), definiciones: grupo(), borradores: grupo(), total: 0, palabras }
   for (const c of buscadorDe(repo).buscar(consulta)) {
+    palabras.set(c.refId, new Set(c.palabras))
     switch (c.tipo) {
       case 'termino':
         anadir(r.terminos, e.terminos.get(c.refId), limite)

@@ -1,10 +1,11 @@
 /**
- * Cómo se parte una localización para verla en la pantalla (src/ui/componentes/cita.ts): ninguna abreviatura se queda al
- * final de un renglón con su número en el siguiente, y el texto es el mismo, letra por letra. Lo que se copia no pasa por
- * aquí: sale de src/dominio/cita.ts.
+ * Cómo se ven una localización y una cita en la pantalla (src/ui/componentes/cita.ts): ninguna abreviatura se queda al
+ * final de un renglón con su número en el siguiente, y el texto es el mismo, letra por letra; y, en los resultados de una
+ * búsqueda, se ve lo encontrado aunque esté al final de una cita larga. Lo que se copia no pasa por aquí: sale de
+ * src/dominio/cita.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { trozosConSuNumero } from '../../src/ui/componentes/cita'
+import { desdeLoHallado, trozosConSuNumero } from '../../src/ui/componentes/cita'
 
 const juntos = (texto: string) =>
   trozosConSuNumero(texto)
@@ -43,5 +44,24 @@ describe('la abreviatura, siempre con su número', () => {
       expect(trozos.map((t) => t.texto).join('')).toBe(texto)
       expect(trozos.every((t) => t.texto !== '')).toBe(true)
     }
+  })
+})
+
+describe('en un resultado, la cita se enseña desde donde está lo encontrado', () => {
+  const relleno = Array.from({ length: 20 }, (_, i) => `palabra${i}`).join(' ')
+
+  it('si se ve sin moverla, entera', () => {
+    const cita = `«Un ejemplo inventado, y después ${relleno}.»`
+    expect(desdeLoHallado(cita, new Set(['ejemplo']))).toBe(cita)
+    expect(desdeLoHallado(cita, new Set())).toBe(cita)
+    // Se encontró en otra cosa (el autor, la obra…).
+    expect(desdeLoHallado(cita, new Set(['otra']))).toBe(cita)
+  })
+
+  it('si está lejos, desde unas palabras antes, enteras, y diciendo que falta lo anterior', () => {
+    const cita = `«${relleno} y al final un ejemplo inventado.»`
+    const visto = desdeLoHallado(cita, new Set(['ejemplo']))
+    expect(visto).toBe('«[…] palabra18 palabra19 y al final un ejemplo inventado.»')
+    expect(cita.endsWith(visto.slice('«[…] '.length))).toBe(true)
   })
 })

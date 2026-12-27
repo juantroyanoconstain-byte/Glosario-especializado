@@ -2,6 +2,7 @@
  * Cómo se ven una cita y su lugar en la pantalla. Solo cambia el aspecto: el texto es el mismo, letra por letra, que el
  * que se copia (eso lo hace src/dominio/cita.ts).
  */
+import { dondeEstan } from '../../busqueda/buscador'
 import { entrecomillar } from '../../dominio/cita'
 import { h, type Hijo } from '../h'
 
@@ -37,9 +38,37 @@ export function trozosConSuNumero(texto: string): Trozo[] {
 export const conSuNumero = (texto: string): Hijo[] =>
   trozosConSuNumero(texto).map((t) => (t.junto ? h('span', { class: 'nr' }, t.texto) : t.texto))
 
-/** La cita entre comillas, con los cortes («[…]») en gris. */
-export function citaVisible(cita: string): Hijo[] {
-  return entrecomillar(cita)
-    .split(/(\[(?:…|\.\.\.)\])/u)
-    .map((t, i) => (i % 2 ? h('span', { class: 'corte' }, t) : t))
+/** Lo que se saltó de una cita: «[…]». */
+const CORTE = /(\[(?:…|\.\.\.)\])/u
+
+/** El texto, con las palabras encontradas señaladas. */
+export function conLoHallado(texto: string, halladas: ReadonlySet<string>): Hijo[] {
+  const trozos: Hijo[] = []
+  let desde = 0
+  for (const [principio, final] of dondeEstan(texto, halladas)) {
+    trozos.push(texto.slice(desde, principio), h('mark', null, texto.slice(principio, final)))
+    desde = final
+  }
+  trozos.push(texto.slice(desde))
+  return trozos
+}
+
+/** En un resultado caben unos tres renglones: si lo encontrado empieza más allá de esta letra, no se vería. */
+const LEJOS = 80
+/** Cuánto se deja delante de lo encontrado, para que se entienda. */
+const DELANTE = 30
+
+/** La cita, ya entre comillas, a partir de lo encontrado si queda lejos del principio: «[…] …». */
+export function desdeLoHallado(cita: string, halladas: ReadonlySet<string>): string {
+  const primera = dondeEstan(cita, halladas)[0]?.[0] ?? 0
+  if (primera <= LEJOS) return cita
+  const corte = cita.lastIndexOf(' ', primera - DELANTE)
+  return `«[…] ${cita.slice(corte + 1)}`
+}
+
+/** La cita entre comillas, con los cortes («[…]») en gris; y, si viene de una búsqueda, con lo encontrado señalado y a la vista. */
+export function citaVisible(cita: string, halladas: ReadonlySet<string> = new Set()): Hijo[] {
+  return desdeLoHallado(entrecomillar(cita), halladas)
+    .split(CORTE)
+    .map((t, i) => (i % 2 ? h('span', { class: 'corte' }, t) : conLoHallado(t, halladas)))
 }

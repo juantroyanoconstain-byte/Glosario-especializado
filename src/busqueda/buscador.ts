@@ -34,6 +34,8 @@ export interface Coincidencia {
   tipo: TipoDocumento
   refId: Id
   puntuacion: number
+  /** Las palabras suyas que coinciden, plegadas: para señalarlas en lo que se enseñe (ver dondeEstan). */
+  palabras: string[]
 }
 
 export interface Buscador {
@@ -59,6 +61,15 @@ const PESOS: Record<(typeof CAMPOS)[number], number> = {
 export function procesarPalabra(palabra: string): string | null {
   const p = plegar(palabra)
   return p === '' ? null : p
+}
+
+/** Una palabra: lo que hay entre espacios y signos de puntuación, que es por donde las parte MiniSearch. */
+const PALABRA = /[^\n\r\p{Z}\p{P}]+/gu
+
+/** Dónde está en un texto cada una de las palabras encontradas: su principio y su final. */
+export function dondeEstan(texto: string, encontradas: ReadonlySet<string>): [desde: number, hasta: number][] {
+  if (encontradas.size === 0) return []
+  return [...texto.matchAll(PALABRA)].filter((m) => encontradas.has(plegar(m[0]))).map((m) => [m.index, m.index + m[0].length])
 }
 
 /** Búsqueda aproximada solo en palabras de 5 letras o más (así «ano» nunca encuentra «año»). */
@@ -90,6 +101,7 @@ export function crearBuscador(documentos: Iterable<DocumentoBusqueda>): Buscador
         tipo: r['tipo'] as TipoDocumento,
         refId: r['refId'] as Id,
         puntuacion: r.score,
+        palabras: r.terms,
       }))
     },
   }
