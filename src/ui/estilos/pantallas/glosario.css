@@ -31,6 +31,15 @@
   display: none;
 }
 
+/* «No encontrado»: si el segundo botón no cabe al lado y baja, su texto queda en línea con lo demás. */
+.vista-glosario .hoja > .fila-botones {
+  gap: 0 var(--e4);
+}
+
+.vista-glosario .hoja > .fila-botones > .boton.llano {
+  margin-left: calc(-1 * var(--e2));
+}
+
 /* Cuántos resultados hay. Guarda su sitio para que lo de abajo no salte al escribir. */
 .estado-busqueda {
   min-height: 1.4em;

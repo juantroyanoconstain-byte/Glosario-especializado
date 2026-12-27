@@ -50,10 +50,10 @@ test.describe('De quién se ven las definiciones', () => {
       await expect(ultima).toHaveAttribute('aria-current', 'true')
       await expect(ultima).toBeInViewport({ ratio: 0.99 })
 
-      // Con los filtros desplegados, que ocupan toda la pantalla, al elegir otra baja lo justo para que se vea.
+      // Con los filtros desplegados, que ocupan toda la pantalla (de la cita no se lee nada), al elegir otra baja lo justo para que se vea.
       await filtros(page).click()
       await expect(page.getByLabel('Siglo')).toBeVisible()
-      expect(await loQueSeVeDeLaCita()).toBeLessThan(0)
+      expect(await loQueSeVeDeLaCita()).toBeLessThan(10)
       await etiquetas(page).nth(1).click()
       await expect(etiquetas(page).nth(1)).toHaveAttribute('aria-current', 'true')
       const seVe = await loQueSeVeDeLaCita()
@@ -122,6 +122,22 @@ test.describe('De quién se ven las definiciones', () => {
 })
 
 test.describe('Lo que se hace con cada definición', () => {
+  test('en un teléfono, al desplegar los filtros se baja hasta verlos, con su botón a mano para plegarlos', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    for (const [pantalla, ultimo] of [[TELEFONO, 'Estado'], [PEQUENO, 'Tipo de documento']] as const) {
+      await page.setViewportSize(pantalla)
+      await irA(page, 'inicio')
+      await irA(page, { termino: SLUG_FUENTES })
+      await filtros(page).click()
+      const arriba = await caja(filtros(page))
+      const barra = await caja(page.locator('.vista-termino > .barra'))
+      expect(arriba.y, `a ${pantalla.width} px, el botón`).toBeGreaterThanOrEqual(barra.y + barra.height)
+      const hasta = await caja(page.getByLabel(ultimo))
+      const nav = await caja(page.getByRole('navigation', { name: 'Principal' }))
+      expect(hasta.y + hasta.height, `a ${pantalla.width} px, hasta «${ultimo}»`).toBeLessThanOrEqual(nav.y)
+    }
+  })
+
   test('ningún botón se llama igual que otro: cada uno dice de cuál es', async ({ page }) => {
     await cargarCuatroFuentes(page)
     await irA(page, { termino: SLUG_FUENTES })

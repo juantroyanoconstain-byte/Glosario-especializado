@@ -233,6 +233,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       onclick: () => {
         abiertos = !abiertos
         pintarBotonFiltros()
+        // En un teléfono se abren por debajo de lo que se ve: sin esto, parecería que no ha pasado nada.
+        if (abiertos) campos.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       },
     },
     icono('filtro', true),

@@ -119,6 +119,7 @@
 
 /* El orden y los demás filtros, que casi nunca hacen falta: salen al pedirlos, debajo de la tira */
 .filtros {
+  scroll-margin-top: 7rem; /* al abrirlos se baja hasta verlos (termino.ts), con su botón y las etiquetas encima */
   padding: var(--e4);
   border: 1px solid var(--linea);
   border-radius: var(--r2);
