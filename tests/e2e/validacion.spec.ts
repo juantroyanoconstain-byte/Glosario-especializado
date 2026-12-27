@@ -101,7 +101,7 @@ test.describe('Criterio 1: validación', () => {
     await irA(page, { termino: 'termino-solo-en-borrador' })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('término solo en borrador')
     await expect(page.locator('.tarjeta')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: '«término solo en borrador» todavía no tiene definiciones' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '«término solo en borrador» solo tiene un borrador' })).toBeVisible()
   })
 
   test('con una definición documentada y otra en borrador, la ficha muestra solo la documentada y avisa del borrador', async ({ page }) => {
