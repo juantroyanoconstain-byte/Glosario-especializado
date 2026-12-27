@@ -5,6 +5,7 @@ import {
   campo,
   crearDocumentada,
   descargarCopia,
+  direccionDe,
   elegirCopia,
   EN_NUEVA_DE_UN_TERMINO,
   FICTICIA,
@@ -75,7 +76,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
+    await expect(page).toHaveURL(direccionDe('inicio'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
   })
 
   test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
@@ -312,7 +314,8 @@ test.describe('Interfaz en pantallas anchas', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
+    await expect(page).toHaveURL(direccionDe('inicio'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
   })
 })
 

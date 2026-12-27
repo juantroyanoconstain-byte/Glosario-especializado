@@ -1,6 +1,6 @@
 /** El atajo «/» (src/ui/atajos.ts): lleva al buscador de mi glosario, salvo que se esté haciendo otra cosa. */
 import { expect, test, type Page } from '@playwright/test'
-import { campo, cargarCuatroFuentes, direccionDe, irA } from './ayudas'
+import { campo, cargarCuatroFuentes, direccionDe, enElMenuDe, irA } from './ayudas'
 import { SLUG_FUENTES } from './sinteticos'
 
 const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -42,6 +42,8 @@ test('en Inicio y en Glosario enfoca su buscador, con lo que hubiera escrito ya 
 })
 
 test('desde otra pantalla va a Glosario y lo enfoca; atrás vuelve a donde se estaba', async ({ page }) => {
+  // En una tableta con teclado. (En un computador, al lado de la ficha hay ya un buscador: ver la prueba siguiente.)
+  await page.setViewportSize({ width: 768, height: 600 })
   await cargarCuatroFuentes(page)
   await irA(page, { termino: SLUG_FUENTES })
   const nombre = (await titulo(page).textContent())!
@@ -53,6 +55,20 @@ test('desde otra pantalla va a Glosario y lo enfoca; atrás vuelve a donde se es
   await page.goBack()
   await expect(titulo(page)).toHaveText(nombre)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300)
+})
+
+test('en un computador, desde una ficha va al buscador de la lista de al lado, sin salir de ella', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await irA(page, { termino: SLUG_FUENTES })
+  await expect(titulo(page)).toBeFocused()
+  await page.keyboard.press('/')
+  await expect(buscador(page)).toBeFocused()
+  await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES }))
+  // Se busca ahí mismo, con la ficha a la vista.
+  await page.keyboard.type('catecismo')
+  await expect(page.locator('.lista-lado .estado-busqueda')).toContainText('para «catecismo»')
+  await expect(titulo(page)).toHaveText('palabra ficticia')
+  await expect(page.locator('.tarjeta')).toHaveCount(4)
 })
 
 test('no hace nada si se está escribiendo, con una pregunta abierta, con otra tecla a la vez o con algo a medias', async ({ page }) => {
@@ -69,7 +85,7 @@ test('no hace nada si se está escribiendo, con una pregunta abierta, con otra t
   // Con una pregunta abierta, primero se contesta.
   await irA(page, { termino: SLUG_FUENTES })
   const nombre = (await titulo(page).textContent())!
-  await page.locator('.tarjeta').first().getByRole('button', { name: 'Borrar' }).click()
+  await enElMenuDe(page.locator('.tarjeta').first(), 'Mandar a la papelera…')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('/')
   await nada(page, nombre)
@@ -98,6 +114,8 @@ test('no hace nada si se está escribiendo, con una pregunta abierta, con otra t
 })
 
 test('se apaga y se enciende en Ajustes, en este aparato y en todas las pestañas', async ({ page, context }) => {
+  // Con el glosario vacío no hay nada que buscar: Glosario no lleva buscador.
+  await cargarCuatroFuentes(page)
   await irA(page, 'ajustes')
   await expect(interruptor(page)).toBeChecked()
   expect(await guardado(page)).toEqual([])
