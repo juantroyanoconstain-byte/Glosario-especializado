@@ -47,6 +47,51 @@ const MUCHOS_Y_LARGOS = copiaConTerminos(
 const bajadaDe = (algo: Locator) => algo.evaluate((e) => Math.round(e.scrollTop))
 const alturaDeLaPagina = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 
+/**
+ * Por dónde va la lista: el primer término que se ve entero y a cuántos puntos está de lo que se queda arriba (en un
+ * computador, el buscador; en un teléfono, la tira de letras).
+ */
+const porDondeVa = (page: Page) =>
+  page.evaluate(() => {
+    const arriba = Math.max(
+      0,
+      ...[...document.querySelectorAll('.cabeza-lista, .letras')]
+        .filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).position === 'sticky')
+        .map((e) => e.getBoundingClientRect().bottom),
+    )
+    const primero = [...document.querySelectorAll('.lista-terminos > li')].find((li) => li.getBoundingClientRect().top >= arriba)
+    return {
+      termino: primero?.querySelector('.termino-nombre')?.textContent ?? null,
+      aCuanto: Math.round((primero?.getBoundingClientRect().top ?? 0) - arriba),
+    }
+  })
+
+/** La lista va por ese término, y a esa altura (con un punto de margen: los navegadores redondean). */
+async function esperarQueVayaPor(page: Page, antes: Awaited<ReturnType<typeof porDondeVa>>): Promise<void> {
+  await expect
+    .poll(async () => {
+      const { termino, aCuanto } = await porDondeVa(page)
+      return termino === antes.termino && Math.abs(aCuanto - antes.aCuanto) <= 1 ? 'en su sitio' : `«${termino}», a ${aCuanto}`
+    }, `la lista, por «${antes.termino}», a ${antes.aCuanto}`)
+    .toBe('en su sitio')
+}
+
+/** Baja la lista hasta ese término: con la página o, si se desplaza por su cuenta, sola. Devuelve por dónde va. */
+async function bajarHasta(page: Page, nombre: string): Promise<Awaited<ReturnType<typeof porDondeVa>>> {
+  await expect(async () => {
+    await page.evaluate(() => {
+      const panel = document.querySelector('.lista-lado')!
+      const quieta = getComputedStyle(panel).position === 'sticky' ? panel : document.documentElement
+      quieta.scrollTop = quieta.scrollHeight
+    })
+    await expect(renglon(page, nombre)).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await renglon(page, nombre).evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  // Por dónde va se anota al pintar la pantalla siguiente.
+  await page.evaluate(() => new Promise((ya) => requestAnimationFrame(() => requestAnimationFrame(ya))))
+  return porDondeVa(page)
+}
+
 /** Deja una señal en cada renglón de la lista: si se vuelve a hacer, la pierde. */
 const senalar = (page: Page) => page.locator('.lista-terminos > li').evaluateAll((filas) => filas.forEach((f) => Object.assign(f, { yaEstaba: true })))
 const conSenal = (page: Page) => page.locator('.lista-terminos > li').evaluateAll((filas) => filas.filter((f) => 'yaEstaba' in f).length)
@@ -272,6 +317,99 @@ test.describe('En un teléfono, cada una es su pantalla', () => {
     await expect(titulo(page)).toHaveText('Glosario')
     await expect(renglon(page, 'hente ficticio 06')).toBeFocused()
     await expect(renglon(page, 'hente ficticio 06')).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test.describe('La lista sigue por donde iba', () => {
+  const DE_PIE = { width: 820, height: 1180 }
+  const TUMBADA = { width: 1180, height: 820 }
+  /** 210: la lista se pinta por partes, y los de en medio no salen en la primera. */
+  const VARIOS = copiaConTerminos(nombres('abcdefghijklmn', 15), [], nombres('p', 3))
+
+  test('al girar una tableta, o al cambiar el ancho de la ventana, por el mismo término y a la misma altura', async ({ page }) => {
+    await importarFusionando(page, VARIOS)
+    for (const [de, a] of [
+      [DE_PIE, TUMBADA],
+      [TUMBADA, DE_PIE],
+      [COMPUTADOR, { width: 640, height: 800 }],
+    ] as const) {
+      await page.setViewportSize(de)
+      await irA(page, 'inicio')
+      await irA(page, 'glosario')
+      await expect(titulo(page).first()).toHaveText('Glosario')
+      const antes = await bajarHasta(page, 'lente ficticio 06')
+      expect(antes.termino).toMatch(/^[kl]ente ficticio/)
+      await page.setViewportSize(a)
+      await esperarQueVayaPor(page, antes)
+      await page.setViewportSize(de)
+      await esperarQueVayaPor(page, antes)
+    }
+    // Arriba del todo, sigue arriba: en un teléfono se ve además el título, y no solo la lista.
+    await page.evaluate(() => (document.querySelector('.lista-lado')!.scrollTop = 0))
+    await expect(renglon(page, 'aente ficticio 01')).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(DE_PIE)
+    await expect(titulo(page)).toBeInViewport({ ratio: 1 })
+    expect(await alturaDeLaPagina(page)).toBe(0)
+  })
+
+  test('también si se gira con la ficha de un término abierta, y se vuelve atrás: el término, a la vista y con el foco', async ({ page }) => {
+    await importarFusionando(page, VARIOS)
+    for (const [de, a] of [
+      [TUMBADA, DE_PIE],
+      [DE_PIE, TUMBADA],
+    ] as const) {
+      await page.setViewportSize(de)
+      await irA(page, 'inicio')
+      await irA(page, 'glosario')
+      const antes = await bajarHasta(page, 'lente ficticio 06')
+      await renglon(page, 'lente ficticio 06').click()
+      await expect(titulo(page)).toHaveText('lente ficticio 06')
+      await page.setViewportSize(a)
+      if (a === TUMBADA) await esperarQueVayaPor(page, antes)
+      await page.goBack()
+      await expect(titulo(page).first()).toHaveText('Glosario')
+      await esperarQueVayaPor(page, antes)
+      await expect(renglon(page, 'lente ficticio 06')).toBeInViewport({ ratio: 1 })
+      await expect(renglon(page, 'lente ficticio 06')).toBeFocused()
+    }
+  })
+
+  test('al recargar en un computador, sola o al lado de una ficha: y si se veían los que faltan por definir, se siguen viendo', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, VARIOS)
+    await irA(page, 'glosario')
+    let antes = await bajarHasta(page, 'lente ficticio 06')
+    // Lo que tarda en anotarse por dónde va después de moverse.
+    await page.waitForTimeout(400)
+    await page.reload()
+    await esperarQueVayaPor(page, antes)
+
+    await interruptor(page).check()
+    await bajarHasta(page, 'kente ficticio 15')
+    await renglon(page, 'pente ficticio 02').click()
+    await expect(titulo(page)).toHaveText('pente ficticio 02')
+    antes = await porDondeVa(page)
+    await page.waitForTimeout(400)
+    await page.reload()
+    await expect(titulo(page)).toHaveText('pente ficticio 02')
+    await expect(interruptor(page)).toBeChecked()
+    await expect(elegido(page)).toHaveText(/^pente ficticio 02/)
+    await esperarQueVayaPor(page, antes)
+    // Y lo que se anota para eso son solo números: nada del glosario.
+    const anotado = await page.evaluate(() => Object.values(history.state as object).map((v) => typeof v))
+    expect(new Set(anotado)).toEqual(new Set(['number']))
+  })
+
+  test('si entretanto se agranda la letra, también en un computador', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, VARIOS)
+    await irA(page, 'glosario')
+    const antes = await bajarHasta(page, 'lente ficticio 06')
+    await irA(page, 'ajustes')
+    await page.getByRole('radio', { name: 'Muy grande', exact: true }).check()
+    await page.goBack()
+    await expect(renglon(page, 'lente ficticio 06')).toBeAttached()
+    await esperarQueVayaPor(page, antes)
   })
 })
 

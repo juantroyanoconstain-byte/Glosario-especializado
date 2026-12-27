@@ -17,11 +17,18 @@ export interface Vista {
   alCambiarDatos?: () => void
   /**
    * Cómo está la pantalla (lo que se busca en ella, sus filtros…), para pintarla igual al volver o cuando cambian los
-   * datos: quien la crea otra vez lo recibe en `Contexto.guardado`. Se llama a menudo: que sea rápido. Si tiene una lista
-   * larga, `pintados` (un número) se conserva además al recargar. La altura de la página, el foco y lo desplegado
-   * (<details>) no hace falta darlos: los guarda la navegación (ver navegacion.ts).
+   * datos: quien la crea otra vez lo recibe en `Contexto.guardado`. Se llama a menudo: que sea rápido. Lo que vaya con un
+   * número, de 0 en adelante, se conserva además al recargar: cuántos hay pintados de una lista larga (`pintados`), por
+   * dónde va… Lo demás, no: en el historial no se guarda nada del glosario. La altura de la página, el foco y lo
+   * desplegado (<details>) no hace falta darlos: los guarda la navegación (ver navegacion.ts).
    */
   estado?: () => unknown
+  /**
+   * Al volver a ella, la navegación pone la página a la altura a la que estaba. Si con lo que ha cambiado entretanto esa
+   * altura ya no dice nada (en el Glosario, la lista iba en su columna, y ahora va con la página), la pone la pantalla y
+   * devuelve true. Puede llamarse varias veces, mientras la página termina de crecer.
+   */
+  colocar?: () => boolean
   /**
    * La dirección cambia estando esta pantalla abierta. Si puede enseñar lo nuevo sin rehacerse (p. ej., con la lista a un
    * lado y la ficha al otro), lo hace y devuelve true: entonces, la altura de la página y el foco son cosa suya (para
@@ -43,8 +50,8 @@ export interface Vista {
 export interface Contexto {
   repo: Repositorio
   /**
-   * Si se vuelve a una pantalla, lo que dio su `estado()` al salir; tras recargar, solo `{ pintados }`, si lo daba. Cada
-   * pantalla comprueba lo que recibe.
+   * Si se vuelve a una pantalla, lo que dio su `estado()` al salir; tras recargar, de eso, solo los números. Cada pantalla
+   * comprueba lo que recibe.
    */
   guardado?: unknown
 }

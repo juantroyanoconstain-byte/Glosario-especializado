@@ -14,6 +14,8 @@ describe('la marca de cada entrada del historial', () => {
       { n: 12, y: 0, pintados: 240 },
       { n: 1, y: 80, antes: 4_294_967_295 },
       { n: 2, y: 80, pintados: 80, antes: 0 },
+      // Cada pantalla cuenta los suyos: el Glosario, por qué término va la lista.
+      { n: 4, y: 0, faltan: 1, alLado: 1, lugar: 130, aCuanto: 12.5 },
     ]
     // El navegador guarda una copia, no el objeto.
     for (const m of marcas) expect(leerMarca(structuredClone(m))).toEqual(m)
@@ -44,6 +46,7 @@ describe('la marca de cada entrada del historial', () => {
   it('si lo raro es lo que puede faltar, vale lo demás', () => {
     expect(leerMarca({ n: 1, y: 40, pintados: '80', antes: null })).toEqual({ n: 1, y: 40 })
     expect(leerMarca({ n: 1, y: 40, pintados: -1, antes: {}, otro: 'algo' })).toEqual({ n: 1, y: 40 })
+    expect(leerMarca({ n: 1, y: 40, lugar: Number.NaN, aCuanto: Number.POSITIVE_INFINITY, faltan: true })).toEqual({ n: 1, y: 40 })
   })
 })
 

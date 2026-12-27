@@ -62,6 +62,19 @@ export interface OpcionesLista {
   hasta?: number
 }
 
+/**
+ * Por dónde va la lista: qué término es el primero que se ve entero, y no cuántos puntos se ha bajado. Así vale también
+ * si entretanto cambia el ancho de la ventana, el tamaño de la letra o lo que hay antes.
+ */
+export interface SitioEnLista {
+  /** Al recargar no se sabe: en el historial solo van números (ver navegacion.ts). */
+  id: Id | null
+  /** Qué lugar ocupa en la lista: para cuando no se sabe cuál era, o ya no está. */
+  lugar: number
+  /** Cuántos puntos por debajo de donde empieza a verse la lista. */
+  aCuanto: number
+}
+
 export interface ListaTerminos {
   el: HTMLElement
   /** Cuántos hay pintados, para volver al mismo sitio. */
@@ -80,6 +93,10 @@ export interface ListaTerminos {
   titulo(letra: string): HTMLElement | null
   /** Por qué letra se va, si la lista se ve desde esa altura de la ventana. */
   letraEn(altura: number): string | undefined
+  /** Por dónde se va, si la lista se ve desde esa altura de la ventana. */
+  sitioEn(altura: number): SitioEnLista
+  /** El renglón de ese sitio, pintándolo si hace falta. */
+  filaDe(sitio: SitioEnLista): HTMLElement | null
   destruir(): void
 }
 
@@ -220,6 +237,22 @@ export function listaTerminos(terminos: readonly Termino[], op: OpcionesLista): 
         la = grupo.dataset.letra
       }
       return la
+    },
+    sitioEn(altura) {
+      // Por mitades: con miles de términos, preguntarles a todos dónde están se notaría al bajar.
+      const arribaDe = (i: number) => tramos.pintarHasta(i)?.getBoundingClientRect().top ?? altura
+      let lugar = 0
+      let ultimo = tramos.pintados - 1
+      while (lugar < ultimo) {
+        const medio = (lugar + ultimo) >> 1
+        if (arribaDe(medio) < altura) lugar = medio + 1
+        else ultimo = medio
+      }
+      return { id: todos[lugar]?.termino.id ?? null, lugar, aCuanto: Math.max(0, arribaDe(lugar) - altura) }
+    },
+    filaDe({ id, lugar }) {
+      const suyo = id === null ? -1 : indiceDe(id)
+      return tramos.pintarHasta(suyo >= 0 ? suyo : Math.min(lugar, todos.length - 1))
     },
     destruir: tramos.destruir,
   }

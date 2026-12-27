@@ -13,7 +13,7 @@ import { buscadorDelGlosario } from '../componentes/buscador'
 import { casilla } from '../componentes/campos'
 import { estadoVacio } from '../componentes/estados'
 import { saltoDeLetras } from '../componentes/letras'
-import { enlaceTermino, listaTerminos, type ListaTerminos } from '../componentes/lista-terminos'
+import { enlaceTermino, listaTerminos, type ListaTerminos, type SitioEnLista } from '../componentes/lista-terminos'
 import { pintadosDe } from '../componentes/por-tramos'
 import { cuentaDe, indice, slugDe, terminosDefinidosY, terminosDeSlug, terminosQueFaltan } from '../consultas'
 import { h, vaciarYPoner, type Hijo } from '../h'
@@ -38,14 +38,27 @@ type RutaFicha = Extract<Ruta, { vista: 'termino' }>
 interface ListaGuardada {
   /** Si se veían también los que faltan por definir. */
   faltan: boolean
-  /** Cuántos había pintados y por dónde iba, si se desplazaba por su cuenta. */
-  enLista: number
-  yLista: number
+  /** Si iba en su columna, al lado de la ficha, o con la página, como en un teléfono. */
+  alLado: boolean
+  /** Por dónde iba. Null: se veía desde el principio. */
+  sitio: SitioEnLista | null
+  /** Cuánto se había bajado la columna: para volver a unos resultados, que no tienen otro sitio. */
+  yColumna: number
 }
 
+/** Casi todo, con números: así sigue ahí también al recargar (ver Vista.estado). */
+const paraGuardar = ({ faltan, alLado, sitio, yColumna }: ListaGuardada) => ({ faltan: Number(faltan), alLado: Number(alLado), yColumna, ...sitio })
+
 function listaGuardada(guardado: unknown): ListaGuardada | null {
-  const g = guardado as Partial<ListaGuardada> | null | undefined
-  return typeof g?.faltan === 'boolean' && typeof g.enLista === 'number' && typeof g.yLista === 'number' ? (g as ListaGuardada) : null
+  const g = guardado as Partial<Record<string, unknown>> | null | undefined
+  if (typeof g?.faltan !== 'number' || typeof g.alLado !== 'number') return null
+  const { id, lugar, aCuanto, yColumna } = g
+  return {
+    faltan: g.faltan === 1,
+    alLado: g.alLado === 1,
+    sitio: typeof lugar === 'number' && typeof aCuanto === 'number' ? { id: typeof id === 'string' ? id : null, lugar, aCuanto } : null,
+    yColumna: typeof yColumna === 'number' ? yColumna : 0,
+  }
 }
 
 /** Cambia lo que dice una casilla: el texto que va detrás de ella. */
@@ -60,6 +73,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   const { repo } = ctx
   const ancho = window.matchMedia('(min-width: 64em)')
   const previa = listaGuardada(ctx.guardado)
+  /** Cómo se dejó la pantalla a la que se ha vuelto, si se ha vuelto. */
+  let vuelta = previa
   let ruta = rutaInicial
   let titulo = 'Glosario'
   let termino: Termino | null = null
@@ -77,8 +92,15 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   let deInvitado: Id | null = null
   /** El último salto a una letra, y dónde dejó la lista. Las del final no llegan arriba: mientras siga ahí, se va por esa. */
   let salto: { letra: string; y: number } | null = null
-  /** Por dónde va la lista: en un computador se desplaza por su cuenta; en un teléfono, con la página. */
+  /** Cuánto se ha bajado la lista: en un computador se desplaza por su cuenta; en un teléfono, con la página. */
   const bajada = () => (ancho.matches ? panel.scrollTop : window.scrollY)
+  /**
+   * Por dónde va, anotado la última vez que se vio: para seguir por ahí cuando vuelva a verse (al acabar de buscar), o
+   * cuando pase de ir en su columna a ir con la página, o al revés. Null: se ve desde el principio.
+   */
+  let sitio = previa?.sitio ?? null
+  /** Si ya está en la página, por donde iba. Antes no hay nada que anotar. */
+  let puesta = false
 
   const zonaLista = h('div', { class: 'zona-lista' })
 
@@ -114,6 +136,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       if (ancho.matches) panel.scrollTop += rotulo.getBoundingClientRect().top - bajoLaCabeza()
       else rotulo.scrollIntoView({ block: 'start', behavior: 'instant' })
       salto = { letra, y: bajada() }
+      anotarSitio()
       // Si la lista ya estaba ahí, no avisa de que se ha movido.
       marcarLetra()
     })
@@ -179,7 +202,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       lista = listaTerminos(terminos, {
         enlace: (t) => enlace({ vista: 'termino', slug: slugDe(t, repo) }),
         cuenta: (t) => cuentaDe(t, repo),
-        hasta: ((ruta.vista === 'glosario' ? pintadosDe(ctx.guardado) : previa?.enLista) ?? 0) - 1,
+        hasta: ((ruta.vista === 'glosario' ? pintadosDe(ctx.guardado) : undefined) ?? 0) - 1,
       })
       vaciarYPoner(zonaLista, lista.el)
     }
@@ -189,16 +212,16 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     letras.tira.hidden = letras.desplegable.hidden = lista.letras.length < 2
   }
 
-  let yAntesDeBuscar = 0
   const buscador = buscadorDelGlosario(ctx, {
     en: 'glosario',
     vacio: ancho.matches && ruta.vista === 'termino',
     alBuscar: (buscando) => {
       if (zonaIndice.hidden === buscando) return
-      // En un computador, la lista puede ir por la mitad: los resultados se ven desde el primero, y al acabar se sigue por ahí.
-      if (buscando) yAntesDeBuscar = panel.scrollTop
       zonaIndice.hidden = letras.desplegable.disabled = buscando
-      panel.scrollTop = buscando ? 0 : yAntesDeBuscar
+      // En un computador, la lista puede ir por la mitad: los resultados se ven desde el primero, y al acabar se sigue por ahí.
+      if (!ancho.matches) return
+      if (buscando) panel.scrollTop = 0
+      else seguirPor(sitio)
     },
   })
   const cabeza = h('div', { class: 'cabeza-lista' }, buscador.el, letras.desplegable)
@@ -223,6 +246,11 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   )
   /** A qué altura empieza a verse la lista en el computador: debajo del buscador, que se queda arriba. */
   const bajoLaCabeza = () => panel.getBoundingClientRect().top + cabeza.getBoundingClientRect().height
+  /** Y en un teléfono: debajo de la tira de letras, una vez que se ha quedado arriba. */
+  const bajoLaTira = () => {
+    const { position, top } = getComputedStyle(letras.tira)
+    return !letras.tira.hidden && position === 'sticky' ? parseFloat(top) + letras.tira.offsetHeight : 0
+  }
 
   const seVeLaLista = () => ancho.matches || ruta.vista === 'glosario'
   /** La pone al día, si se ve. */
@@ -235,25 +263,42 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   }
 
   /** Deja a la vista en la lista el término que se está viendo, moviendo solo la lista. Si ya se ve, no la mueve. */
-  const mostrarElegido = () => {
-    if (!ancho.matches || !termino || zonaIndice.hidden) return
-    const fila = lista?.fila(termino.id)
+  const asomarElegido = () => {
+    const fila = ancho.matches && termino ? lista?.fila(termino.id) : null
     if (!fila) return
+    const arriba = bajoLaCabeza()
+    // Con un aviso arriba, la columna sobresale por debajo de la ventana hasta que se baja un poco.
+    const abajo = Math.min(panel.getBoundingClientRect().bottom, window.innerHeight)
+    const suya = fila.getBoundingClientRect()
+    if (suya.top >= arriba && suya.bottom <= abajo) return
+    panel.scrollTop += (suya.top + suya.bottom - arriba - abajo) / 2
+  }
+  const mostrarElegido = () => {
+    if (ancho.matches && termino && !zonaIndice.hidden) llevar(asomarElegido)
+  }
+
+  /** Pone la lista por donde iba (`donde`, como en `sitio`) y, si con eso no se ve el término que se está viendo, por él. */
+  const seguirPor = (donde: SitioEnLista | null) => {
     llevar(() => {
-      const arriba = bajoLaCabeza()
-      // Con un aviso arriba, la columna sobresale por debajo de la ventana hasta que se baja un poco.
-      const abajo = Math.min(panel.getBoundingClientRect().bottom, window.innerHeight)
-      const suya = fila.getBoundingClientRect()
-      if (suya.top >= arriba && suya.bottom <= abajo) return
-      panel.scrollTop += (suya.top + suya.bottom - arriba - abajo) / 2
+      const fila = donde ? lista?.filaDe(donde) : null
+      const cuanto = donde && fila ? fila.getBoundingClientRect().top - (ancho.matches ? bajoLaCabeza() : bajoLaTira()) - donde.aCuanto : -bajada()
+      if (ancho.matches) panel.scrollTop += cuanto
+      else window.scrollBy({ top: cuanto, behavior: 'instant' })
+      asomarElegido()
     })
   }
 
-  /** Dice por qué letra va la lista: al moverla, una vez por cada vez que se pinta la pantalla. */
+  const anotarSitio = () => {
+    if (!lista || !puesta || zonaIndice.hidden || !seVeLaLista()) return
+    sitio = bajada() > 0 ? lista.sitioEn(ancho.matches ? bajoLaCabeza() : bajoLaTira()) : null
+  }
+
+  /** Anota por dónde va la lista y dice por qué letra: al moverla, una vez por cada vez que se pinta la pantalla. */
   let pendiente = 0
   const marcarLetra = () => {
     pendiente ||= requestAnimationFrame(() => {
       pendiente = 0
+      anotarSitio()
       if (!lista || letras.tira.hidden || zonaIndice.hidden || !seVeLaLista()) return
       if (salto && Math.abs(bajada() - salto.y) > CERCA) salto = null
       letras.marcar(salto?.letra ?? lista.letraEn(CERCA + (ancho.matches ? bajoLaCabeza() : letras.tira.getBoundingClientRect().bottom)))
@@ -385,16 +430,23 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
   // Aún no está en la página: esto avisa en cuanto la lista tiene sitio en ella, antes de que se vea.
   const alPonerla = new ResizeObserver(() => {
     alPonerla.disconnect()
-    if (ancho.matches && previa) panel.scrollTop = previa.yLista
-    mostrarElegido()
+    puesta = true
+    // En un teléfono va con la página, y esa la pone la navegación.
+    if (ancho.matches) {
+      if (zonaIndice.hidden) panel.scrollTop = previa?.yColumna ?? 0
+      else seguirPor(sitio)
+    }
     marcarLetra()
   })
   alPonerla.observe(panel)
 
   const alCambiarAncho = () => {
     soltar()
+    salto = null
     ponerLista()
-    mostrarElegido()
+    // La lista iba con la página y ahora va en su columna: la página, que se ha quedado sin nada que bajar, arriba.
+    if (ancho.matches && ruta.vista === 'glosario') window.scrollTo({ top: 0, behavior: 'instant' })
+    if (seVeLaLista() && !zonaIndice.hidden) seguirPor(sitio)
     marcarLetra()
   }
   ancho.addEventListener('change', alCambiarAncho)
@@ -409,11 +461,16 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     estado: () => ({
       ...ficha?.estado(),
       ...buscador.estado(),
-      faltan,
-      enLista: lista?.pintados ?? 0,
-      yLista: panel.scrollTop,
+      ...paraGuardar({ faltan, alLado: ancho.matches, sitio, yColumna: panel.scrollTop }),
       ...(ruta.vista === 'glosario' ? { pintados: lista?.pintados } : {}),
     }),
+    colocar: () => {
+      if (ruta.vista !== 'glosario' || !vuelta || vuelta.alLado === ancho.matches) return false
+      // En un computador, la lista ya está en su columna, por donde iba; y la página, arriba.
+      if (ancho.matches || zonaIndice.hidden) window.scrollTo({ top: 0, behavior: 'instant' })
+      else seguirPor(vuelta.sitio)
+      return true
+    },
     alCambiarDatos: () => {
       alDia = false
       ponerPrincipal(ficha?.estado())
@@ -423,15 +480,15 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     cambiarRuta: (nueva, guardado, soloFiltro) => {
       if (nueva.vista !== 'glosario' && nueva.vista !== 'termino') return false
       ruta = nueva
+      vuelta = listaGuardada(guardado)
       if (soloFiltro && nueva.vista === 'termino' && ficha) {
         ficha.elegir(nueva.autor)
         return true
       }
       ponerPrincipal(guardado)
       if (nueva.vista === 'glosario') {
-        const antes = listaGuardada(guardado)
         const quiere = nueva.faltan === true
-        if (quiere !== faltan && (quiere || antes)) {
+        if (quiere !== faltan && (quiere || vuelta)) {
           faltan = quiere
           alDia = false
         } else if (quiere !== faltan) {

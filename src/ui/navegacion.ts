@@ -3,14 +3,13 @@
  *
  * - Una pantalla nueva empieza arriba, con el foco en su título; o por lo que se viene a ver, si lo dice la dirección.
  * - Al volver a una (atrás o adelante) sale como se dejó, a la misma altura y con el foco donde estaba.
- * - Al recargar, la página sigue a la misma altura.
+ * - Al recargar, la página sigue a la misma altura, y una lista que va en su columna, por donde iba.
  * - Cambiar un filtro cambia la dirección, pero ni llena el historial, ni sube, ni mueve el foco.
  *
  * Cada entrada del historial lleva en history.state su número y por dónde iba la página: solo números, nada del glosario
- * (ver Marca). Lo demás (el foco, lo desplegado, lo que cada pantalla cuente de sí misma) se guarda en memoria: al
- * recargar se pierde, y entonces se vuelve a la misma altura, con el foco en el título.
+ * (ver Marca). Lo demás (el foco, lo desplegado, lo que cada pantalla cuente de sí misma que no sea un número) se guarda
+ * en memoria: al recargar se pierde, y entonces se vuelve a la misma altura, con el foco en el título.
  */
-import { pintadosDe } from './componentes/por-tramos'
 import { vaciarYPoner } from './h'
 import { conSusFiltros, enlace, leerRuta, mismaPantalla, sinFiltros, type Ruta } from './rutas'
 import { buscarPorSenas, desplegados, desplegar, senasDe, type Desplegados, type Senas } from './senas'
@@ -22,20 +21,31 @@ export interface Marca {
   n: number
   /** Por dónde iba la página. */
   y: number
-  /** Cuántos había pintados de una lista larga (ver por-tramos.ts). */
-  pintados?: number
   /** La huella de la pantalla de la que se venía, para saber también tras recargar adónde lleva «atrás». */
   antes?: number
+  /** Los números que la pantalla cuenta de sí misma (ver Vista.estado): cuántos hay pintados de una lista larga, por dónde va… */
+  [suyo: string]: number | undefined
 }
+
+type Numeros = Readonly<Record<string, number | undefined>>
 
 const esCantidad = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0
 
+/** De lo que cuenta una pantalla, lo que puede ir en el historial: los números. */
+function numerosDe(estado: unknown): Numeros {
+  if (typeof estado !== 'object' || estado === null) return {}
+  return Object.fromEntries(Object.entries(estado).filter((par): par is [string, number] => esCantidad(par[1])))
+}
+
 /** Lo que hay en history.state, si es una marca de las nuestras (puede no haber nada o ser de otro programa). */
 export function leerMarca(estado: unknown): Marca | null {
-  if (typeof estado !== 'object' || estado === null) return null
-  const { n, y, pintados, antes } = estado as Record<string, unknown>
-  if (!esCantidad(n) || !Number.isInteger(n) || !esCantidad(y)) return null
-  return { n, y, ...(esCantidad(pintados) ? { pintados } : {}), ...(esCantidad(antes) ? { antes } : {}) }
+  const { n, y, ...lodemas } = numerosDe(estado)
+  return n === undefined || !Number.isInteger(n) || y === undefined ? null : { n, y, ...lodemas }
+}
+
+/** Lo que la pantalla contó de sí misma, como lo recibe al volver a crearse. Nada, si no contó nada. */
+function suyosDe({ n, y, antes, ...suyos }: Marca): Numeros | undefined {
+  return Object.keys(suyos).length ? suyos : undefined
 }
 
 /**
@@ -184,7 +194,8 @@ function volverAlSitio(sitio: Sitio, conFoco: boolean): void {
   dataset.colocando = ''
   const suyo = () => sitio.foco && buscarPorSenas(sitio.foco, contenido)
   desplegar(contenido, sitio.desplegados)
-  const llego = situar(sitio)
+  const poner = () => vista?.colocar?.() || situar(sitio)
+  const llego = poner()
   // Si lo que tenía el foco aún no está (o ya no estará), en el título.
   const enElTitulo = conFoco && !enfocar(suyo()) && enfocar(titulo())
 
@@ -192,7 +203,7 @@ function volverAlSitio(sitio: Sitio, conFoco: boolean): void {
   const vigia = new ResizeObserver(() => {
     if (!sosten || document.documentElement.scrollHeight === alto) return
     desplegar(contenido, sitio.desplegados)
-    sosten.llego = situar(sitio)
+    sosten.llego = poner()
     // Si entretanto el foco se lo ha llevado otra cosa, no se le quita.
     if (enElTitulo && document.activeElement === titulo()) enfocar(suyo())
     alto = document.documentElement.scrollHeight
@@ -212,11 +223,11 @@ function volverAlSitio(sitio: Sitio, conFoco: boolean): void {
 }
 
 /** Pone en el historial la entrada de ahora: su dirección y su marca. */
-function anotar(y: number, pintados?: number): void {
-  const antes = leerMarca(history.state)
+function anotar(y: number, suyos?: Numeros): void {
+  const marca: Marca = { ...suyos, ...(actual.antes === undefined ? {} : { antes: actual.antes }), n: actual.n, y }
   const mismaDireccion = direccion() === actual.hash
-  if (mismaDireccion && antes?.n === actual.n && antes.y === y && antes.pintados === pintados && antes.antes === actual.antes) return
-  const marca: Marca = { n: actual.n, y, ...(pintados === undefined ? {} : { pintados }), ...(actual.antes === undefined ? {} : { antes: actual.antes }) }
+  // Si ya dice lo mismo, no se escribe otra vez. (Siempre van en ese orden.)
+  if (mismaDireccion && JSON.stringify(history.state) === JSON.stringify(marca)) return
   try {
     history.replaceState(marca, '', mismaDireccion ? undefined : actual.hash)
   } catch {
@@ -227,7 +238,7 @@ function anotar(y: number, pintados?: number): void {
 /** Anota por dónde va la página, para cuando se recargue. */
 function guardarSitio(): void {
   if (leerMarca(history.state)?.n !== actual.n || (sosten && !sosten.llego)) return
-  anotar(window.scrollY, pintadosDe(vista?.estado?.()))
+  anotar(window.scrollY, numerosDe(vista?.estado?.()))
 }
 
 // ---------------------------------------------------------------------------
@@ -301,8 +312,8 @@ function volver(marca: Marca, hash: string): void {
     hash = enlace(ruta)
   }
   actual = { n: marca.n, hash, ruta, antes: marca.antes }
-  if (hash !== direccion()) anotar(marca.y, marca.pintados)
-  const guardado = suyo ? suyo.estado : marca.pintados === undefined ? undefined : { pintados: marca.pintados }
+  if (hash !== direccion()) anotar(marca.y, suyosDe(marca))
+  const guardado = suyo ? suyo.estado : suyosDe(marca)
   cerrarDialogos()
   if (!vista?.cambiarRuta?.(actual.ruta, guardado)) pintar(guardado)
   if (vista) op.alMostrar(vista, actual.ruta)
@@ -316,7 +327,7 @@ function alCambiar(): void {
   // Cada cambio avisa dos veces (popstate y hashchange): la segunda ya no trae nada nuevo.
   if (hash === actual.hash && (!marca || marca.n === actual.n)) {
     // La misma dirección, escrita otra vez a mano: el navegador le ha quitado la marca.
-    if (!marca) anotar(window.scrollY, pintadosDe(vista?.estado?.()))
+    if (!marca) anotar(window.scrollY, numerosDe(vista?.estado?.()))
     return
   }
   salir()
@@ -366,7 +377,7 @@ export function abrirDeNuevo(): void {
 export function cambiarDireccion(ruta: Ruta): void {
   const marca = leerMarca(history.state)
   actual = { ...actual, hash: enlace(ruta), ruta }
-  anotar(marca?.y ?? window.scrollY, marca?.pintados)
+  anotar(marca?.y ?? window.scrollY, marca ? suyosDe(marca) : undefined)
 }
 
 /** Si «atrás» lleva a esa pantalla (con los filtros que sea). */
@@ -508,7 +519,7 @@ export function montarNavegacion(opciones: OpcionesNavegacion): Navegacion {
   history.scrollRestoration = 'manual'
   const marca = leerMarca(history.state)
   actual = { n: marca?.n ?? 0, hash: direccion(), ruta: leerRuta(direccion()), antes: marca?.antes }
-  pintar(marca?.pintados === undefined ? undefined : { pintados: marca.pintados })
+  pintar(marca ? suyosDe(marca) : undefined)
   if (vista) op.alMostrar(vista, actual.ruta)
   // Al recargar no se toca el foco: el navegador lo deja al principio de la página, como siempre.
   if (marca) volverAlSitio({ y: marca.y, foco: null, anclas: [], desplegados: new Map() }, false)
@@ -529,7 +540,8 @@ export function montarNavegacion(opciones: OpcionesNavegacion): Navegacion {
       window.clearTimeout(espera)
       espera = window.setTimeout(guardarSitio, 250)
     },
-    { passive: true },
+    // Al pasar («capture»), para enterarse también de una lista que se desplaza por su cuenta.
+    { passive: true, capture: true },
   )
   // Al recargar o cerrar (en «pagehide» ya es tarde: Chrome no conserva lo que se anote) y al pasar a otra app, que en un
   // teléfono puede acabar cerrando esta sin decir más.
