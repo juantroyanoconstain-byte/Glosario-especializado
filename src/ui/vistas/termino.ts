@@ -83,7 +83,7 @@ function conocida(f: Fecha | null): f is Fecha {
 }
 
 /**
- * Etiqueta del selector «Ver definición de:»: el nombre tal como está registrado y la fecha de su definición
+ * Etiqueta del selector «Ver definiciones de:»: el nombre tal como está registrado y la fecha de su definición
  * («San Benito de Nursia · s. VI»); con varias, el intervalo y el número («Autor · 1992–1996 (2)»).
  * Las fechas se muestran tal como se introdujeron: nunca se inventa un año.
  */
