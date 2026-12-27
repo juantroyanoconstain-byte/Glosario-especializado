@@ -104,6 +104,15 @@ export function ensayar(crudo: Crudo, calculo: Calculo, gesto: Gesto, T: number,
   return { escritura, crudo: nuevo, calculo: despues, efecto: efectoDe(calculo, despues) }
 }
 
+/**
+ * Hace un gesto con la hora que es en este aparato. Es lo único que decide qué fecha lleva un gesto: quien guarda pasa por aquí.
+ * Hoy, la hora o, si hay algo guardado con una fecha posterior, justo por encima de todo lo guardado.
+ */
+export function ensayarAhora(crudo: Crudo, calculo: Calculo, gesto: Gesto, hora: number, nuevoId: () => Id): Ensayo & { T: number } {
+  const T = Math.max(hora, fechaMasAlta(crudo) + 1)
+  return { ...ensayar(crudo, calculo, gesto, T, nuevoId), T }
+}
+
 /** Lo que se vería si solo se escribiera eso. Lo usa un gesto que necesita saber cómo quedaría para decidir qué más escribe. */
 export const comoSeVeria = (crudo: Crudo, e: Escritura): Calculo => vista(aplicar(crudo, e, fechaMasAlta(crudo) + 1))
 

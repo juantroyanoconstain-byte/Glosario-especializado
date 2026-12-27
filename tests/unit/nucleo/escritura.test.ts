@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aplicar, comoSeVeria, ensayar, escrituraVacia, noEscribeNada, type Escritura, type Gesto } from '../../../src/datos/nucleo/escritura'
+import { aplicar, comoSeVeria, ensayar, ensayarAhora, escrituraVacia, noEscribeNada, type Escritura, type Gesto } from '../../../src/datos/nucleo/escritura'
 import { mismoCrudo } from '../../../src/datos/nucleo/crudo'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
@@ -153,6 +153,21 @@ describe('Ensayar', () => {
     expect(x.crudo).toBe(base)
     expect(x.calculo).toBe(calculo)
     expect(Object.values(x.efecto).flat()).toEqual([])
+  })
+})
+
+describe('La fecha de un gesto', () => {
+  const base = crudoCon({ terminos: [termino('t1', { actualizadoEn: 50 })] })
+  const otroNombre = escribe({ contenido: { 'terminos:t1': { nombre: 'otra ficticia' } } })
+
+  it('es la hora de este aparato', () => {
+    const ensayo = ensayarAhora(base, ver(base), otroNombre, 1000, contador())
+    expect([ensayo.T, ensayo.crudo.terminos.get('t1')?.actualizadoEn]).toEqual([1000, 1000])
+  })
+
+  it('o, si lo que cambia lleva una fecha posterior, justo por encima', () => {
+    const ensayo = ensayarAhora(base, ver(base), otroNombre, 20, contador())
+    expect([ensayo.T, ensayo.crudo.terminos.get('t1')?.actualizadoEn]).toEqual([51, 51])
   })
 })
 
