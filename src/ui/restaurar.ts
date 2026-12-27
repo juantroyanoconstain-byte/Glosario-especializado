@@ -2,6 +2,7 @@
 import type { Id, Tabla } from '../dominio/tipos'
 import type { Repositorio } from '../datos/repositorio'
 import { avisar, type AccionAviso } from './avisos'
+import { mensajeDe } from './texto'
 
 /** Lo devuelve a los datos con lo que se fue con él (las definiciones de su término…) y lo dice. */
 export async function restaurar(repo: Repositorio, tabla: Tabla, id: Id): Promise<void> {
@@ -9,7 +10,7 @@ export async function restaurar(repo: Repositorio, tabla: Tabla, id: Id): Promis
     const { avisos } = await repo.restaurar(tabla, id)
     avisar(['Restaurado.', ...avisos].join(' '), 'exito')
   } catch (err) {
-    avisar(err instanceof Error ? err.message : String(err), 'error')
+    avisar(mensajeDe(err), 'error')
   }
 }
 

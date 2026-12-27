@@ -38,6 +38,7 @@ import { seccionVerificacion } from '../formulario/verificacion'
 import { h } from '../h'
 import { terminarEn, volverO } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
+import { mensajeDe } from '../texto'
 import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
@@ -173,7 +174,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     } catch (err) {
       if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
-      else avisar(`No se pudo guardar: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      else avisar(`No se pudo guardar: ${mensajeDe(err)}`, 'error')
     } finally {
       guardando = false
       botonGuardar.disabled = false

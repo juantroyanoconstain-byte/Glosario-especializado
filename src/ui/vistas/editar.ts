@@ -3,7 +3,6 @@ import { NOMBRE_CLASE_AUTOR, type Autor, type ClaseAutor, type Edicion, type Id,
 import { vivos, type Estado } from '../../datos/estado'
 import {
   arrastrados,
-  ErrorOperacion,
   ErrorValidacion,
   guardarAutorEn,
   guardarEdicionEn,
@@ -32,6 +31,7 @@ import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
 import { deshacerBorrado } from '../restaurar'
 import { enlace, type Ruta, type TablaEditable } from '../rutas'
+import { mensajeDe } from '../texto'
 import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
@@ -151,7 +151,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
         for (const { mensaje, campo } of errores) campo?.mostrarError(mensaje)
         resumen.mostrar('No se guardó: revisa estos datos', errores)
       } else {
-        avisar(err instanceof Error ? err.message : String(err), 'error')
+        avisar(mensajeDe(err), 'error')
       }
     } finally {
       botonGuardar.disabled = false
@@ -186,7 +186,7 @@ async function mandarAPapelera(
     avisar('Enviado a la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
     return true
   } catch (err) {
-    avisar(err instanceof ErrorOperacion ? err.message : String(err), 'error')
+    avisar(mensajeDe(err), 'error')
     return false
   }
 }
