@@ -25,8 +25,9 @@ import {
   type BorradorLocal,
   type Valores,
 } from '../componentes/borrador-local'
-import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, type Campo } from '../componentes/campos'
+import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, resumenErrores, type Campo } from '../componentes/campos'
 import { sigueExistiendo, slugDe } from '../consultas'
+import { tramo, tramoSinTitulo } from '../formulario/comun'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
 import { deshacerBorrado } from '../restaurar'
@@ -104,7 +105,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   const { borrador, aviso } = f.escrito
   /** Al guardar puede cambiar: si se cambia el nombre de un término, también su dirección. */
   const alEntrar = f.dondeSeVe()
-  const resumen = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  const resumen = resumenErrores()
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
   // Cancelar descarta lo escrito sin preguntar (como siempre en estas pantallas): tampoco queda anotado.
   const cancelar = () => {
@@ -118,7 +119,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   const form = h(
     'form',
     { class: 'formulario', novalidate: true },
-    resumen,
+    resumen.el,
     f.contenido,
     h(
       'div',
@@ -134,7 +135,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     for (const c of f.campos.values()) c.mostrarError(null)
-    resumen.hidden = true
+    resumen.quitar()
     botonGuardar.disabled = true
     // Por si se pierde la conexión justo después de guardar: lo escrito ya está anotado.
     if (borrador.modificado()) borrador.anotarYa()
@@ -146,10 +147,9 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
       if (form.isConnected) volverO(f.dondeSeVe(), alEntrar)
     } catch (err) {
       if (err instanceof ErrorValidacion) {
-        for (const p of err.problemas) (f.campos.get(p.campo) ?? f.campos.get('nombre') ?? f.campos.get('titulo'))?.mostrarError(p.mensaje)
-        resumen.replaceChildren(h('h2', null, 'No se guardó: revisa estos datos'), h('ul', null, err.problemas.map((p) => h('li', null, p.mensaje))))
-        resumen.hidden = false
-        resumen.focus()
+        const errores = err.problemas.map((p) => ({ mensaje: p.mensaje, campo: f.campos.get(p.campo) ?? f.campos.get('nombre') ?? f.campos.get('titulo') }))
+        for (const { mensaje, campo } of errores) campo?.mostrarError(mensaje)
+        resumen.mostrar('No se guardó: revisa estos datos', errores)
       } else {
         avisar(err instanceof Error ? err.message : String(err), 'error')
       }
@@ -216,7 +216,7 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
     campos,
     escrito,
     dondeSeVe: () => ({ vista: 'termino', slug: slugDe(repo.estado.terminos.get(id) ?? t, repo) }),
-    contenido: [...campos.values()].map((c) => c.envoltorio),
+    contenido: [tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
       await repo.modificar((e, reloj) => {
         const v = combinar(base, s, valoresTermino(registroEditable(e, 'terminos', id)))
@@ -290,7 +290,15 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
     campos,
     escrito,
     dondeSeVe: () => ({ vista: 'autor', id }),
-    contenido: [campos.get('nombre')!.envoltorio, campos.get('clase')!.envoltorio, tipos, campos.get('otroTipo')!.envoltorio, campos.get('notaFechas')!.envoltorio],
+    contenido: [
+      tramoSinTitulo(
+        campos.get('nombre')!.envoltorio,
+        campos.get('clase')!.envoltorio,
+        tipos,
+        campos.get('otroTipo')!.envoltorio,
+        campos.get('notaFechas')!.envoltorio,
+      ),
+    ],
     guardar: async () => {
       await repo.modificar(
         (e, reloj) => {
@@ -350,27 +358,31 @@ function editarObra(repo: Repositorio, id: Id): Vista {
   campos.set('urlObra', campoTexto({ etiqueta: 'Enlace general (opcional)', valor: s.url, tipo: 'url', modoEntrada: 'url', nombre: 'urlObra', alCambiar: (v) => (s.url = v) }))
   // Un formulario no se vuelve a pintar cuando cambian los datos, pero esta lista solo se mira: siempre está al día (también
   // al volver de borrar una edición y pulsar «Deshacer»).
-  const ediciones = h('div')
+  const listaEdiciones = h('ul', { class: 'lista' })
+  const ediciones = h('section', { class: 'seccion' }, h('h2', null, 'Ediciones de esta obra'), listaEdiciones)
   const pintarEdiciones = () => {
     const suyas = vivos(repo.estado, 'ediciones').filter((x) => x.obraId === id)
+    ediciones.hidden = !suyas.length
     vaciarYPoner(
-      ediciones,
-      suyas.length
-        ? h(
-            'section',
-            { class: 'bloque' },
-            h('h2', null, 'Ediciones de esta obra'),
-            h(
-              'ul',
-              null,
-              suyas.map((x) => h('li', null, describirEdicion(x), ' ', h('a', { href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) }, 'Editar'))),
-            ),
-          )
-        : '',
+      listaEdiciones,
+      suyas.map((x) =>
+        h(
+          'li',
+          null,
+          h(
+            'a',
+            { class: 'enlace-fila', href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) },
+            h('span', null, describirEdicion(x)),
+            ' ',
+            h('span', { class: 'nr' }, 'Editar'),
+          ),
+        ),
+      ),
     )
   }
   pintarEdiciones()
   const nombres = [...new Set(vivos(e, 'autores').map((a) => a.nombre))].sort(comparar)
+  const los = (...nombres: string[]) => nombres.map((n) => campos.get(n)!.envoltorio)
   return pantalla(repo, 'Editar obra', {
     campos,
     escrito,
@@ -378,7 +390,8 @@ function editarObra(repo: Repositorio, id: Id): Vista {
     contenido: [
       h('datalist', { id: idListaAutores }, nombres.map((n) => h('option', { value: n }))),
       h('datalist', { id: idListaTipos }, repo.listas.tiposDocumento.map((n) => h('option', { value: n }))),
-      ...[...campos.values()].map((c) => c.envoltorio),
+      tramoSinTitulo(los('titulo', 'autor', 'promulgadoPor', 'tipoDocumento', 'fechaObra', 'notaFecha')),
+      tramo('mas', 'Más datos', los('idiomaOriginal', 'urlObra')),
       ediciones,
     ],
     alSalir: repo.suscribir(pintarEdiciones),
@@ -449,7 +462,7 @@ function editarEdicion(repo: Repositorio, id: Id): Vista {
     campos,
     escrito,
     dondeSeVe: () => ({ vista: 'inicio' }),
-    contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', ...[...campos.values()].map((c) => c.envoltorio)],
+    contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
       await repo.modificar((e, reloj) => {
         const actual = registroEditable(e, 'ediciones', id)
