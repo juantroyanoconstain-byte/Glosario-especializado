@@ -24,6 +24,9 @@ import { plural } from '../texto'
 import { fichaGuardada, fichaTermino, type Ficha } from './termino'
 import type { Contexto, Vista } from './tipos'
 
+/** Lo que puede quedar entre la tira de letras y el rótulo de aquella a la que se va, y algo más (en puntos). */
+const CERCA = 24
+
 type RutaGlosario = Extract<Ruta, { vista: 'glosario' | 'termino' }>
 type RutaFicha = Extract<Ruta, { vista: 'termino' }>
 
@@ -208,7 +211,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     pendiente ||= requestAnimationFrame(() => {
       pendiente = 0
       if (!lista || letras.tira.hidden || zonaIndice.hidden || !seVeLaLista()) return
-      letras.marcar(lista.letraEn(1 + (ancho.matches ? bajoLaCabeza() : letras.tira.getBoundingClientRect().bottom)))
+      letras.marcar(lista.letraEn(CERCA + (ancho.matches ? bajoLaCabeza() : letras.tira.getBoundingClientRect().bottom)))
     })
   }
 
