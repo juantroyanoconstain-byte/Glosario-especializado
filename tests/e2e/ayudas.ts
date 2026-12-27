@@ -51,7 +51,7 @@ const PANTALLAS = {
   papelera: '#/papelera',
   /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
   copias: '#/copias',
-  /** Instalar, el uso sin conexión y «Acerca de». */
+  /** Los colores, el tamaño de la letra, el atajo del teclado, instalar, el uso sin conexión y «Acerca de». */
   ajustes: '#/ajustes',
   instalar: '#/instalar',
 } as const

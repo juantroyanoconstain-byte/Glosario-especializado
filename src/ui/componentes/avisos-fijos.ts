@@ -1,5 +1,5 @@
 /**
- * Avisos que se ven en todas las pantallas, entre la cabecera y el contenido:
+ * Avisos que se ven en todas las pantallas, encima del contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
  *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
