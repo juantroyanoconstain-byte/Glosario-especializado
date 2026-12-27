@@ -74,7 +74,7 @@ test.describe('Aviso de instalación', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
   })
 
-  test('en un teléfono es una frase con un botón: lo demás se lee al tocarla; y plegado, un renglón', async ({ page }) => {
+  test('en un teléfono es una frase con sus botones: lo demás se lee al tocarla; y plegado, un renglón', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('./')
     const alto = async () => (await aviso(page).boundingBox())!.height
@@ -82,8 +82,9 @@ test.describe('Aviso de instalación', () => {
     const porque = 'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla)'
     await expect(aviso(page).getByText('Instálala antes de guardar datos reales.')).toBeVisible()
     await expect(aviso(page)).not.toContainText(porque, { useInnerText: true })
-    await expect(seVen('.boton')).toHaveText(['Cómo instalar'])
-    expect(await alto()).toBeLessThanOrEqual(80)
+    // (El de plegarlo, solo donde se puede: con él ocupa un renglón más, pero se quita de un toque.)
+    await expect(seVen('.boton')).toHaveText(['Cómo instalar', 'Plegar aviso'])
+    expect(await alto()).toBeLessThanOrEqual(110)
 
     await aviso(page).getByText('Instálala antes de guardar datos reales.').click()
     await expect(aviso(page)).toContainText(porque, { useInnerText: true })
