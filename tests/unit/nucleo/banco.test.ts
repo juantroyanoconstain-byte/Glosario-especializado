@@ -6,7 +6,8 @@
  * Aquí van unos cientos de historias, siempre las mismas. Si una falla, el error trae su semilla y la historia en español, encogida
  * hasta dejar lo justo para que siga fallando.
  *
- * Las tandas largas, a mano y antes de un pull request, con variables de entorno (sin ellas no se hacen):
+ * Las tandas largas, a mano y antes de un pull request, con variables de entorno (sin ellas no se hacen). En ellas se comprueba todo en
+ * todos los pasos; aquí, lo que más tarda, solo en algunos:
  *
  *   HISTORIAS=1000 npx vitest run tests/unit/nucleo/banco.test.ts                  1 000 de cada perfil
  *   PERFIL=uniones HISTORIAS=1000 npx vitest run tests/unit/nucleo/banco.test.ts   solo de uno (o de varios, separados por comas)
@@ -25,6 +26,7 @@ const { HISTORIAS, DESDE = '0', PERFIL } = process.env
 const cuantas = Number(HISTORIAS ?? 12)
 const desde = Number(DESDE)
 const perfiles = (PERFIL ? PERFIL.split(',') : Object.keys(PERFILES)) as Perfil[]
+const cuanto = HISTORIAS ? Infinity : 1
 const LIMITE = HISTORIAS ? 3_600_000 : 30_000
 const veces = new Map<Propiedad, number>()
 
@@ -33,7 +35,7 @@ describe('el banco de historias', () => {
     const vistos = new Set<string>()
     const contados: string[] = []
     for (let i = 0; i < cuantas; i++) {
-      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, 1, veces).filter((f) => !f.admitida)) {
+      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, cuanto, veces).filter((f) => !f.admitida)) {
         const clase = `${fallo.propiedad} ${fallo.clase}`
         if (vistos.has(clase) || vistos.size > 5) continue
         vistos.add(clase)
