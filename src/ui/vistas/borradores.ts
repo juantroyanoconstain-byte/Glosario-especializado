@@ -38,14 +38,7 @@ export function vistaBorradores(ctx: Contexto): Vista {
               'p',
               { class: 'marca' },
               icono('info', true),
-              h(
-                'span',
-                null,
-                'Su término sigue ',
-                h('span', { class: 'sin-documentar' }, 'sin definiciones documentadas'),
-                ' y no sale en el índice ',
-                h('span', { class: 'nr' }, 'A–Z.'),
-              ),
+              h('span', null, 'Su término sigue ', h('span', { class: 'sin-documentar' }, 'sin definiciones documentadas'), '.'),
             )
           : '',
       ),
@@ -87,7 +80,7 @@ export function vistaBorradores(ctx: Contexto): Vista {
     'section',
     { class: 'tramo sin-definiciones' },
     h('h2', null, 'Términos sin definiciones documentadas'),
-    h('p', { class: 'nota-tramo' }, 'Aún no tienen ninguna definición, ni siquiera a medias. No salen en el índice A–Z.'),
+    h('p', { class: 'nota-tramo' }, 'Aún no tienen ninguna definición, ni siquiera a medias.'),
     sinDefinir,
   )
   const listas = h('div', null)

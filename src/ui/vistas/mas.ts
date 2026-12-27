@@ -22,7 +22,7 @@ export function vistaMas({ repo }: Contexto): Vista {
           ruta: { vista: 'borradores' },
           icono: 'lapiz',
           texto: 'Borradores',
-          detalle: 'Lo que aún no sale en el glosario, con lo que le falta',
+          detalle: 'Lo que dejaste a medias, con lo que le falta',
           cuenta: cuentaPendientes(indice(repo)),
         }),
         filaEnlace({ ruta: { vista: 'papelera' }, icono: 'papelera', texto: 'Papelera', detalle: 'Lo que has borrado, por si lo quieres de vuelta' }),
