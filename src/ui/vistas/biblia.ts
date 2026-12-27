@@ -18,7 +18,7 @@ export function vistaBiblia(_ctx: Contexto): Vista {
           'Aquí elegirás un capítulo y apuntarás sus palabras, versículo a versículo. Mientras tanto, puedes añadir a mano las definiciones que encuentres.',
         acciones: [
           h('a', { class: 'boton primario', href: enlace({ vista: 'nueva' }) }, 'Añadir una definición a mano'),
-          h('a', { class: 'boton llano', href: enlace({ vista: 'glosario' }) }, 'Ir al glosario'),
+          h('a', { class: 'boton llano', href: enlace({ vista: 'glosario' }) }, 'Ir al Glosario'),
         ],
       }),
     ),

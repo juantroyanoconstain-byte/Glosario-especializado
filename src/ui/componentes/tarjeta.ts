@@ -153,7 +153,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       texto: d.preferida ? 'Quitar como preferida' : 'Marcar como preferida',
       hacer: () => void cambiarPreferida(d, repo, !d.preferida),
     },
-    { icono: 'papelera', texto: 'Mandar a la papelera…', peligro: true, hacer: () => void borrarDefinicion(d, repo) },
+    { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) },
   ]
 
   return h(
