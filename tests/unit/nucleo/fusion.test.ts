@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clonar, crudoVacio, mismoCrudo } from '../../../src/datos/nucleo/crudo'
-import { compararPreferida, fusionarCrudo } from '../../../src/datos/nucleo/fusion'
+import { fusionarCrudo, mezclarEnlaces } from '../../../src/datos/nucleo/fusion'
 import type { Crudo, Enlace, Marca, Termino } from '../../../src/datos/nucleo/tipos'
 import {
   alReves,
@@ -138,8 +138,14 @@ describe('Un enlace: si está puesto y si es el preferido van por separado', () 
     expect(Object.keys(juntarEnlaces({ actualizadoEn: 50 }, { preferidaEn: 60 }) ?? {})).not.toContain('segunV1')
   })
 
-  it('la regla de la preferida es una sola: la vista usa la misma', () => {
-    expect(compararPreferida(enlace('d1', 't1', { preferidaEn: 5 }), enlace('d2', 't1', { segunV1: 99 }))).toBeGreaterThan(0)
+  it('es la misma regla con la que la vista junta los de dos términos unidos: cada cosa, del que mande', () => {
+    const a = enlace('d1', 't1', { actualizadoEn: 30, preferidaEn: 5 })
+    const b = enlace('d1', 't1', { nombre: 'otra ficticia', actualizadoEn: 20, preferida: true, preferidaEn: 8, segunV1: 9 })
+    expect(mezclarEnlaces(a, b)).toEqual({ ...a, preferida: true, preferidaEn: 8, segunV1: 9 })
+    expect(mezclarEnlaces(b, a)).toEqual(mezclarEnlaces(a, b))
+    const viejo = enlace('d1', 't1', { preferidaEn: 1 })
+    expect(mezclarEnlaces(a, viejo)).toBe(a)
+    expect(mezclarEnlaces(viejo, a)).toBe(a)
   })
 })
 

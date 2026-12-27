@@ -7,7 +7,7 @@
  */
 import type { Id } from '../../dominio/tipos'
 import { borradaDesde, claveDeApunte, estadoGuardado, idEnlace, idExpresion, idFamilia, idVersiculo, marcaDe, porTexto } from './crudo'
-import { compararPreferida } from './fusion'
+import { mezclarEnlaces } from './fusion'
 import type { Apunte, ClaveDeApunte, Crudo, Enlace, EnlaceExpresion, EnlaceFamilia, TablaDeApuntes, VersiculoDeTermino } from './tipos'
 import { agrupar, type EnCurso, type TablaVista } from './vista-comun'
 
@@ -22,8 +22,7 @@ export function juntarLosUnidos(v: EnCurso, deAntes: Set<string>): void {
   /** El enlace que ya tiene el que queda se mira como está guardado, no como lo dejó a): lo que llega dice que sigue puesto. */
   const llegaEnlace = (propio: Enlace, llega: Enlace): Enlace => {
     const suyo = llega.borradoEn === null && deAntes.delete(propio.id) ? (v.crudo.enlaces.get(propio.id) ?? propio) : propio
-    if (suyo.borradoEn !== null || llega.borradoEn !== null) return llegaApunte(suyo, llega)
-    return compararPreferida(suyo, llega) >= 0 ? suyo : { ...suyo, preferida: llega.preferida, preferidaEn: llega.preferidaEn }
+    return suyo.borradoEn === null && llega.borradoEn === null ? mezclarEnlaces(suyo, llega) : llegaApunte(suyo, llega)
   }
   /** Desde cuándo se ve en `n` lo de `x`: la más reciente de las uniones que llevan de uno a otro. Si no llevan, nunca. */
   const desdeCuando = (x: Id, n: Id): number => {
@@ -130,10 +129,10 @@ const expresionEn: EscribirEn<EnlaceExpresion> = (e, x, n) => {
   return expresionId === palabraId ? null : { ...e, id: idExpresion(expresionId, palabraId), expresionId, palabraId }
 }
 
-/** Lo que se ve cuando llega un apunte y el que queda ya tiene el mismo: si alguno está puesto, puesto; si no, el que se quitó más tarde. */
+/** Lo que se ve cuando llega un apunte y el que queda ya tiene el mismo: el que esté puesto y, si los dos están igual, el más reciente. */
 function llegaApunte<A extends Apunte>(propio: A, llega: A): A {
-  if (propio.borradoEn === null) return propio
-  if (llega.borradoEn === null) return llega
+  const [suyo, otro] = [propio, llega].map((a) => a.borradoEn === null)
+  if (suyo !== otro) return suyo ? propio : llega
   return llega.actualizadoEn > propio.actualizadoEn ? llega : propio
 }
 

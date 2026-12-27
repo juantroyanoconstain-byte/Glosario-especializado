@@ -46,15 +46,20 @@ const compararEnlace: Comparacion<Enlace> = (a, b) =>
   a.actualizadoEn - b.actualizadoEn || porBorrado(a, b) || porTexto(JSON.stringify([a.borradoEn, a.nombre]), JSON.stringify([b.borradoEn, b.nombre]))
 
 /** Si es el preferido. Entre dos que vienen de la versión 1 (fecha 0), manda el de la definición más reciente. */
-export const compararPreferida: Comparacion<Enlace> = (a, b) =>
+const compararPreferida: Comparacion<Enlace> = (a, b) =>
   a.preferidaEn - b.preferidaEn || (a.preferidaEn === 0 ? segunV1(a) - segunV1(b) : 0) || Number(a.preferida) - Number(b.preferida)
 
-/** El enlace con la existencia de uno, la preferida de otro y el mayor `segunV1`. */
-function mezclarEnlace(existencia: Enlace, preferida: Enlace, conSegunV1: Enlace): Enlace {
-  const { segunV1: _, ...resto } = existencia
-  const mezcla: Enlace = { ...resto, preferida: preferida.preferida, preferidaEn: preferida.preferidaEn }
-  if (conSegunV1.segunV1 !== undefined) mezcla.segunV1 = conSegunV1.segunV1
-  return mezcla
+/** De dos versiones de un enlace, lo que queda: la existencia y la preferida, cada una por su lado, y el mayor `segunV1`. */
+export function mezclarEnlaces(a: Enlace, b: Enlace): Enlace {
+  const existencia = compararEnlace(a, b)
+  const preferida = compararPreferida(a, b)
+  const origen = segunV1(a) - segunV1(b)
+  if (existencia >= 0 && preferida >= 0 && origen >= 0) return a
+  if (existencia <= 0 && preferida <= 0 && origen <= 0) return b
+  const { segunV1: _, ...resto } = existencia >= 0 ? a : b
+  const { segunV1: deLaVersion1 } = origen >= 0 ? a : b
+  const { preferida: si, preferidaEn } = preferida >= 0 ? a : b
+  return { ...resto, preferida: si, preferidaEn, ...(deLaVersion1 !== undefined && { segunV1: deLaVersion1 }) }
 }
 
 /**
@@ -137,14 +142,9 @@ export function fusionarCrudo(aqui: Crudo, llega: Crudo): { crudo: Crudo; gano: 
 
   const enlaces = juntarTabla(aqui.enlaces, llega.enlaces, (a, b) => {
     if (a && iguales(a, b)) return a
-    const existencia = a ? compararEnlace(a, b) : -1
-    const preferida = a ? compararPreferida(a, b) : -1
-    const origen = a ? segunV1(a) - segunV1(b) : -1
-    anotar(gano.apuntes, claveDeApunte('enlaces', b.id), existencia)
-    anotar(gano.preferidas, claveDeApunte('enlaces', b.id), preferida)
-    if (!a || (existencia <= 0 && preferida <= 0 && origen <= 0)) return b
-    if (existencia >= 0 && preferida >= 0 && origen >= 0) return a
-    return mezclarEnlace(existencia >= 0 ? a : b, preferida >= 0 ? a : b, origen >= 0 ? a : b)
+    anotar(gano.apuntes, claveDeApunte('enlaces', b.id), a ? compararEnlace(a, b) : -1)
+    anotar(gano.preferidas, claveDeApunte('enlaces', b.id), a ? compararPreferida(a, b) : -1)
+    return a ? mezclarEnlaces(a, b) : b
   })
 
   const marcas = juntarTabla(aqui.marcas, llega.marcas, (a, b) => {

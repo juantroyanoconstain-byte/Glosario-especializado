@@ -56,9 +56,18 @@ describe('b) Lo que llega, cuando el que queda ya tiene lo mismo', () => {
     versiculos: [versiculo('n', '1', propio), versiculo('x', '1', llega)],
   })).visto.versiculos.get('n~lucas.1.1')
 
-  it('si lo tiene puesto, sigue puesto tal como estaba', () => {
-    expect(versiculoEnN({ actualizadoEn: 12 }, { actualizadoEn: 30 })).toEqual(versiculo('n', '1', { actualizadoEn: 12 }))
+  it('si lo tiene puesto, sigue puesto; y si llega puesto también, con la fecha del más reciente', () => {
     expect(versiculoEnN({ actualizadoEn: 12 }, quitado(90))).toEqual(versiculo('n', '1', { actualizadoEn: 12 }))
+    expect(versiculoEnN({ actualizadoEn: 12 }, { actualizadoEn: 30 })).toEqual(versiculo('n', '1', { actualizadoEn: 30 }))
+    expect(versiculoEnN({ actualizadoEn: 30 }, { actualizadoEn: 12 })).toEqual(versiculo('n', '1', { actualizadoEn: 30 }))
+  })
+
+  it('por eso, uno puesto después de borrar el que queda lo hace necesario, lo tuviera ya él o no', () => {
+    const terminos = [borrada(termino('n'), 60), borrada(termino('x'), 50, 'n')]
+    for (const suyos of [[], [versiculo('n', '1')]]) {
+      const c = ver(crudoCon({ terminos, versiculos: [...suyos, versiculo('x', '1', { actualizadoEn: 70 })] }))
+      expect(situacion(c, 'terminos', 'n')).toBe('en uso')
+    }
   })
 
   it('si lo tiene quitado de después de la unión y de lo que llega, sigue quitado', () => {
@@ -133,16 +142,19 @@ describe('b) Una definición que está en los dos', () => {
     expect(c.visto.enlaces.get('d1~n')).toEqual(enlace('d1', 'n', { nombre: 'palabra ficticia x', preferidaEn: 20 }))
   })
 
+  it('cada cosa, del que mande: si está puesta desde cuándo, de uno; si es la preferida, del otro', () => {
+    const c = enLosDos({ actualizadoEn: 20, preferida: true, preferidaEn: 40 }, { actualizadoEn: 30, preferidaEn: 30 })
+    expect(c.visto.enlaces.get('d1~n')).toEqual(enlace('d1', 'n', { nombre: 'palabra ficticia x', actualizadoEn: 30, preferida: true, preferidaEn: 40 }))
+  })
+
   it('el enlace propio se mira como está guardado, no como lo dejó a)', () => {
     // En la versión 1, d1 pasó de «n» a «x»: a) quita el de «n». Pero al unirlos, el de «x» dice que en «n» sigue puesta.
-    const guardado = crudoCon({
+    const c = ver(crudoCon({
       terminos: UNIDOS,
       definiciones: [definicion('d1')],
-      enlaces: [enlace('d1', 'n', { segunV1: 20 }), enlace('d1', 'x', { segunV1: 30 })],
-    })
-    const c = ver(guardado)
-    expect(seVeEn(c, 'd1')).toEqual(['n'])
-    expect(c.visto.enlaces.get('d1~n')).toBe(guardado.enlaces.get('d1~n'))
+      enlaces: [enlace('d1', 'n', { segunV1: 20, preferida: true, preferidaEn: 40 }), enlace('d1', 'x', { segunV1: 30 })],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['n*'])
   })
 
   it('pero no si el que llega está quitado: entonces nadie dice que siga puesta', () => {
