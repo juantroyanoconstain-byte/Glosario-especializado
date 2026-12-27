@@ -16,7 +16,7 @@ import {
   rellenarDefinicion,
   terminosDeLaLista as terminos,
 } from './ayudas'
-import { copiaConTerminos, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+import { copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const COMPUTADOR = { width: 1280, height: 800 }
 const TELEFONO = { width: 390, height: 844 }
@@ -310,6 +310,29 @@ test.describe('Lo que se busca', () => {
     await expect(definiciones.locator('.resultado-cita mark')).toHaveText('coma')
     await expect(definiciones.locator('.resultado-cita')).toHaveText(/^«\[…\] /)
     await expect(definiciones.locator('.resultado-cita mark')).toBeInViewport()
+  })
+
+  test('de una cita larga se ven tres renglones, y del cuarto no asoma ni lo señalado', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaCuatroFuentesCon(ID_FUENTES.defTratado, { cita: `Una cita con ${'esta palabra remarcada y '.repeat(30)}nada más.` }))
+    await irA(page, 'glosario')
+    await page.getByLabel('Buscar en mi glosario').fill('remarcada')
+    const cita = page.locator('[data-grupo="definiciones"] .resultado-cita')
+    await expect(cita).toHaveCount(1)
+    for (const letra of ['normal', 'grande', 'muy-grande']) {
+      await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+      const { renglones, asoma } = await cita.evaluate((c) => {
+        const suelo = c.getBoundingClientRect().bottom
+        const marcas = [...c.querySelectorAll('mark')].map((m) => m.getClientRects()[0]!)
+        return {
+          renglones: Math.round(c.clientHeight / parseFloat(getComputedStyle(c).lineHeight)),
+          /** Cuánto se ve, por debajo del tercero, de lo que está señalado en el cuarto. */
+          asoma: Math.max(...marcas.filter((m) => m.bottom > suelo + 1).map((m) => suelo - m.top)),
+        }
+      })
+      expect(renglones).toBe(3)
+      expect(asoma, `con la letra ${letra}`).toBeLessThan(0.3)
+    }
   })
 
   test('si no está en el glosario, se puede añadir con lo buscado ya escrito', async ({ page }) => {

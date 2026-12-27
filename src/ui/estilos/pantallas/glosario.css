@@ -136,8 +136,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
-  font: 400 var(--t-base) / 1.5 var(--lectura);
+  font: 400 var(--t-base) / 1.6 var(--lectura);
   overflow-wrap: anywhere;
+}
+
+/* Lo señalado no es más alto que su renglón: si no, lo del cuarto, que no se ve, asomaría como una raya bajo el tercero. */
+.resultado-cita mark {
+  padding-block: 0;
 }
 
 .resultado-referencia {
