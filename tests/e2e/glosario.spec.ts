@@ -502,7 +502,7 @@ test.describe('Términos que no están, o que son dos', () => {
     await cargarCuatroFuentes(page)
     await irA(page, { termino: 'termino-que-no-existe' })
     await expect(titulo(page)).toHaveText('No encontrado')
-    await expect(page.getByText('Ese término no existe (o está en la papelera).')).toBeVisible()
+    await expect(page.getByText('Ese término no existe o está en la papelera.')).toBeVisible()
     await expect(elegido(page)).toHaveCount(0)
     await renglon(page, TERMINO_FUENTES).click()
     await expect(titulo(page)).toHaveText(TERMINO_FUENTES)

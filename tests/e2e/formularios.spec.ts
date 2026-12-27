@@ -413,7 +413,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
   })
 })
 
-test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guardar', () => {
+test.describe('Una definición que ya no está: qué pasa con lo escrito sin guardar', () => {
   test('en la papelera se conserva y vuelve al restaurarla; borrada definitivamente (sin importación que deshacer), se dice y se descarta', async ({ page }) => {
     await crearDocumentada(page)
     const editar = await abrirEditarDefinicion(page)
@@ -422,7 +422,8 @@ test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guard
     // Sin guardar, se manda a la papelera desde su ficha.
     await borrarDefinicionDe(page, SLUG)
     expect(await anotado()).not.toBeNull()
-    await abrir(page, editar, 'Definición no encontrada')
+    await abrir(page, editar, 'No encontrado')
+    await expect(page.getByText('Esa definición no existe o está en la papelera.')).toBeVisible()
     await expect(
       page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'),
     ).toBeVisible()
@@ -439,12 +440,12 @@ test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guard
     // volver.
     await borrarDefinicionDe(page, SLUG)
     await vaciarPapelera(page)
-    await abrir(page, editar, 'Definición no encontrada')
+    await abrir(page, editar, 'No encontrado')
     await expect(page.getByText('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')).toBeVisible()
     expect(await anotado()).toBeNull()
     // Ya no queda nada de lo que avisar.
     await page.reload()
-    await expect(titulo(page)).toHaveText('Definición no encontrada')
+    await expect(titulo(page)).toHaveText('No encontrado')
     await expect(page.getByText('lo que estabas escribiendo')).toHaveCount(0)
   })
 })
@@ -637,7 +638,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await vaciarPapelera(page)
 
     // Los datos llegaron al importar, y esa importación se puede deshacer: no se da por perdido, por si se borró en
-    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver «Definición no encontrada»).
+    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver «Una definición que ya no está»).
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
     await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
