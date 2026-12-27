@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DE_BIBLIOTECA_O_PAGINA, FIRMAS, MUCHAS_ETIQUETAS, TAMANO_MAXIMO } from '../../scripts/controles/archivos.mjs'
+import { DE_BIBLIOTECA_O_PAGINA, FIRMAS } from '../../scripts/controles/archivos.mjs'
 import { controlar } from '../../scripts/controles/controlar.mjs'
 
 /**
@@ -21,6 +21,27 @@ const SIN_WWW = SEDE.slice(4)
 const CEE = ['www', ['conferencia', 'episcopal'].join(''), 'es'].join('.')
 const RUTA = '/inventada/es/pagina-ficticia.html'
 const DIRECCION = `https://${SEDE}${RUTA}`
+
+/**
+ * Las listas y los topes de los controles, escritos aquí otra vez a propósito: si las pruebas los tomaran del programa,
+ * lo que se quitara de allí se quitaría también de las pruebas, y nadie lo notaría.
+ */
+const TERMINACIONES = [
+  'biblioteca', 'gbib', 'jsonl', 'ndjson', 'sqlite', 'sqlite3', 'db', 'bin',
+  'gz', 'tgz', 'br', 'zst', 'xz', 'bz2', 'lz4', 'zip', '7z', 'rar', 'tar',
+  'htm', 'mht', 'mhtml', 'warc', 'pdf', 'epub',
+]
+/** Cada clase de archivo que no puede estar, y cómo empieza por dentro. */
+const EMPIEZA: Record<string, string> = {
+  gzip: '\x1f\x8b\x08\0', zstd: '\x28\xb5\x2f\xfd', xz: '\xfd7zXZ\0', bzip2: 'BZh91AY&SY', lz4: '\x04\x22\x4d\x18',
+  zip: 'PK\x03\x04', '7z': '7z\xbc\xaf\x27\x1c', rar: 'Rar!\x1a\x07', tar: `${'a'.repeat(257)}ustar`,
+  SQLite: 'SQLite format 3\0', PDF: '%PDF-1.7', biblioteca: 'GLBIBLI0',
+}
+const CARPETAS_DE_SU_WEB = [
+  'content', 'archive', 'holy_father', 'roman_curia', 'news_services', 'liturgical_year', 'jubilee_2000', 'libreria_editrice',
+]
+const MUCHAS_ETIQUETAS = 20
+const UN_MEGA = 1_000_000
 
 type Contenido = string | Buffer
 type Archivos = Record<string, Contenido>
@@ -41,7 +62,7 @@ for (const nombre of Object.keys(process.env)) if (nombre.startsWith('GIT_')) de
 // Y sin los ajustes de git de cada máquina, que también pueden ignorar archivos o pedir firmas.
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 process.env.GIT_CONFIG_GLOBAL = path.join(carpeta, 'ajustes-de-git')
-writeFileSync(process.env.GIT_CONFIG_GLOBAL, '')
+writeFileSync(process.env.GIT_CONFIG_GLOBAL, '[user]\n\tname = Prueba\n\temail = prueba@ejemplo.invalid\n')
 
 const git = (raiz: string, ...orden: string[]): string => execFileSync('git', orden, { cwd: raiz, stdio: 'pipe' }).toString()
 
@@ -149,7 +170,9 @@ describe('Controles · direcciones: se encuentran escritas de cualquier forma', 
     ['en trozos unidos con +, en dos líneas', `const u = "https://www.${medio}." +\n  "${fin}${RUTA}"`],
     ['metida en una plantilla', `const u = \`\${'https://${SEDE}'}${RUTA}\``],
     ['con el servidor en una constante y la ruta detrás', 'const u = `https://${SERVIDOR}' + ['', 'content', 'inventado', 'es', 'x.html`'].join('/')],
-    ['con la ruta sola', `const u = new URL('${['', 'archive', 'inventado', 'x_sp.htm'].join('/')}', web)`],
+    ...CARPETAS_DE_SU_WEB.map((c) => [`con la ruta sola, en ${c}`, `const u = new URL('${['', c, 'inventado', 'x_sp.htm'].join('/')}', web)`] as const),
+    ['con la ruta sola y sin la barra de delante', `const u = BASE + '${['content', 'inventado', 'es', 'x.html'].join('/')}'`],
+    ['con la ruta sola, detrás de un punto y una barra', `const u = new URL('${['.', 'archive', 'inventado', 'x.pdf'].join('/')}', web)`],
 
     ['con letras anchas', `const u = '${aLoAncho(DIRECCION)}'`],
     ['con puntos de otro alfabeto', `const u = 'https://${SEDE.replaceAll('.', '。')}${RUTA}'`],
@@ -205,6 +228,8 @@ describe('Controles · direcciones: lo que no es una dirección no se señala', 
     ['programa comprimido', 'const a=e.va/2+t.va/n,b=o.va?1:2'],
     ['una carpeta con el mismo nombre en otra web', `const u = 'https://fuentes.invalid${['', 'content', 'x', 'pagina.html'].join('/')}'`],
     ['una carpeta del programa', "import x from './archive/x.ts'"],
+    ['una carpeta que acaba igual', `const u = '${['mi-content', 'x', 'pagina.html'].join('/')}'`],
+    ['una carpeta con el mismo nombre dentro de otra', `const u = '${['docs', 'archive', 'x', 'pagina.html'].join('/')}'`],
     ['base64 corriente', `const d = '${enBase64('Un texto cualquiera, bastante largo, sin direcciones')}'`],
     ['el nombre del servidor en base64', `const d = '${enBase64(`Un texto que solo nombra ${SEDE}, sin más`)}'`],
   ] as const
@@ -231,8 +256,8 @@ describe('Controles · direcciones: dónde pueden estar', () => {
 
   it('en ningún archivo que no sea un documento, sea de la clase que sea', () => {
     const rutas = [
-      'index.html', 'package.json', '.github/workflows/publicar.yml', 'public/dibujo.svg', 'src/estilos.css',
-      'scripts/programa.mjs', 'tests/unit/prueba.test.ts', 'tests/datos/copia.json', 'docs/dibujo.svg',
+      'index.html', 'package.json', 'package-lock.json', '.github/workflows/publicar.yml', 'public/dibujo.svg', 'src/estilos.css',
+      'scripts/programa.mjs', 'tests/unit/prueba.test.ts', 'tests/datos/v1/copia.json', 'docs/dibujo.svg',
     ]
     const raiz = proyecto(Object.fromEntries(rutas.map((r) => [r, `${r === 'index.html' ? PAGINA_DE_LA_APP : ''}"\`${DIRECCION}\`"`])))
     const avisos = avisosPorArchivo(raiz)
@@ -254,7 +279,10 @@ describe('Controles · direcciones: dónde pueden estar', () => {
   })
 
   it('ni en el nombre de un archivo o de una carpeta, como lo deja un programa que guarda páginas', () => {
-    const nombres = [`${SEDE}/inventada/nota.md`, `${SEDE}_inventada_nota.md`, `${SEDE.replaceAll('.', '_')}.md`, `${CEE}.md`]
+    const nombres = [
+      `${SEDE}/inventada/nota.md`, `${SEDE}_inventada_nota.md`, `${SEDE.replaceAll('.', '_')}.md`, `${CEE}.md`,
+      `${SEDE.toUpperCase()}.md`, `${CEE.toUpperCase()}/nota.md`,
+    ]
     const raiz = proyecto(Object.fromEntries(nombres.map((n) => [`docs/${n}`, 'Nada.\n'])), { [`${CEE}/biblia.svg`]: '<svg></svg>' })
     expect(avisosPorArchivo(raiz)).toEqual(
       Object.fromEntries([...nombres.map((n) => `docs/${n}`), `dist/${CEE}/biblia.svg`].map((r) => [r, ['direcciones']])),
@@ -276,6 +304,15 @@ describe('Controles · direcciones: dónde pueden estar', () => {
       'README.md': ['direcciones:1'], 'docs/suelta.md': ['direcciones:1'],
     })
     expect(reglasDe(raiz, 'tests/unit/biblia.test.ts')).toEqual([expect.stringContaining('fuera de docs/ y de src/dominio/biblia/libros.ts')])
+  })
+
+  it('al que solo quiere comparar el servidor, el aviso le dice cómo', () => {
+    const raiz = proyecto({
+      'src/mal.ts': `export const vale = (u: string) => u.startsWith('https://${SEDE}/')\n`,
+      'src/bien.ts': `export const vale = (u: string) => new URL(u).hostname === '${SEDE}'\n`,
+    })
+    expect(avisosPorArchivo(raiz)).toEqual({ 'src/mal.ts': ['direcciones:1'] })
+    expect(reglasDe(raiz, 'src/mal.ts')).toEqual([expect.stringContaining('`hostname`')])
   })
 
   it('la tabla de libros no puede llevar las de la Santa Sede', () => {
@@ -376,12 +413,11 @@ describe('Controles · documentos: lo que GitHub podría hacer pulsable', () => 
 })
 
 describe('Controles · bibliotecas y páginas leídas, se llamen como se llamen', () => {
-  /** Etiquetas de cierre: con una menos de las que delatan una página no se avisa. */
-  const parrafos = (n: number): string => '<p>Párrafo ficticio</p>\n'.repeat(n)
+  /** Etiquetas de cierre (con <div>, que en las que no se cierran no cuenta): con una menos de las que delatan una página no se avisa. */
+  const parrafos = (n: number): string => '<div>Párrafo ficticio</div>\n'.repeat(n)
   const pagina = `<!DOCTYPE HTML>\n<HTML><BODY>${parrafos(1)}</BODY></HTML>\n`
   const icono = readFileSync(path.join(RAIZ, 'public/icons/icon-192.png'))
-  const conTrozo = (nombre: string): Buffer => {
-    const datos = Buffer.from('Comentario\0Un texto ficticio')
+  const conTrozo = (nombre: string, datos = Buffer.from('Comentario\0Un texto ficticio')): Buffer => {
     const cabeza = Buffer.alloc(8)
     cabeza.writeUInt32BE(datos.length)
     cabeza.write(nombre, 4, 'latin1')
@@ -395,37 +431,59 @@ describe('Controles · bibliotecas y páginas leídas, se llamen como se llamen'
   }
 
   const TRAMPAS: [nombre: string, ruta: string, contenido: Contenido, regla: RegExp][] = [
-    ['gzip llamado .txt', 'src/ui/letras/licencia.txt', gzipSync('Un texto ficticio'), /otra clase \(gzip\)/],
+    ['gzip llamado .txt', 'public/licencias/licencia.txt', gzipSync('Un texto ficticio'), /otra clase \(gzip\)/],
     ['gzip llamado .png', 'docs/captura.png', gzipSync('Un texto ficticio'), /otra clase \(gzip\)/],
     ['brotli llamado .ts', 'src/datos.ts', brotliCompressSync('Un texto ficticio bastante largo'), /no es texto/],
     ['bytes sueltos llamados .md', 'docs/nota.md', Buffer.from([0x61, 0xff, 0xfe, 0x62]), /no es texto/],
     ['un texto con un byte nulo', 'src/datos.ts', 'a\0b', /caracteres que un texto no tiene/],
-    ['una página llamada .json', 'tests/datos/pagina.json', pagina, /página web guardada/],
-    ['una página dentro de un JSON', 'tests/datos/pagina.json', JSON.stringify({ pagina }), /página web guardada/],
-    ['una página con \\/ en un JSON', 'tests/datos/pagina.json', `{"p":"${parrafos(MUCHAS_ETIQUETAS).replaceAll('/', '\\/').replaceAll('\n', '')}"}`, /página web guardada/],
+    ['una página llamada .json', 'tests/datos/v1/pagina.json', pagina, /página web guardada/],
+    ['una página dentro de un JSON', 'tests/datos/v1/pagina.json', JSON.stringify({ pagina }), /página web guardada/],
+    [
+      'una página con \\/ en un JSON', 'tests/datos/v1/pagina.json',
+      `{"p":"${parrafos(MUCHAS_ETIQUETAS).replaceAll('/', '\\/').replaceAll('\n', '')}"}`, /página web guardada/,
+    ],
     ['una página llamada .md', 'docs/pagina.md', `\ufeff<!-- guardada -->\n${pagina}`, /página web guardada/],
     ['una página de XHTML llamada .ts', 'src/pagina.ts', `<?xml version="1.0"?>\n${pagina}`, /página web guardada/],
     ['una página en un .svg', 'public/dibujo.svg', `<svg><foreignObject><body>x</body></foreignObject></svg>`, /página web guardada/],
     ['un trozo de página en un programa', 'src/trozo.ts', `const p = \`${parrafos(MUCHAS_ETIQUETAS)}\``, /página web guardada/],
+    ['un trozo de página en mayúsculas', 'src/trozo.ts', `const p = \`${parrafos(MUCHAS_ETIQUETAS).toUpperCase()}\``, /página web guardada/],
+    [
+      'un trozo de página con los párrafos sin cerrar', 'src/trozo.ts',
+      `const p = \`${'<P align="left">Párrafo ficticio\n'.repeat(MUCHAS_ETIQUETAS)}\``, /página web guardada/,
+    ],
+    ['un trozo de página con <br> en vez de párrafos', 'docs/trozo.md', 'Un texto ficticio<br>\n'.repeat(MUCHAS_ETIQUETAS), /página web guardada/],
     ['un trozo de página con &lt; y &gt;', 'docs/trozo.md', parrafos(MUCHAS_ETIQUETAS).replaceAll('<', '&lt;').replaceAll('>', '&gt;'), /página web guardada/],
     ['una página en otro .html', 'docs/pagina.html', 'hola', /no está en la lista cerrada/],
     ['otra página en el sitio de la app', 'index.html', pagina, /página web guardada/],
     ['la página de la app con otra dentro', 'index.html', PAGINA_DE_LA_APP + parrafos(MUCHAS_ETIQUETAS), /página web guardada/],
     ['un JSON fuera de su sitio', 'src/datos/documentos.json', '{}', /no está en la lista cerrada/],
+    ['un JSON que se publicaría', 'public/documentos.json', '{}', /no está en la lista cerrada/],
+    ['un JSON de prueba en otra carpeta', 'tests/datos/parte.json', '{}', /no está en la lista cerrada/],
+    ['un texto suelto en docs/', 'docs/nota.txt', 'hola', /no está en la lista cerrada/],
     ['una clase de archivo desconocida', 'docs/tabla.csv', 'a,b', /no está en la lista cerrada/],
     ['un archivo sin terminación', 'docs/LEEME', 'hola', /no está en la lista cerrada/],
     ['una terminación en mayúsculas', 'docs/NOTA.MD', 'hola', /no está en la lista cerrada/],
-    ['un archivo muy grande', 'src/datos.ts', 'a'.repeat(TAMANO_MAXIMO + 1), /más de 1 MB/],
+    ['un archivo muy grande', 'src/datos.ts', 'a'.repeat(UN_MEGA + 1), /más de 1 MB: parece una biblioteca/],
+    ['una imagen muy grande', 'docs/captura.png', conTrozo('IDAT', Buffer.alloc(UN_MEGA)), /más de 1 MB: redúcela/],
     ['un texto que dice ser una imagen', 'docs/captura.png', 'hola', /no es una imagen PNG/],
-    ['una imagen con un texto dentro', 'docs/captura.png', conTrozo('tEXt'), /datos que no son la imagen/],
+    ...['tEXt', 'iTXt', 'zTXt', 'eXIf'].map((t): [string, string, Contenido, RegExp] =>
+      [`una imagen con otros datos dentro (${t})`, 'docs/captura.png', conTrozo(t), /datos que no son la imagen/]),
+    ['una imagen con una dirección dentro', 'docs/captura.png', conTrozo('tEXt', Buffer.from(`Origen\0${DIRECCION}`)), /dirección de la web de la Santa Sede/],
     ['una imagen con algo pegado detrás', 'docs/captura.png', Buffer.concat([icono, Buffer.from('x')]), /pegado detrás/],
     ['una imagen cortada', 'docs/captura.png', icono.subarray(0, 60), /está cortada/],
     ['otro archivo que dice ser una letra', 'src/ui/letras/letra.woff2', letra().fill('hola', 0, 4), /no es .* una letra/],
     ['una letra con algo pegado detrás', 'src/ui/letras/letra.woff2', letra(1), /no es .* una letra/],
     ['gzip en base64 dentro de un programa', 'src/datos.ts', `const d = '${gzipSync('Un texto ficticio').toString('base64')}'`, /incrustado/],
-    ['gzip en base64 con \\/ dentro de un JSON', 'tests/datos/d.json', `{"d":"${gzipSync('¿Un texto ficticio?').toString('base64').replaceAll('/', '\\/')}"}`, /incrustado/],
-    ['datos de prueba con una dirección que podría ser de verdad', 'tests/datos/copia.json', '{"u":"https:\\/\\/fuentes.invalid.example/x"}', /no es de un dominio «.invalid»/],
-    ['datos de prueba con una dirección que empieza por www.', 'tests/datos/copia.json', '{"u":"www.inventada.example"}', /no es de un dominio «.invalid»/],
+    [
+      'gzip en base64 con \\/ dentro de un JSON', 'tests/datos/v1/d.json',
+      `{"d":"${gzipSync('¿Un texto ficticio?').toString('base64').replaceAll('/', '\\/')}"}`, /incrustado/,
+    ],
+    [
+      'datos de prueba con una dirección que podría ser de verdad', 'tests/datos/v1/copia.json',
+      '{"u":"https:\\/\\/fuentes.invalid.example/x"}', /no es de un dominio «.invalid»/,
+    ],
+    ['datos de prueba con una dirección http, sin «s»', 'tests/datos/v1/copia.json', '{"u":"http://inventada.example/x"}', /no es de un dominio «.invalid»/],
+    ['datos de prueba con una dirección que empieza por www.', 'tests/datos/v1/copia.json', '{"u":"www.inventada.example"}', /no es de un dominio «.invalid»/],
   ]
   it.each(TRAMPAS)('%s', (_, ruta, contenido, regla) => {
     const raiz = proyecto({ [ruta]: contenido })
@@ -433,31 +491,39 @@ describe('Controles · bibliotecas y páginas leídas, se llamen como se llamen'
     expect(Object.keys(avisosPorArchivo(raiz))).toEqual([ruta])
   })
 
-  it.each(DE_BIBLIOTECA_O_PAGINA)('un archivo .%s, aunque por dentro sea un texto corriente', (terminacion) => {
+  it.each(TERMINACIONES)('un archivo .%s, aunque por dentro sea un texto corriente', (terminacion) => {
     const ruta = `tests/datos/algo.${terminacion}`
     expect(reglasDe(proyecto({ [ruta]: 'hola' }), ruta)).toEqual([expect.stringContaining('por su nombre es una biblioteca')])
   })
 
-  const EMPIEZA: Record<string, string> = {
-    gzip: '\x1f\x8b\x08\0', zstd: '\x28\xb5\x2f\xfd', xz: '\xfd7zXZ\0', bzip2: 'BZh91AY&SY', lz4: '\x04\x22\x4d\x18',
-    zip: 'PK\x03\x04', '7z': '7z\xbc\xaf\x27\x1c', rar: 'Rar!\x1a\x07', tar: `${'a'.repeat(257)}ustar`,
-    SQLite: 'SQLite format 3\0', PDF: '%PDF-1.7', biblioteca: 'GLBIBLI0',
-  }
-  it.each(FIRMAS.map(([clase]) => clase))('por dentro, un archivo de clase %s', (clase) => {
-    const contenido = Buffer.from(`${EMPIEZA[clase]}resto`, 'latin1')
+  it.each(Object.entries(EMPIEZA))('por dentro, un archivo de clase %s', (clase, empieza) => {
+    const contenido = Buffer.from(`${empieza}resto`, 'latin1')
     expect(reglasDe(proyecto({ 'docs/nota.md': contenido }), 'docs/nota.md')).toContainEqual(expect.stringContaining(`(${clase})`))
+  })
+
+  it('las listas del programa son estas, ni una más: lo que se añada allí se prueba también aquí', () => {
+    expect(DE_BIBLIOTECA_O_PAGINA).toEqual(TERMINACIONES)
+    expect(FIRMAS.map(([clase]) => clase)).toEqual(Object.keys(EMPIEZA))
+  })
+
+  it('si no está en la lista, un solo aviso, que dice en qué lista mirar', () => {
+    const foto = Buffer.from('\xff\xd8\xff\xe0\0\x10JFIF\0', 'latin1')
+    const raiz = proyecto({ 'docs/foto.jpg': foto }, { 'foto.jpg': foto })
+    expect(reglasDe(raiz, 'docs/foto.jpg')).toEqual([expect.stringMatching(/lista cerrada .*\(DEL_PROYECTO, en scripts\/controles\/archivos\.mjs\)$/)])
+    expect(reglasDe(raiz, 'dist/foto.jpg')).toEqual([expect.stringMatching(/lista cerrada .*\(DE_LA_BUILD, en scripts\/controles\/archivos\.mjs\)$/)])
   })
 
   it('en dist/ manda otra lista: ni páginas, ni datos, ni mapas del programa', () => {
     const raiz = proyecto({}, {
       'otra.html': PAGINA_DE_LA_APP, 'datos/copia.json': '{}', 'assets/app.js.map': '{}', 'biblioteca.txt': 'hola',
       'src/main.ts': 'x', 'assets/a.js': gzipSync('Un texto ficticio'), 'assets/b.js': Buffer.from([0x61, 0xff]),
+      'assets/motor.wasm': Buffer.from('\0asm\x01\0\0\0', 'latin1'),
     })
     expect(avisosPorArchivo(raiz)).toEqual({
       'dist/otra.html': ['archivos', 'archivos:1'],
       'dist/datos/copia.json': ['archivos'], 'dist/assets/app.js.map': ['archivos'],
       'dist/biblioteca.txt': ['archivos'], 'dist/src/main.ts': ['archivos'],
-      'dist/assets/a.js': ['archivos'], 'dist/assets/b.js': ['archivos'],
+      'dist/assets/a.js': ['archivos'], 'dist/assets/b.js': ['archivos'], 'dist/assets/motor.wasm': ['archivos'],
     })
   })
 
@@ -465,16 +531,20 @@ describe('Controles · bibliotecas y páginas leídas, se llamen como se llamen'
     const raiz = proyecto(
       {
         'public/icons/icono.png': icono, 'docs/captura.png': icono, 'public/favicon.svg': '<svg><title>x</title></svg>',
-        'src/ui/letras/letra.woff2': letra(), 'src/ui/letras/licencia.txt': 'Licencia de una letra ficticia, © 2026',
-        'tests/datos/copia.json': '{"u":["https://ejemplo.invalid/a","http://localhost:4173/","www.otra.invalid"],"t":"<b>ñ</b> www. https://"}',
+        'src/ui/letras/letra.woff2': letra(), 'public/licencias/letra.txt': 'Licencia de una letra ficticia, © 2026',
+        'tests/datos/v1/copia.json': '{"u":["https://ejemplo.invalid/a","http://localhost:4173/","www.otra.invalid"],"t":"<b>ñ</b> www. https://"}',
         'scripts/dibujar.mjs': 'const p = `<!doctype html><html><body>${dibujo}</body></html>`\n',
         'src/casi.ts': `const p = \`${parrafos(MUCHAS_ETIQUETAS - 1)}\``,
+        'src/casi-sin-cerrar.ts': `const p = \`${'Un texto ficticio<br>\n'.repeat(MUCHAS_ETIQUETAS - 1)}\``,
         'docs/nota.md': 'La página empieza por `<html lang="es">` y lleva «ñandú» 𝄞.\r\n',
         '.nvmrc': '26\n', 'package.json': '{}', 'package-lock.json': '{}', 'tsconfig.json': '{}',
         '.github/workflows/publicar.yml': 'name: x\n',
-        'src/justo.ts': 'a'.repeat(TAMANO_MAXIMO),
+        'src/justo.ts': 'a'.repeat(UN_MEGA),
       },
-      { 'icons/icono.png': icono, 'assets/letra.woff2': letra(), 'manifest.webmanifest': '{}', 'sw.js': 'x' },
+      {
+        'icons/icono.png': icono, 'assets/letra.woff2': letra(), 'licencias/letra.txt': 'Licencia de una letra ficticia, © 2026',
+        'manifest.webmanifest': '{}', 'sw.js': 'x',
+      },
     )
     expect(avisosPorArchivo(raiz)).toEqual({})
   })
@@ -568,11 +638,20 @@ describe('Controles · qué se lee', () => {
     for (const dentro of ['nuevo', 'seguido']) {
       mkdirSync(path.join(raiz, dentro))
       git(path.join(raiz, dentro), 'init', '--quiet')
-      git(path.join(raiz, dentro), '-c', 'user.name=Prueba', '-c', 'user.email=prueba@ejemplo.invalid', 'commit', '--quiet', '--allow-empty', '-m', 'x')
+      git(path.join(raiz, dentro), 'commit', '--quiet', '--allow-empty', '-m', 'x')
     }
     git(raiz, '-c', 'advice.addEmbeddedRepo=false', 'add', 'seguido')
     expect(reglasDe(raiz, 'nuevo/')).toEqual([expect.stringContaining('otro repositorio')])
     expect(reglasDe(raiz, 'seguido')).toEqual([expect.stringContaining('otro repositorio')])
+  })
+
+  it('lo que no se puede leer, no lo da por bueno', () => {
+    // Un archivo de 2 GB (vacío: en el disco no ocupa) no se puede leer de una vez.
+    const raiz = proyecto({ 'docs/nota.md': '' }, { 'assets/letra.woff2': '' })
+    for (const enorme of ['docs/nota.md', 'dist/assets/letra.woff2']) {
+      truncateSync(path.join(raiz, enorme), 2 ** 31)
+      expect(reglasDe(raiz, enorme), enorme).toEqual([expect.stringContaining('no se puede leer')])
+    }
   })
 
   it('si no puede preguntar a git o git no le da nada, no lo da por bueno', () => {
@@ -593,6 +672,16 @@ describe('Controles · la orden «npm run controles»', () => {
     return spawnSync(process.execPath, [path.join(raiz, 'scripts/controles.mjs')], { cwd: tmpdir(), encoding: 'utf8' })
   }
 
+  it.each<[string, Archivos, Archivos]>([
+    ['direcciones', { 'src/mala.ts': `const u = '${DIRECCION}'\n` }, {}],
+    ['bibliotecas y páginas leídas', { 'docs/tabla.csv': 'a,b' }, {}],
+    ['la app construida', {}, { 'assets/app.js': 'const s="fuentes.invalid"' }],
+  ])('un solo aviso, de %s, basta para que falle', (_, archivos, build) => {
+    const { status, stdout } = lanzar(proyecto(archivos, build))
+    expect(stdout).toMatch(/\nNO PASA: 1 aviso\n$/)
+    expect(status).toBe(1)
+  })
+
   it('si no hay nada que señalar, lo dice y termina bien', () => {
     const { status, stdout, stderr } = lanzar(proyecto())
     expect({ status, stderr }).toEqual({ status: 0, stderr: '' })
@@ -604,12 +693,12 @@ describe('Controles · la orden «npm run controles»', () => {
     const pagina = `<html><body>Texto inventado que no debe salir</body></html>`
     const { status, stdout, stderr } = lanzar(proyecto({
       'src/mala.ts': `// uno\nconst u = '${DIRECCION}'\n`,
-      'tests/datos/pagina.json': JSON.stringify({ pagina }),
+      'tests/datos/v1/pagina.json': JSON.stringify({ pagina }),
       [`docs/${SEDE}/nota.md`]: 'hola\n',
     }, { 'assets/app.js': 'const s="fuentes.invalid"' }))
     expect({ status, stderr }).toEqual({ status: 1, stderr: '' })
     expect(stdout).toMatch(/DIRECCIONES: 2 avisos\n(?:.*\n)*? {2}dirección de la web de la Santa Sede fuera de docs\/.*\n {4}src\/mala\.ts:2:12\n/)
-    expect(stdout).toMatch(/BIBLIOTECAS Y PÁGINAS LEÍDAS: 1 aviso\n {2}parece una página web guardada.*\n {4}tests\/datos\/pagina\.json:1:12\n/)
+    expect(stdout).toMatch(/BIBLIOTECAS Y PÁGINAS LEÍDAS: 1 aviso\n {2}parece una página web guardada.*\n {4}tests\/datos\/v1\/pagina\.json:1:12\n/)
     expect(stdout).toMatch(/APP CONSTRUIDA \(dist\/\): 1 aviso\n.*\n {4}dist\/assets\/app\.js:1:10\n/)
     expect(stdout).toContain('NO PASA: 4 avisos')
     expect(stdout).not.toContain('inventad')
@@ -629,10 +718,13 @@ describe('.gitignore: páginas leídas y archivos de biblioteca (sección 10 del
 
   it('las deja fuera, estén donde estén', () => {
     const rutas = [
-      ...DE_BIBLIOTECA_O_PAGINA.map((t) => `algo.${t}`),
-      ...DE_BIBLIOTECA_O_PAGINA.map((t) => `public/dentro/algo.${t}`),
+      ...TERMINACIONES.map((t) => `algo.${t}`),
+      ...TERMINACIONES.map((t) => `public/dentro/algo.${t}`),
       'paginas-leidas/pagina.html', 'tests/paginas-leidas/pagina.json', 'bibliotecas/parte.json',
       `${SEDE}/inventada/pagina.html`, `docs/${CEE}/biblia.html`,
+      `docs/${SEDE.replaceAll('.', '_')}_inventada/pagina.md`, `${CEE.replaceAll('.', '-')}-biblia/pagina.md`,
+      // (Otra web suya: el servidor acaba igual y empieza parecido.)
+      `${SIN_WWW.replace(/\.va$/, 'inventada.va')}/pagina.md`,
     ]
     expect(ignoradas(rutas)).toEqual(rutas)
   })
@@ -642,6 +734,7 @@ describe('.gitignore: páginas leídas y archivos de biblioteca (sección 10 del
       'src/datos/biblioteca.ts', 'src/ui/vistas/biblioteca.ts', 'src/biblioteca/partes.ts', 'tests/unit/biblioteca.test.ts',
       'docs/formato-biblioteca.md', 'scripts/lector/paginas.mjs', 'tests/datos/v1/copia.json', 'index.html', 'public/favicon.svg',
       'src/datos/bd.ts', 'scripts/controles.mjs',
+      'tests/datos/concilio-vaticano-ii/plantilla.json', 'scripts/lector/vaticano/lista.mjs', `docs/${CEE.slice(4, -3)}/nota.md`,
     ])).toEqual([])
   })
 })

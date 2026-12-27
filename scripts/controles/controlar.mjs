@@ -182,7 +182,8 @@ function revisar({ ruta, bytes, problema, nota }, enBuild) {
     if (conRuta && !(enMarkdown && ruta.startsWith('docs/'))) {
       if (enBuild) return `${de}: en la app publicada no puede haber ninguna`
       const sitios = web === 'conferencia' ? `docs/ y de ${TABLA_DE_LIBROS}` : 'docs/'
-      return `${de} fuera de ${sitios}: ni en el código, ni en las pruebas, ni en README.md o CLAUDE.md puede haber ninguna`
+      const regla = `${de} fuera de ${sitios}: ni en el código, ni en las pruebas, ni en README.md o CLAUDE.md puede haber ninguna`
+      return `${regla} (para comparar, basta el nombre del servidor, que es lo que da \`hostname\`: sin «https://» y sin barra detrás)`
     }
     lugarDe ??= comoSeVe(texto)
     const lugar = lugarDe(desde, hasta)

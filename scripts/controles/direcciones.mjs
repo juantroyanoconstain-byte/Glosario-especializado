@@ -245,9 +245,9 @@ const DETRAS = new RegExp(
   'iu',
 )
 
-/** La ruta de un documento, sola: el programa solo tendría que ponerle delante el nombre del servidor. */
+/** La ruta de un documento, sola, con la barra de delante o sin ella: solo habría que ponerle el nombre del servidor. */
 const RUTA_SUELTA = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])[/\\]{1,2}(?:${CARPETAS})[/\\]{1,2}[^\s"'${'`'}<>]*?\.(?:html?|pdf)(?![\p{L}\p{N}])`,
+  String.raw`(?:(?<![\p{L}\p{N}])[/\\]{1,2}|(?<![\p{L}\p{N}_./\\-]))(?:${CARPETAS})[/\\]{1,2}[^\s"'${'`'}<>]*?\.(?:html?|pdf)(?![\p{L}\p{N}])`,
   'giu',
 )
 
