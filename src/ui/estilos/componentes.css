@@ -834,6 +834,19 @@ label.opcion :is(strong, .ayuda) {
   border-top: 1px solid var(--linea);
 }
 
+/* En la primera fila y en la última, el aro del foco sigue la esquina redonda de la caja: si no, se cortaría en ella. */
+:is(.lista, .lista-terminos, .lista-resultados) > li:first-child {
+  --esquina-arriba: calc(var(--r3) - 1px);
+}
+
+:is(.lista, .lista-terminos, .lista-resultados) > li:last-child {
+  --esquina-abajo: calc(var(--r3) - 1px);
+}
+
+:is(.enlace-fila, .termino):focus-visible {
+  border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
+}
+
 /* Un renglón que lleva a otro sitio (src/ui/componentes/fila-enlace.ts): dibujo, texto con su detalle, cifra y flecha */
 .enlace-fila {
   display: flex;
@@ -1224,11 +1237,14 @@ p.vacio {
 
 /* --- Lo que se despliega ------------------------------------------------------ */
 
+/* Con algo de aire a los lados, que no corre el texto: el aro del foco va por dentro y taparía la primera letra. */
 summary {
   display: flex;
   align-items: center;
   gap: var(--e2);
   min-height: var(--toque);
+  margin-inline: calc(-1 * var(--e2));
+  padding-inline: var(--e2);
   color: var(--acento);
   font-size: var(--t-dato);
   font-weight: 600;
@@ -1323,6 +1339,12 @@ details[open] > summary > .gira {
   align-items: center;
   min-height: var(--toque);
   margin-block: calc((1.35em - var(--toque)) / 2);
+}
+
+/* Por encima de las etiquetas de debajo, que si no taparían un lado del aro */
+.tarjeta-termino > a:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 .cita {

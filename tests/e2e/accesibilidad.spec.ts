@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { campo, FICTICIA, rellenarDefinicion } from './ayudas'
+import { campo, cargarCuatroFuentes, FICTICIA, rellenarDefinicion } from './ayudas'
 
 test.describe('Los campos, con un lector de pantalla', () => {
   test('la ayuda de cada opción se oye con su opción', async ({ page }) => {
@@ -90,4 +90,40 @@ test.describe('El campo con el foco', () => {
       expect((await donde()).arriba).toBeGreaterThanOrEqual(0)
     })
   }
+})
+
+test.describe('El aro del foco', () => {
+  test('se ve en todo lo que se recorre con el tabulador, y no tapa las letras de lo que señala', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const [ruta, titulo] of [['#/', 'Glosario'], ['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
+      await page.goto(ruta)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
+      await page.evaluate(() => (document.querySelector('.saltar') as HTMLElement).focus())
+      const [sinAro, tapadas]: [string[], string[]] = [[], []]
+      let paradas = 0
+      for (;;) {
+        await page.keyboard.press('Tab')
+        const parada = await page.evaluate(() => {
+          const e = document.activeElement
+          if (!e || e === document.body) return null
+          const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(e)
+          // Si va por dentro (lo que llega de lado a lado), ocupa los primeros píxeles del borde hacia dentro.
+          const dentro = outlineStyle === 'none' ? 0 : Math.max(0, -Number.parseFloat(outlineOffset))
+          const caja = e.getBoundingClientRect()
+          const letras = document.createRange()
+          letras.selectNodeContents(e)
+          const tapa = [...letras.getClientRects()].some((r) => r.width > 1 && (r.left < caja.left + dentro || r.right > caja.right - dentro))
+          return { que: `${e.tagName} «${e.textContent!.trim()}»`, tapa: tapa && !e.matches('input, select, textarea'), hayAro: Number.parseFloat(outlineWidth) >= 2 }
+        })
+        if (!parada) break
+        paradas++
+        if (!parada.hayAro) sinAro.push(parada.que)
+        if (parada.tapa) tapadas.push(parada.que)
+      }
+      expect(paradas, ruta).toBeGreaterThan(9)
+      expect(sinAro, ruta).toEqual([])
+      expect(tapadas, ruta).toEqual([])
+    }
+  })
 })

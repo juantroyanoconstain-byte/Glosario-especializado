@@ -138,8 +138,14 @@
   }
 }
 
+/* El aro, por dentro y con la esquina de la caja (componentes.css). Con la cuenta al lado, solo toca las de la izquierda. */
 :is(.lista-terminos, .lista-resultados) > li > a:focus-visible {
   outline-offset: -3px;
+  border-radius: var(--esquina-arriba, var(--r1)) var(--r1) var(--r1) var(--esquina-abajo, var(--r1));
+}
+
+:is(.lista-terminos, .lista-resultados) > li > a:only-child:focus-visible {
+  border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
 }
 
 @media (hover: hover) {

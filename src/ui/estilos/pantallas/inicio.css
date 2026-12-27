@@ -146,6 +146,7 @@ ol.primeros-pasos .boton.llano {
 }
 
 .con-extra > .enlace-fila {
+  --esquina-abajo: calc(var(--r3) - 1px); /* el aro del foco, como en la última fila de una lista */
   margin-top: 0;
   border-top: 1px solid var(--linea);
 }
