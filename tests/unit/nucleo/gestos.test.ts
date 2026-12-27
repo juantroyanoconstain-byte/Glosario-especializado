@@ -278,6 +278,12 @@ describe('Las familias', () => {
     expect([familiaDe(x, 't3'), familiaDe(x, 't1')]).toEqual([[], ['t2', 't4']])
   })
 
+  it('la cadena es la misma, estén los lazos guardados en el orden que estén', () => {
+    const escribe = (...vecinos: string[]) =>
+      Object.keys(hacer(crudoCon({ terminos: ['m', ...vecinos].map((t) => termino(t)), familias: vecinos.map((x) => familia('m', x)) }), sacarDeFamilia('m')).cambios).sort()
+    expect(escribe('a', 'c', 'b')).toEqual(escribe('a', 'b', 'c'))
+  })
+
   it('un lazo que sus vecinos ya tenían no se escribe otra vez', () => {
     const x = hacer(con(familia('t3', 't1'), familia('t3', 't2'), familia('t1', 't2')), sacarDeFamilia('t3'))
     expect(x.cambios).toEqual({ 'familias:t1~t3': QUITADO_AHORA, 'familias:t2~t3': QUITADO_AHORA })

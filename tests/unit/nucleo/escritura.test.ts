@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aplicar, ensayar, escrituraVacia, noEscribeNada, type Escritura, type Gesto } from '../../../src/datos/nucleo/escritura'
+import { aplicar, comoSeVeria, ensayar, escrituraVacia, noEscribeNada, type Escritura, type Gesto } from '../../../src/datos/nucleo/escritura'
 import { mismoCrudo } from '../../../src/datos/nucleo/crudo'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
@@ -110,6 +110,17 @@ describe('Poner una escritura en lo guardado', () => {
     expect(() => aplicar(c, e, NaN)).toThrow(/^Escritura imposible: /)
     expect(aplicar(c, e, 71).terminos.get('t1')?.actualizadoEn).toBe(71)
   })
+})
+
+it('cómo se vería una escritura: con todo lo que lleva, y sin guardarla', () => {
+  const base = crudoCon({ terminos: [termino('t1'), termino('t2')] })
+  const { visto } = comoSeVeria(base, escritura({
+    contenido: { 'terminos:t1': { nombre: 'otra ficticia' } },
+    existencia: { 'terminos:t2': { borrada: true } },
+    apuntes: { 'versiculos:t1~lucas.1.2': { ...LUCAS_1_2, quitado: false } },
+  }))
+  expect([visto.terminos.get('t1')?.nombre, visto.terminos.get('t2')?.borradoEn, visto.versiculos.size]).toEqual(['otra ficticia', 11, 1])
+  expect(base.terminos.get('t1')?.nombre).toBe('palabra ficticia t1')
 })
 
 describe('Ensayar', () => {

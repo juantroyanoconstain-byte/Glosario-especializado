@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TABLAS, type Tabla } from '../../../src/dominio/tipos'
-import { APUNTES, type Crudo } from '../../../src/datos/nucleo/tipos'
+import { claveDeAviso } from '../../../src/datos/nucleo/avisos'
+import { APUNTES, type Aviso, type Crudo } from '../../../src/datos/nucleo/tipos'
 import { vista } from '../../../src/datos/nucleo/vista'
 import { autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { situacion, ver } from './ayudas-vista'
@@ -145,6 +146,11 @@ describe('Avisos de lo que se ve por necesidad', () => {
       },
     ])
   })
+})
+
+it('un aviso de lo mismo, pero con otra cosa, es otro aviso: si no, después de importar no se contaría entre los nuevos', () => {
+  const aviso = (...con: Aviso['con'][number][]): Aviso => ({ clase: 'preferidas', tabla: 'terminos', id: 't1', con, frase: '' })
+  expect(claveDeAviso(aviso('definiciones:d1', 'definiciones:d2'))).not.toBe(claveDeAviso(aviso('definiciones:d1', 'definiciones:d3')))
 })
 
 describe('Con datos al azar, también dañados', () => {

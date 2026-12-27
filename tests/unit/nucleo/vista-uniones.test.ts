@@ -104,6 +104,18 @@ describe('b) Lo que llega, cuando el que queda ya tiene lo mismo', () => {
     }
   })
 
+  it('lo que se quitó del que queda no vuelve, aunque se quitara también, y antes, de otro de los unidos', () => {
+    // De «y» se quitó antes de ponerlo en «x»: por eso solo, seguiría puesto. Pero después se quitó también de «n», donde ya se veía.
+    const c = ver(crudoCon({
+      terminos: [termino('n'), borrada(termino('x'), 50, 'n'), borrada(termino('y'), 50, 'n'), termino('z')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'y', quitado(9)), enlace('d1', 'x'), enlace('d1', 'n', quitado(60)), enlace('d1', 'z')],
+      versiculos: [versiculo('y', '1', quitado(9)), versiculo('x', '1'), versiculo('n', '1', quitado(60))],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['z'])
+    expect(c.visto.versiculos.get('n~lucas.1.1')?.borradoEn).not.toBeNull()
+  })
+
   it('si no lo tiene, llega como esté', () => {
     const c = ver(crudoCon({ terminos: UNIDOS, versiculos: [versiculo('x', '1', quitado(30))] }))
     expect(c.visto.versiculos.get('n~lucas.1.1')?.borradoEn).toBe(30)
@@ -157,6 +169,19 @@ describe('b) Una definición que está en los dos', () => {
     expect(seVeEn(c, 'd1')).toEqual(['n*'])
   })
 
+  it('si llega de dos, se mezclan los tres: lo que trajo el primero no se pierde al llegar el segundo', () => {
+    const c = ver(crudoCon({
+      terminos: [...UNIDOS, borrada(termino('y'), 51, 'n')],
+      definiciones: [definicion('d1')],
+      enlaces: [
+        enlace('d1', 'n', { segunV1: 20 }),
+        enlace('d1', 'x', { segunV1: 30, actualizadoEn: 40, preferida: true, preferidaEn: 40 }),
+        enlace('d1', 'y', { actualizadoEn: 35, preferidaEn: 35 }),
+      ],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['n*'])
+  })
+
   it('pero no si el que llega está quitado: entonces nadie dice que siga puesta', () => {
     const c = ver(
       crudoCon({
@@ -174,6 +199,12 @@ describe('b) Una definición que está en los dos', () => {
 })
 
 describe('b) Lazos entre los dos que se unen', () => {
+  it('un lazo de familia que llega se ve con sus dos lados en orden, como los demás', () => {
+    // El de «a» con «b» pasa a ser el de «z» con «b»: el que estaba a la izquierda queda a la derecha.
+    const c = ver(crudoCon({ terminos: [termino('b'), termino('z'), borrada(termino('a'), 50, 'z')], familias: [familia('a', 'b')] }))
+    expect([...c.visto.familias.values()]).toEqual([familia('b', 'z')])
+  })
+
   it('un lazo de familia o una expresión que los unía desaparece', () => {
     const c = ver(crudoCon({ terminos: UNIDOS, familias: [familia('x', 'n')], expresiones: [expresion('x', 'n')] }))
     expect(c.visto.familias.size).toBe(0)
@@ -286,7 +317,7 @@ describe('b) En qué término acaba', () => {
 
   it('si no consta en ningún sitio, no hay unión: lo suyo sigue con él', () => {
     const c = ver(con({}))
-    expect(c.derivado.destino.size).toBe(0)
+    expect([c.derivado.destino.size, c.derivado.aportes.size]).toEqual([0, 0])
     expect(Object.fromEntries(c.derivado.conSuTermino)).toEqual({ d1: ['x'] })
   })
 
