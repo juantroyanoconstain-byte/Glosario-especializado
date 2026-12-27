@@ -239,6 +239,11 @@
   margin-top: calc(var(--e3) - var(--arriba, 0rem));
 }
 
+/* Con dos columnas, el aire va entre el aviso y las dos. */
+.avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos) {
+  padding-bottom: var(--e3);
+}
+
 /* --- La navegación ---------------------------------------------------------- */
 
 .nav {

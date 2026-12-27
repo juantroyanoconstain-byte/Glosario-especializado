@@ -82,7 +82,7 @@
   }
 }
 
-/* «Ver definiciones de:» y sus filtros, encima de la tira de pastillas */
+/* «Ver definiciones de:» y el botón de los demás filtros, encima de la tira de etiquetas */
 .ver-de {
   display: flex;
   flex-wrap: wrap;
@@ -112,9 +112,71 @@
   }
 }
 
-.ver-de + .tira > .pastilla {
+.selector-autor .chip {
   padding-inline: 0.6875rem;
   font-size: var(--t-menor);
+}
+
+/* El orden y los demás filtros, que casi nunca hacen falta: salen al pedirlos, debajo de la tira */
+.filtros {
+  padding: var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--superficie);
+}
+
+.filtros > .ayuda {
+  margin-top: var(--e3);
+}
+
+.campos-filtro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  gap: var(--e3) var(--e4);
+}
+
+/* El orden, que es una frase, ocupa dos sitios donde caben. */
+@container (min-width: 22.4rem) {
+  .campos-filtro > :first-child {
+    grid-column: span 2;
+  }
+}
+
+.campo-filtro > label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+/* Cuántas se ven, si hay algún filtro puesto, y cómo quitarlos */
+.filtros-activos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--e3);
+}
+
+.filtros-activos > .boton {
+  margin-right: calc(-1 * var(--e2));
+  font-size: var(--t-menor);
+}
+
+.estado-lista {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+/* Sus sitios, vacíos, no dejan hueco. (El recado no se oculta: así el lector de pantalla anuncia lo que llegue.) */
+.vista-termino > :is(.zona-nota:empty, .filtros-activos:not(:has(> .boton:not([hidden])))) {
+  margin-top: 0;
+}
+
+/* Lo que se abre con «···»: una cosa por renglón, y en rojo la que quita la definición de aquí */
+.dialogo-menu .peligro,
+.dialogo-menu .peligro > .i:first-child {
+  color: var(--mal);
 }
 
 /* Al final: los de su familia, las expresiones donde está y sus versículos (cada uno, un .tramo) */
@@ -125,73 +187,4 @@
     align-items: start;
     gap: 0 var(--e4);
   }
-}
-
-/* Lo mismo, como está hoy: «Ver definiciones de…», el orden y los filtros */
-.selector-titulo {
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
-.selector-autor .chips {
-  gap: 0.375rem;
-}
-
-.selector-autor .chip {
-  padding-inline: 0.6875rem;
-  font-size: var(--t-menor);
-}
-
-.controles-lista {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--e3) var(--e4);
-}
-
-.controles-lista > .campo-filtro {
-  flex: 1 1 14rem;
-}
-
-.campo-filtro > label {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
-.filtros {
-  flex: 1 1 100%;
-  padding-inline: var(--e4);
-  border: 1px solid var(--linea);
-  border-radius: var(--r2);
-  background: var(--superficie);
-}
-
-.filtros[open] {
-  padding-bottom: var(--e4);
-}
-
-.campos-filtro {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: var(--e3) var(--e4);
-}
-
-.campos-filtro > .campo {
-  margin-top: 0;
-}
-
-.campos-filtro + .boton {
-  margin-top: var(--e4);
-}
-
-.estado-lista {
-  color: var(--tinta-2);
-  font-size: var(--t-menor);
-}
-
-.estado-lista:empty {
-  display: none;
 }

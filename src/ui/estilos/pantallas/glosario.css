@@ -1,4 +1,35 @@
-/* Glosario: el buscador, los resultados y los términos de la A a la Z. */
+/*
+ * Glosario: el buscador, los resultados y los términos de la A a la Z.
+ *
+ * En un computador, la lista va en una columna al lado de la ficha; en un teléfono se ve la una o la otra, según la
+ * dirección. Está hecha una sola vez (vistas/glosario.ts): aquí se elige cuál se ve y cómo.
+ */
+
+@media not all and (min-width: 64em) {
+  .vista-glosario:not(.con-ficha, .sin-terminos) > .panel {
+    display: block;
+  }
+
+  .vista-glosario:not(.con-ficha, .sin-terminos) > .principal-col {
+    display: none;
+  }
+}
+
+/* Sin ningún término no hay lista: su recado, a lo ancho, donde empiezan las demás pantallas. */
+.vista-glosario.sin-terminos {
+  display: block;
+}
+
+@media (min-width: 64em) {
+  .vista-glosario.sin-terminos .hoja {
+    --orilla: var(--e6);
+    --arriba: var(--orilla);
+  }
+}
+
+.vista-glosario.sin-terminos > .panel {
+  display: none;
+}
 
 /* Cuántos resultados hay. Guarda su sitio para que lo de abajo no salte al escribir. */
 .estado-busqueda {
@@ -9,14 +40,52 @@
   line-height: 1.4;
 }
 
+/* Ese sitio ya separa el buscador de lo que venga detrás. */
+:is(.busqueda, .cabeza-lista) + *,
+:is(.busqueda, .cabeza-lista) + .resultados-busqueda + * {
+  margin-top: 0;
+}
+
+/* --- Los términos, de la A a la Z --------------------------------------------- */
+
+.zona-indice > * + * {
+  margin-top: var(--e2);
+}
+
+/* Las letras para saltar, en una sola fila que se desliza y que se queda arriba al bajar por la lista */
+.letras.solo-telefono {
+  position: var(--fija);
+  top: var(--alto-aviso);
+  z-index: 10;
+  display: flex;
+  margin-inline: calc(-1 * var(--lado-izq)) calc(-1 * var(--lado-der));
+  padding: 0.3125rem var(--lado-der) 0.3125rem var(--lado-izq);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--linea);
+  background: var(--fondo);
+}
+
+.letras.solo-telefono > .letra {
+  flex: none;
+  width: var(--toque);
+}
+
+/* La letra por la que se va */
+.letra[aria-current='true'] {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
 /* Cada letra (o cada clase de resultado), con sus renglones debajo */
-.grupo-letra,
-.grupo-resultados {
-  margin-top: var(--e5);
+.grupo-letra + .grupo-letra,
+.grupo-resultados + .grupo-resultados {
+  margin-top: var(--e4);
 }
 
 .grupo-letra > h2 {
-  margin-bottom: var(--e2);
+  margin-bottom: var(--e1);
   font: 600 var(--t-titulo) / 1.25 var(--lectura);
 }
 
@@ -25,58 +94,24 @@
   font-size: var(--t-base);
 }
 
-/* Un término y cuántas definiciones tiene */
-.lista-terminos > li {
-  display: flex;
-  align-items: center;
-  gap: var(--e2);
-  padding-right: var(--e4);
+/* --- Los resultados de una búsqueda --------------------------------------------- */
+
+.resultados-busqueda > :first-child {
+  margin-top: var(--e2);
 }
 
-.lista-terminos > li > a {
-  flex: 1;
-  min-width: 0;
-  padding: 0.6875rem 0 0.6875rem var(--e4);
-  color: var(--tinta);
-  font: 600 var(--t-lugar) / 1.35 var(--lectura);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.cuenta {
-  max-width: 50%;
-  color: var(--tinta-2);
-  font-size: var(--t-menor);
-  text-align: right;
-}
-
-/* Un resultado: el término y, si es una cita, el trozo que coincide y de dónde es */
-.lista-resultados > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--e2);
-}
-
-.lista-resultados > li > a {
+/* El término y, si es una cita, el trozo que coincide y de dónde es */
+.lista-resultados > li > a:not(.termino) {
   display: block;
-  flex: 1;
-  min-width: 0;
   min-height: var(--toque);
-  padding: 0.6875rem var(--e4);
+  padding: 0.625rem var(--e4);
   color: var(--tinta);
   text-decoration: none;
 }
 
-.lista-resultados > li > a:not(:has(*)),
 .resultado-termino {
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
   overflow-wrap: anywhere;
-}
-
-.lista-resultados > li > :is(.cuenta, .etiqueta) {
-  margin-right: var(--e4);
 }
 
 .resultado-definicion .resultado-termino,
@@ -102,73 +137,116 @@
   line-height: 1.4;
 }
 
-/* Con la letra muy grande en un teléfono, cuántas tiene va debajo del nombre: al lado, el nombre se partiría. */
-@container (max-width: 16rem) {
-  :is(.lista-terminos, .lista-resultados) > li {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  :is(.lista-terminos, .lista-resultados) > li > a {
-    flex: none;
-  }
-
-  :is(.lista-terminos, .lista-resultados) > li > .cuenta {
-    max-width: none;
-    margin: 0;
-    padding: 0 var(--e4) 0.6875rem;
-    text-align: left;
-  }
-
-  :is(.lista-terminos, .lista-resultados) > li > a:not(:last-child) {
-    padding-bottom: var(--e1);
-  }
-
-  .lista-resultados > li > .etiqueta {
-    align-self: flex-start;
-    margin: 0 var(--e4) 0.6875rem;
-  }
+/* Todos llevan a algún sitio: la flecha, que aquí tendría solo el término, no dice nada. */
+.lista-resultados .termino > .i {
+  display: none;
 }
 
-/* El aro, por dentro y con la esquina de la caja (componentes.css). Con la cuenta al lado, solo toca las de la izquierda. */
-:is(.lista-terminos, .lista-resultados) > li > a:focus-visible {
+/* El aro, por dentro y con la esquina de la caja (componentes.css) */
+.lista-resultados > li > a:focus-visible {
   outline-offset: -3px;
-  border-radius: var(--esquina-arriba, var(--r1)) var(--r1) var(--r1) var(--esquina-abajo, var(--r1));
-}
-
-:is(.lista-terminos, .lista-resultados) > li > a:only-child:focus-visible {
   border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
 }
 
 @media (hover: hover) {
-  :is(.lista-terminos, .lista-resultados) > li:hover {
+  .lista-resultados > li > a:hover {
     background: var(--hundido);
   }
 }
 
-/* La lista de términos al lado de la ficha (computador): el buscador, y las letras como rótulos de lado a lado */
-.lista-lado > .entrada {
-  margin: var(--e3);
-}
+/* --- En el computador, la columna de al lado de la ficha ------------------------- */
 
-.lista-lado h2 {
-  padding: var(--e1) var(--e4);
-  border-block: 1px solid var(--linea);
-  background: var(--hundido);
-  color: var(--tinta-2);
-  font: 600 var(--t-dato) / 1.4 var(--lectura);
-}
+/* De borde a borde, con las letras como rótulos. El buscador se queda arriba. */
+@media (min-width: 64em) {
+  .lista-lado {
+    scroll-padding-top: 7rem; /* lo que tapa el buscador, para que no caiga debajo de él lo que recibe el foco */
+  }
 
-.lista-lado li + li {
-  border-top: 1px solid var(--linea);
-}
+  .lista-lado > .hoja {
+    padding: 0;
+  }
 
-/* En línea con las letras, también cuando la columna es estrecha (una tableta tumbada, la letra muy grande) */
-.lista-lado .termino {
-  padding-left: var(--e4);
-}
+  .lista-lado > .hoja > * {
+    margin-top: 0;
+  }
 
-.lista-lado .termino > .i {
-  display: none;
+  .cabeza-lista {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--e2);
+    padding: var(--e3) var(--e3) var(--e1);
+    border-bottom: 1px solid var(--linea);
+    background: var(--superficie);
+  }
+
+  .cabeza-lista > .busqueda {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cabeza-lista > .ir-a-letra {
+    flex: none;
+    width: auto;
+  }
+
+  .lista-lado .interruptor {
+    padding-inline: var(--e4);
+  }
+
+  .lista-lado .vacio {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .lista-lado .resultados-busqueda {
+    padding-bottom: var(--e4);
+  }
+
+  .lista-lado :is(.grupo-letra, .grupo-resultados),
+  .lista-lado .resultados-busqueda > :first-child {
+    margin-top: 0;
+  }
+
+  .lista-lado :is(.grupo-letra, .grupo-resultados) > h2 {
+    margin: 0;
+    padding: var(--e1) var(--e4);
+    border-block: 1px solid var(--linea);
+    background: var(--hundido);
+    color: var(--tinta-2);
+    font: 600 var(--t-dato) / 1.4 var(--lectura);
+  }
+
+  /* La primera, pegada al buscador, que ya lleva su línea */
+  .lista-lado :is(.zona-indice > .zona-lista:first-child, .resultados-busqueda) :is(.grupo-letra, .grupo-resultados):first-child > h2 {
+    border-top: 0;
+  }
+
+  .lista-lado :is(.lista-terminos, .lista-resultados) {
+    border: 0;
+    border-radius: 0;
+    --esquina-arriba: var(--r1);
+    --esquina-abajo: var(--r1);
+  }
+
+  .lista-lado :is(.lista-terminos, .lista-resultados) > li {
+    --esquina-arriba: var(--r1);
+    --esquina-abajo: var(--r1);
+  }
+
+  .lista-lado .ayuda {
+    padding: var(--e2) var(--e4);
+  }
+
+  /* En línea con las letras, también cuando la columna es estrecha (una tableta tumbada, la letra muy grande) */
+  .lista-lado .termino {
+    padding-left: var(--e4);
+  }
+
+  /* Se ve al lado: no hace falta la flecha que dice que lleva a otro sitio. */
+  .lista-lado .termino > .i {
+    display: none;
+  }
 }

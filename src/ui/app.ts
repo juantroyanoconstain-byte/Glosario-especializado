@@ -21,7 +21,7 @@ import { vistaInstalar } from './vistas/instalar'
 import { vistaLocalizar } from './vistas/localizar'
 import { vistaMas } from './vistas/mas'
 import { vistaPapelera } from './vistas/papelera'
-import { vistaNoEncontrada, vistaTermino } from './vistas/termino'
+import { vistaNoEncontrada } from './vistas/termino'
 import type { Contexto, Vista } from './vistas/tipos'
 
 function crearVista(ruta: Ruta, ctx: Contexto): Vista {
@@ -31,15 +31,14 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'biblia':
       return vistaBiblia(ctx)
     case 'glosario':
-      return vistaGlosario(ctx)
+    case 'termino':
+      return vistaGlosario(ctx, ruta)
     case 'localizar':
       return vistaLocalizar(ctx)
     case 'mas':
       return vistaMas(ctx)
-    case 'termino':
-      return vistaTermino(ctx, ruta.slug, ruta.autor)
     case 'nueva':
-      return vistaFormulario(ctx, null, ruta.terminoId)
+      return vistaFormulario(ctx, null, ruta.terminoId, ruta.nombre)
     case 'definicion':
       return vistaFormulario(ctx, ruta.id)
     case 'borradores':
