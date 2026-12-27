@@ -12,7 +12,7 @@ export function vistaLocalizar(_ctx: Contexto): Vista {
     titulo: 'Localizar',
     el: h(
       'section',
-      { class: 'vista-localizar estrecha' },
+      { class: 'vista-localizar' },
       h('h1', { tabindex: '-1' }, 'Localizar'),
       estadoVacio({
         icono: 'localizar',

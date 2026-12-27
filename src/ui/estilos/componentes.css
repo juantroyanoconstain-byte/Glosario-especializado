@@ -1985,6 +1985,13 @@ details[open] > summary > .gira {
   }
 }
 
+/* En una muy ancha, donde todo va en el centro (armazon.css), con lo demás, y no en la otra punta */
+@media (min-width: 100em) {
+  .avisos {
+    right: max(var(--margen-der), (100vw - var(--tope)) / 2 + var(--e5));
+  }
+}
+
 /*
  * En los formularios salen arriba, para no tapar la barra de guardar; salvo si arriba hay un aviso de que no se puede
  * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso.

@@ -1,6 +1,7 @@
 /** El armazón: la navegación (abajo en el teléfono, a un lado en el computador) y las pantallas a las que lleva. */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { crearDocumentada, descargarCopia, direccionDe, FICTICIA, guardarComoBorrador, irA, rellenarDefinicion, rutaDe, SLUG, type Destino } from './ayudas'
+import { cargarCuatroFuentes, crearDocumentada, descargarCopia, direccionDe, FICTICIA, guardarComoBorrador, irA, rellenarDefinicion, rutaDe, SLUG, type Destino } from './ayudas'
+import { ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -164,6 +165,58 @@ test('en el teléfono, el título está a la misma altura en todas las pantallas
   await expect(page.locator('.aviso-instalar')).toBeVisible()
   expect(await alturas(['inicio', 'biblia', 'glosario', 'localizar', 'mas', 'nueva']), 'por el título').toBeLessThan(2)
   expect(await alturas([{ termino: SLUG }, 'borradores', 'papelera', 'ajustes', 'instalar']), 'por una barra').toBeLessThan(2)
+})
+
+test('en un computador, el título está en el mismo sitio en todas las pantallas que empiezan igual, haya o no un aviso encima', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize(COMPUTADOR)
+  /** Dónde está el título de cada una; la altura, desde el aviso (que en las más anchas ocupa menos renglones) o desde arriba. */
+  const sitios = async (destinos: Destino[]) => {
+    const vistos: { x: number; y: number }[] = []
+    for (const destino of destinos) {
+      await irA(page, destino)
+      await expect(page).toHaveURL(direccionDe(destino))
+      await expect(titulo(page)).toBeFocused()
+      const { x, y } = (await titulo(page).boundingBox())!
+      const aviso = await page.locator('.zona-instalar').evaluate((e) => e.getBoundingClientRect().bottom)
+      vistos.push({ x: Math.round(x), y: Math.round(y - aviso) })
+    }
+    return vistos
+  }
+  const mirar = async (como: string) => {
+    const porTitulo = await sitios(['inicio', 'biblia', 'localizar', 'mas', 'copias', 'borradores', 'papelera', 'ajustes', 'instalar', 'nueva'])
+    expect(new Set(porTitulo.map(({ x, y }) => `${x}, ${y}`)).size, `${como}, por el título: ${JSON.stringify(porTitulo)}`).toBe(1)
+    // Por una barra, a la misma altura (una lleva la lista al lado).
+    const porBarra = await sitios([{ termino: SLUG_FUENTES }, { autor: ID_FUENTES.papa }])
+    expect(new Set(porBarra.map(({ y }) => y)).size, `${como}, por una barra: ${JSON.stringify(porBarra)}`).toBe(1)
+  }
+  await expect(page.locator('.aviso-instalar')).toBeVisible()
+  await mirar('con el aviso de instalar')
+  // Ya instalada (así lo dice Safari), no hay aviso.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }))
+  await page.reload()
+  await expect(page.locator('.avisos-fijos > :not(:empty)')).toHaveCount(0)
+  await mirar('sin ninguno')
+})
+
+test('en una pantalla muy ancha, todo va junto y en el centro, y las barras llegan hasta el borde', async ({ page }) => {
+  await crearDocumentada(page)
+  for (const pantalla of [{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
+    await page.setViewportSize(pantalla)
+    for (const destino of ['inicio', 'copias', 'nueva', { termino: SLUG }] satisfies Destino[]) {
+      const donde = `${rutaDe(destino)}, a ${pantalla.width} px`
+      await irA(page, destino)
+      await expect(titulo(page)).toBeFocused()
+      const { izquierda, derecha, deMas, tope } = await page.evaluate(() => {
+        const [nav, contenido] = [document.querySelector('.nav')!, document.querySelector('#contenido')!].map((e) => e.getBoundingClientRect())
+        const { scrollWidth, clientWidth } = document.documentElement
+        return { izquierda: nav!.left, derecha: clientWidth - contenido!.right, deMas: scrollWidth - clientWidth, tope: contenido!.right - nav!.left }
+      })
+      expect(Math.abs(izquierda - derecha), donde).toBeLessThan(2)
+      expect(tope, donde).toBeLessThan(1400)
+      expect(deMas, donde).toBe(0)
+    }
+  }
 })
 
 test('en una tableta y en un computador, el aviso de arriba empieza y acaba donde la pantalla que tiene debajo', async ({ page }) => {

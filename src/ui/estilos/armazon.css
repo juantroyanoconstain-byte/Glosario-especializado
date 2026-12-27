@@ -51,20 +51,14 @@
 }
 
 /*
- * En un computador, más ancha (dos columnas de tarjetas) o más estrecha (solo un recado o unos pasos); y los avisos de
- * encima, igual. En una tableta, donde va centrada, todas miden lo mismo: así el título no baila al ir de una a otra.
+ * En un computador, más ancha si lleva dos columnas de tarjetas; y los avisos de encima, igual. En una tableta, donde va
+ * centrada, todas miden lo mismo: así el título no baila al ir de una a otra.
  */
 @media (min-width: 64em) {
   :where(#contenido, .contenido) > .ancha,
   .hoja.ancha,
   .avisos-fijos:has(+ .contenido > .ancha) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
     --ancho: 56rem;
-  }
-
-  :where(#contenido, .contenido) > .estrecha,
-  .hoja.estrecha,
-  .avisos-fijos:has(+ .contenido > .estrecha) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
-    --ancho: 42rem;
   }
 }
 
@@ -451,15 +445,19 @@
     --lado-der: max(var(--orilla), 100cqi - var(--ancho) - var(--orilla));
   }
 
-  .dos .hoja {
-    --orilla: var(--e5);
-    --arriba: var(--e4);
-  }
-
   /* Los avisos de encima, como las dos columnas juntas: de donde empieza el texto de una a donde acaba el de la otra. */
   .avisos-fijos:has(+ .contenido > .dos:not(.sin-terminos)) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
-    --orilla: var(--e5);
     --lado-der: var(--orilla);
+  }
+
+  /* Debajo de un aviso, las dos columnas ya llevan aire por encima: con él, el título queda a la altura de las demás pantallas. */
+  .avisos-fijos:has(> :not(:empty)) + .contenido > .dos:not(.sin-terminos) :is(.hoja, .panel) {
+    --arriba: calc(var(--e6) - var(--e3));
+  }
+
+  /* La cabeza que empieza la pantalla también lo pone ahí. */
+  :where(section, .hoja) > :is(.cabeza:first-child, .barra.solo-telefono + .cabeza) {
+    padding-top: var(--arriba);
   }
 
   :where(section, .hoja) > .barra + :not(.cabeza) {
@@ -536,5 +534,44 @@
 
   .barra {
     min-height: 3.375rem;
+  }
+}
+
+/* --- Pantallas muy anchas (un monitor) --------------------------------------- */
+
+/*
+ * Todo junto y en el centro, con un tope: pegado a la izquierda, media pantalla quedaba vacía y, en Copias, cada cosa a dos
+ * palmos de la de al lado. El blanco de la navegación, el de las barras y el de un panel siguen hasta el borde, con su
+ * línea: van pintados por fuera de su caja, y así ni ocupan nada ni hacen que la página se desplace.
+ */
+@media (min-width: 100em) {
+  :root {
+    --tope: 86rem;
+  }
+
+  #app:has(> .nav) {
+    max-width: var(--tope);
+    margin-inline: auto;
+  }
+}
+
+/* (Con los colores del sistema, que no alcanzan a lo que se pinta por fuera, cada una acaba en su caja.) */
+@media (min-width: 100em) and (forced-colors: none) {
+  .nav {
+    border-image: linear-gradient(to left, var(--linea) 1px, var(--superficie) 0) fill 0 / 0 / 0 0 0 100vw;
+  }
+
+  /* Hacia la derecha, solo lo último de cada renglón: donde hay un panel al lado, el panel. */
+  .contenido > section:not(.dos) > :is(.barra, .cabeza),
+  .con-lista > .principal-col > .hoja > .barra {
+    border-image: linear-gradient(to top, var(--linea) 1px, var(--superficie) 0) fill 0 / 0 / 0 100vw 0 0;
+  }
+
+  .contenido > section:not(.dos) > .formulario > .acciones-formulario {
+    border-image: linear-gradient(to bottom, var(--linea) 1px, var(--superficie) 0) fill 0 / 0 / 0 100vw 0 0;
+  }
+
+  .dos:not(.con-lista) > .panel {
+    border-image: conic-gradient(var(--superficie) 0 0) fill 0 / 0 / 0 100vw 0 0;
   }
 }

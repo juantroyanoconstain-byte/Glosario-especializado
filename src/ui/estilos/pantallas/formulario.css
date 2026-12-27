@@ -106,7 +106,7 @@
 
 /* Al lado del formulario, en el computador: lo que hace falta, un renglón por cosa, y cada uno lleva a su campo */
 .panel.necesario {
-  padding-top: var(--e4);
+  padding-top: var(--arriba, var(--e6));
 }
 
 /* A la altura del título de la pantalla */

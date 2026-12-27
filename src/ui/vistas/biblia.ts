@@ -9,7 +9,7 @@ export function vistaBiblia(_ctx: Contexto): Vista {
     titulo: 'Biblia',
     el: h(
       'section',
-      { class: 'vista-biblia estrecha' },
+      { class: 'vista-biblia' },
       h('h1', { tabindex: '-1' }, 'Biblia'),
       estadoVacio({
         icono: 'biblia',

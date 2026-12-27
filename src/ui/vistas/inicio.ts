@@ -97,7 +97,6 @@ export function vistaInicio(ctx: Contexto): Vista {
     // Con que haya un solo término, ya hay algo que buscar y que seguir.
     const vacio = indice(repo).porSlug.size === 0
     titulo.textContent = vacio ? 'Primeros pasos' : 'Inicio'
-    el.classList.toggle('estrecha', vacio)
     el.classList.toggle('ancha', !vacio)
     buscador.el.hidden = buscador.resultados.hidden = vacio
     vaciarYPoner(
