@@ -46,7 +46,7 @@ test.describe('Aviso de instalación', () => {
     await frase(page).click()
     await expect(aviso(page).getByText('Más cosas que pueden borrar tus datos')).toBeVisible()
     await expect(aviso(page).locator('.riesgos li')).toHaveText([
-      'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: descarga antes una copia.',
+      'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: haz antes una copia.',
       'En Android, borrar los datos de Chrome borra también el glosario.',
       'En una ventana privada o de incógnito, los datos se pierden al cerrarla.',
     ])
@@ -308,13 +308,14 @@ test.describe('Versión de prueba y «Cómo instalar»', () => {
     await page.locator('.bloque.instalacion').getByRole('link', { name: 'Cómo instalar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
     const vista = page.locator('.vista-instalar')
+    // Lo de hacer antes una copia va delante de los pasos: después de instalarla ya sería tarde.
     await expect(vista.getByRole('heading', { level: 2 })).toHaveText([
+      'Si ya guardaste datos en la pestaña',
       'iPhone o iPad',
       'Mac',
       'Android',
       'Windows y Linux',
       'Después de instalar',
-      'Si ya guardaste datos en la pestaña',
       'Qué puede borrar tus datos',
     ])
     await expect(vista).toContainText('Añadir a pantalla de inicio')
