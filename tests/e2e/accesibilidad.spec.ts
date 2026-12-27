@@ -109,7 +109,8 @@ test.describe('El aro del foco', () => {
         const parada = await page.evaluate(() => {
           const e = document.activeElement
           if (!e || e === document.body) return null
-          const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(e)
+          // (El del buscador va en la caja, que lleva dentro el campo y su lupa.)
+          const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(e.closest('.entrada') ?? e)
           // Si va por dentro (lo que llega de lado a lado), ocupa los primeros píxeles del borde hacia dentro.
           const dentro = outlineStyle === 'none' ? 0 : Math.max(0, -Number.parseFloat(outlineOffset))
           const caja = e.getBoundingClientRect()

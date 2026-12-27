@@ -285,6 +285,7 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     await comprobarSinAvisos(page)
 
     // Y la app sigue como siempre: el término en la A–Z, lo escrito a medias y su propio service worker al mando.
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a')).toHaveCount(1)
     expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null)).toBe(`${ORIGEN}${RUTA_BASE}sw.js`)
     await irA(page, 'nueva')
@@ -373,6 +374,7 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     await abrirApp(page)
     await expect.poll(() => quedaPorBorrar(page)).toEqual([])
     expect(quedaDeLaPrueba(await volcar(page))).toEqual([])
+    await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a')).toHaveCount(1)
     await comprobarSinAvisos(page)
     expect(oido).toEqual([])

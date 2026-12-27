@@ -47,7 +47,7 @@ async function abrir(page: Page, destino: Destino, h1: string): Promise<void> {
 /** Otra pestaña con la app (empieza en Inicio: al guardar, «Editar…» vuelve a la pantalla anterior). */
 async function otraPestana(page: Page): Promise<Page> {
   const otra = await page.context().newPage()
-  await abrir(otra, 'inicio', 'Glosario')
+  await abrir(otra, 'inicio', 'Inicio')
   return otra
 }
 

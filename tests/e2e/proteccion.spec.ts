@@ -350,7 +350,7 @@ test.describe('Recordatorio de copia', () => {
     await page.clock.setSystemTime(new Date('2026-03-10T10:00:00Z'))
     await irA(page, 'inicio')
     // El recordatorio se pinta a la vez que la pantalla.
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
     await expect(recordatorio).toHaveCount(0)
     await irA(page, 'copias')
     await expect(ultimaCopia).toHaveText('Última copia: 10-03-2026 a las 11:00. No hay cambios desde entonces.')

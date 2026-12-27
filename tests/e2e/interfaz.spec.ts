@@ -47,7 +47,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
   })
 
   test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
@@ -282,7 +282,7 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
   })
 })
 

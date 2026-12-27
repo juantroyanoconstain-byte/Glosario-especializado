@@ -43,7 +43,7 @@ const PANTALLAS = {
   /** El buscador, los avisos y «Primeros pasos»; también, «otra pantalla» cuando solo hace falta salir de donde se está. */
   inicio: '#/',
   /** El índice A–Z. */
-  glosario: '#/',
+  glosario: '#/glosario',
   nueva: '#/nueva',
   borradores: '#/borradores',
   papelera: '#/papelera',
