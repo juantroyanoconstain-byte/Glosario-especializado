@@ -18,11 +18,13 @@ import {
   descargarCopia,
   direccionDe,
   elegirCopia,
+  enElMenuDe,
   EN_UNA_FICHA,
   FICTICIA,
   guardar,
   importarFusionando,
   irA,
+  nombresEnLaLista,
   rellenarDefinicion,
   respuestaShare,
   simularCompartir,
@@ -47,7 +49,7 @@ async function dosDispositivos(browser: Browser): Promise<{ a: Page; b: Page; ce
 
 const terminosDeInicio = async (page: Page) => {
   await irA(page, 'glosario')
-  return page.locator('.lista-terminos a')
+  return nombresEnLaLista(page)
 }
 
 /**
@@ -285,7 +287,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
   test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {
     await importarFusionando(page, copiaConObrasDuplicadas())
     await irA(page, { termino: 'termino-de-obras-duplicadas-ficticio' })
-    await page.locator('.tarjeta', { hasText: 'Cita inventada impresa.' }).getByRole('button', { name: 'Borrar' }).click()
+    await enElMenuDe(page.locator('.tarjeta', { hasText: 'Cita inventada impresa.' }), 'Mandar a la papelera…')
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await irA(page, 'copias')
@@ -539,6 +541,8 @@ test.describe('Otra pestaña actualiza la estructura de los datos', () => {
   })
 
   test('en Inicio, el aviso dice dónde se conserva lo escrito: no promete «Buscar», que no se conserva', async ({ page }) => {
+    // Con algo en el glosario: vacío, no hay nada que buscar.
+    await crearDocumentada(page)
     await irA(page, 'inicio')
     await page.getByLabel('Buscar').fill('texto buscado ficticio')
     await simularVersionNueva(page)

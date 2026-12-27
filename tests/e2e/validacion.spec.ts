@@ -4,6 +4,7 @@ import {
   crearDocumentada,
   direccionDe,
   EN_EDITAR_DEFINICION,
+  enElMenuDe,
   FICTICIA,
   guardar,
   guardarComoBorrador,
@@ -47,7 +48,8 @@ const FALTA = {
 async function noSeGuardo(page: Page, termino: string, previos = 0): Promise<void> {
   await irA(page, 'glosario')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
-  await expect(page.getByText('Aún no hay términos con definiciones documentadas.')).toBeVisible()
+  // No hay ningún término o, si ya había un borrador, ninguno definido.
+  await expect(page.getByRole('heading', { name: previos ? 'Ningún término definido todavía' : 'Aquí estarán tus términos, de la A a la Z' })).toBeVisible()
   if (termino) await expect(page.getByText(termino)).toHaveCount(0)
   await irA(page, 'borradores')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Borradores')
@@ -99,7 +101,7 @@ test.describe('Criterio 1: validación', () => {
     await irA(page, { termino: 'termino-solo-en-borrador' })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('término solo en borrador')
     await expect(page.locator('.tarjeta')).toHaveCount(0)
-    await expect(page.getByText('aún no tiene definiciones documentadas')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '«término solo en borrador» todavía no tiene definiciones' })).toBeVisible()
   })
 
   test('con una definición documentada y otra en borrador, la ficha muestra solo la documentada y avisa del borrador', async ({ page }) => {
@@ -116,7 +118,9 @@ test.describe('Criterio 1: validación', () => {
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
     await expect(page.getByText(otraCita)).toHaveCount(0)
-    await expect(page.locator('.selector-autor .chip').first()).toHaveText('Todas (1)')
+    // Sus datos cuentan solo esa. (Con una sola no hay de quién elegir: antes salía una etiqueta «Todas (1)».)
+    await expect(page.locator('.dos-datos b').first()).toHaveText('1 definición')
+    await expect(page.locator('.selector-autor')).toHaveCount(0)
     const aviso = page.locator('.vista-termino > p.nota')
     await expect(aviso).toHaveText('Hay 1 borrador de este término sin completar: ver Borradores.')
 
@@ -135,7 +139,8 @@ test.describe('Criterio 1: validación', () => {
     await irA(page, 'glosario')
     const enLaAZ = page.locator('.lista-terminos li', { hasText: FICTICIA.termino })
     await expect(enLaAZ).toHaveCount(1)
-    await expect(enLaAZ).toHaveText(`${FICTICIA.termino} 1 definición`)
+    await expect(enLaAZ.locator('.termino-nombre')).toHaveText(FICTICIA.termino)
+    await expect(enLaAZ.locator('.datos > span').first()).toHaveText('1 definición')
 
     // El aviso de la ficha cuenta solo los borradores de ese término: uno de otro término no lo cambia.
     await rellenarDefinicion(page, { termino: 'otro término ficticio', cita: 'Cita inventada de otro término, en borrador.' })
@@ -150,7 +155,7 @@ test.describe('Criterio 1: validación', () => {
   test('una definición documentada sale en la ficha y en la A–Z', async ({ page }) => {
     await crearDocumentada(page)
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
-    await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (${FICTICIA.anio})`)
+    await expect(page.locator('.tarjeta .referencia')).toHaveText(`${FICTICIA.obra}, ${FICTICIA.localizacion} ${FICTICIA.autor} · ${FICTICIA.anio}`)
     await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
   })
@@ -163,7 +168,7 @@ test.describe('Criterio 1: validación', () => {
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     // Sin ningún año que no se haya escrito: la referencia dice que la fecha es desconocida.
-    await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (fecha desconocida)`)
+    await expect(page.locator('.tarjeta .referencia')).toHaveText(`${FICTICIA.obra}, ${FICTICIA.localizacion} ${FICTICIA.autor} · fecha desconocida`)
     await irA(page, 'glosario')
     await expect(page.locator('.lista-terminos a', { hasText: FICTICIA.termino })).toBeVisible()
   })
@@ -540,14 +545,14 @@ async function fichaComoSeCreo(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(FICTICIA.termino)
   await expect(page.locator('.tarjeta')).toHaveCount(1)
   await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${FICTICIA.cita}»`)
-  await expect(page.locator('.tarjeta .referencia')).toHaveText(`— ${FICTICIA.autor}, ${FICTICIA.obra}, ${FICTICIA.localizacion} (${FICTICIA.anio})`)
+  await expect(page.locator('.tarjeta .referencia')).toHaveText(`${FICTICIA.obra}, ${FICTICIA.localizacion} ${FICTICIA.autor} · ${FICTICIA.anio}`)
 }
 
 test.describe('Criterio 1 en «Editar definición»: si se vacía un dato obligatorio, no se guarda y la definición sigue como estaba', () => {
   for (const v of VACIADOS) {
     test(`sin «${v.etiqueta}»: el error aparece junto al campo y, al salir sin guardar, la ficha no cambia`, async ({ page }) => {
       await crearDocumentada(page)
-      await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+      await enElMenuDe(page.locator('.tarjeta'), 'Editar')
       await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar definición')
       const junto = campo(page, v.campo)

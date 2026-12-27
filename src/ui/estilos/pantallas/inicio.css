@@ -11,18 +11,47 @@
   margin-top: 1.25rem;
 }
 
-/* Lo de cada día a la izquierda y los avisos a la derecha, si caben. El aire de arriba lo lleva cada .tramo. */
+/* El aire de arriba lo lleva cada .tramo. */
 .inicio-columnas {
   margin-top: 0;
 }
 
-@container (min-width: 54rem) {
-  .inicio-columnas {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    align-items: start;
-    gap: 0 var(--e5);
+/*
+ * En un computador, más ancha que las demás pantallas (.ancha): lo de cada día a la izquierda y los avisos a la derecha,
+ * si caben. En una tableta, como las demás: así empieza en la misma línea que el aviso de arriba.
+ */
+@media not all and (min-width: 64em) {
+  #contenido > .vista-inicio {
+    --ancho: 44rem;
   }
+}
+
+@media (min-width: 64em) {
+  @container (min-width: 54rem) {
+    .inicio-columnas {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      align-items: start;
+      gap: 0 var(--e5);
+    }
+  }
+}
+
+/* Nada pendiente: se dice, y se ve de un vistazo */
+.todo-al-dia {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  padding-block: var(--e3);
+}
+
+.todo-al-dia > .i {
+  color: var(--bien);
+}
+
+/* Si se puede usar sin internet: al final, que casi siempre es que sí */
+.vista-inicio > .estado-sin-conexion {
+  margin-top: var(--e5);
 }
 
 /* Los pasos, numerados. El que toca ahora, con el número lleno. (Es una .lista.) */

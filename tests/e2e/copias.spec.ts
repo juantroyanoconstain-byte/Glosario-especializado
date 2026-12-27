@@ -9,6 +9,7 @@ import {
   guardar,
   guardarComoBorrador,
   irA,
+  nombresEnLaLista,
   rellenarDefinicion,
   sinFecha,
 } from './ayudas'
@@ -138,7 +139,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     expect(sinFecha(copiaB)).toEqual(sinFecha(copiaA))
 
     await irA(pb, 'glosario')
-    await expect(pb.locator('.lista-terminos a')).toHaveText(['humildad', 'oración', FICTICIA.termino])
+    await expect(nombresEnLaLista(pb)).toHaveText(['humildad', 'oración', FICTICIA.termino])
     await a.close()
     await b.close()
   })
@@ -179,7 +180,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
     await expect(page.locator('.informe')).toContainText('Fusión terminada')
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['término con la fecha de la copia estropeada ficticio'])
+    await expect(nombresEnLaLista(page)).toHaveText(['término con la fecha de la copia estropeada ficticio'])
   })
 
   test('«Fusionar» pulsado dos veces seguidas importa una vez: mientras dura dice «Importando…» y no deja pulsar nada', async ({ page }) => {
@@ -388,7 +389,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await dialogo.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     await expect(pb.locator('.informe')).toContainText('Datos reemplazados')
     await irA(pb, 'glosario')
-    await expect(pb.locator('.lista-terminos a')).toHaveText(['solo en la copia'])
+    await expect(nombresEnLaLista(pb)).toHaveText(['solo en la copia'])
     await a.close()
     await b.close()
   })
@@ -415,7 +416,7 @@ test.describe('«Deshacer la última importación» deshace la que nombra el di�
     await expect(page.locator('.instantaneas li').first()).toContainText('Antes de importar «copia-b.json» (Fusionar)')
     await expect(page.locator('.avisos')).not.toContainText('Importación deshecha.')
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
+    await expect(nombresEnLaLista(page)).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
   })
 
   test('si con el diálogo abierto otra pestaña importa otra copia, no deshace ninguna', async ({ context, page }) => {
@@ -430,7 +431,7 @@ test.describe('«Deshacer la última importación» deshace la que nombra el di�
 
     await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(OTRA_IMPORTACION)
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
+    await expect(nombresEnLaLista(page)).toHaveText(['término de la copia A ficticio', 'término de la copia B ficticio'])
   })
 
   test('si con el diálogo abierto (sin «Ojo») otra pestaña cambia los datos, no deshace nada: no avisó de esos cambios', async ({ context, page }) => {
@@ -453,6 +454,6 @@ test.describe('«Deshacer la última importación» deshace la que nombra el di�
     await expect(page.getByRole('dialog')).toContainText('Ojo: después de importar hiciste otros cambios')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['término de la copia A ficticio', 'término de prueba'])
+    await expect(nombresEnLaLista(page)).toHaveText(['término de la copia A ficticio', 'término de prueba'])
   })
 })

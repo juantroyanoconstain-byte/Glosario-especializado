@@ -17,6 +17,8 @@ const senalado = (page: Page) =>
 
 test.describe('La navegación', () => {
   test('en el teléfono, los cinco destinos abajo: cada uno lleva a su pantalla y se señala', async ({ page }) => {
+    // Con algo ya en el glosario: vacío, Inicio enseña los «Primeros pasos».
+    await crearDocumentada(page)
     await page.setViewportSize(TELEFONO)
     await irA(page, 'inicio')
     await expect(nav(page).getByRole('link')).toHaveText(['Inicio', 'Biblia', 'Glosario', 'Localizar', 'Más'])

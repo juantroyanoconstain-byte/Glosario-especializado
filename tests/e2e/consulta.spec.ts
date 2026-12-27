@@ -1,19 +1,33 @@
 import { expect, test, type Page } from '@playwright/test'
-import { campo, cargarCuatroFuentes, crearDocumentada, descargarCopia, direccionDe, EN_UNA_FICHA, guardar, importarFusionando, irA } from './ayudas'
+import {
+  campo,
+  cargarCuatroFuentes,
+  crearDocumentada,
+  descargarCopia,
+  direccionDe,
+  EN_UNA_FICHA,
+  guardar,
+  importarFusionando,
+  irA,
+  nombresEnLaLista,
+} from './ayudas'
 import { consultasSinteticas, copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
-/** Referencias breves de las cuatro fuentes ficticias, en orden cronológico y con las fechas tal como se introdujeron. */
+/**
+ * Las referencias de las cuatro fuentes ficticias, como se leen en sus tarjetas: en orden cronológico y con las fechas tal
+ * como se introdujeron. Primero, el documento y el lugar; detrás, de quién es, de cuándo y de qué clase, si se sabe.
+ */
 const REFERENCIAS = [
-  '— Santo Ficticio Antiguo, Regla Inventada, cap. V, vv. 1–2 (s. VI)',
-  '— Autora Ficticia Medieval, Tratado Inventado, II-II, q. 10, a. 3, respuesta (c. 1301–1305)',
-  '— Organización Ficticia, Catecismo Inventado, n. 144 (1950)',
-  '— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)',
+  'Regla Inventada, cap. V, vv. 1–2 Santo Ficticio Antiguo · s. VI',
+  'Tratado Inventado, II-II, q. 10, a. 3, respuesta Autora Ficticia Medieval · c. 1301–1305 · definición formal',
+  'Catecismo Inventado, n. 144 Organización Ficticia · 1950 · definición formal',
+  'Exhortación Inventada, n. 91, 2.º párrafo Papa Ficticio · 1975 · enseñanza o descripción',
 ]
 const [REGLA = '', TRATADO = '', CATECISMO = '', EXHORTACION = ''] = REFERENCIAS
 
 const referencias = (page: Page) => page.locator('.tarjeta .referencia')
-/** Las marcas «★ Preferida» de las tarjetas: como mucho una por término y acepción. */
-const marcasPreferida = (page: Page) => page.locator('.tarjeta').getByText('★ Preferida', { exact: true })
+/** Las marcas «preferida» de las tarjetas: como mucho una por término y acepción. */
+const marcasPreferida = (page: Page) => page.locator('.tarjeta .marcas').getByText('preferida', { exact: true })
 
 /** Despliega una sección plegada del formulario (p. ej. «Más datos»), como haría una persona. */
 async function abrirSeccion(page: Page, seccion: string): Promise<void> {
@@ -27,9 +41,14 @@ async function abrirPalabra(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
 }
 
+/** Despliega «Filtros», donde está también el orden, si no lo está. */
+async function abrirFiltros(page: Page): Promise<void> {
+  const boton = page.locator('[data-accion="filtros"]')
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+}
+
 async function filtrar(page: Page, filtro: string, opcion: string): Promise<void> {
-  const filtros = page.locator('details.filtros')
-  if (!(await filtros.evaluate((d) => (d as HTMLDetailsElement).open))) await filtros.locator('summary').click()
+  await abrirFiltros(page)
   await page.locator(`[data-filtro="${filtro}"]`).selectOption({ label: opcion })
 }
 
@@ -40,20 +59,23 @@ async function buscar(page: Page, texto: string): Promise<void> {
 }
 
 const grupo = (page: Page, nombre: string) => page.locator(`.grupo-resultados[data-grupo="${nombre}"]`)
+/** Los nombres de los términos encontrados, que son enlaces. (Cada uno lleva además sus dos datos.) */
+const nombresHallados = (page: Page) => grupo(page, 'terminos').getByRole('link').locator('.termino-nombre')
 
 test.describe('Empieza vacía', () => {
   test('una instalación nueva no trae nada: Inicio enseña «Primeros pasos», que se van con la primera definición', async ({ page }) => {
     await page.goto('./')
     const pasos = page.locator('.primeros-pasos')
-    await expect(pasos.getByRole('heading', { level: 2 })).toHaveText('Primeros pasos')
-    await expect(pasos).toContainText('Aún no hay términos con definiciones documentadas.')
-    await expect(page.locator('.lista-terminos a')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Borradores (0)' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
+    await expect(pasos.getByRole('heading', { level: 2 })).toHaveText(['Añade tu primera definición', 'Deja para luego lo que no sepas', 'Guarda copias'])
+    // Todavía no hay nada que buscar ni nada pendiente.
+    await expect(page.getByLabel('Buscar')).toBeHidden()
+    await expect(page.locator('.pendientes')).toHaveCount(0)
     // No ofrece cargar nada de ejemplo, ni aquí ni en Copias.
     await expect(page.getByRole('button', { name: /ejemplo/i })).toHaveCount(0)
 
     // «Primeros pasos» lleva a Copias, donde está el botón que dice; allí no hay nada guardado.
-    await pasos.getByRole('link', { name: 'Copias' }).click()
+    await page.locator('#contenido').getByRole('link', { name: 'Recuperar mis datos desde una copia' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Copias')
     await expect(page.locator('.recuentos li')).toHaveText([
       '0 términos',
@@ -71,8 +93,9 @@ test.describe('Empieza vacía', () => {
     // Con la primera definición documentada, el término está en la A–Z y «Primeros pasos» ya no sale en Inicio.
     await crearDocumentada(page)
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['término de prueba'])
+    await expect(nombresEnLaLista(page)).toHaveText(['término de prueba'])
     await irA(page, 'inicio')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
     await expect(page.getByLabel('Buscar')).toBeVisible()
     await expect(pasos).toHaveCount(0)
   })
@@ -90,6 +113,7 @@ test.describe('Criterio 2: orden', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia')
     await expect(referencias(page)).toHaveText(REFERENCIAS)
 
+    await abrirFiltros(page)
     await page.getByLabel('Orden').selectOption({ label: 'De la más reciente a la más antigua' })
     await expect(referencias(page)).toHaveText([...REFERENCIAS].reverse())
 
@@ -100,15 +124,16 @@ test.describe('Criterio 2: orden', () => {
     await guardar(page)
     await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES }))
     await abrirPalabra(page)
+    await abrirFiltros(page)
     // El orden elegido se recuerda mientras sigo en el mismo término.
     await expect(page.getByLabel('Orden')).toHaveValue('inverso')
     // También en orden inverso, la preferida sigue primera y con su marca, y es la única que la lleva.
-    await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(page.locator('.tarjeta').first().locator('.marcas')).toContainText('preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
     await expect(referencias(page)).toHaveText([CATECISMO, EXHORTACION, TRATADO, REGLA])
     await page.getByLabel('Orden').selectOption({ label: 'De la más antigua a la más reciente' })
     await expect(referencias(page)).toHaveText([CATECISMO, REGLA, TRATADO, EXHORTACION])
-    await expect(page.locator('.tarjeta').first()).toContainText('★ Preferida')
+    await expect(page.locator('.tarjeta').first().locator('.marcas')).toContainText('preferida')
     await expect(marcasPreferida(page)).toHaveCount(1)
   })
 })
@@ -187,7 +212,7 @@ test.describe('Criterio 4: filtros', () => {
     await filtrar(page, 'estado', 'Por cotejar')
     await expect(page.locator('.tarjeta')).toHaveCount(0)
     await expect(page.getByText('Ninguna definición cumple estos filtros.')).toBeVisible()
-    await page.locator('.lista-definiciones').getByRole('button', { name: 'Quitar filtros' }).click()
+    await page.locator('.definiciones').getByRole('button', { name: 'Quitar filtros' }).click()
     await expect(referencias(page)).toHaveText(REFERENCIAS)
   })
 
@@ -208,15 +233,18 @@ test.describe('Criterio 5: búsqueda', () => {
     await irA(page, 'inicio')
     for (const texto of ['PALABRA', 'palábra']) {
       await buscar(page, texto)
-      await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['palabra ficticia'])
+      await expect(nombresHallados(page)).toHaveText(['palabra ficticia'])
     }
     await buscar(page, 'medieval')
     await expect(grupo(page, 'autores')).toContainText('Autora Ficticia Medieval')
-    await expect(grupo(page, 'definiciones').locator('.resultado-referencia')).toHaveText([TRATADO])
-    // Elegir el resultado lleva a la ficha con ese autor ya elegido.
+    await expect(grupo(page, 'definiciones').locator('.resultado-referencia')).toHaveText([
+      '— Autora Ficticia Medieval, Tratado Inventado, II-II, q. 10, a. 3, respuesta (c. 1301–1305)',
+    ])
+    // Elegir el resultado lleva a la ficha y, en ella, a esa definición. (Antes, a la ficha con ese autor ya elegido.)
     await grupo(page, 'definiciones').getByRole('link').click()
-    await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES, autor: ID_FUENTES.medieval }))
-    await expect(referencias(page)).toHaveText([TRATADO])
+    await expect(page).toHaveURL(direccionDe({ termino: SLUG_FUENTES, definicion: ID_FUENTES.defTratado }))
+    await expect(page.locator('.tarjeta.elegida .referencia')).toHaveText([TRATADO])
+    await expect(page.locator('.tarjeta.elegida')).toBeFocused()
     // Al volver a Inicio se recuerda la búsqueda.
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Inicio' }).click()
     await expect(page.getByLabel('Buscar')).toHaveValue('medieval')
@@ -229,13 +257,13 @@ test.describe('Criterio 5: búsqueda', () => {
     await irA(page, 'inicio')
 
     await buscar(page, 'oracion')
-    await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['oración'])
+    await expect(nombresHallados(page)).toHaveText(['oración'])
     await buscar(page, 'pinguino')
-    await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['pingüino'])
+    await expect(nombresHallados(page)).toHaveText(['pingüino'])
     await buscar(page, 'pingüino')
-    await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['pingüino'])
+    await expect(nombresHallados(page)).toHaveText(['pingüino'])
     await buscar(page, 'año')
-    await expect(grupo(page, 'terminos').getByRole('link')).toHaveText(['año'])
+    await expect(nombresHallados(page)).toHaveText(['año'])
     await buscar(page, 'ano')
     await expect(page.locator('.estado-busqueda')).toHaveText('No se encontró nada con «ano».')
 
@@ -253,7 +281,7 @@ test.describe('Criterio 5: búsqueda', () => {
     // Índice A–Z: la ñ va después de la n.
     await page.getByLabel('Buscar').fill('')
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(['año', 'nube', 'ñandú', 'ocaso', 'oración', 'pingüino'])
+    await expect(nombresEnLaLista(page)).toHaveText(['año', 'nube', 'ñandú', 'ocaso', 'oración', 'pingüino'])
     await expect(page.locator('.letras .letra')).toHaveText(['A', 'N', 'Ñ', 'O', 'P'])
   })
 
@@ -274,8 +302,8 @@ test.describe('Criterio 5: búsqueda', () => {
     await irA(page, 'glosario')
     await page.reload()
     const arranque = await (await page.waitForFunction(() => document.querySelector('.indice-az') && performance.now())).jsonValue()
-    // Los 500 términos sintéticos están en la A–Z (las 5.000 definiciones están documentadas).
-    await expect(page.locator('.lista-terminos li')).toHaveCount(500)
+    // Los 500 términos sintéticos están en la A–Z (las 5.000 definiciones están documentadas): se pinta por tramos.
+    await expect(page.locator('.indice-az + .mostrar-mas')).toContainText(/^Se ven \d+ de 500/)
 
     const consultas = consultasSinteticas(texto, 20)
     const resultado = await page.evaluate(async (lista) => {
@@ -361,7 +389,7 @@ test.describe('Copiar o compartir la cita', () => {
     await abrirPalabra(page)
     const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Catecismo Inventado' })
 
-    await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
+    await tarjeta.getByRole('button', { name: /^Copiar la cita de / }).click()
     const dialogo = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
     await dialogo.getByRole('button', { name: 'Copiar', exact: true }).click()
     await expect(dialogo).toBeHidden()
@@ -371,7 +399,7 @@ test.describe('Copiar o compartir la cita', () => {
       '«Cita inventada del catecismo (de mentira): con ella se prueba que la app copia bien lo que se le escribe, y nada más.» — Organización Ficticia, Catecismo Inventado, n. 144 (1950).',
     )
 
-    await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
+    await tarjeta.getByRole('button', { name: /^Copiar la cita de / }).click()
     await dialogo.getByLabel(/Completa/).check()
     await expect(dialogo.locator('.vista-previa')).toContainText('Promulgado por: Papa Ficticio.')
     await dialogo.getByRole('button', { name: 'Copiar', exact: true }).click()
@@ -395,7 +423,7 @@ test.describe('Copiar o compartir la cita', () => {
     const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Exhortación Inventada' })
     const dialogo = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
     const copiar = async (formato: RegExp) => {
-      await tarjeta.getByRole('button', { name: 'Copiar o compartir' }).click()
+      await tarjeta.getByRole('button', { name: /^Copiar la cita de / }).click()
       await dialogo.getByLabel(formato).check()
       await dialogo.getByRole('button', { name: 'Copiar', exact: true }).click()
       await expect(dialogo).toBeHidden()

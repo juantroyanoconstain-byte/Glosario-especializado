@@ -13,11 +13,15 @@ const PANTALLAS: [ruta: Ruta, direccion: string, destino: Destino][] = [
   [{ vista: 'inicio' }, '#/', 'inicio'],
   [{ vista: 'biblia' }, '#/biblia', 'biblia'],
   [{ vista: 'glosario' }, '#/glosario', 'glosario'],
+  [{ vista: 'glosario', faltan: true }, '#/glosario?faltan=1', 'glosario'],
   [{ vista: 'termino', slug: 'palabra-ficticia' }, '#/termino/palabra-ficticia', 'glosario'],
   [{ vista: 'termino', slug: 'palabra-ficticia', autor: 'autor-1' }, '#/termino/palabra-ficticia?autor=autor-1', 'glosario'],
+  [{ vista: 'termino', slug: 'palabra-ficticia', definicion: 'def-1' }, '#/termino/palabra-ficticia?definicion=def-1', 'glosario'],
+  [{ vista: 'termino', slug: 'palabra-ficticia', autor: 'autor-1', definicion: 'def-1' }, '#/termino/palabra-ficticia?autor=autor-1&definicion=def-1', 'glosario'],
   [{ vista: 'autor', id: 'autor-1' }, '#/autor/autor-1', 'glosario'],
   [{ vista: 'nueva' }, '#/nueva', 'glosario'],
   [{ vista: 'nueva', terminoId: 'termino-1' }, '#/nueva?termino=termino-1', 'glosario'],
+  [{ vista: 'nueva', nombre: 'palabra' }, '#/nueva?nombre=palabra', 'glosario'],
   [{ vista: 'definicion', id: 'definicion-1' }, '#/definicion/definicion-1', 'glosario'],
   [{ vista: 'editar', tabla: 'terminos', id: 'termino-1' }, '#/editar/terminos/termino-1', 'glosario'],
   [{ vista: 'editar', tabla: 'autores', id: 'autor-1' }, '#/editar/autores/autor-1', 'glosario'],
@@ -44,7 +48,9 @@ describe('las direcciones de las pantallas', () => {
       const rutas: Ruta[] = [
         { vista: 'termino', slug: raro },
         { vista: 'termino', slug: raro, autor: raro },
+        { vista: 'termino', slug: raro, autor: raro, definicion: raro },
         { vista: 'nueva', terminoId: raro },
+        { vista: 'nueva', nombre: raro },
         { vista: 'definicion', id: raro },
         { vista: 'autor', id: raro },
         { vista: 'editar', tabla: 'terminos', id: raro },
@@ -63,7 +69,12 @@ describe('las direcciones de las pantallas', () => {
     expect(leerRuta('#/mas?algo=1')).toEqual({ vista: 'mas' })
     expect(leerRuta('#/termino/palabra?autor=')).toEqual({ vista: 'termino', slug: 'palabra' })
     expect(leerRuta('#/termino/palabra?otro=1&autor=a')).toEqual({ vista: 'termino', slug: 'palabra', autor: 'a' })
+    expect(leerRuta('#/termino/palabra?definicion=')).toEqual({ vista: 'termino', slug: 'palabra' })
     expect(leerRuta('#/nueva?termino=')).toEqual({ vista: 'nueva' })
+    expect(leerRuta('#/nueva?nombre=')).toEqual({ vista: 'nueva' })
+    // Con un término que ya existe, el nombre sobra.
+    expect(leerRuta('#/nueva?nombre=palabra&termino=termino-1')).toEqual({ vista: 'nueva', terminoId: 'termino-1' })
+    for (const d of ['#/glosario?faltan=', '#/glosario?faltan=0', '#/glosario?faltan=si', '#/glosario?otro=1']) expect(leerRuta(d), d).toEqual({ vista: 'glosario' })
     // Mal escrita (un «%» suelto): se toma tal cual, sin que falle la app.
     expect(leerRuta('#/termino/100%')).toEqual({ vista: 'termino', slug: '100%' })
   })
@@ -103,6 +114,9 @@ describe('mismaPantalla: si dos direcciones abren lo mismo, aunque se vea con ot
     for (const [r] of PANTALLAS) expect(mismaPantalla(r, r), enlace(r)).toBe(true)
     expect(mismaPantalla(ficha, { ...ficha, autor: 'a' })).toBe(true)
     expect(mismaPantalla({ ...ficha, autor: 'a' }, { ...ficha, autor: 'b' })).toBe(true)
+    // Ir a una de sus definiciones es ir a la misma ficha; el Glosario con los que faltan es el mismo Glosario.
+    expect(mismaPantalla(ficha, { ...ficha, definicion: 'd' })).toBe(true)
+    expect(mismaPantalla({ vista: 'glosario' }, { vista: 'glosario', faltan: true })).toBe(true)
   })
 
   it('no lo es la ficha de otro término, ni otra pantalla del mismo destino', () => {
@@ -112,6 +126,7 @@ describe('mismaPantalla: si dos direcciones abren lo mismo, aunque se vea con ot
     expect(mismaPantalla({ vista: 'editar', tabla: 'obras', id: 'x' }, { vista: 'editar', tabla: 'autores', id: 'x' })).toBe(false)
     // «Añadir definición» en blanco y con un término ya puesto son dos formularios distintos.
     expect(mismaPantalla({ vista: 'nueva' }, { vista: 'nueva', terminoId: 'x' })).toBe(false)
+    expect(mismaPantalla({ vista: 'nueva' }, { vista: 'nueva', nombre: 'x' })).toBe(false)
   })
 })
 
@@ -122,6 +137,12 @@ describe('conSusFiltros: la misma ficha, con otra dirección, conserva la etique
     expect(conSusFiltros({ vista: 'termino', slug: 'nombre-de-ahora' }, { vista: 'termino', slug: 'nombre-de-antes' })).toEqual({
       vista: 'termino',
       slug: 'nombre-de-ahora',
+    })
+    expect(conSusFiltros({ vista: 'termino', slug: 'nombre-de-ahora' }, { ...conEtiqueta, definicion: 'd' })).toEqual({
+      vista: 'termino',
+      slug: 'nombre-de-ahora',
+      autor: 'a',
+      definicion: 'd',
     })
   })
 

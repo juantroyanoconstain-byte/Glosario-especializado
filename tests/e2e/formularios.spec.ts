@@ -15,6 +15,7 @@ import {
   direccionDe,
   elegirCopia,
   EN_EDITAR_DEFINICION,
+  enElMenuDe,
   FICTICIA,
   guardar,
   importarFusionando,
@@ -47,7 +48,9 @@ async function abrir(page: Page, destino: Destino, h1: string): Promise<void> {
 /** Otra pestaña con la app (empieza en Inicio: al guardar, «Editar…» vuelve a la pantalla anterior). */
 async function otraPestana(page: Page): Promise<Page> {
   const otra = await page.context().newPage()
-  await abrir(otra, 'inicio', 'Inicio')
+  await irA(otra, 'inicio')
+  // Con el glosario vacío, Inicio enseña los «Primeros pasos».
+  await expect(titulo(otra)).toHaveText(/^(Inicio|Primeros pasos)$/)
   return otra
 }
 
@@ -274,7 +277,7 @@ async function abrirEditarDefinicion(page: Page): Promise<{ definicion: string }
   await irA(page, { termino: SLUG })
   const tarjeta = page.locator('.tarjeta')
   const editar = { definicion: (await tarjeta.getAttribute('data-definicion')) ?? '' }
-  await tarjeta.getByRole('link', { name: 'Editar' }).click()
+  await enElMenuDe(tarjeta, 'Editar')
   await expect(titulo(page)).toHaveText('Editar definición')
   await expect(page).toHaveURL(direccionDe(editar))
   return editar
@@ -307,7 +310,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await guardar(page)
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toContainText('cap. 9')
-    await expect(page.locator('.tarjeta .mi-nota')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
+    await expect(page.locator('.tarjeta .mi-nota > span')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
   })
 
   test('en dos pestañas: si en la otra se renombra el término, la definición sigue en él (no en uno nuevo con el nombre de antes)', async ({ page }) => {
@@ -367,7 +370,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await localizacion(page).fill('cap. 9')
     await renombrarTermino(page, SLUG, 'término corregido ficticio')
     await irA(page, { termino: 'termino-corregido-ficticio' })
-    await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+    await enElMenuDe(page.locator('.tarjeta'), 'Editar')
     await expect(page).toHaveURL(direccionDe(editar))
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByText(OJO_DEFINICION)).toBeVisible()

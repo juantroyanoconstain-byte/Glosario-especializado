@@ -9,11 +9,13 @@
   margin-top: 0.625rem;
 }
 
-/* Sus definiciones ya son tarjetas: el bloque no pone otra caja alrededor. */
-.definiciones-autor {
-  padding: 0;
-  border: 0;
-  background: none;
+/* El título, con el mismo aire que hay entre una tarjeta y otra */
+.definiciones-autor > h2 {
+  margin-bottom: var(--e3);
+}
+
+.definiciones-autor > .nota {
+  margin-top: var(--e3);
 }
 
 .documento-promulgado {

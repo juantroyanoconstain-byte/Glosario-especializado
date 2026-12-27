@@ -24,10 +24,19 @@ export interface Vista {
   estado?: () => unknown
   /**
    * La dirección cambia estando esta pantalla abierta. Si puede enseñar lo nuevo sin rehacerse (p. ej., con la lista a un
-   * lado y la ficha al otro), lo hace y devuelve true: entonces, la altura de la página y el foco son cosa suya, salvo al
-   * volver (con `guardado`, lo que dio `estado` allí), que los pone la navegación. Con false, se crea la pantalla que toque.
+   * lado y la ficha al otro), lo hace y devuelve true: entonces, la altura de la página y el foco son cosa suya (para
+   * empezar como cualquier otra pantalla, `alPrincipio`, de navegacion.ts), salvo al volver (con `guardado`, lo que dio
+   * `estado` allí), que los pone la navegación. Con false, se crea la pantalla que toque.
+   *
+   * `soloFiltro`: se ha elegido una etiqueta (`data-filtra`) y solo cambia cómo se ve lo que ya está. Ni la página ni el
+   * foco se mueven.
    */
-  cambiarRuta?: (ruta: Ruta, guardado?: unknown) => boolean
+  cambiarRuta?: (ruta: Ruta, guardado?: unknown, soloFiltro?: boolean) => boolean
+  /**
+   * Lo que la dirección pide ver dentro de la pantalla (una definición de la ficha): se empieza por ahí, con el foco, y no
+   * por el título. Null, si no pide nada en concreto. Tiene que poder recibir el foco (tabindex="-1").
+   */
+  llegada?: () => HTMLElement | null
   destruir?: () => void
 }
 

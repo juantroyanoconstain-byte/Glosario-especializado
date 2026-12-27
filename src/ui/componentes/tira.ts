@@ -1,6 +1,13 @@
 /** La pastilla elegida, como se marca en todas: con un botón o con un enlace. */
 const ELEGIDA = '[aria-pressed="true"], [aria-current]:not([aria-current="false"])'
 
+/** Lo que hay que deslizar la fila para que esa pastilla quede en medio. (Se mueve solo la fila: la página puede estar volviendo a su sitio.) */
+function hastaElCentro(tira: HTMLElement, pastilla: Element): number {
+  const fila = tira.getBoundingClientRect()
+  const caja = pastilla.getBoundingClientRect()
+  return (caja.left + caja.right - fila.left - fila.right) / 2
+}
+
 /**
  * Pone una tira de pastillas (`.tira`) en una sola fila que se desliza hacia un lado, y la devuelve. Para un teléfono:
  * varios renglones de pastillas echarían lo que importa fuera de la pantalla.
@@ -12,11 +19,8 @@ const ELEGIDA = '[aria-pressed="true"], [aria-current]:not([aria-current="false"
  */
 export function enFila(tira: HTMLElement): HTMLElement {
   tira.classList.add('en-fila')
-  // Se mueve solo la fila, nunca la página, que puede estar volviendo a su sitio.
   const centrar = (pastilla: Element): void => {
-    const fila = tira.getBoundingClientRect()
-    const caja = pastilla.getBoundingClientRect()
-    tira.scrollLeft += (caja.left + caja.right - fila.left - fila.right) / 2
+    tira.scrollLeft += hastaElCentro(tira, pastilla)
   }
   tira.addEventListener('focusin', (e) => {
     const enfocado = e.target as Element
@@ -30,4 +34,18 @@ export function enFila(tira: HTMLElement): HTMLElement {
   })
   alPonerla.observe(tira)
   return tira
+}
+
+/**
+ * Para llamarla al elegir otra pastilla (ya levantado el dedo). Si se pulsó una que solo asomaba por el borde, la fila se
+ * desliza hasta que se lee entera: dice qué se está viendo. Si ya se veía, no se mueve.
+ */
+export function asomarElegida(tira: HTMLElement): void {
+  const elegida = tira.querySelector(ELEGIDA)
+  if (!elegida) return
+  const fila = tira.getBoundingClientRect()
+  const caja = elegida.getBoundingClientRect()
+  if (caja.left >= fila.left && caja.right <= fila.right) return
+  const sinPrisa = window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+  tira.scrollBy({ left: hastaElCentro(tira, elegida), behavior: sinPrisa ? 'smooth' : 'instant' })
 }

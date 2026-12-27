@@ -1471,6 +1471,7 @@ details[open] > summary > .gira {
 
 .tarjeta-termino {
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
+  overflow-wrap: anywhere;
 }
 
 /* Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */

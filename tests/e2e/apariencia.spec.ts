@@ -49,7 +49,7 @@ test.describe('El tema', () => {
     await opcion(page, 'Oscuro').check()
     expect(await seVe(page)).toEqual(OSCURO)
     await page.goto('./')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inicio')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
     expect(await seVe(page)).toEqual(OSCURO)
 
     await page.emulateMedia({ colorScheme: 'dark' })

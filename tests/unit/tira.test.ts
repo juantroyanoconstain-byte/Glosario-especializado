@@ -3,7 +3,7 @@
  * navegador: las medidas son de mentira y solo se mira cuánto se desliza la fila.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enFila } from '../../src/ui/componentes/tira'
+import { asomarElegida, enFila } from '../../src/ui/componentes/tira'
 
 /** Lo que mira el tamaño de la fila: avisa cuando se le dice, si sigue mirando. */
 class Observador {
@@ -34,6 +34,12 @@ function fila() {
     elegida: null as unknown,
     getBoundingClientRect: () => ({ left: 0, right: 400 }),
     querySelector: () => tira.elegida,
+    scrollBy: ({ left, behavior }: ScrollToOptions) => {
+      tira.scrollLeft += left!
+      tira.como = behavior
+    },
+    /** Cómo se deslizó: poco a poco o de golpe. */
+    como: undefined as ScrollBehavior | undefined,
     addEventListener: (tipo: string, f: (e: { target: unknown }) => void) => tipo === 'focusin' && escuchas.push(f),
   }
   const pastilla = (izquierda: number, ancho: number, conTeclado = true) => {
@@ -84,5 +90,25 @@ describe('la fila de pastillas que se desliza', () => {
     expect(tira.scrollLeft).toBe(0)
     enfocar(pastilla(350, 200))
     expect(tira.scrollLeft).toBe(250)
+  })
+
+  it('al elegir una que solo asomaba, la fila se desliza hasta que se ve entera; si ya se veía, no se mueve', () => {
+    let conMovimiento = true
+    vi.stubGlobal('window', { matchMedia: (q: string) => ({ matches: q === '(prefers-reduced-motion: no-preference)' && conMovimiento }) })
+    const { tira, pastilla } = fila()
+    tira.elegida = pastilla(350, 200) // por la derecha
+    asomarElegida(tira as never)
+    expect(tira.scrollLeft).toBe(250)
+    expect(tira.como).toBe('smooth')
+
+    tira.elegida = pastilla(260, 100) // ya se ve
+    asomarElegida(tira as never)
+    expect(tira.scrollLeft).toBe(250)
+
+    conMovimiento = false
+    tira.elegida = pastilla(200, 100) // por la izquierda, en un aparato que pide menos movimiento
+    asomarElegida(tira as never)
+    expect(tira.scrollLeft).toBe(50)
+    expect(tira.como).toBe('instant')
   })
 })

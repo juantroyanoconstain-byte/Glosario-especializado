@@ -1,7 +1,7 @@
 /**
  * Ir de una pantalla a otra y volver al mismo sitio. (Las direcciones se leen y se escriben en rutas.ts.)
  *
- * - Una pantalla nueva empieza arriba, con el foco en su título.
+ * - Una pantalla nueva empieza arriba, con el foco en su título; o por lo que se viene a ver, si lo dice la dirección.
  * - Al volver a una (atrás o adelante) sale como se dejó, a la misma altura y con el foco donde estaba.
  * - Al recargar, la página sigue a la misma altura.
  * - Cambiar un filtro cambia la dirección, pero ni llena el historial, ni sube, ni mueve el foco.
@@ -94,7 +94,11 @@ let vista: Vista | null = null
 let actual: Entrada = { n: 0, hash: '#/', ruta: { vista: 'inicio' }, antes: undefined }
 const recuerdos = new Map<number, Recuerdo>()
 
-const titulo = (): HTMLElement | null => contenido.querySelector('h1')
+/** El título de la pantalla. Con una lista a un lado y su ficha al otro puede haber dos: el primero que esté puesto (ver vistas/glosario.ts). */
+function titulo(): HTMLElement | null {
+  const titulos = [...contenido.querySelectorAll('h1')]
+  return titulos.find((t) => t.getClientRects().length > 0) ?? titulos[0] ?? null
+}
 /** La app sin nada detrás es Inicio. */
 const direccion = (): string => location.hash || '#/'
 const esLaDeAhora = (ruta: Ruta): boolean => ruta.vista === actual.ruta.vista && enlace(ruta) === enlace(actual.ruta)
@@ -114,9 +118,13 @@ const PULSABLE = 'a[href], button, summary, input, select, textarea'
 let sosten: { sitio: Sitio; llego: boolean; soltar: () => void } | null = null
 const soltar = (): void => sosten?.soltar()
 
-/** Lo primero que se ve entero por arriba. Nada de las barras: están siempre a la misma altura. */
-function primeroALaVista(): HTMLElement | null {
+/** El panel que en un computador se queda quieto al lado y se desplaza por su cuenta, si lo hay (ver .panel, en armazon.css). */
+const panelQuieto = (): Element | undefined => [...contenido.querySelectorAll('.panel')].find((p) => getComputedStyle(p).position === 'sticky')
+
+/** Lo primero que se ve entero por arriba. Nada de las barras ni del panel de al lado: no se mueven con la página. */
+function primeroALaVista(panel = panelQuieto()): HTMLElement | null {
   for (const el of contenido.querySelectorAll<HTMLElement>('h2, h3, li, p, article')) {
+    if (panel?.contains(el)) continue
     const { top, height } = el.getBoundingClientRect()
     if (top >= window.innerHeight) return null
     if (top >= 0 && height > 0) return el
@@ -129,8 +137,9 @@ function fotografiar(foco: HTMLElement | null): Sitio {
   // Se sale antes de que la página creciera lo bastante para llegar a su sitio: el sitio sigue siendo aquel.
   if (sosten && !sosten.llego) return { ...sosten.sitio, ...resto }
   const anclas: Ancla[] = []
-  for (const el of [foco, primeroALaVista()]) {
-    if (!el) continue
+  const panel = panelQuieto()
+  for (const el of [foco, primeroALaVista(panel)]) {
+    if (!el || panel?.contains(el)) continue
     const { top, bottom } = el.getBoundingClientRect()
     if (bottom > 0 && top < window.innerHeight) anclas.push({ senas: senasDe(el, contenido), arriba: top })
   }
@@ -241,9 +250,20 @@ function cerrarDialogos(): void {
   }
 }
 
-function alPrincipio(): void {
+/**
+ * Empieza una pantalla: arriba, con el foco en su título; o, si la dirección lleva a algo de dentro (Vista.llegada), por
+ * ahí, y se sostiene a la vista mientras la página termina de crecer.
+ */
+export function alPrincipio(): void {
+  const destino = vista?.llegada?.() ?? null
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-  enfocar(titulo())
+  if (!destino) {
+    enfocar(titulo())
+    return
+  }
+  soltar()
+  destino.scrollIntoView({ block: 'start', behavior: 'instant' })
+  volverAlSitio(fotografiar(destino), true)
 }
 
 /** Enseña la pantalla de la entrada de ahora. Si la que hay la atiende ella misma, la página y el foco son cosa suya. */
@@ -447,7 +467,7 @@ function alPulsar(ev: MouseEvent): void {
 
 function filtrar(ruta: Ruta): void {
   cambiarDireccion(ruta)
-  if (!vista?.cambiarRuta?.(ruta)) {
+  if (!vista?.cambiarRuta?.(ruta, undefined, true)) {
     const guardado = vista?.estado?.()
     // Lo desplegado, no: con otro filtro son otras tarjetas, y salen como toque.
     conservarSitio(() => pintar(guardado), false)
@@ -492,7 +512,11 @@ export function montarNavegacion(opciones: OpcionesNavegacion): Navegacion {
   if (vista) op.alMostrar(vista, actual.ruta)
   // Al recargar no se toca el foco: el navegador lo deja al principio de la página, como siempre.
   if (marca) volverAlSitio({ y: marca.y, foco: null, anclas: [], desplegados: new Map() }, false)
-  else anotar(window.scrollY)
+  else {
+    anotar(window.scrollY)
+    // Salvo si la dirección lleva a algo de dentro (el resultado de una búsqueda, abierto en otra pestaña): se va a ello.
+    if (vista?.llegada?.()) alPrincipio()
+  }
 
   window.addEventListener('popstate', alCambiar)
   window.addEventListener('hashchange', alCambiar)
@@ -520,6 +544,8 @@ export function montarNavegacion(opciones: OpcionesNavegacion): Navegacion {
       if (!vista) return true
       if (vista.alCambiarDatos) {
         conservarSitio(vista.alCambiarDatos)
+        // Con los datos puede haber cambiado el nombre de la pantalla: el del término que se está viendo.
+        if (!vista.esFormulario) op.alMostrar(vista, actual.ruta)
         return true
       }
       if (vista.esFormulario || aMedias()) return false
