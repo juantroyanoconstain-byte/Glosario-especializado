@@ -39,14 +39,17 @@ describe('b) Un término unido a otro', () => {
   })
 
   it('al restaurarlo recupera lo suyo, y el otro se queda solo con lo que era de él', () => {
-    const c = ver(crudoCon({
-      terminos: [termino('n'), termino('x', { existeEn: 70 })],
-      definiciones: [definicion('d1')],
-      enlaces: [enlace('d1', 'x')],
-      versiculos: [versiculo('x', '1')],
-    }))
-    expect(seVeEn(c, 'd1')).toEqual(['x'])
-    expect([...c.visto.versiculos.keys()]).toEqual(['x~lucas.1.1'])
+    const unidos = crudoCon({
+      terminos: UNIDOS,
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d1', 'x'), enlace('d2', 'n')],
+      versiculos: [versiculo('x', '1'), versiculo('n', '2')],
+    })
+    const loDeCadaUno = (c: Calculo) => [seVeEn(c, 'd1'), seVeEn(c, 'd2'), [...c.visto.versiculos.keys()].sort()]
+    expect(loDeCadaUno(ver(unidos))).toEqual([['n'], ['n'], ['n~lucas.1.1', 'n~lucas.1.2']])
+
+    const restaurado = { ...unidos, terminos: new Map(unidos.terminos).set('x', termino('x', { existeEn: 70 })) }
+    expect(loDeCadaUno(ver(restaurado))).toEqual([['x'], ['n'], ['n~lucas.1.2', 'x~lucas.1.1']])
   })
 })
 

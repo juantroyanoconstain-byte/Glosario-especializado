@@ -170,11 +170,12 @@ describe('c 3) Con algún término en la papelera', () => {
 
   it('un enlace quitado no cuenta: su término no se la lleva', () => {
     const c = ver(crudoCon({
-      terminos: [EN_PAPELERA, termino('t2')],
+      terminos: [EN_PAPELERA, borrada(termino('t2'), 60)],
       definiciones: [definicion('d1')],
-      enlaces: [enlace('d1', 't1', { borradoEn: 40, actualizadoEn: 40 }), enlace('d1', 't2')],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2', { borradoEn: 40, actualizadoEn: 40 })],
     }))
-    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+    expect(c.derivado.conSuTermino.get('d1')).toEqual(['t1'])
+    expect(c.visto.definiciones.get('d1')?.borradoEn).toBe(50)
   })
 })
 
