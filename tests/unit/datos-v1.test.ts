@@ -580,7 +580,7 @@ describe('Un aparato en el que solo se abrió la 1.0.0, abierto por la app de ah
   })
 })
 
-/** Lee una de las copias congeladas como la leería Ajustes al elegir el archivo. */
+/** Lee una de las copias congeladas como la leería Copias al elegir el archivo. */
 function copiaElegida(foto: FotoV1): Copia {
   const lectura = leerCopia(textoCopiaV1(foto))
   if (!lectura.ok) throw new Error(lectura.error)

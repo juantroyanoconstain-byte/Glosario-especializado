@@ -65,8 +65,8 @@ async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
 
 const AVISO_REPARACION = 'Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'
 
-/** El mensaje breve si la fusión termina fuera de Ajustes: dice dónde se verá el informe y hasta cuándo. */
-const TERMINADA_FUERA = 'Copia fusionada con tus datos. Verás el informe al volver a Ajustes, si la app no se cierra ni se recarga antes.'
+/** El mensaje breve si la fusión termina fuera de Copias: dice dónde se verá el informe y hasta cuándo. */
+const TERMINADA_FUERA = 'Copia fusionada con tus datos. Verás el informe al volver a Copias, si la app no se cierra ni se recarga antes.'
 
 /** Una copia con un término ficticio y sus propios identificadores (no choca con las de copiaConTerminos). */
 function copiaAparte(nombre: string, prefijo: string): string {
@@ -233,7 +233,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('input[type="file"]')).toBeEnabled()
   })
 
-  test('si se sale de Ajustes mientras se importa y se vuelve, sigue diciendo «Importando…», no deja empezar otra y al terminar enseña su informe', async ({ page }) => {
+  test('si se sale de Copias mientras se importa y se vuelve, sigue diciendo «Importando…», no deja empezar otra y al terminar enseña su informe', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await irA(page, 'copias')
@@ -257,7 +257,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('.avisos')).not.toContainText('Verás el informe')
   })
 
-  test('si termina mientras se está en otra pantalla, lo dice y su informe espera en Ajustes', async ({ page }) => {
+  test('si termina mientras se está en otra pantalla, lo dice y su informe espera en Copias', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await soltarBase(page)
@@ -275,7 +275,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).toBeEmpty()
   })
 
-  test('si se recarga antes de volver a Ajustes, el informe ya no está (el mensaje lo advertía), pero la importación sí', async ({ page }) => {
+  test('si se recarga antes de volver a Copias, el informe ya no está (el mensaje lo advertía), pero la importación sí', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await soltarBase(page)
@@ -287,7 +287,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('.zona-importacion')).toBeEmpty()
   })
 
-  test('si falla mientras se está en otra pantalla, no pasa en silencio: lo dice, y en Ajustes se ve por qué', async ({ page }) => {
+  test('si falla mientras se está en otra pantalla, no pasa en silencio: lo dice, y en Copias se ve por qué', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await soltarBase(page, { otraPestanaGuarda: true })
@@ -344,7 +344,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).toBeEmpty()
   })
 
-  test('si falla después de salir y volver, el error sale en Ajustes (y no además abajo), sin «Importando…», y se puede elegir otra copia', async ({ page }) => {
+  test('si falla después de salir y volver, el error sale en Copias (y no además abajo), sin «Importando…», y se puede elegir otra copia', async ({ page }) => {
     const zona = page.locator('.zona-importacion')
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')

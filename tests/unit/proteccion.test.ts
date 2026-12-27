@@ -121,7 +121,7 @@ describe('errores del almacenamiento', () => {
   })
 
   it('al pedir recargar, lo que se dice de lo escrito es verdad en cualquier pantalla', () => {
-    // Estos avisos salen en todas las pantallas (Ajustes, Inicio…), y lo escrito solo se conserva en «Añadir
+    // Estos avisos salen en todas las pantallas (Copias, Inicio…), y lo escrito solo se conserva en «Añadir
     // definición» y en las pantallas «Editar…»: no se habla de «el formulario».
     expect(MENSAJE_CONEXION_PERDIDA).toBe(
       'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',

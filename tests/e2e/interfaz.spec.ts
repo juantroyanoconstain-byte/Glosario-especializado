@@ -223,7 +223,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     // Algo que la copia no tiene, para que «Reemplazar» cambie algo y quede una importación que deshacer.
     await crearDocumentada(page, { termino: 'escrito después de la copia', obra: 'Segundo Tratado Inventado' })
 
-    // En Ajustes, al elegir el archivo, su nombre sale en negrita.
+    // En Copias, al elegir el archivo, su nombre sale en negrita.
     await elegirCopia(page, texto, nombre)
     await expect(page.locator('.zona-importacion strong')).toHaveText(nombre)
     expect(await sobresale()).toEqual(nada)

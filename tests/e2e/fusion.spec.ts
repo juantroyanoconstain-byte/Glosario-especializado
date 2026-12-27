@@ -97,7 +97,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     await crearDocumentada(b)
     await importarFusionando(b, await copiaDe(a))
     await expect(b.locator('.informe')).toContainText('posibles duplicados')
-    // En Ajustes, el grupo muestra los dos (para elegir cuál se queda al unirlos).
+    // En Copias, el grupo muestra los dos (para elegir cuál se queda al unirlos).
     const grupo = b.getByRole('group', { name: `Término: «${FICTICIA.termino}». ¿Cuál se queda?` })
     await expect(grupo.getByRole('radio', { name: `«${FICTICIA.termino}»` })).toHaveCount(2)
     // Los dos siguen accesibles: cada uno con su propio enlace.

@@ -1,5 +1,5 @@
 /**
- * Textos de Ajustes: lo que se enseña de una copia antes de importarla, el informe de una importación y lo que se dice
+ * Textos de Copias: lo que se enseña de una copia antes de importarla, el informe de una importación y lo que se dice
  * al pedir confirmación para «Unir» y al terminar. Todos los datos son ficticios.
  */
 import { describe, expect, it } from 'vitest'

@@ -49,12 +49,12 @@ test.describe('Empieza vacía', () => {
     await expect(pasos).toContainText('Aún no hay términos con definiciones documentadas.')
     await expect(page.locator('.lista-terminos a')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Borradores (0)' })).toBeVisible()
-    // No ofrece cargar nada de ejemplo, ni aquí ni en Ajustes.
+    // No ofrece cargar nada de ejemplo, ni aquí ni en Copias.
     await expect(page.getByRole('button', { name: /ejemplo/i })).toHaveCount(0)
 
-    // «Primeros pasos» lleva a Ajustes, donde está el botón que dice; allí no hay nada guardado.
-    await pasos.getByRole('link', { name: 'Ajustes' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
+    // «Primeros pasos» lleva a Copias, donde está el botón que dice; allí no hay nada guardado.
+    await pasos.getByRole('link', { name: 'Copias' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Copias')
     await expect(page.locator('.recuentos li')).toHaveText([
       '0 términos',
       '0 definiciones documentadas y 0 en borrador',
@@ -262,7 +262,7 @@ test.describe('Criterio 5: búsqueda', () => {
     const texto = copiaSintetica(5000)
     await irA(page, 'inicio')
     await importarFusionando(page, texto)
-    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («Tus datos», en Ajustes).
+    // Antes de medir nada: se importaron de verdad las 5.000 definiciones, todas documentadas («Tus datos», en Copias).
     await expect(page.locator('.recuentos li')).toHaveText([
       '500 términos',
       '5000 definiciones documentadas y 0 en borrador',

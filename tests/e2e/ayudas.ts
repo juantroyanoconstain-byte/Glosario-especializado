@@ -35,21 +35,23 @@ export const FICTICIA: Required<DatosFormulario> = {
 
 /**
  * Las pantallas con dirección fija, llamadas por lo que las pruebas van a hacer en ellas. Este apartado es lo único de
- * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio. Por eso
- * hay nombres que hoy llevan al mismo lugar: el índice A–Z está en Inicio, y las copias, en Ajustes.
+ * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio.
  * (`page.goto('./')` no es ir a una pantalla: es abrir la app desde cero, y eso lo dice cada prueba.)
  */
 const PANTALLAS = {
   /** El buscador, los avisos y «Primeros pasos»; también, «otra pantalla» cuando solo hace falta salir de donde se está. */
   inicio: '#/',
-  /** El índice A–Z. */
+  biblia: '#/biblia',
+  /** El índice A–Z, con su buscador. */
   glosario: '#/glosario',
+  localizar: '#/localizar',
+  mas: '#/mas',
   nueva: '#/nueva',
   borradores: '#/borradores',
   papelera: '#/papelera',
   /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
-  copias: '#/ajustes',
-  /** Lo demás de Ajustes: instalar, el uso sin conexión y «Acerca de». */
+  copias: '#/copias',
+  /** Instalar, el uso sin conexión y «Acerca de». */
   ajustes: '#/ajustes',
   instalar: '#/instalar',
 } as const
@@ -136,7 +138,7 @@ export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> =
   await expect(page.locator('.tarjeta').first()).toBeVisible()
 }
 
-/** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
+/** Pulsa «Descargar copia» en Copias y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
   await irA(page, 'copias')
   // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
@@ -149,7 +151,7 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
   return { texto: await readFile(ruta, 'utf8'), descarga }
 }
 
-/** Elige un archivo de copia en Ajustes (sin confirmar todavía la importación). */
+/** Elige un archivo de copia en Copias (sin confirmar todavía la importación). */
 export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
   await irA(page, 'copias')
   await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
@@ -172,7 +174,7 @@ export async function importarFusionando(page: Page, texto: string): Promise<voi
   await expect(page.locator('.informe')).toContainText('Fusión terminada')
 }
 
-/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Ajustes. */
+/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Copias. */
 export async function cargarCuatroFuentes(page: Page): Promise<void> {
   await importarFusionando(page, copiaCuatroFuentes())
 }

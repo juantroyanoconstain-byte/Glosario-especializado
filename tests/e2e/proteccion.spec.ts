@@ -442,7 +442,7 @@ test.describe('Enviar o guardar en Archivos (Web Share)', () => {
     await simularCompartir(page, { aceptaJson: false })
     await crearDocumentada(page)
     await irA(page, 'copias')
-    // Un cambio con Ajustes abierto (llegan 4 definiciones de una copia, sin salir de la pantalla): el archivo
+    // Un cambio con Copias abierta (llegan 4 definiciones de una copia, sin salir de la pantalla): el archivo
     // preparado se rehace con los datos de ahora.
     await cargarCuatroFuentes(page)
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
@@ -488,7 +488,7 @@ async function simularAlmacenamiento(page: Page): Promise<void> {
 const llamadasPersist = (page: Page) => page.evaluate(() => (window as unknown as { llamadasPersist: number }).llamadasPersist)
 
 test.describe('Protección de los datos', () => {
-  test('pide la protección tras el primer guardado y Ajustes muestra la respuesta y el espacio usado, sin prometer nada', async ({ page }) => {
+  test('pide la protección tras el primer guardado y Copias muestra la respuesta y el espacio usado, sin prometer nada', async ({ page }) => {
     await simularAlmacenamiento(page)
     await irA(page, 'copias')
     const zona = page.locator('.zona-proteccion')
@@ -559,7 +559,7 @@ test.describe('Se borran los datos del sitio con la app abierta', () => {
     const aviso = page.locator('.aviso-incidencia')
     // Dice dónde importar la copia después y con qué; y habla de «ventana» (en la app instalada no hay pestañas).
     await expect(aviso.locator('p').first()).toHaveText(
-      'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.',
+      'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Copias › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.',
     )
     await expect(aviso).not.toContainText('pestaña')
     // Lo que pasó sale dentro del aviso, al principio (sin repetir lo que explica), no abajo tapando sus botones.
@@ -835,7 +835,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText(`«${cita}»`)
   })
 
-  test('en Ajustes, si se pierde al importar, no asegura que no se importó nada: dice que no se sabe y qué hacer', async ({ page }) => {
+  test('en Copias, si se pierde al importar, no asegura que no se importó nada: dice que no se sabe y qué hacer', async ({ page }) => {
     // La instantánea de antes de importar se guarda bien (va en otra base); lo que falla es guardar lo importado.
     await prepararCorte(page, 'glosario-espiritual')
     await elegirCopia(page, copiaConTerminos(['importado sin saber si llegó']))
@@ -855,7 +855,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
   })
 
   // Lo mismo tras confirmar «Deshacer la última importación», «Restaurar» o «Unir»: puede que sí se hiciera.
-  test('en Ajustes, si se pierde al deshacer la última importación, no asegura que no se deshizo: dice que no se sabe y qué hacer', async ({ page }) => {
+  test('en Copias, si se pierde al deshacer la última importación, no asegura que no se deshizo: dice que no se sabe y qué hacer', async ({ page }) => {
     await prepararCorte(page, 'glosario-espiritual')
     await importarFusionando(page, copiaConTerminos(['importado antes del corte ficticio']))
     await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
@@ -869,7 +869,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
 
-  test('en Ajustes, si se pierde al restaurar una instantánea, no asegura que no se restauró: dice que no se sabe y qué hacer', async ({ page }) => {
+  test('en Copias, si se pierde al restaurar una instantánea, no asegura que no se restauró: dice que no se sabe y qué hacer', async ({ page }) => {
     await prepararCorte(page, 'glosario-espiritual')
     await importarFusionando(page, copiaConTerminos(['importado antes del corte ficticio']))
     await page.locator('.instantaneas li').getByRole('button', { name: /^Restaurar la instantánea del / }).click()
@@ -882,7 +882,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
   })
 
-  test('en Ajustes, si se pierde al unir duplicados, no asegura que no se unieron: lo dice en el aviso de arriba, con «Recargar»', async ({ page }) => {
+  test('en Copias, si se pierde al unir duplicados, no asegura que no se unieron: lo dice en el aviso de arriba, con «Recargar»', async ({ page }) => {
     await prepararCorte(page, 'glosario-espiritual')
     await importarFusionando(page, copiaConAutoresDuplicados())
     const grupo = page.getByRole('group', { name: 'Autor: «Autora Ficticia». ¿Cuál se queda?' })
@@ -925,7 +925,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(termino).toHaveValue('obediencia ficticia y algo más')
   })
 
-  test('en Ajustes (sin nada escrito), al descargar la copia, el aviso y su error no hablan de un formulario', async ({ page }) => {
+  test('en Copias (sin nada escrito), al descargar la copia, el aviso y su error no hablan de un formulario', async ({ page }) => {
     await prepararCorte(page)
     await crearDocumentada(page, { termino: 'término de la copia ficticio' })
     await irA(page, 'copias')
@@ -942,7 +942,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     )
   })
 
-  test('en Ajustes, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {
+  test('en Copias, si no se pueden leer las instantáneas, lo dice sin hablar del formulario', async ({ page }) => {
     await prepararCorte(page, 'glosario-espiritual-instantaneas')
     await irA(page, 'inicio')
     await cortarConexion(page, 1000)
