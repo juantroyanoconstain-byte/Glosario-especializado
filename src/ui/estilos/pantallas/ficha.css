@@ -50,6 +50,7 @@
 @container (max-width: 19rem) {
   .dos-datos > li {
     flex-wrap: wrap;
+    padding-block: 0.375rem; /* en dos renglones, su alto ya no les da aire */
   }
 
   .dos-datos p {

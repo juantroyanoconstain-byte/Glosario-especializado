@@ -446,6 +446,23 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
   expect(mandar).toEqual(completar)
 })
 
+test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, nada se pega al borde de su recuadro', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize({ width: 340, height: 700 })
+  for (const letra of ['grande', 'muy-grande']) {
+    await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+    await irA(page, { termino: SLUG_FUENTES })
+    const fila = page.locator('.dos-datos > li').first()
+    await expect(fila.getByRole('link', { name: 'Añadir definición' })).toBeVisible()
+    const { arriba, abajo, baja } = await fila.evaluate((li) => {
+      const [caja, texto, boton] = [li, li.querySelector('p')!, li.querySelector('a')!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect]
+      return { arriba: texto.top - caja.top, abajo: caja.bottom - boton.bottom, baja: boton.top >= texto.bottom - 1 }
+    })
+    expect(baja, `con la letra ${letra}, baja`).toBe(true)
+    expect(Math.min(arriba, abajo), `con la letra ${letra}`).toBeGreaterThan(5)
+  }
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label').evaluateAll((etiquetas) =>
