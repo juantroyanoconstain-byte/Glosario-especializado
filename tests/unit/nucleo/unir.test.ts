@@ -321,12 +321,14 @@ describe('Unir obras', () => {
     }
 
     it('si la que queda tiene URL y le llegarían: no se une, y se dice cuál conservar', () => {
-      seNiega(
-        obras([{ url: URL_1 }, { definiciones: 1, enPapelera: 1 }]),
-        unirObras('o1', ['o2']),
-        'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL (1 está en la papelera) y, al pasar a esta, parecería que se consultó en su URL. ' +
-          'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
-      )
+      for (const laOtra of [['o2'], ['o2', 'o1', 'o2']]) {
+        seNiega(
+          obras([{ url: URL_1 }, { definiciones: 1, enPapelera: 1 }]),
+          unirObras('o1', laOtra),
+          'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL (1 está en la papelera) y, al pasar a esta, parecería que se consultó en su URL. ' +
+            'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+        )
+      }
       seNiega(
         obras([{ url: URL_1 }, { definiciones: 3, enPapelera: 2 }, {}]),
         unirObras('o1', ['o2', 'o3']),

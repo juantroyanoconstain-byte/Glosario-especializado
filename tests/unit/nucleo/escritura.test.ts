@@ -394,6 +394,15 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t2*']])
     })
 
+    it('donde ya se veía preferida lo sigue siendo, y las apagadas de allí, apagadas', () => {
+      const base = en(
+        enlace('d1', 't1', { actualizadoEn: 60, preferida: true, preferidaEn: 40 }),
+        enlace('d3', 't1', { actualizadoEn: 60, preferida: true, preferidaEn: 20 }),
+        enlace('d1', 't2', { preferida: true, preferidaEn: 40 }),
+      )
+      expect(hacer(base, escribe(laDeja)).cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': SIN_PREFERIDA })
+    })
+
     it('la que marca el gesto en un término nuevo es la suya, aunque allí hubiera otras', () => {
       const base = en(
         enlace('d1', 't2', { preferida: true, preferidaEn: 40 }),

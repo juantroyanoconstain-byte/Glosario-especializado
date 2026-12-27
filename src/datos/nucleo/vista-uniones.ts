@@ -132,8 +132,8 @@ const expresionEn: EscribirEn<EnlaceExpresion> = (e, x, n) => {
 function llegaApunte<A extends Apunte>(propio: A, llega: A, desde: number, guardado: A | undefined): A {
   if (propio.borradoEn === null) return propio
   if (llega.borradoEn !== null) return llega.actualizadoEn > propio.actualizadoEn ? llega : propio
-  const seQuitoDeEl = guardado && guardado.borradoEn !== null && guardado.actualizadoEn >= Math.max(desde, llega.actualizadoEn)
-  return seQuitoDeEl ? propio : llega
+  // Si hay uno guardado, también está quitado: si estuviera puesto, seguiría puesto.
+  return guardado && guardado.actualizadoEn >= Math.max(desde, llega.actualizadoEn) ? propio : llega
 }
 
 /**
