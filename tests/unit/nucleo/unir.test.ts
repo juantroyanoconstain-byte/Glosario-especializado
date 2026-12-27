@@ -81,6 +81,11 @@ describe('Unir términos', () => {
     })
   })
 
+  it('si no recibe ninguna, su contenido no se escribe: quizá en otro aparato lo han corregido mientras', () => {
+    const base = crudoCon({ terminos: [termino('t1', { nombre: 'ficticio' }), termino('t2', { nombre: 'Ficticio' })] })
+    expect(hacer(base, unirTerminos('t1', ['t2'])).cambios).toEqual({ 'terminos:t1': SIGUE_VIVA, 'terminos:t2': { ...A_LA_PAPELERA, unidoA: 't1' } })
+  })
+
   it('las de la papelera también pasan: al restaurarlas no vuelve el duplicado', () => {
     const base = crudoCon({
       terminos: [termino('t1'), termino('t2')],

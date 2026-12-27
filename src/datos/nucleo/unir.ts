@@ -76,8 +76,9 @@ function sumar(suyos: readonly string[], otros: readonly string[], menos = ''): 
 export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, c) => {
   const grupo = exigirGrupo(c, 'terminos', c.visto.terminos, queda, otros)
   const { nombre, variantes } = grupo.queda
+  const suma = sumar(variantes, grupo.otros.flatMap((t) => [t.nombre, ...t.variantes]), nombre)
   const e = escrituraVacia()
-  e.contenido.set(claveDeFicha('terminos', queda), { variantes: sumar(variantes, grupo.otros.flatMap((t) => [t.nombre, ...t.variantes]), nombre) })
+  if (suma.length > variantes.length) e.contenido.set(claveDeFicha('terminos', queda), { variantes: suma })
   dejarUno(e, 'terminos', grupo)
   conservarPreferidas(e, crudo, c, [queda, ...grupo.otros.map((t) => t.id)])
   return e
