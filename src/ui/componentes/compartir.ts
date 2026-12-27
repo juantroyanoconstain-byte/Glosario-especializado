@@ -41,7 +41,8 @@ function seleccionar(el: HTMLElement): void {
   sel.addRange(rango)
 }
 
-export function abrirCompartir(d: Definicion, repo: Repositorio): void {
+/** `accion`: el botón que se pulsó en la tarjeta. Es el que va primero, y con el que basta pulsar «Intro». */
+export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar' | 'compartir'): void {
   const f = repo.fuentes
   const textos: Record<Formato, string> = { breve: citaBreve(d, f), completa: citaCompleta(d, f) }
   let formato: Formato = 'breve'
@@ -86,7 +87,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
     'button',
     {
       type: 'button',
-      class: 'boton primario',
+      class: accion === 'copiar' ? 'boton primario' : 'boton',
       onclick: async () => {
         const ok = await copiarTexto(textos[formato])
         if (ok) {
@@ -107,7 +108,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
         'button',
         {
           type: 'button',
-          class: 'boton',
+          class: accion === 'compartir' ? 'boton primario' : 'boton',
           onclick: async () => {
             try {
               await navigator.share({ text: textos[formato] })
@@ -121,7 +122,8 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
         },
         'Compartir',
       )
-    : ''
+    : null
+  const principal = accion === 'compartir' && botonCompartir ? botonCompartir : botonCopiar
 
   dialogo.append(
     h('h2', { id: idTitulo }, 'Copiar o compartir la cita'),
@@ -139,8 +141,8 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
     h(
       'div',
       { class: 'acciones' },
-      botonCopiar,
-      botonCompartir,
+      principal,
+      principal === botonCopiar ? botonCompartir : botonCopiar,
       h('button', { type: 'button', class: 'boton', onclick: cerrar }, 'Cerrar'),
     ),
   )
@@ -150,5 +152,8 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
   })
   document.body.appendChild(dialogo)
   dialogo.showModal()
-  botonCopiar.focus()
+  // Sin moverlo: en un teléfono bajo el cuadro no cabe entero, y el foco en el botón lo abriría por el final, sin que se
+  // viera de qué es ni qué se va a copiar.
+  principal.focus({ preventScroll: true })
+  dialogo.scrollTop = 0
 }
