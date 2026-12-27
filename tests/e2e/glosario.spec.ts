@@ -570,7 +570,7 @@ test.describe('Las letras', () => {
     }
   })
 
-  test('si nada más llegar a una letra se sigue bajando, o cambia el ancho de la ventana, la lista no vuelve a ella', async ({ page }) => {
+  test('si nada más llegar a una letra se sigue bajando, la lista no vuelve a ella; y si cambia el ancho de la ventana, sigue por ella', async ({ page }) => {
     await importarFusionando(page, MUCHOS_Y_LARGOS)
     await irA(page, 'glosario')
     await page.setViewportSize(COMPUTADOR)
@@ -590,14 +590,15 @@ test.describe('Las letras', () => {
     // Lo que se ha bajado puede cambiar algo, al colocarse los nombres largos que hay por el camino.
     expect(await elegirYBajar('E')).toBeGreaterThan(2000)
 
-    await lista.evaluate((panel) => (panel.scrollTop = 0))
+    // Al pasar a ir en su columna, sin esperar a nada: lo que la llevó a la letra movía la página, y ahora se mueve ella.
     await page.setViewportSize(TELEFONO)
-    // Con los cuadros parados: así, lo que se hace mientras la lista se asienta no depende de la prisa que se dé la prueba.
-    await page.evaluate(() => (window.requestAnimationFrame = () => 0))
     await letras(page).getByRole('button', { name: 'Letra M', exact: true }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'M', exact: true })).toBeInViewport()
     await page.setViewportSize(COMPUTADOR)
-    await expect(page.getByRole('combobox', { name: 'Ir a la letra' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Ir a la letra' })).toHaveValue('M')
+    await expect(renglon(page, 'mente ficticio 02')).toBeInViewport({ ratio: 1 })
+    expect(await alturaDeLaPagina(page)).toBe(0)
+    // Y ya nada la sujeta ahí.
+    await lista.evaluate((panel) => (panel.scrollTop = 0))
     await page.waitForTimeout(200)
     expect(await bajadaDe(lista)).toBe(0)
   })
