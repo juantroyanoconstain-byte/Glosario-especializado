@@ -133,6 +133,26 @@ test.describe('Los avisos que se quedan arriba', () => {
   })
 })
 
+test('el número de un lugar baja entero al renglón siguiente, y solo se parte si ni así cabe', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('#/termino/palabra-ficticia')
+  // Las pantallas de hoy no lo llevan todavía: se pone donde irá, en la referencia de una tarjeta.
+  const medidas = await page.locator('.tarjeta .referencia').first().evaluate((referencia) =>
+    ['n.º 12', 'párrafo ficticio 5', 'parte ficticia, cuestión inventada 104, artículo 2, respuesta de prueba'].map((lugar) => {
+      const numero = document.createElement('span')
+      numero.className = 'num'
+      numero.textContent = lugar
+      referencia.replaceChildren('Tratado Inventado de Prueba, ', numero)
+      const [caja, tarjeta] = [numero.getBoundingClientRect(), referencia.closest('.tarjeta')!.getBoundingClientRect()]
+      const renglones = Math.round(caja.height / Number.parseFloat(getComputedStyle(numero).lineHeight))
+      return { lugar, renglones, cabe: caja.right <= tarjeta.right }
+    }),
+  )
+  expect(medidas.map((m) => m.cabe), JSON.stringify(medidas)).toEqual([true, true, true])
+  expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>

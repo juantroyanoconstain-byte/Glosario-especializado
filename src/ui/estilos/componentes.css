@@ -724,15 +724,19 @@ label.opcion :is(strong, .ayuda) {
   color: var(--mal);
 }
 
-/* El número de un lugar («n.º 12»): firme, si es el oficial del documento; a trazos, si es un párrafo contado aquí. */
+/*
+ * El número de un lugar («n.º 12»): firme, si es el oficial del documento; a trazos, si es un párrafo contado aquí. Baja
+ * entero al renglón siguiente; solo se parte si ni así cabe (una localización escrita a mano puede ser larga).
+ */
 .num {
   display: inline-block;
+  flex: none;
+  max-width: 100%;
   padding: 0 0.4375rem;
   border: 1.5px solid var(--tinta-2);
   border-radius: var(--r1);
   color: var(--tinta);
   font: 700 var(--t-menor) / 1.45 var(--letra);
-  white-space: nowrap;
 }
 
 .num.contado {
