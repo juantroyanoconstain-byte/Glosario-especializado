@@ -28,20 +28,20 @@ export const NOMBRE_RECUPERADO = 'Término sin nombre (recuperado)'
  * las tablas, y la más grande (los versículos), se vean tal como están.
  */
 export class TablaVista<R extends { id: string }> {
-  readonly #guardada: ReadonlyMap<string, R>
+  readonly guardada: ReadonlyMap<string, R>
   #copia: Map<string, R> | null = null
 
   constructor(guardada: ReadonlyMap<string, R>) {
-    this.#guardada = guardada
+    this.guardada = guardada
   }
 
   get filas(): ReadonlyMap<string, R> {
-    return this.#copia ?? this.#guardada
+    return this.#copia ?? this.guardada
   }
 
   /** Si lo que se pone es igual que lo guardado, se queda el objeto guardado: así quien compara dos vistas no se engaña. */
   poner(nuevo: R): R {
-    const guardado = this.#guardada.get(nuevo.id)
+    const guardado = this.guardada.get(nuevo.id)
     const r = guardado && iguales(guardado, nuevo) ? guardado : nuevo
     this.#abrir().set(r.id, r)
     return r
@@ -52,7 +52,7 @@ export class TablaVista<R extends { id: string }> {
   }
 
   #abrir(): Map<string, R> {
-    return (this.#copia ??= new Map(this.#guardada))
+    return (this.#copia ??= new Map(this.guardada))
   }
 }
 

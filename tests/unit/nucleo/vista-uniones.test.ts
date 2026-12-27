@@ -79,6 +79,21 @@ describe('b) Lo que llega, cuando el que queda ya tiene lo mismo', () => {
     expect(versiculoEnN(quitado(70), quitado(60))?.borradoEn).toBe(70)
   })
 
+  it('lo que se quitó de otro que también se le unió no tapa nada, sea cual sea el primero que llega', () => {
+    // «a» y «x» se unieron a «n». En uno sigue puesto; del otro se quitó después, cuando ya se veía en «n».
+    const enN = (puesto: string, quitadoDe: string) =>
+      ver(crudoCon({
+        terminos: [termino('n'), borrada(termino('a'), 50, 'n'), borrada(termino('x'), 50, 'n')],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', puesto), enlace('d1', quitadoDe, { ...quitado(60), preferida: true })],
+        versiculos: [versiculo(puesto, '1'), versiculo(quitadoDe, '1', quitado(60))],
+      }))
+    for (const c of [enN('a', 'x'), enN('x', 'a')]) {
+      expect(c.visto.versiculos.get('n~lucas.1.1')).toEqual(versiculo('n', '1'))
+      expect([seVeEn(c, 'd1'), [...c.derivado.devueltos]]).toEqual([['n'], []])
+    }
+  })
+
   it('si no lo tiene, llega como esté', () => {
     const c = ver(crudoCon({ terminos: UNIDOS, versiculos: [versiculo('x', '1', quitado(30))] }))
     expect(c.visto.versiculos.get('n~lucas.1.1')?.borradoEn).toBe(30)
