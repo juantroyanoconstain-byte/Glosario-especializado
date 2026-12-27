@@ -86,8 +86,9 @@ describe('lo que se elige para este aparato', () => {
 })
 
 describe('los colores que se dicen fuera de los estilos', () => {
+  const variables = leer('src/ui/estilos/variables.css')
   /** El color del fondo en claro y en oscuro, tal como está en los estilos. */
-  const [claro, ...oscuros] = [...leer('src/ui/estilos/variables.css').matchAll(/--fondo:\s*(#[0-9a-f]{6})/g)].map((m) => m[1])
+  const [claro, ...oscuros] = [...variables.matchAll(/--fondo:\s*(#[0-9a-f]{6})/g)].map((m) => m[1])
 
   it('la barra del navegador lleva el color del fondo, en claro y en oscuro', () => {
     expect(oscuros).toHaveLength(2)
@@ -96,5 +97,16 @@ describe('los colores que se dicen fuera de los estilos', () => {
       ['light', claro],
       ['dark', oscuros[0]],
     ])
+  })
+
+  it('el dibujo del icono es el mismo en el favicon y en el programa que hace los demás, con el color de la app', () => {
+    const acento = /--acento:\s*(#[0-9a-f]{6})/.exec(variables)?.[1]
+    const [favicon, programa] = [leer('public/favicon.svg'), leer('scripts/generar-iconos.mjs')]
+    expect(favicon).toContain(`rx="96" fill="${acento}"`)
+    expect(programa).toContain(`const FONDO = '${acento}'`)
+    const trazos = (texto: string) => [...texto.matchAll(/ d="([^"]+)"/g)].map((m) => m[1])
+    expect(trazos(favicon)).toHaveLength(3)
+    expect(trazos(programa)).toEqual(trazos(favicon))
+    expect(/stroke="(#[0-9a-f]{6})"/.exec(favicon)?.[1]).toBe(/const TRAZO = '([^']+)'/.exec(programa)?.[1])
   })
 })

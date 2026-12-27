@@ -1,3 +1,4 @@
+import { NOMBRE_APP } from '../configuracion'
 import type { Repositorio } from '../datos/repositorio'
 import { avisarCambioDePantalla } from '../pwa/registro'
 import { montarAtajos } from './atajos'
@@ -84,7 +85,7 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
     contenido,
     crear: (ruta, guardado) => crearVista(ruta, { repo, guardado }),
     alMostrar: (vista, ruta) => {
-      document.title = `${vista.titulo} · Glosario espiritual`
+      document.title = `${vista.titulo} · ${NOMBRE_APP}`
       // Los avisos de la pantalla anterior no deben tapar los botones del formulario.
       if (vista.esFormulario) cerrarAvisos()
       nav.marcar(ruta)

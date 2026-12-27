@@ -221,6 +221,46 @@ test.describe('Manifest e iconos (lo que el navegador mira para dejar instalarla
     )
     expect(medidas).toEqual([...m.icons.map((i) => `image/png|${i.sizes}`), 'image/png|180x180'])
   })
+
+  test('se llama «Glosario bíblico» («Glosario», debajo del icono) y lleva los colores de la app, también en el icono', async ({ page }) => {
+    await page.goto('./')
+    await expect(page).toHaveTitle('Inicio · Glosario bíblico')
+    await irA(page, 'ajustes')
+    await expect(page).toHaveTitle('Ajustes · Glosario bíblico')
+    await expect(page.locator('.vista-ajustes')).toContainText('Glosario bíblico, versión')
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'Glosario')
+
+    const urlManifest = new URL((await page.locator('link[rel="manifest"]').getAttribute('href')) ?? '', page.url()).href
+    const m = (await (await page.request.get(urlManifest)).json()) as Record<string, string> & { icons: { src: string }[] }
+    expect([m.name, m.short_name]).toEqual(['Glosario bíblico', 'Glosario'])
+    // El nombre y los colores cambian, pero es la misma app: sin «id», al navegador se lo dice su dirección de inicio.
+    expect(m).not.toHaveProperty('id')
+
+    const color = (variable: string) => page.evaluate((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim(), variable)
+    const fondo = await color('--fondo')
+    expect([m.background_color, m.theme_color]).toEqual([fondo, fondo])
+
+    // En los iconos se mira un punto de cerca del borde de arriba, donde no hay dibujo.
+    const iconos = await page.evaluate(() => ['icon', 'apple-touch-icon'].map((rel) => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href))
+    const colores = await page.evaluate(
+      (lista) =>
+        Promise.all(
+          lista.map(async (u) => {
+            const imagen = document.createElement('img')
+            imagen.src = u
+            await imagen.decode()
+            const lienzo = document.createElement('canvas')
+            lienzo.width = lienzo.height = 100
+            const dibujo = lienzo.getContext('2d')!
+            dibujo.drawImage(imagen, 0, 0, 100, 100)
+            return `#${[...dibujo.getImageData(50, 5, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, '0')).join('')}`
+          }),
+        ),
+      [...m.icons.map((i) => new URL(i.src, urlManifest).href), ...iconos],
+    )
+    const acento = await color('--acento')
+    expect(colores).toEqual(Array.from({ length: 5 }, () => acento))
+  })
 })
 
 test.describe('Versión de prueba y «Cómo instalar»', () => {

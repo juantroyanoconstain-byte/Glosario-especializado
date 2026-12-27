@@ -4,6 +4,7 @@
  *
  * «Fuentes» y «Ayuda» no salen hasta que existan.
  */
+import { NOMBRE_APP } from '../../configuracion'
 import { AJUSTE, type Repositorio } from '../../datos/repositorio'
 import { cuentaPendientes, indice } from '../consultas'
 import { h } from '../h'
@@ -70,7 +71,7 @@ export function montarNav(repo: Repositorio): Nav {
     el: h(
       'nav',
       { class: 'nav', 'aria-label': 'Principal' },
-      h('p', { class: 'nav-marca' }, 'Glosario bíblico'),
+      h('p', { class: 'nav-marca' }, NOMBRE_APP),
       h('ul', { class: 'nav-lista' }, destinos.map(({ a }) => h('li', null, a))),
       h('ul', { class: 'nav-mas', 'aria-label': 'Más' }, deMas.map(({ a }) => h('li', null, a))),
       pie,
