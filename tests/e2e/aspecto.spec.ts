@@ -410,6 +410,34 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
   ).toBeLessThan(50)
 })
 
+test('un botón sin borde que no cabe al lado baja, y su texto queda en línea con lo de encima', async ({ page }) => {
+  await importarFusionando(page, textoCopiaV1())
+  await page.getByRole('button', { name: 'Plegar aviso' }).click()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+  /** De los que empiezan un renglón sin ser los primeros de su fila: cuánto se separa su texto de donde empieza la fila. */
+  const bajados = () =>
+    page.locator(':is(.fila-botones, .acciones, .cuanto-hay, .plegado) > .boton.llano:not(:first-child)').evaluateAll((todos) =>
+      todos.flatMap((b) => {
+        if (b.getBoundingClientRect().top < b.previousElementSibling!.getBoundingClientRect().bottom) return []
+        const texto = document.createRange()
+        texto.selectNodeContents(b)
+        const fila = b.parentElement!
+        return [Math.round(texto.getBoundingClientRect().left - fila.getBoundingClientRect().left - parseFloat(getComputedStyle(fila).paddingLeft))]
+      }),
+    )
+  const noEsta = 'algo-que-no-existe'
+  for (const destino of ['borradores', 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
+    await irA(page, destino)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    const separados = await bajados()
+    // Uno es el del aviso de instalar, que está en todas.
+    expect(separados.length, `alguno baja en ${rutaDe(destino)}`).toBeGreaterThan(1)
+    // (Un píxel es su borde, que no se ve.)
+    expect(separados.filter((d) => Math.abs(d) > 1), rutaDe(destino)).toEqual([])
+  }
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label').evaluateAll((etiquetas) =>

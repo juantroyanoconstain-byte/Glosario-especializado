@@ -12,4 +12,9 @@
     align-items: stretch;
     gap: 0;
   }
+
+  /* Uno encima de otro, los dos van centrados. */
+  .item-borrador > .acciones > .boton {
+    margin-left: 0;
+  }
 }

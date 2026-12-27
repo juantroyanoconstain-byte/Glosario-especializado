@@ -96,12 +96,6 @@ ol.primeros-pasos p {
 
 ol.primeros-pasos .fila-botones {
   margin-top: var(--e3);
-  gap: 0 var(--e2);
-}
-
-/* Si no cabe al lado y baja, su texto queda en línea con los demás */
-ol.primeros-pasos .boton.llano {
-  margin-left: calc(-1 * var(--e2));
 }
 
 @container (max-width: 19rem) {

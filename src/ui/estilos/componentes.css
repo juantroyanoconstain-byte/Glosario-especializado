@@ -129,9 +129,16 @@
   flex: 1 1 auto;
 }
 
-/* Un botón llano al principio de un renglón: su texto, en línea con lo de encima */
-:is(.fila-botones, .acciones) > .boton.llano:first-child {
+/*
+ * Un botón llano no tiene borde: si empieza un renglón (porque es el primero o porque no cabe al lado y baja), su texto va
+ * en línea con lo de encima. Lo que se corre a la izquierda lo lleva de más el hueco: al lado de otro, no se le acerca.
+ */
+:is(.fila-botones, .acciones, .aviso-instalar.plegado) > .boton.llano {
   margin-left: calc(-1 * var(--e2));
+}
+
+:is(.fila-botones, .acciones):where(:has(> .boton.llano)) {
+  column-gap: var(--e4);
 }
 
 /* --- Campos ----------------------------------------------------------------- */
@@ -1257,9 +1264,8 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   margin-top: var(--e1);
 }
 
-/* Sin borde: su texto, en línea con el de encima (también si baja de renglón) */
-.recado > .boton.llano,
-.recado > .fila-botones > .boton.llano {
+/* Sin borde: su texto, en línea con el de encima */
+.recado > .boton.llano {
   margin-left: calc(-1 * var(--e2));
 }
 

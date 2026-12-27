@@ -68,11 +68,10 @@
 }
 
 .resumen-obra > .acciones {
-  gap: 0 var(--e4);
+  row-gap: 0;
 }
 
 .resumen-obra > .acciones > .boton.llano {
-  margin-left: calc(-1 * var(--e2));
   text-align: left;
 }
 
