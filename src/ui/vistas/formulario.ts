@@ -2,7 +2,7 @@
  * Pantalla de «Añadir definición» y «Editar definición»: recupera lo que quedara a medio escribir, monta las partes del
  * formulario y lo guarda. Cada parte está en su archivo, en src/ui/formulario/ (lo que comparten, en comun.ts).
  */
-import { clave } from '../../dominio/normalizar'
+import { clave, limpiar } from '../../dominio/normalizar'
 import type { Definicion, Id } from '../../dominio/tipos'
 import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
 import { AJUSTE, type Repositorio } from '../../datos/repositorio'
@@ -75,7 +75,8 @@ function aDondeSalir(repo: Repositorio, idDefinicion: Id | null, terminoInicial?
   return termino?.borradoEn === null ? { vista: 'termino', slug: slugDe(termino, repo) } : { vista: 'inicio' }
 }
 
-export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoInicial?: Id): Vista {
+/** `nombreInicial`: el de un término que aún no existe, ya puesto («Añadir este término», en el buscador). */
+export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoInicial?: Id, nombreInicial = ''): Vista {
   const { repo } = ctx
   const existente = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
   if (idDefinicion && (!existente || existente.borradoEn !== null)) {
@@ -87,7 +88,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
 
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
-  if (!existente && terminoInicial) inicial.termino = repo.estado.terminos.get(terminoInicial)?.nombre ?? ''
+  if (!existente) inicial.termino = (terminoInicial ? repo.estado.terminos.get(terminoInicial)?.nombre : limpiar(nombreInicial)) ?? ''
   // En «Editar definición», cómo está guardada ahora: lo que difiera de esto es lo que se cambia aquí (ver conLoGuardado).
   const base = existente ? formularioDe(existente, repo.estado) : null
   const leido = recuperarFormulario(leerBorradorLocal(claveBorrador), repo.estado, idDefinicion)
