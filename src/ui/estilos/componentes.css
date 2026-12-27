@@ -1299,6 +1299,14 @@ details[open] > summary > .gira {
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
 }
 
+/* Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
+.tarjeta-termino > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--toque);
+  margin-block: calc((1.35em - var(--toque)) / 2);
+}
+
 .cita {
   font: 400 var(--t-cita) / 1.5 var(--lectura);
   white-space: pre-line;

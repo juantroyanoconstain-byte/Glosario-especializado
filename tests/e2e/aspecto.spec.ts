@@ -3,7 +3,8 @@
  * un renglón, un recuadro que se queda sin vestir. Los colores y las letras los vigila tests/unit/estilos.test.ts.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { cargarCuatroFuentes, crearDocumentada } from './ayudas'
+import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
+import { cargarCuatroFuentes, crearDocumentada, importarFusionando } from './ayudas'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -118,4 +119,63 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
   await page.locator('.tarjeta').first().getByRole('button', { name: 'Copiar o compartir' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   comprobar(await medir(page.getByRole('dialog')))
+})
+
+test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
+  /** Las de la copia congelada de la versión 1: nombres largos, varios autores, borradores y papelera. Todo es ficticio. */
+  const { autores, obras, ediciones, definiciones, terminos } = copiaV1().datos
+  const idDe = (filas: FilaV1[]) => filas.find((f) => !f.borradoEn)!.id
+  const PANTALLAS = [
+    '#/',
+    '#/termino/palabra-ficticia',
+    '#/termino/termino-solo-con-borradores-ficticio',
+    ...autores.filter((a) => !a.borradoEn).map((a) => `#/autor/${a.id}`),
+    '#/nueva',
+    `#/definicion/${idDe(definiciones)}`,
+    `#/editar/terminos/${idDe(terminos)}`,
+    `#/editar/autores/${idDe(autores)}`,
+    `#/editar/obras/${idDe(obras)}`,
+    `#/editar/ediciones/${idDe(ediciones)}`,
+    '#/borradores',
+    '#/papelera',
+    '#/ajustes',
+    '#/instalar',
+  ]
+
+  /**
+   * Lo que sobra por la derecha y lo que se toca y mide menos de 44 px. Un enlace dentro de una frase, o entre los datos
+   * de una fuente, no cuenta: mide lo que su renglón.
+   */
+  const mirar = (page: Page) =>
+    page.evaluate(() => {
+      const pequenos: string[] = []
+      for (const e of document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary')) {
+        if (!e.checkVisibility({ visibilityProperty: true })) continue
+        const texto = (e.textContent || e.getAttribute('aria-label') || '').trim()
+        if (getComputedStyle(e).display === 'inline' && (e.parentElement!.textContent!.trim() !== texto || e.closest('dd'))) continue
+        // Una casilla, o el botón de elegir un archivo, se toca en toda su etiqueta.
+        const zona = (e.matches('[type="checkbox"], [type="radio"], [type="file"]') && (e as HTMLInputElement).labels?.[0]) || e
+        const { width, height } = zona.getBoundingClientRect()
+        if (width < 43.9 || height < 43.9) pequenos.push(`${e.tagName.toLowerCase()} «${texto}» ${width} × ${height}`)
+      }
+      return { sobra: document.documentElement.scrollWidth - document.documentElement.clientWidth, pequenos }
+    })
+
+  for (const { pantalla, letra } of [
+    { pantalla: { width: 320, height: 568 }, letra: null },
+    { pantalla: { width: 320, height: 568 }, letra: 'muy-grande' },
+    { pantalla: COMPUTADOR, letra: null },
+  ]) {
+    test(`a ${pantalla.width} px${letra ? ' y con la letra más grande' : ''}, nada se sale por los lados y todo se toca bien`, async ({ page }) => {
+      await page.setViewportSize(pantalla)
+      await importarFusionando(page, textoCopiaV1())
+      if (letra) await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+      for (const ruta of PANTALLAS) {
+        await page.goto(ruta)
+        await expect(page.locator('#contenido h1')).toBeVisible()
+        await page.locator('details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
+        expect(await mirar(page), ruta).toEqual({ sobra: 0, pequenos: [] })
+      }
+    })
+  }
 })

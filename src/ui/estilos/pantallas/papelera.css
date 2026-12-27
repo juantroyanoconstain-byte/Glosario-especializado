@@ -19,3 +19,8 @@
 .lista-papelera > li > span:first-child {
   flex: 1 1 12rem;
 }
+
+/* «Restaurar», siempre a la derecha, baje o no de renglón */
+.lista-papelera > li > .boton {
+  margin-left: auto;
+}
