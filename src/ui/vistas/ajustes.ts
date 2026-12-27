@@ -2,12 +2,13 @@ import { barraDeMas } from '../componentes/barra'
 import { h } from '../h'
 import { enlace } from '../rutas'
 import { seccionAcerca } from '../secciones/acerca'
+import { seccionApariencia } from '../secciones/apariencia'
 import { seccionInstalacion } from '../secciones/instalacion'
 import type { Contexto, Vista } from './tipos'
 
 /** Ajustes: cómo se ve y se usa la app en este aparato. Como Copias, solo pone sus secciones (están en ../secciones/). */
 export function vistaAjustes(ctx: Contexto): Vista {
-  const secciones = [seccionInstalacion(), seccionAcerca(ctx)]
+  const secciones = [seccionApariencia(), seccionInstalacion(), seccionAcerca(ctx)]
   const refrescar = () => {
     for (const s of secciones) s.refrescar?.()
   }

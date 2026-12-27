@@ -5,9 +5,13 @@ import { AJUSTE, Repositorio } from './datos/repositorio'
 import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'
 import { escucharInstalacion } from './pwa/instalacion'
 import { registrarServiceWorker } from './pwa/registro'
+import { prepararApariencia } from './ui/apariencia'
 import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
 import { h } from './ui/h'
+
+// Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
+prepararApariencia()
 
 // Un error que la app no esperaba puede llegar en cualquier momento (quizá mientras se escribe): no se lleva el foco.
 window.addEventListener('error', (ev) => {

@@ -4,6 +4,11 @@
   margin-top: var(--e4);
 }
 
+/* Lo que se elige (los colores, la letra, el atajo), separado de lo que lo explica */
+.vista-ajustes > .bloque > .campo {
+  margin-top: var(--e4);
+}
+
 :where(.vista-ajustes > .bloque > div:not([class])) > :where(* + *) {
   margin-top: var(--e3);
 }

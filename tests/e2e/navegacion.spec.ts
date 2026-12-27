@@ -114,6 +114,29 @@ test.describe('Volver al mismo sitio', () => {
     await esperarAltura(page, 1_100)
   })
 
+  test('si entretanto se agranda la letra, al volver se ve lo mismo, aunque ya no esté al mismo número de puntos', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaSintetica(2_000))
+    await irA(page, 'glosario')
+    const elegido = terminos(page).nth(150)
+    const y = await ponerALaVista(elegido)
+    const antes = await donde(elegido)
+    await elegido.click()
+    await expect(titulo(page)).not.toHaveText('Glosario')
+    await nav(page).getByRole('link', { name: 'Más', exact: true }).click()
+    await page.locator('#contenido').getByRole('link', { name: 'Ajustes' }).click()
+    await page.getByRole('radio', { name: 'Muy grande', exact: true }).check()
+
+    for (const pantalla of ['Más', /./, 'Glosario']) {
+      await page.goBack()
+      await expect(titulo(page)).toHaveText(pantalla)
+    }
+    await expect(elegido).toBeFocused()
+    await expect.poll(async () => Math.abs((await donde(elegido)) - antes)).toBeLessThanOrEqual(1)
+    // Con la letra más grande, la lista es más larga: está más abajo.
+    expect(await altura(page)).toBeGreaterThan(y + 500)
+  })
+
   test('con el teclado: al volver, el foco está donde estaba, y se puede seguir desde ahí', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
