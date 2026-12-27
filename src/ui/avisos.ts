@@ -356,6 +356,7 @@ export function avisar(
   })
   aviso.addEventListener('pointerdown', () => apuntarFoco(document.activeElement))
   zona.appendChild(aviso)
+  salioA.set(aviso, Date.now())
   hacerSitio(zona)
   if (accion && zona === region) ponerAMano(aviso)
   if (tipo !== 'error') cerrarSolo(aviso, duracionAviso(texto, minimo))
@@ -374,12 +375,19 @@ function hacerSitio(zona: HTMLElement): void {
   if (avisos.length > 2) sobran.find((a) => !seUsa(a))?.remove()
 }
 
+/** Cuándo salió cada mensaje. */
+const salioA = new WeakMap<Element, number>()
+
+/** Lo que se tarda, como mucho, en volver a la pantalla de antes tras guardar o borrar algo. */
+const RECIEN_SALIDO = 1000
+
 /**
- * Cierra los avisos que haya a la vista (al abrir un formulario, para que no tapen sus botones), y el error y el
- * mensaje que haya dentro del aviso de arriba: eran de algo de antes.
+ * Cierra los avisos que haya a la vista (al abrir un formulario, para que no estorben), y el error y el mensaje que haya
+ * dentro del aviso de arriba: eran de algo de antes. El que acaba de salir se queda: si se vuelve a un formulario después
+ * de guardar o borrar en otro (la edición de una obra), nadie llegaría a leerlo, ni a pulsar su «Deshacer».
  */
 export function cerrarAvisos(): void {
-  region?.replaceChildren()
+  for (const aviso of [...(region?.children ?? [])]) if (Date.now() - (salioA.get(aviso) ?? 0) > RECIEN_SALIDO) aviso.remove()
   document.querySelector('.aviso-incidencia .error-incidencia')?.remove()
   document.querySelector('.aviso-incidencia .avisos-incidencia')?.replaceChildren()
 }

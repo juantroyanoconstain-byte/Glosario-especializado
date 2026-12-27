@@ -27,7 +27,7 @@ import {
 } from '../componentes/borrador-local'
 import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, type Campo } from '../componentes/campos'
 import { sigueExistiendo, slugDe } from '../consultas'
-import { h, idUnico, type Hijo } from '../h'
+import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
 import { deshacerBorrado } from '../restaurar'
 import { enlace, type Ruta, type TablaEditable } from '../rutas'
@@ -97,6 +97,7 @@ interface Formulario {
    * de la app a la que volver.
    */
   dondeSeVe: () => Ruta
+  alSalir?: () => void
 }
 
 function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
@@ -161,7 +162,10 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
     esFormulario: true,
     tieneCambios: () => borrador.modificado(),
     el: h('section', { class: 'vista-editar' }, h('h1', { tabindex: '-1' }, titulo), aviso, form),
-    destruir: () => borrador.destruir(),
+    destruir: () => {
+      borrador.destruir()
+      f.alSalir?.()
+    },
   }
 }
 
@@ -344,7 +348,28 @@ function editarObra(repo: Repositorio, id: Id): Vista {
   campos.set('notaFecha', campoTexto({ etiqueta: '¿De dónde sale esa fecha? (opcional)', valor: s.notaFecha, alCambiar: (v) => (s.notaFecha = v) }))
   campos.set('idiomaOriginal', campoTexto({ etiqueta: 'Idioma original (opcional)', valor: s.idiomaOriginal, alCambiar: (v) => (s.idiomaOriginal = v) }))
   campos.set('urlObra', campoTexto({ etiqueta: 'Enlace general (opcional)', valor: s.url, tipo: 'url', modoEntrada: 'url', nombre: 'urlObra', alCambiar: (v) => (s.url = v) }))
-  const ediciones = vivos(e, 'ediciones').filter((x) => x.obraId === id)
+  // Un formulario no se vuelve a pintar cuando cambian los datos, pero esta lista solo se mira: siempre está al día (también
+  // al volver de borrar una edición y pulsar «Deshacer»).
+  const ediciones = h('div')
+  const pintarEdiciones = () => {
+    const suyas = vivos(repo.estado, 'ediciones').filter((x) => x.obraId === id)
+    vaciarYPoner(
+      ediciones,
+      suyas.length
+        ? h(
+            'section',
+            { class: 'bloque' },
+            h('h2', null, 'Ediciones de esta obra'),
+            h(
+              'ul',
+              null,
+              suyas.map((x) => h('li', null, describirEdicion(x), ' ', h('a', { href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) }, 'Editar'))),
+            ),
+          )
+        : '',
+    )
+  }
+  pintarEdiciones()
   const nombres = [...new Set(vivos(e, 'autores').map((a) => a.nombre))].sort(comparar)
   return pantalla(repo, 'Editar obra', {
     campos,
@@ -354,19 +379,9 @@ function editarObra(repo: Repositorio, id: Id): Vista {
       h('datalist', { id: idListaAutores }, nombres.map((n) => h('option', { value: n }))),
       h('datalist', { id: idListaTipos }, repo.listas.tiposDocumento.map((n) => h('option', { value: n }))),
       ...[...campos.values()].map((c) => c.envoltorio),
-      ediciones.length
-        ? h(
-            'section',
-            { class: 'bloque' },
-            h('h2', null, 'Ediciones de esta obra'),
-            h(
-              'ul',
-              null,
-              ediciones.map((x) => h('li', null, describirEdicion(x), ' ', h('a', { href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) }, 'Editar'))),
-            ),
-          )
-        : '',
+      ediciones,
     ],
+    alSalir: repo.suscribir(pintarEdiciones),
     guardar: async () => {
       await repo.modificar(
         (borrador: Estado, reloj: Reloj) => {

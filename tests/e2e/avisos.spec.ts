@@ -32,7 +32,7 @@ async function abrirPapeleraConDos(page: Page) {
     await irA(page, { editar: 'terminos', id: `prueba-termino-solo-${n}` })
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(mensaje(page, 'Enviado a la papelera.')).toBeVisible()
+    await expect(page.locator('.vista-editar')).toHaveCount(0)
   }
   await irA(page, 'papelera')
   const fila = (nombre: string) => page.locator('.lista-papelera li', { hasText: nombre }).getByRole('button')
@@ -175,7 +175,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
   test('si mientras tanto se volvió a pintar la pantalla, a lo mismo de antes', async ({ page }) => {
     const fila = await abrirPapeleraConDos(page)
     await fila('segundo ficticio').focus()
-    await cerrarMensaje(page, 'Enviado a la papelera.').focus()
+    await cerrarMensaje(page, 'Enviado a la papelera.').last().focus()
     await restaurarEnOtraPestana(page, 'primero ficticio')
     await page.keyboard.press('Enter')
     await expect(fila('segundo ficticio')).toBeFocused()
@@ -184,7 +184,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
   test('si aquello ya no está, a lo más cercano que quede: el título de su apartado', async ({ page }) => {
     const fila = await abrirPapeleraConDos(page)
     await fila('segundo ficticio').focus()
-    await cerrarMensaje(page, 'Enviado a la papelera.').focus()
+    await cerrarMensaje(page, 'Enviado a la papelera.').last().focus()
     await restaurarEnOtraPestana(page, 'segundo ficticio')
     await page.keyboard.press('Enter')
     await expect(page.locator('#contenido').getByRole('heading').locator(':scope:focus')).toHaveCount(1)
@@ -201,6 +201,29 @@ test.describe('Al cerrar un mensaje con «×»', () => {
     await dialogo.getByRole('button', { name: 'Cerrar aviso' }).click()
     await expect(boton).toBeFocused()
   })
+})
+
+test('al volver a un formulario, el mensaje de lo que se acaba de hacer se queda; los de antes, no', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('./')
+  await importarFusionando(page, copiaParaEditar())
+  await page.clock.pauseAt(Date.now() + 60 * 60_000)
+  const ediciones = page.locator('#contenido li', { hasText: 'Otra Editorial Inventada' })
+  await irA(page, { editar: 'obras', id: 'prueba-obra-2' })
+  await ediciones.getByRole('link', { name: 'Editar' }).click()
+  await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar obra')
+  await expect(ediciones).toHaveCount(0)
+  const aviso = mensaje(page, 'Enviado a la papelera.')
+  await aviso.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(ediciones).toBeVisible()
+
+  await expect(mensaje(page, 'Restaurado.')).toBeVisible()
+  await page.clock.runFor(2000)
+  await irA(page, { editar: 'autores', id: 'prueba-autor-2' })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar autor u organización')
+  await expect(page.locator('.avisos .aviso')).toHaveCount(0)
 })
 
 test('como mucho dos mensajes a la vista, pero nunca se quita el que tiene el ratón o el foco', async ({ page }) => {
