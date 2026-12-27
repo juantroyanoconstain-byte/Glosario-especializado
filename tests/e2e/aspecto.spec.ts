@@ -50,6 +50,23 @@ test.describe('La barra de guardar', () => {
     expect(new Set(altos).size, altos.join(', ')).toBe(1)
   })
 
+  test('con el renglón «Faltan 3 datos», los botones siguen centrados en la barra donde ese renglón no sale', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await page.goto('#/nueva')
+    // Hoy no lo lleva ninguna pantalla: se pone donde irá. En el computador lo que falta se ve entero, a un lado.
+    const { renglon, arriba, abajo } = await page.locator('.acciones-formulario').evaluate((barra) => {
+      const falta = document.createElement('button')
+      falta.className = 'boton llano que-falta'
+      falta.textContent = 'Faltan 3 datos'
+      barra.prepend(falta)
+      const [caja, guardar] = [barra.getBoundingClientRect(), barra.querySelector('.primario')!.getBoundingClientRect()]
+      const linea = Number.parseFloat(getComputedStyle(barra).borderTopWidth)
+      return { renglon: falta.getBoundingClientRect().height, arriba: guardar.top - caja.top - linea, abajo: caja.bottom - guardar.bottom }
+    })
+    expect(renglon).toBe(0)
+    expect(Math.abs(arriba - abajo), `${arriba} px por arriba y ${abajo} por abajo`).toBeLessThan(1)
+  })
+
   test('encima del formulario, un botón o una etiqueta sueltos miden lo que su texto: no se estiran de lado a lado', async ({ page }) => {
     await page.goto('#/nueva')
     // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.

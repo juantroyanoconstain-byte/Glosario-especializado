@@ -1659,10 +1659,12 @@ details.seccion[open] {
  * «Faltan 3 datos»: un renglón de lado a lado, encima de los botones, que lleva a lo que falta. En el computador no sale:
  * allí se ve entero, a un lado. Lo que sube la barra con él se cuenta en --pie-fijo (variables.css).
  */
-.acciones-formulario:has(> .que-falta) {
-  flex-wrap: wrap;
-  row-gap: var(--e1);
-  padding-top: var(--e1);
+@media not all and (min-width: 64em) {
+  .acciones-formulario:has(> .que-falta) {
+    flex-wrap: wrap;
+    row-gap: var(--e1);
+    padding-top: var(--e1);
+  }
 }
 
 .acciones-formulario > .que-falta {
