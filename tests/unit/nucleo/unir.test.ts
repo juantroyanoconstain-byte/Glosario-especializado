@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cambiarTerminosDe, fijarPreferida, restaurar } from '../../../src/datos/nucleo/gestos'
+import { crearConsultas } from '../../../src/datos/nucleo/consultas'
+import { cambiarTerminosDe, fijarPreferida, quitarExpresion, restaurar, sacarDeFamilia } from '../../../src/datos/nucleo/gestos'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { unirAutores, unirObras, unirTerminos } from '../../../src/datos/nucleo/unir'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
-import { A_LA_PAPELERA, hacer, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA } from './ayudas-gestos'
+import { A_LA_PAPELERA, hacer, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
 import { seVeEn, situacion } from './ayudas-vista'
 
 const SUYA = { actualizadoEn: T }
@@ -382,6 +383,15 @@ describe('Unir obras', () => {
 })
 
 describe('Unir: después', () => {
+  // Cuál de los dos unidos se mira antes depende de su identificador: no puede notarse.
+  it.each([['a', 'b'], ['b', 'a']])('lo que se quitó del que queda no vuelve al unir el término del otro lado (%s y %s)', (x, y) => {
+    const base = crudoCon({ terminos: [x, y, 'n', 'z', 'w'].map((t) => termino(t)), familias: [familia(x, y), familia(x, 'w')], expresiones: [expresion(x, y)] })
+    const gestos = [unirTerminos('n', [x]), quitarExpresion('n', y), sacarDeFamilia('n'), unirTerminos('z', [y])]
+    const { calculo } = gestos.reduce((h, gesto, i) => hacer(h.crudo, gesto, T + i), { crudo: base } as Hecho)
+    const { palabrasDe, familiaDe } = crearConsultas(calculo)
+    expect([palabrasDe('n'), familiaDe('n'), familiaDe('z')]).toEqual([[], [], ['w']])
+  })
+
   it.each([
     ['marcar allí otra preferida', fijarPreferida('d2', 't2', true)],
     ['quitarla de allí', cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t2'] })],

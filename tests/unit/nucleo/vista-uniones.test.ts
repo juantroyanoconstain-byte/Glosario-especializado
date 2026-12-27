@@ -4,6 +4,8 @@ import { vista } from '../../../src/datos/nucleo/vista'
 import { borrada, crudoCon, definicion, enlace, expresion, familia, marca, termino, versiculo } from './ayudas'
 import { seVeEn, situacion, ver } from './ayudas-vista'
 
+const quitado = (en: number) => ({ actualizadoEn: en, borradoEn: en })
+
 /** «x» se unió a «n» en el momento 50. */
 const UNIDOS = [termino('n', { actualizadoEn: 50, existeEn: 50 }), borrada(termino('x'), 50, 'n')]
 
@@ -53,7 +55,6 @@ describe('b) Lo que llega, cuando el que queda ya tiene lo mismo', () => {
     terminos: UNIDOS,
     versiculos: [versiculo('n', '1', propio), versiculo('x', '1', llega)],
   })).visto.versiculos.get('n~lucas.1.1')
-  const quitado = (en: number) => ({ actualizadoEn: en, borradoEn: en })
 
   it('si lo tiene puesto, sigue puesto tal como estaba', () => {
     expect(versiculoEnN({ actualizadoEn: 12 }, { actualizadoEn: 30 })).toEqual(versiculo('n', '1', { actualizadoEn: 12 }))
@@ -176,6 +177,29 @@ describe('b) Lazos entre los dos que se unen', () => {
   })
 })
 
+describe('b) Un lazo que se quitó del que queda, si después se une también el término del otro lado', () => {
+  /** «x» se unió a «n» (50); el lazo de «n» con «y» se quitó, y después «y» se unió a «z» (70). Los lazos que se ven puestos. */
+  const puestos = (x: string, y: string, quitadoEl: number, puestoEl = 10) => {
+    const { visto } = ver(crudoCon({
+      terminos: [termino('n'), borrada(termino(x), 50, 'n'), termino('z'), borrada(termino(y), 70, 'z')],
+      familias: [familia(x, y, { actualizadoEn: puestoEl }), familia('n', y, quitado(quitadoEl))],
+      expresiones: [expresion(x, y, { actualizadoEn: puestoEl }), expresion('n', y, quitado(quitadoEl))],
+    }))
+    return [...visto.familias, ...visto.expresiones].filter(([, a]) => a.borradoEn === null).map(([id]) => id)
+  }
+
+  // Cuál de los dos pasa antes depende de su identificador: no puede notarse.
+  it.each([['a', 'b'], ['b', 'a']])('no vuelve, si quien lo quitó ya lo veía (%s y %s)', (x, y) => {
+    expect(puestos(x, y, 60)).toEqual([])
+    expect(puestos(x, y, 50)).toEqual([])
+  })
+
+  it.each([['a', 'b'], ['b', 'a']])('se ve, si se quitó antes de esa unión, o si se puso después de quitarlo (%s y %s)', (x, y) => {
+    expect(puestos(x, y, 49)).toEqual(['n~z', 'n~z'])
+    expect(puestos(x, y, 60, 61)).toEqual(['n~z', 'n~z'])
+  })
+})
+
 describe('b) Cadenas', () => {
   it('lo de un término pasa salto a salto hasta el último', () => {
     const c = ver(
@@ -205,6 +229,17 @@ describe('b) Cadenas', () => {
       ).visto.versiculos.get('n~lucas.1.1')?.borradoEn
     expect(c(55)).toBe(55) // se quitó de «a» cuando ya veía lo de «x»
     expect(c(45)).toBeNull()
+  })
+
+  it('lo que se quitó del último tapa lo que ya se veía en él: cuentan todas las uniones que llevan hasta allí', () => {
+    // «x» se unió a «a», y «a», a «n» (50). De «n» se quitó el 55.
+    const c = (unionDeX: number) =>
+      ver(crudoCon({
+        terminos: [termino('n'), borrada(termino('x'), unionDeX, 'a'), borrada(termino('a'), 50, 'n')],
+        versiculos: [versiculo('x', '1'), versiculo('n', '1', quitado(55))],
+      })).visto.versiculos.get('n~lucas.1.1')?.borradoEn
+    expect(c(55)).toBe(55)
+    expect(c(56)).toBeNull()
   })
 
   it('una cadena muy larga no agota nada', () => {

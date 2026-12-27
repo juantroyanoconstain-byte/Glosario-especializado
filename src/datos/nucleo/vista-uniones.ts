@@ -9,7 +9,7 @@ import type { Id } from '../../dominio/tipos'
 import { borradaDesde, claveDeApunte, estadoGuardado, idEnlace, idExpresion, idFamilia, idVersiculo, marcaDe, porTexto } from './crudo'
 import { compararPreferida } from './fusion'
 import type { Apunte, ClaveDeApunte, Crudo, Enlace, EnlaceExpresion, EnlaceFamilia, TablaDeApuntes, VersiculoDeTermino } from './tipos'
-import type { EnCurso, TablaVista } from './vista-comun'
+import { agrupar, type EnCurso, type TablaVista } from './vista-comun'
 
 /** `deAntes`: los enlaces que se ven quitados por el apartado a). */
 export function juntarLosUnidos(v: EnCurso, deAntes: Set<string>): void {
@@ -20,22 +20,29 @@ export function juntarLosUnidos(v: EnCurso, deAntes: Set<string>): void {
   for (const [x, { fin }] of unidos) if (fin !== null) v.derivado.destino.set(x, fin)
 
   /** El enlace que ya tiene el que queda se mira como está guardado, no como lo dejó a): lo que llega dice que sigue puesto. */
-  const llegaEnlace = (propio: Enlace, llega: Enlace, desde: number, guardado: Enlace | undefined): Enlace => {
-    if (llega.borradoEn !== null) return llegaApunte(propio, llega, desde, guardado)
-    const suyo = deAntes.delete(propio.id) ? (guardado ?? propio) : propio
-    if (suyo.borradoEn !== null) return llegaApunte(suyo, llega, desde, guardado)
+  const llegaEnlace = (propio: Enlace, llega: Enlace): Enlace => {
+    const suyo = llega.borradoEn === null && deAntes.delete(propio.id) ? (v.crudo.enlaces.get(propio.id) ?? propio) : propio
+    if (suyo.borradoEn !== null || llega.borradoEn !== null) return llegaApunte(suyo, llega)
     return compararPreferida(suyo, llega) >= 0 ? suyo : { ...suyo, preferida: llega.preferida, preferidaEn: llega.preferidaEn }
   }
+  /** Desde cuándo se ve en `n` lo de `x`: la más reciente de las uniones que llevan de uno a otro. Si no llevan, nunca. */
+  const desdeCuando = (x: Id, n: Id): number => {
+    let desde = -Infinity
+    for (let y: Id | undefined = x; y !== undefined; y = cadenas.get(y)?.siguiente) {
+      if (y === n) return desde
+      desde = Math.max(desde, borradaDesde(v.crudo, 'terminos', y))
+    }
+    return Infinity
+  }
+  const { destino } = v.derivado
   const pasan = [
-    traslado(v, 'enlaces', v.enlaces, enlaceEn, llegaEnlace),
-    traslado(v, 'versiculos', v.versiculos, versiculoEn, llegaApunte),
-    traslado(v, 'familias', v.familias, familiaEn, llegaApunte),
-    traslado(v, 'expresiones', v.expresiones, expresionEn, llegaApunte),
+    traslado('enlaces', v.enlaces, destino, desdeCuando, enlaceEn, llegaEnlace),
+    traslado('versiculos', v.versiculos, destino, desdeCuando, versiculoEn, llegaApunte),
+    traslado('familias', v.familias, destino, desdeCuando, familiaEn, llegaApunte),
+    traslado('expresiones', v.expresiones, destino, desdeCuando, expresionEn, llegaApunte),
   ]
   for (const [x, { siguiente }] of unidos) {
-    if (siguiente === undefined) continue
-    const desde = borradaDesde(v.crudo, 'terminos', x)
-    v.derivado.aportes.set(x, { a: siguiente, apuntes: pasan.flatMap((pasar) => pasar(x, siguiente, desde)).sort() })
+    if (siguiente !== undefined) v.derivado.aportes.set(x, { a: siguiente, apuntes: pasan.flatMap((pasar) => pasar(x, siguiente)).sort() })
   }
 }
 
@@ -123,40 +130,55 @@ const expresionEn: EscribirEn<EnlaceExpresion> = (e, x, n) => {
   return expresionId === palabraId ? null : { ...e, id: idExpresion(expresionId, palabraId), expresionId, palabraId }
 }
 
-/**
- * Lo que se ve cuando llega un apunte del término unido y el que queda ya tiene el mismo. `desde`: cuándo se unieron.
- * - Si lo tiene puesto, sigue puesto.
- * - Si lo tiene quitado, se queda quitado solo si se quitó de ÉL (`guardado`) después de la unión y de lo que llega: quien lo quitó
- *   ya lo veía ahí. Si no, lo que llega se ve puesto: que se quitara de otro que también se le unió no dice nada de este.
- */
-function llegaApunte<A extends Apunte>(propio: A, llega: A, desde: number, guardado: A | undefined): A {
+/** Lo que se ve cuando llega un apunte y el que queda ya tiene el mismo: si alguno está puesto, puesto; si no, el que se quitó más tarde. */
+function llegaApunte<A extends Apunte>(propio: A, llega: A): A {
   if (propio.borradoEn === null) return propio
-  if (llega.borradoEn !== null) return llega.actualizadoEn > propio.actualizadoEn ? llega : propio
-  // Si hay uno guardado, también está quitado: si estuviera puesto, seguiría puesto.
-  return guardado && guardado.actualizadoEn >= Math.max(desde, llega.actualizadoEn) ? propio : llega
+  if (llega.borradoEn === null) return llega
+  return llega.actualizadoEn > propio.actualizadoEn ? llega : propio
 }
 
 /**
- * Prepara el paso de los apuntes de una tabla: busca una sola vez los de los términos unidos y devuelve la función que
- * los pasa de `x` a `n` y dice cuáles eran.
+ * Prepara el paso de los apuntes de una tabla: busca una sola vez los de los términos unidos (`destino`) y devuelve la función
+ * que los pasa de `x` a `n` y dice cuáles eran.
  */
 function traslado<A extends Apunte & ({ terminoId: Id } | EnlaceFamilia | EnlaceExpresion)>(
-  v: EnCurso,
   nombre: TablaDeApuntes,
   tabla: TablaVista<A>,
+  destino: ReadonlyMap<Id, Id>,
+  desdeCuando: (x: Id, n: Id) => number,
   escribirEn: EscribirEn<A>,
-  llega: (propio: A, llega: A, desde: number, guardado: A | undefined) => A,
-): (x: Id, n: Id, desde: number) => ClaveDeApunte[] {
+  llega: (propio: A, llega: A) => A,
+): (x: Id, n: Id) => ClaveDeApunte[] {
   const deCadaUno = new Map<Id, string[]>()
-  for (const x of v.derivado.destino.keys()) deCadaUno.set(x, [])
-  /** Un apunte habla de un término, o de los dos que une. */
+  for (const x of destino.keys()) deCadaUno.set(x, [])
   const apuntar = (a: A) => {
-    if ('terminoId' in a) deCadaUno.get(a.terminoId)?.push(a.id)
-    else for (const t of 'a' in a ? [a.a, a.b] : [a.expresionId, a.palabraId]) deCadaUno.get(t)?.push(a.id)
+    for (const t of terminosDe(a)) deCadaUno.get(t)?.push(a.id)
   }
   for (const a of tabla.filas.values()) apuntar(a)
 
-  return (x, n, desde) => {
+  /** La clave que tendrá al final, cuando todo haya pasado. */
+  const alFinal = (a: A): string | undefined => {
+    let b: A | null = a
+    for (const t of terminosDe(a)) if (b) b = escribirEn(b, t, destino.get(t) ?? t)
+    return b?.id
+  }
+  const quitados = agrupar([...tabla.guardada.values()].filter((a) => a.borradoEn !== null), alFinal)
+  /**
+   * ¿Quitó alguien este apunte de un sitio en el que ya lo veía? Se quitó entonces de un término al que ya se había unido el suyo, y
+   * después de ponerlo. Que se quitara de otro que también se unió no dice nada de este.
+   */
+  const loQuitaron = (a: A): boolean =>
+    (quitados.get(alFinal(a)) ?? []).some((q) => {
+      const uniones = terminosDe(a).map((x) => Math.min(...terminosDe(q).map((n) => desdeCuando(x, n))))
+      return q.actualizadoEn >= Math.max(a.actualizadoEn, ...uniones)
+    })
+  // Se decide antes de pasar nada: después ya no se sabe de qué término era cada cosa.
+  for (const id of new Set([...deCadaUno.values()].flat())) {
+    const a = tabla.filas.get(id)
+    if (a?.borradoEn === null && loQuitaron(a)) tabla.poner({ ...a, borradoEn: a.actualizadoEn })
+  }
+
+  return (x, n) => {
     const pasados: ClaveDeApunte[] = []
     for (const id of deCadaUno.get(x) ?? []) {
       const suyo = tabla.filas.get(id)
@@ -166,10 +188,16 @@ function traslado<A extends Apunte & ({ terminoId: Id } | EnlaceFamilia | Enlace
       const nuevo = escribirEn(suyo, x, n)
       if (!nuevo) continue
       const propio = tabla.filas.get(nuevo.id)
-      const queda = propio ? llega(propio, nuevo, desde, tabla.guardada.get(nuevo.id)) : nuevo
+      const queda = propio ? llega(propio, nuevo) : nuevo
       tabla.poner(queda)
       apuntar(queda) // `n` puede estar unido a otro: lo pasará él
     }
     return pasados
   }
+}
+
+/** Un apunte habla de un término, o de los dos que une. */
+function terminosDe(a: { terminoId: Id } | EnlaceFamilia | EnlaceExpresion): Id[] {
+  if ('terminoId' in a) return [a.terminoId]
+  return 'a' in a ? [a.a, a.b] : [a.expresionId, a.palabraId]
 }
