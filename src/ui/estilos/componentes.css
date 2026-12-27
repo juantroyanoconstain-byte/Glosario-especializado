@@ -1531,8 +1531,13 @@ details.seccion > summary {
   margin-top: 0;
 }
 
+/* Abierto: lo primero, cerca de su título; y lo último, tan lejos de la línea que viene como el título siguiente. */
+details.seccion > summary + * {
+  margin-top: var(--e1);
+}
+
 details.seccion[open] {
-  padding-bottom: var(--e2);
+  padding-bottom: var(--e4);
 }
 
 /* Qué falta o qué está mal, todo junto y arriba */
