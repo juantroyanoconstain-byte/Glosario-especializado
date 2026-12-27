@@ -11,11 +11,15 @@ const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
 
 test.describe('La barra de guardar', () => {
-  /** Lo que queda por debajo de la barra, ya en el final de la página. */
+  /** Lo que queda por debajo de la barra, ya en el final de la página: hasta la de navegar, si está abajo, o hasta el borde. */
   const loDeDebajo = async (page: Page) => {
     await expect(page.locator('.acciones-formulario')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    return page.locator('.acciones-formulario').evaluate((b) => Math.round(window.innerHeight - b.getBoundingClientRect().bottom))
+    return page.locator('.acciones-formulario').evaluate((b) => {
+      const nav = document.querySelector('.nav')!.getBoundingClientRect()
+      const suelo = nav.width === document.documentElement.clientWidth ? nav.top : window.innerHeight
+      return Math.round(suelo - b.getBoundingClientRect().bottom)
+    })
   }
 
   test('al llegar al final de la página sigue pegada abajo, sin una franja de fondo debajo', async ({ page }) => {
@@ -448,6 +452,7 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   const idDe = (filas: FilaV1[]) => vivas(filas)[0]!.id
   const PANTALLAS: Destino[] = [
     'inicio',
+    'biblia',
     'glosario',
     { termino: 'palabra-ficticia' },
     { termino: 'termino-solo-con-borradores-ficticio' },
@@ -457,6 +462,8 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
     { editar: 'autores', id: idDe(autores) },
     { editar: 'obras', id: idDe(obras) },
     { editar: 'ediciones', id: idDe(ediciones) },
+    'localizar',
+    'mas',
     'borradores',
     'papelera',
     'copias',

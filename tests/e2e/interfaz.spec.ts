@@ -31,6 +31,34 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
   })
 
+  test('las barras fijas no tapan lo que recibe el foco (p. ej., un título al que la app lleva): ni la de arriba ni la de navegar', async ({ page }) => {
+    await irA(page, 'copias')
+    const titulo = page.getByRole('heading', { level: 2, name: 'Protección de tus datos' })
+    await expect(titulo).toBeVisible()
+    const [barra, nav] = [(await page.locator('.barra').boundingBox())!, (await page.locator('.nav').boundingBox())!]
+    const [bordeDeArriba, bordeDeAbajo] = [barra.height, nav.y]
+    await titulo.evaluate((el) => ((el as HTMLElement).tabIndex = -1))
+    const llevar = async (alto: number) => {
+      await titulo.evaluate((el, y) => {
+        ;(el as HTMLElement).blur()
+        window.scrollBy(0, el.getBoundingClientRect().top - y)
+      }, alto)
+      return (await titulo.boundingBox())!
+    }
+
+    // El título queda justo debajo del borde de arriba, es decir, detrás de la barra.
+    expect((await llevar(10)).y).toBeLessThan(bordeDeArriba)
+    await titulo.evaluate((el) => (el as HTMLElement).focus())
+    await expect(titulo).toBeFocused()
+    await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeDeArriba)
+
+    // Y ahora, abajo del todo: detrás de la de navegar.
+    const detras = await llevar(nav.y + 20)
+    expect(detras.y + detras.height).toBeGreaterThan(bordeDeAbajo)
+    await titulo.evaluate((el) => (el as HTMLElement).focus())
+    await expect.poll(async () => (await titulo.boundingBox())!.y + detras.height).toBeLessThanOrEqual(bordeDeAbajo)
+  })
+
   test('el formulario de definición lleva un solo «Cancelar», al final (la barra fija solo lleva los de guardar)', async ({ page }) => {
     await irA(page, 'inicio')
     await irA(page, 'nueva')
@@ -141,17 +169,18 @@ test.describe('Interfaz en tamaño de teléfono', () => {
 
   /**
    * Los botones del aviso que se ven (aunque sea en parte) y que algo tapa, sin mover la página: cada uno se mira en
-   * nueve puntos, como en avisoIncidenciaALaVista.
+   * nueve puntos, como en avisoIncidenciaALaVista. Lo que se ve acaba donde empieza la barra de navegar.
    */
   const botonesTapados = (aviso: Locator) =>
     aviso.evaluate((el) => {
       const partes = [0.25, 0.5, 0.75]
+      const suelo = document.querySelector('.nav')!.getBoundingClientRect().top
       return [...el.querySelectorAll('button')]
         .filter((b) => {
           const r = b.getBoundingClientRect()
           const puntos = partes.flatMap((x) => partes.map((y) => [r.left + r.width * x, r.top + r.height * y] as const))
           return puntos
-            .filter(([, y]) => y >= 0 && y < window.innerHeight)
+            .filter(([, y]) => y >= 0 && y < suelo)
             .some(([x, y]) => {
               const e = document.elementFromPoint(x, y)
               return e === null || !b.contains(e)
@@ -193,7 +222,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
           // …ni «Recargar», el siguiente paso, si hay que bajar para verlo (lo justo, como con el dedo).
           const recargar = aviso.getByRole('button', { name: 'Recargar' })
           const r = (await recargar.boundingBox())!
-          if (r.y + r.height > height) await page.evaluate((d) => window.scrollBy({ top: d, behavior: 'instant' }), r.y + r.height - height + 8)
+          const suelo = (await page.locator('.nav').boundingBox())!.y
+          if (r.y + r.height > suelo) await page.evaluate((d) => window.scrollBy({ top: d, behavior: 'instant' }), r.y + r.height - suelo + 8)
           await expect(recargar).toBeInViewport()
           expect(await botonesTapados(aviso)).toEqual([])
           await expect(mensaje).toHaveText(/^Copia /)
@@ -247,25 +277,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 })
 
-test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
+test.describe('Interfaz en pantallas anchas', () => {
   test.use({ viewport: { width: 1280, height: 700 } })
-
-  test('la cabecera no tapa lo que recibe el foco (p. ej., un título al que la app lleva)', async ({ page }) => {
-    await irA(page, 'copias')
-    const titulo = page.getByRole('heading', { level: 2, name: 'Copias de seguridad' })
-    await expect(titulo).toBeVisible()
-    const cabecera = (await page.locator('.cabecera').boundingBox())!
-    const bordeCabecera = cabecera.y + cabecera.height
-    // El título queda justo debajo del borde de arriba, es decir, detrás de la cabecera.
-    await titulo.evaluate((el) => {
-      ;(el as HTMLElement).tabIndex = -1
-      window.scrollBy(0, el.getBoundingClientRect().top - 10)
-    })
-    expect((await titulo.boundingBox())!.y).toBeLessThan(bordeCabecera)
-    await titulo.evaluate((el) => (el as HTMLElement).focus())
-    await expect(titulo).toBeFocused()
-    await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeCabecera)
-  })
 
   test('el formulario de definición lleva un solo «Cancelar», el de la barra de botones', async ({ page }) => {
     await irA(page, 'inicio')
