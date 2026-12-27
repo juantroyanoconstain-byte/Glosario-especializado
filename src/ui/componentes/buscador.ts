@@ -5,6 +5,7 @@
 import { entrecomillar, referenciaBreve } from '../../dominio/cita'
 import { autorDe } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
+import { atajoBuscar } from '../atajos'
 import { buscar, prepararBuscador, type Grupo, type ResultadosBusqueda } from '../busqueda'
 import { indice, slugDe } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
@@ -152,6 +153,7 @@ export function buscadorDelGlosario(ctx: Contexto, op: OpcionesBuscador): Buscad
     enterkeyhint: 'search',
     placeholder: 'Buscar en mi glosario',
     'aria-describedby': idEstado,
+    'aria-keyshortcuts': atajoBuscar.valor() === 'encendido' ? '/' : null,
   })
   const estado = h('p', { id: idEstado, class: 'estado-busqueda', role: 'status' })
   const zonaResultados = h('div', { class: 'resultados-busqueda' })

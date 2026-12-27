@@ -1,23 +1,12 @@
-import { apariencia, elegirApariencia, suscribirApariencia, type Apariencia } from '../apariencia'
+import { letra, tema } from '../apariencia'
 import { avisar } from '../avisos'
 import { grupoRadios } from '../componentes/campos'
 import { h } from '../h'
+import { NO_SE_RECORDARA } from './comun'
 import type { Seccion } from './tipos'
-
-/** Lo que se dice cuando el navegador no deja guardar lo que se elige en Ajustes para este aparato. */
-export const NO_SE_RECORDARA = 'Hecho, pero este navegador no deja guardarlo: la próxima vez que abras la app estará como antes.'
 
 /** El tema y el tamaño de la letra, en este aparato. */
 export function seccionApariencia(): Seccion {
-  const elegir = (cambio: Partial<Apariencia>) => {
-    const tocado = document.activeElement
-    const altura = () => tocado?.getBoundingClientRect().top ?? 0
-    const antes = altura()
-    if (!elegirApariencia(cambio)) avisar(NO_SE_RECORDARA, 'info')
-    // Con otra letra, lo de encima ocupa otro tanto: lo que se acaba de tocar sigue debajo del dedo.
-    window.scrollBy({ top: altura() - antes, behavior: 'instant' })
-  }
-  const { tema, letra } = apariencia()
   const colores = grupoRadios({
     leyenda: 'Colores',
     opciones: [
@@ -25,8 +14,10 @@ export function seccionApariencia(): Seccion {
       { valor: 'claro', etiqueta: 'Claro' },
       { valor: 'oscuro', etiqueta: 'Oscuro' },
     ],
-    valor: tema,
-    alCambiar: (v) => elegir({ tema: v }),
+    valor: tema.valor(),
+    alCambiar: (v) => {
+      if (!tema.elegir(v)) avisar(NO_SE_RECORDARA, 'info')
+    },
     nombre: 'tema',
   })
   const tamano = grupoRadios({
@@ -36,19 +27,24 @@ export function seccionApariencia(): Seccion {
       { valor: 'grande', etiqueta: 'Grande' },
       { valor: 'muy-grande', etiqueta: 'Muy grande' },
     ],
-    valor: letra,
-    alCambiar: (v) => elegir({ letra: v }),
+    valor: letra.valor(),
+    alCambiar: (v) => {
+      const altura = () => tamano.control.querySelector(':checked')?.getBoundingClientRect().top ?? 0
+      const antes = altura()
+      if (!letra.elegir(v)) avisar(NO_SE_RECORDARA, 'info')
+      // Lo de encima ocupa ahora más, o menos: lo que se acaba de tocar sigue donde estaba.
+      window.scrollBy({ top: altura() - antes, behavior: 'instant' })
+    },
     nombre: 'letra',
   })
 
-  // Si se cambia en otra pestaña, aquí se marca también. Sin volver a pintarlos: el foco puede estar en ellos.
+  // Si se elige en otra pestaña, aquí se marca también. Sin volver a pintarlos: el foco puede estar en ellos.
   const marcar = () => {
-    const elegido: string[] = Object.values(apariencia())
-    for (const grupo of [colores, tamano]) {
-      for (const radio of grupo.control.querySelectorAll('input')) radio.checked = elegido.includes(radio.value)
+    for (const [grupo, valor] of [[colores, tema.valor()], [tamano, letra.valor()]] as const) {
+      for (const radio of grupo.control.querySelectorAll('input')) radio.checked = radio.value === valor
     }
   }
-  const dejar = suscribirApariencia(marcar)
+  const dejar = [tema.suscribir(marcar), letra.suscribir(marcar)]
 
   return {
     el: h(
@@ -59,6 +55,6 @@ export function seccionApariencia(): Seccion {
       colores.envoltorio,
       tamano.envoltorio,
     ),
-    destruir: dejar,
+    destruir: () => dejar.forEach((fn) => fn()),
   }
 }

@@ -1,5 +1,6 @@
 import type { Repositorio } from '../datos/repositorio'
 import { avisarCambioDePantalla } from '../pwa/registro'
+import { montarAtajos } from './atajos'
 import { avisar, cerrarAvisos, montarAvisos } from './avisos'
 import { montarAvisosFijos } from './componentes/avisos-fijos'
 import { montarNav } from './componentes/nav'
@@ -93,6 +94,7 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
       avisarCambioDePantalla()
     },
   })
+  montarAtajos(navegacion)
   repo.suscribir((origen) => {
     nav.refrescar()
     if (!navegacion.alCambiarDatos() && origen === 'otra-pestana') {

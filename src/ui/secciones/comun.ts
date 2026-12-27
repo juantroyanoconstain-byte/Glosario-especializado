@@ -1,6 +1,9 @@
 /** Lo que usan varias secciones. */
 import { h } from '../h'
 
+/** Lo que se dice si el navegador no deja guardar lo que se elige para este aparato (ver en-este-aparato.ts). */
+export const NO_SE_RECORDARA = 'Hecho, pero este navegador no deja guardarlo: la próxima vez que abras la app estará como antes.'
+
 export function listaAvisos(avisos: string[]): HTMLElement[] {
   return avisos.length ? [h('p', null, h('strong', null, 'Avisos:')), h('ul', null, avisos.map((a) => h('li', null, a)))] : []
 }

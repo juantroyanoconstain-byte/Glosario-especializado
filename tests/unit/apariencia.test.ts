@@ -1,62 +1,87 @@
 /**
- * Cómo se ve la app en este aparato (src/ui/apariencia.ts): lo que se guarda, lo que no, y qué pasa si lo guardado no vale.
- * Que se vea de verdad se mira en tests/e2e/apariencia.spec.ts.
+ * Lo que se elige en Ajustes para este aparato: qué se guarda, qué no, y qué pasa si el navegador no deja o lo guardado no
+ * vale (src/ui/en-este-aparato.ts, apariencia.ts y atajos.ts). Que se note de verdad se mira en tests/e2e/apariencia.spec.ts
+ * y en tests/e2e/atajo.spec.ts.
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { RESTOS_FASE0 } from '../../src/datos/limpieza-fase0'
-import { CLAVE_LETRA, CLAVE_TEMA, leerApariencia } from '../../src/ui/apariencia'
-import { guardarEleccion, leerEleccion } from '../../src/ui/en-este-aparato'
+import { letra, tema } from '../../src/ui/apariencia'
+import { atajoBuscar } from '../../src/ui/atajos'
+import { eleccion } from '../../src/ui/en-este-aparato'
 
 const leer = (ruta: string) => readFileSync(new URL(`../../${ruta}`, import.meta.url), 'utf8')
 
-const con = (datos: Record<string, string>) => ({ getItem: (clave: string) => datos[clave] ?? null })
 const falla = () => {
   throw new Error('No se puede usar (prueba).')
 }
 
-const DE_SIEMPRE = { tema: 'automatico', letra: 'normal' }
+function almacenEnMemoria(dentro: Record<string, string> = {}) {
+  const datos = new Map(Object.entries(dentro))
+  return {
+    datos,
+    getItem: (clave: string) => datos.get(clave) ?? null,
+    setItem: (clave: string, valor: string) => void datos.set(clave, valor),
+    removeItem: (clave: string) => void datos.delete(clave),
+  }
+}
 
-describe('lo que se eligió en este aparato', () => {
-  it('se lee tal cual', () => {
-    expect(leerApariencia(con({ [CLAVE_TEMA]: 'oscuro', [CLAVE_LETRA]: 'muy-grande' }))).toEqual({ tema: 'oscuro', letra: 'muy-grande' })
-    expect(leerApariencia(con({ [CLAVE_TEMA]: 'claro' }))).toEqual({ tema: 'claro', letra: 'normal' })
-    expect(leerApariencia(con({ [CLAVE_LETRA]: 'grande' }))).toEqual({ tema: 'automatico', letra: 'grande' })
-  })
+describe('lo que se elige para este aparato', () => {
+  const CLAVE = 'prueba-de-color'
+  const color = (almacen: ReturnType<typeof almacenEnMemoria> | null) => eleccion(CLAVE, ['el de siempre', 'claro', 'oscuro'], () => almacen)
 
-  it('si no hay nada, no vale o no se puede leer, automático y normal; una cosa rara no estropea la otra', () => {
-    expect(leerApariencia(con({}))).toEqual(DE_SIEMPRE)
-    expect(leerApariencia(null)).toEqual(DE_SIEMPRE)
-    expect(leerApariencia({ getItem: falla })).toEqual(DE_SIEMPRE)
-    for (const raro of ['', 'Oscuro', 'negro', '{"tema":"oscuro"}', 'constructor', '0', ' oscuro']) {
-      expect(leerApariencia(con({ [CLAVE_TEMA]: raro, [CLAVE_LETRA]: raro })), raro).toEqual(DE_SIEMPRE)
-      expect(leerApariencia(con({ [CLAVE_TEMA]: raro, [CLAVE_LETRA]: 'grande' })), raro).toEqual({ tema: 'automatico', letra: 'grande' })
-    }
-  })
-
-  it('se guarda y se olvida sin tocar nada más; si el navegador no deja, se dice', () => {
-    const datos = new Map([['otra-cosa', 'sigue aquí']])
-    const almacen = { setItem: (c: string, v: string) => void datos.set(c, v), removeItem: (c: string) => void datos.delete(c) }
-    expect(guardarEleccion(CLAVE_TEMA, 'oscuro', almacen)).toBe(true)
-    expect([...datos]).toEqual([
+  it('se guarda y se lee tal cual, sin tocar nada más; elegir lo de siempre no deja nada', () => {
+    const almacen = almacenEnMemoria({ 'otra-cosa': 'sigue aquí' })
+    expect(color(almacen).valor()).toBe('el de siempre')
+    expect(color(almacen).elegir('oscuro')).toBe(true)
+    expect([...almacen.datos]).toEqual([
       ['otra-cosa', 'sigue aquí'],
-      [CLAVE_TEMA, 'oscuro'],
+      [CLAVE, 'oscuro'],
     ])
-    expect(guardarEleccion(CLAVE_TEMA, null, almacen)).toBe(true)
-    expect([...datos]).toEqual([['otra-cosa', 'sigue aquí']])
-    expect(guardarEleccion(CLAVE_TEMA, 'oscuro', { setItem: falla, removeItem: falla })).toBe(false)
-    expect(guardarEleccion(CLAVE_TEMA, null, { setItem: falla, removeItem: falla })).toBe(false)
-    expect(guardarEleccion(CLAVE_TEMA, 'oscuro', null)).toBe(false)
-    expect(leerEleccion(CLAVE_TEMA, { getItem: falla })).toBeNull()
+    expect(color(almacen).valor()).toBe('oscuro')
+    expect(color(almacen).elegir('el de siempre')).toBe(true)
+    expect([...almacen.datos]).toEqual([['otra-cosa', 'sigue aquí']])
+    expect(color(almacen).valor()).toBe('el de siempre')
   })
 
-  it('con nombres propios: ni los que se limpian de la página de prueba ni los de los formularios a medias', () => {
-    const claves = [CLAVE_TEMA, CLAVE_LETRA]
-    expect(new Set(claves).size).toBe(claves.length)
-    for (const c of claves) {
-      expect(c).toMatch(/^glosario-espiritual:[a-z]+$/)
-      expect(RESTOS_FASE0.clavesLocales as readonly string[]).not.toContain(c)
+  it('si se cambia en otra pestaña, vale lo último', () => {
+    const almacen = almacenEnMemoria()
+    const aqui = color(almacen)
+    expect(aqui.elegir('claro')).toBe(true)
+    almacen.setItem(CLAVE, 'oscuro')
+    expect(aqui.valor()).toBe('oscuro')
+    almacen.removeItem(CLAVE)
+    expect(aqui.valor()).toBe('el de siempre')
+  })
+
+  it('si lo guardado no vale, como si no se hubiera elegido nada', () => {
+    for (const raro of ['', 'Oscuro', 'negro', '"oscuro"', 'constructor', '0', ' oscuro']) {
+      expect(color(almacenEnMemoria({ [CLAVE]: raro })).valor(), raro).toBe('el de siempre')
     }
+  })
+
+  it('si el navegador no deja, no falla: lo elegido vale mientras la app siga abierta, y se dice que no se guardó', () => {
+    const roto = { ...almacenEnMemoria(), getItem: falla, setItem: falla, removeItem: falla }
+    const sinSitio = { ...almacenEnMemoria({ [CLAVE]: 'claro' }), setItem: falla }
+    const denegado = eleccion(CLAVE, ['el de siempre', 'claro', 'oscuro'], falla)
+    for (const [c, antes] of [[color(null), 'el de siempre'], [color(roto), 'el de siempre'], [denegado, 'el de siempre'], [color(sinSitio), 'claro']] as const) {
+      expect(c.valor()).toBe(antes)
+      expect(c.elegir('oscuro')).toBe(false)
+      expect(c.valor()).toBe('oscuro')
+    }
+    // En cuanto se puede guardar, manda lo guardado.
+    const otraVez = color(sinSitio)
+    expect(otraVez.elegir('oscuro')).toBe(false)
+    expect(otraVez.elegir('el de siempre')).toBe(true)
+    expect(otraVez.valor()).toBe('el de siempre')
+  })
+
+  it('cada cosa con su nombre: ni los que se limpian de la página de prueba ni los de los formularios a medias', () => {
+    const claves = [tema, letra, atajoBuscar].map((e) => e.clave)
+    // Escritos a mano: si cambiaran, al dueño se le olvidaría lo que eligió.
+    expect(claves).toEqual(['glosario-espiritual:tema', 'glosario-espiritual:letra', 'glosario-espiritual:atajo-buscar'])
+    for (const c of claves) expect(RESTOS_FASE0.clavesLocales as readonly string[]).not.toContain(c)
+    expect([tema, letra, atajoBuscar].map((e) => e.valor())).toEqual(['automatico', 'normal', 'encendido'])
   })
 })
 

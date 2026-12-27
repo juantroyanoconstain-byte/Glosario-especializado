@@ -1,39 +1,72 @@
 /**
- * Lo que se elige para este aparato (cómo se ve la app, el atajo del buscador). Se guarda en el navegador (localStorage),
- * no entre los datos del glosario: ni va en las copias ni cuenta como un cambio que haya que copiar.
+ * Lo que se elige en Ajustes para este aparato (los colores, la letra, el atajo del buscador). Se guarda en el navegador
+ * (localStorage), no entre los datos del glosario: ni va en las copias ni cuenta como un cambio que haya que copiar.
  *
- * Nunca falla: si el navegador no deja usarlo (algunas ventanas privadas), es como si no se hubiera elegido nada.
+ * Nunca falla: si el navegador no deja usarlo (algunas ventanas privadas) o lo guardado no vale, es como si no se hubiera
+ * elegido nada.
  */
-
-function almacenLocal(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
-  }
+export interface Eleccion<V extends string> {
+  /** El nombre con el que se guarda. */
+  readonly clave: string
+  /** Lo que vale ahora. */
+  valor(): V
+  /** Devuelve false si el navegador no deja guardarlo: vale solo hasta que se cierre la app. */
+  elegir(v: V): boolean
+  /** Avisa cuando cambia, también si es en otra pestaña. Devuelve cómo dejar de escuchar. */
+  suscribir(fn: () => void): () => void
 }
 
-/** Lo que se eligió, o null si no se eligió nada o no se puede saber. */
-export function leerEleccion(clave: string, almacen: Pick<Storage, 'getItem'> | null = almacenLocal()): string | null {
-  try {
-    return almacen?.getItem(clave) ?? null
-  } catch {
-    return null
-  }
-}
+type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-/** Guarda lo elegido; con null, lo olvida. Devuelve false si el navegador no deja: al volver a abrir la app no estará. */
-export function guardarEleccion(
+/** `opciones`: la primera es la de siempre; elegirla es no haber elegido nada, y no deja nada guardado. */
+export function eleccion<const V extends string>(
   clave: string,
-  valor: string | null,
-  almacen: Pick<Storage, 'setItem' | 'removeItem'> | null = almacenLocal(),
-): boolean {
-  try {
-    if (!almacen) return false
-    if (valor === null) almacen.removeItem(clave)
-    else almacen.setItem(clave, valor)
-    return true
-  } catch {
-    return false
+  opciones: readonly [V, ...V[]],
+  almacen: () => Almacen | null = () => (typeof localStorage === 'undefined' ? null : localStorage),
+): Eleccion<V> {
+  const [deSiempre] = opciones
+  /** Lo elegido, si no se pudo guardar. */
+  let sinGuardar: V | undefined
+  const escuchan = new Set<() => void>()
+
+  const leer = (): V => {
+    try {
+      const guardado = almacen()?.getItem(clave)
+      return opciones.find((o) => o === guardado) ?? deSiempre
+    } catch {
+      return deSiempre
+    }
+  }
+  const guardar = (v: V): boolean => {
+    try {
+      const donde = almacen()
+      if (v === deSiempre) donde?.removeItem(clave)
+      else donde?.setItem(clave, v)
+      return Boolean(donde)
+    } catch {
+      return false
+    }
+  }
+
+  return {
+    clave,
+    valor: () => sinGuardar ?? leer(),
+    elegir(v) {
+      sinGuardar = guardar(v) ? undefined : v
+      for (const fn of escuchan) fn()
+      return sinGuardar === undefined
+    },
+    suscribir(fn) {
+      const enOtraPestana = ({ key }: StorageEvent) => {
+        // Sin nombre: se ha borrado de golpe todo lo de este sitio.
+        if (key === null || key === clave) fn()
+      }
+      escuchan.add(fn)
+      window.addEventListener('storage', enOtraPestana)
+      return () => {
+        escuchan.delete(fn)
+        window.removeEventListener('storage', enOtraPestana)
+      }
+    },
   }
 }
