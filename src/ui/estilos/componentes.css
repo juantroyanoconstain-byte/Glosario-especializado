@@ -1072,6 +1072,17 @@ label.opcion :is(strong, .ayuda) {
   grid-column: 2;
 }
 
+/* Con la letra al doble en un teléfono, el dibujo va encima: si no, las palabras largas se partirían. */
+@container (max-width: 13rem) {
+  .recado {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recado > :nth-child(n + 3) {
+    grid-column: 1;
+  }
+}
+
 .recado > .boton {
   justify-self: start;
 }
@@ -1483,6 +1494,16 @@ details.seccion[open] {
   font-size: var(--t-dato);
 }
 
+/* Si cada falta es un enlace que lleva a su campo, se toca todo el renglón. */
+:is(.resumen-errores ul, .faltan):has(a) {
+  gap: 0;
+}
+
+:is(.resumen-errores, .faltan) li > a {
+  display: block;
+  padding-block: 0.6875rem;
+}
+
 /*
  * La barra de guardar. En el teléfono va encima de la de navegar, como una sola; si hay poca altura no se queda fija
  * (--fija, en variables.css). La página deja siempre sitio para lo que tapa: scroll-padding, en base.css.
@@ -1531,6 +1552,46 @@ details.seccion[open] {
 }
 
 /*
+ * «Faltan 3 datos»: un renglón de lado a lado, encima de los botones, que lleva a lo que falta. En el computador no sale:
+ * allí se ve entero, a un lado. Lo que sube la barra con él se cuenta en --pie-fijo (variables.css).
+ */
+.acciones-formulario:has(> .que-falta) {
+  flex-wrap: wrap;
+  row-gap: var(--e1);
+  padding-top: var(--e1);
+}
+
+.acciones-formulario > .que-falta {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  width: 0;
+  min-width: 100%; /* de lado a lado, sin que lo largo de su texto cambie el ancho de los botones */
+  padding-inline: var(--e2);
+  text-align: left;
+}
+
+/* En un teléfono, los dos botones de guardar siguen en un solo renglón (salvo con la letra al doble, que no caben). */
+@media not all and (min-width: 40rem) {
+  .acciones-formulario:has(> .que-falta) {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+}
+
+@container (max-width: 13rem) {
+  .acciones-formulario:has(> .que-falta) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 64em) {
+  .acciones-formulario > .que-falta {
+    display: none;
+  }
+}
+
+/*
  * En pantallas estrechas, «Cancelar» va al final del formulario y la barra solo lleva los botones de guardar.
  * «Estrechas» es justo lo contrario de la regla de abajo: así ningún ancho, tampoco uno con decimales (con zoom, p. ej.
  * 639,9 px), enseña los dos «Cancelar».
@@ -1555,6 +1616,7 @@ details.seccion[open] {
   max-width: none;
   max-height: calc(100vh - 2 * var(--margen));
   max-height: calc(100dvh - 2 * var(--margen));
+  margin: auto; /* también dentro de una sección, que separa lo suyo */
   padding: var(--e5);
   border: 1px solid var(--linea);
   border-radius: var(--r3);

@@ -171,6 +171,11 @@
 
 /* En el teléfono y la tableta, la de navegar está abajo; en el computador, a un lado. */
 @media (max-width: 63.99em) {
+  /* La de guardar, con el renglón «Faltan 3 datos» encima de los botones. */
+  :root:has(.que-falta) {
+    --pie-fijo: 7.25rem;
+  }
+
   :root:has(.nav) {
     --pie: calc(var(--alto-barra) + env(safe-area-inset-bottom));
     --pie-seguro: 0rem;

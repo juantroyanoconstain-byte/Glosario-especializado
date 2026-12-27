@@ -67,6 +67,11 @@
     border-left: 1px solid var(--linea);
   }
 
+  /* Si solo hay uno, a lo ancho */
+  .dos-datos > li:only-child {
+    grid-column: 1 / -1;
+  }
+
   .dos-datos .boton {
     min-width: 0;
   }
