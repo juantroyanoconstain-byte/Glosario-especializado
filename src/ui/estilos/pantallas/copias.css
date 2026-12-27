@@ -1,26 +1,123 @@
-/* Copias: hacer una, traer datos de otra, proteger los datos, deshacer una importación y unir lo que esté repetido. */
+/* Copias: cómo están los datos y hacer una copia; traer una; y, plegado, lo que casi nunca hace falta. */
 
-.vista-copias > .bloque {
+.vista-copias .cabeza > h1 + * {
+  margin-top: var(--e3);
+}
+
+/* «Última copia: hace 9 días.», con su dibujo delante y, debajo, qué día y si le falta algo */
+.ultima-copia {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  color: var(--tinta-2);
+}
+
+.ultima-copia strong {
+  display: block;
+  color: var(--tinta);
+  line-height: 1.35;
+}
+
+.ultima-copia small {
+  font-size: var(--t-menor);
+}
+
+.ultima-copia.bien > .i {
+  color: var(--bien);
+}
+
+.ultima-copia.ojo > .i {
+  color: var(--ojo);
+}
+
+.estado-copias > .botones-copia {
   margin-top: var(--e4);
 }
 
-.ultima-copia {
-  color: var(--tinta-2);
-  font-size: var(--t-menor);
+.vista-copias .botones-copia > .acciones {
+  gap: var(--e2) var(--e3);
+}
+
+/* Traer una: elegir el archivo, qué trae, cómo juntarlo y qué pasó */
+.vista-copias .hoja > .lista {
+  margin-top: var(--e5);
 }
 
 /* Aquí salen nombres de archivo («Última importación: «…»»): si son largos y sin espacios, se cortan donde haga falta. */
 .zona-importacion,
-.zona-deshacer {
+.deshacer {
   overflow-wrap: anywhere;
 }
 
-:where(.zona-importacion, .zona-proteccion, .zona-deshacer, .zona-instantaneas, .resultado-instantaneas, .zona-duplicados) > :where(* + *) {
+:where(.zona-importacion, .zona-proteccion, .deshacer, .zona-deshacer, .zona-instantaneas, .zona-duplicados, .apartado > .dentro) > :where(* + *) {
   margin-top: var(--e3);
 }
 
-.zona-proteccion > :is(.estado-proteccion, .espacio-usado) {
+/* Los sitios que esperan algo (un informe, un error) no dejan hueco mientras están vacíos. */
+.caja > .zona-importacion:empty,
+.caja > .deshacer:not(:has(> :not(:empty))),
+:is(.deshacer, .apartado > .dentro) > :empty {
+  margin-top: 0;
+}
+
+/* La última importación, con su botón: aparte de lo que se esté eligiendo encima */
+.caja > .deshacer:has(> :not(:empty)) {
+  padding-top: var(--e3);
+  border-top: 1px solid var(--linea);
+}
+
+.zona-deshacer {
   font-size: var(--t-dato);
+}
+
+/* El nombre del archivo y su fecha, juntos */
+.zona-importacion > .resumen-copia > * + * {
+  margin-top: var(--e1);
+}
+
+/* Las dos maneras de traerla, con lo que hace cada una; con sitio, una al lado de la otra */
+.maneras {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e3);
+  justify-items: start;
+}
+
+.manera {
+  display: grid;
+  gap: var(--e1);
+  align-content: start;
+  justify-items: start;
+  width: 100%;
+  padding: var(--e3) var(--e4) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+}
+
+.manera > h3 {
+  font-size: var(--t-dato);
+}
+
+.manera > .boton {
+  margin-top: var(--e2);
+}
+
+.maneras > .boton.llano {
+  margin-left: calc(-1 * var(--e2));
+}
+
+@container (min-width: 34rem) {
+  .maneras {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manera {
+    grid-template-rows: auto 1fr auto; /* los dos botones, a la misma altura */
+  }
+
+  .maneras > .boton.llano {
+    grid-column: 1 / -1;
+  }
 }
 
 /* La app lleva el foco a lo que acaba de pasar, para que se lea en voz alta; no se toca, así que no lleva aro. */
@@ -41,26 +138,77 @@
 }
 
 .importando {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
   color: var(--tinta-2);
 }
 
-/* Cada copia guardada en este aparato */
-.instantaneas {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--e2);
+/* Lo que se despliega: el título y, debajo, cómo está */
+.apartado {
+  padding-inline: var(--e4);
 }
 
+.apartado > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--e3);
+  min-height: 3.75rem;
+  padding-block: var(--e2);
+}
+
+.apartado > summary > h2 {
+  color: var(--tinta);
+  font-size: var(--t-dato);
+}
+
+.apartado > summary > small {
+  grid-column: 1;
+  color: var(--tinta-2);
+  font-weight: 400;
+}
+
+.apartado > summary > small.ojo {
+  color: var(--ojo);
+}
+
+.apartado > summary > small.mal {
+  color: var(--mal);
+}
+
+.apartado > summary::after {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.apartado > .dentro {
+  padding-bottom: var(--e4);
+}
+
+/* Cada copia guardada en este aparato: por qué se guardó, cuándo y qué tiene */
 .instantaneas > li {
-  padding: var(--e3) var(--e4);
-  border: 1px solid var(--linea);
-  border-radius: var(--r2);
-  background: var(--hundido);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e3);
+  padding-block: var(--e3);
+  border-top: 1px solid var(--linea);
   overflow-wrap: anywhere;
 }
 
-.instantaneas > li > * + * {
-  margin-top: var(--e2);
+.instantaneas > li:last-child {
+  padding-bottom: 0;
+}
+
+.instantaneas > li > div {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.instantaneas strong {
+  font-size: var(--t-dato);
 }
 
 /* Lo que parece repetido: cuál se queda */
@@ -86,4 +234,46 @@
 
 .contenido-candidato {
   margin-top: var(--e1);
+}
+
+.grupo-duplicados > .acciones {
+  margin-top: var(--e3);
+}
+
+/* «En este aparato»: lo que hay, y si el navegador se compromete a conservarlo */
+.recuentos {
+  padding-left: 0;
+  list-style: none;
+}
+
+.recuentos b {
+  font-variant-numeric: tabular-nums;
+}
+
+.zona-proteccion > .espacio-usado {
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.conviene {
+  display: grid;
+  gap: var(--e3);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+.conviene > li + li {
+  margin-top: 0;
+}
+
+/* En el teléfono, lo de este aparato va al final; en el computador, a la derecha. */
+.vista-copias > .lado > .hoja {
+  padding-top: 0;
+}
+
+@media (min-width: 64em) {
+  .vista-copias > .lado {
+    container-type: inline-size;
+    padding-bottom: var(--e6);
+  }
 }

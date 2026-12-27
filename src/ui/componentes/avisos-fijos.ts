@@ -6,7 +6,8 @@
  *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
  *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
  * - «Hay una versión nueva.», con «Actualizar»;
- * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
+ * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días), menos en Copias, que empieza
+ *   diciendo eso mismo y con ese mismo botón;
  * - el aviso de instalación, mientras la app no esté instalada.
  */
 import { TEXTO_VERSION_DE_PRUEBA, VERSION_DE_PRUEBA } from '../../configuracion'
@@ -27,7 +28,7 @@ export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
 /** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
 export const AVISO_DATOS_DESAPARECIDOS =
-  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Copias › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga y tráela en Copias › «Traer una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
@@ -157,14 +158,16 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
   let ultimaCopiaPintada: number | null | undefined
   const pintarRecordatorio = () => {
     const ultimaCopia = repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null
-    const toca = tocaRecordarCopia({
-      ultimaCopia,
-      ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
-      ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
-      primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
-      pospuestoHasta: leerPospuesto(),
-      ahora: Date.now(),
-    })
+    const toca =
+      !document.querySelector('.vista-copias') &&
+      tocaRecordarCopia({
+        ultimaCopia,
+        ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
+        ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
+        primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
+        pospuestoHasta: leerPospuesto(),
+        ahora: Date.now(),
+      })
     if (!toca) {
       if (botonesRecordatorio) vaciarSinPerderFoco(zonaRecordatorio)
       botonesRecordatorio = null
@@ -193,7 +196,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
             ultimaCopia
               ? `Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`
               : 'Todavía no has hecho ninguna copia de lo que has guardado.',
-            ' Guárdala fuera de este dispositivo.',
+            ' Guárdala fuera de este aparato.',
           ),
           botonesRecordatorio!.el,
           h(

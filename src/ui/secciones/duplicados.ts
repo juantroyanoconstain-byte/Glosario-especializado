@@ -10,6 +10,7 @@ import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
 import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
+import { apartado } from './comun'
 import type { Seccion } from './tipos'
 
 /** El comienzo de un texto, para reconocerlo (sin cortar palabras). */
@@ -32,7 +33,8 @@ const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'aut
 /** Posibles duplicados, con «Unir». */
 export function seccionDuplicados({ repo }: Contexto): Seccion {
   const zonaDuplicados = h('div', { class: 'zona-duplicados' })
-  const tituloDuplicados = h('h2', { tabindex: '-1' }, 'Posibles duplicados')
+  const duplicados = apartado('duplicados', 'Posibles duplicados', [zonaDuplicados])
+  let habia = 0
   /** El que eligió quedarse en cada grupo (si cambió la propuesta), para no perderlo al repintar. */
   const elegidos = new Map<string, Id>()
   let firmaDuplicados = ''
@@ -155,7 +157,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       const inf = await repo.unir(g.tabla, elegido, otros)
       elegidos.delete(claveGrupo)
       avisar(textoUnion(g.tabla, nombre, inf), 'exito')
-      tituloDuplicados.focus()
+      duplicados.enfocar()
     } catch (err) {
       avisar(textoSiFalla('unir', err), 'error')
     }
@@ -225,11 +227,17 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     )
     if (firma === firmaDuplicados) return
     firmaDuplicados = firma
+    duplicados.decir(grupos.length ? `${plural(grupos.length, 'grupo', 'grupos')} por revisar` : 'No se ha encontrado ninguno', grupos.length ? 'ojo' : undefined)
+    // Si aparecen (al abrir la pantalla o al juntar una copia), a la vista; si ya estaban, como se dejara. La navegación
+    // deja lo desplegado como estaba (senas.ts): con cuántos hay entre sus señas, sabe que esto ya no es lo mismo.
+    duplicados.el.dataset.grupos = String(grupos.length)
+    if (grupos.length > habia) duplicados.el.open = true
+    habia = grupos.length
     pintarSinPerderFoco(zonaDuplicados, () =>
       vaciarYPoner(
         zonaDuplicados,
         grupos.length === 0
-          ? h('p', { tabindex: '-1', 'data-foco': '' }, 'No se encontraron posibles duplicados.')
+          ? h('p', { class: 'ayuda', tabindex: '-1', 'data-foco': '' }, 'Aquí salen los términos, los autores y las obras que parecen repetidos, para unirlos si quieres.')
           : [
               h(
                 'p',
@@ -242,8 +250,5 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     )
   }
 
-  return {
-    el: h('section', { class: 'bloque' }, tituloDuplicados, zonaDuplicados),
-    refrescar: pintarDuplicados,
-  }
+  return { el: duplicados.el, refrescar: pintarDuplicados }
 }

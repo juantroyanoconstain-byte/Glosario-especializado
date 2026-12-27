@@ -179,9 +179,9 @@
   min-width: 0;
 }
 
-/* Lo primero de la hoja, pegado arriba; y lo que va detrás de la barra, con su aire */
+/* Lo primero de la hoja, pegado arriba (o, si hay un aviso encima, con --tras-aviso); y lo que va detrás de la barra, con su aire */
 :where(section, .hoja) > :is(.barra, .cabeza):first-child {
-  margin-top: calc(-1 * var(--arriba, 0rem));
+  margin-top: calc(var(--tras-aviso, 0rem) - var(--arriba, 0rem));
 }
 
 :where(section, .hoja) > .barra + .cabeza {
@@ -235,8 +235,8 @@
 }
 
 /* Y si hay alguno, la barra de la pantalla no se le pega: deja el mismo aire que tiene el aviso por encima. */
-.avisos-fijos:has(> :not(:empty)) + .contenido > section > :is(.barra, .cabeza):first-child {
-  margin-top: calc(var(--e3) - var(--arriba, 0rem));
+.avisos-fijos:has(> :not(:empty)) + .contenido {
+  --tras-aviso: var(--e3);
 }
 
 /* --- La navegación ---------------------------------------------------------- */
@@ -441,13 +441,23 @@
     --arriba: var(--e4);
   }
 
+  /* Los avisos de encima, como las dos columnas juntas: de donde empieza el texto de una a donde acaba el de la otra. */
+  .avisos-fijos:has(+ .contenido > .dos) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
+    --orilla: var(--e5);
+    --lado-der: var(--orilla);
+  }
+
   :where(section, .hoja) > .barra + :not(.cabeza) {
     margin-top: var(--e4);
   }
 
-  /* Detrás de una barra que aquí no está, el título queda a la altura de los demás. */
+  /* Detrás de una barra que aquí no está, el título queda a la altura de los demás; y una cabeza, pegada arriba. */
   :where(section, .hoja) > .barra.solo-telefono + * {
     margin-top: 0;
+  }
+
+  :where(section, .hoja) > .barra.solo-telefono + .cabeza {
+    margin-top: calc(var(--tras-aviso, 0rem) - var(--arriba, 0rem));
   }
 
   :where(#contenido, .contenido):has(> .dos) {
