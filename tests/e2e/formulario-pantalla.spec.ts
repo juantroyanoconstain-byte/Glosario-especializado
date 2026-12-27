@@ -5,7 +5,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { campo, cargarCuatroFuentes, FICTICIA, guardar, irA, partidos, rutaDe, type Destino } from './ayudas'
-import { ID_FUENTES } from './sinteticos'
+import { ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -223,6 +223,17 @@ test('una opción se elige tocando en cualquier sitio de su recuadro, también e
   const { width, height } = (await recuadro.boundingBox())!
   await recuadro.click({ position: { x: width - 6, y: height - 6 } })
   await expect(clase.getByLabel('Enseñanza o descripción')).toBeChecked()
+
+  // Y así en toda la app: también al elegir cómo se copia una cita.
+  await cargarCuatroFuentes(page)
+  await irA(page, { termino: SLUG_FUENTES })
+  await page.locator('.tarjeta').first().getByRole('button', { name: /^Copiar la cita de / }).click()
+  const formato = page.getByRole('dialog').getByRole('group', { name: 'Formato' })
+  const completa = formato.locator('.opcion', { hasText: 'Completa' })
+  await expect(completa).toHaveCSS('border-top-width', '1px')
+  const suya = (await completa.boundingBox())!
+  await completa.click({ position: { x: suya.width - 6, y: suya.height - 6 } })
+  await expect(formato.getByRole('radio', { name: 'Completa', exact: true })).toBeChecked()
 })
 
 test.describe('Ninguna barra tapa el campo en el que se está', () => {

@@ -1,11 +1,11 @@
 /**
- * Las preguntas de la app (confirmar, en src/ui/avisos.ts) cuando no caben enteras: un teléfono pequeño con la letra muy
- * grande, uno tumbado, la página ampliada… Se abren por el principio, se desplazan por dentro y ni se salen de la pantalla ni
- * esconden sus botones o lo que se avisa desde ellas. Los datos son ficticios.
+ * Las preguntas de la app (confirmar, en src/ui/avisos.ts) y el cuadro de copiar una cita, cuando no caben enteros: un
+ * teléfono pequeño con la letra muy grande, uno tumbado, la página ampliada… Se abren por el principio, se desplazan por
+ * dentro y ni se salen de la pantalla ni esconden sus botones o lo que se avisa desde ellos. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { elegirCopia, importarFusionando, irA } from './ayudas'
-import { copiaConTerminos } from './sinteticos'
+import { cargarCuatroFuentes, elegirCopia, importarFusionando, irA } from './ayudas'
+import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const dialogo = (page: Page) => page.getByRole('dialog', { name: '¿Reemplazar todos tus datos?' })
 const boton = (page: Page, nombre: string) => dialogo(page).getByRole('button', { name: nombre })
@@ -65,6 +65,33 @@ for (const { nombre, width, height, letra } of TAMANOS) {
   })
 }
 
+for (const { nombre, width, height, letra } of TAMANOS) {
+  test(`en ${nombre}, el cuadro de copiar también tiene sus botones a la vista; y, si no se puede copiar, se lee qué hacer`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.addInitScript((l) => localStorage.setItem('glosario-espiritual:letra', l), letra)
+    // Un navegador que no deja copiar de ninguna manera.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+      document.execCommand = () => false
+    })
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    await page.locator(`[data-definicion="${ID_FUENTES.defExhortacion}"]`).getByRole('button', { name: /^Copiar la cita de / }).click()
+    const cuadro = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
+    const suyo = (n: string) => cuadro.getByRole('button', { name: n, exact: true })
+    expect(await cuadro.evaluate((d) => d.scrollHeight - d.clientHeight)).toBeGreaterThan(20)
+    expect(await seVeEntero(cuadro.getByRole('heading'))).toBe(true)
+    await expect(suyo('Copiar')).toBeFocused()
+    for (const n of ['Copiar', 'Cerrar']) expect(await seVeEntero(suyo(n)), n).toBe(true)
+
+    await page.keyboard.press('Enter')
+    const mensaje = cuadro.getByText('No se pudo copiar automáticamente.')
+    await expect(mensaje).toBeVisible()
+    expect(await seVeEntero(mensaje)).toBe(true)
+    for (const n of ['Copiar', 'Cerrar']) expect(await seVeEntero(suyo(n)), n).toBe(true)
+  })
+}
+
 test('con la página muy ampliada, los botones van al final para no tapar lo que se pregunta, y el foco empieza en el título', async ({ page }) => {
   await preguntar(page)
   await boton(page, 'Cancelar').click()
@@ -82,4 +109,16 @@ test('con la página muy ampliada, los botones van al final para no tapar lo que
   await page.keyboard.press('Enter')
   await expect(dialogo(page)).toHaveCount(0)
   await expect(page.locator('.maneras')).toBeVisible()
+})
+
+test('también el de copiar empieza por el título si es tan baja la pantalla que sus botones no se ven', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await irA(page, { termino: SLUG_FUENTES })
+  await page.setViewportSize({ width: 320, height: 256 })
+  await page.locator('.tarjeta').first().getByRole('button', { name: /^Copiar la cita de / }).click()
+  const cuadro = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })
+  await expect(cuadro.getByRole('heading')).toBeFocused()
+  expect(await seVeEntero(cuadro.getByRole('heading'))).toBe(true)
+  await cuadro.getByRole('button', { name: 'Copiar', exact: true }).focus()
+  expect(await seVeEntero(cuadro.getByRole('button', { name: 'Copiar', exact: true }))).toBe(true)
 })

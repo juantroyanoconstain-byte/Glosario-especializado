@@ -392,6 +392,20 @@ export function cerrarAvisos(): void {
   document.querySelector('.aviso-incidencia .avisos-incidencia')?.replaceChildren()
 }
 
+/**
+ * Abre un cuadro por el principio, donde dice qué es, con el foco en el botón que toca: dárselo sin más a uno que no cabe
+ * en la pantalla lo abriría por el final. Si es tan baja que los botones no se quedan a la vista (.pie-dialogo), empieza en
+ * el título.
+ */
+export function abrirPorElPrincipio(dialogo: HTMLDialogElement, titulo: HTMLElement, boton: HTMLElement): void {
+  document.body.appendChild(dialogo)
+  dialogo.showModal()
+  dialogo.scrollTop = 0
+  const seVe = boton.getBoundingClientRect().bottom <= dialogo.getBoundingClientRect().bottom
+  if (!seVe) titulo.tabIndex = -1
+  ;(seVe ? boton : titulo).focus({ preventScroll: true })
+}
+
 export interface OpcionesConfirmar {
   titulo: string
   texto?: Hijo
@@ -429,15 +443,7 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
       ev.preventDefault()
       terminar(false)
     })
-    document.body.appendChild(dialogo)
-    dialogo.showModal()
-    // Se abre por el principio, por lo que se pregunta: el foco en un botón que no cabe lo llevaría al final. Empieza en
-    // «Cancelar» si la acción es peligrosa (aunque el texto lleve otros botones, como los de hacer una copia); y en el
-    // título, si es tan baja la pantalla que los botones no se quedan a la vista (.pie-dialogo).
-    dialogo.scrollTop = 0
-    const boton = op.peligro ? cancelar : aceptar
-    const seVe = boton.getBoundingClientRect().bottom <= dialogo.getBoundingClientRect().bottom
-    if (!seVe) titulo.tabIndex = -1
-    ;(seVe ? boton : titulo).focus({ preventScroll: true })
+    // Empieza en «Cancelar» si la acción es peligrosa, aunque el texto lleve otros botones, como los de hacer una copia.
+    abrirPorElPrincipio(dialogo, titulo, op.peligro ? cancelar : aceptar)
   })
 }
