@@ -3,6 +3,7 @@ import { expect } from 'vitest'
 import { ErrorOperacion } from '../../../src/datos/operaciones'
 import { clonar, mismoCrudo, TABLAS_DEL_CRUDO } from '../../../src/datos/nucleo/crudo'
 import { ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../src/datos/nucleo/escritura'
+import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { ver } from './ayudas-vista'
 
@@ -27,6 +28,7 @@ export function hacer(crudo: Crudo, gesto: Gesto, en = T): Hecho {
   const ensayo = ensayar(crudo, ver(crudo), gesto, en, contador())
   expect(mismoCrudo(crudo, antes), 'ensayar no toca lo guardado').toBe(true)
   expect(ensayo.calculo, 'lo que se anuncia es lo que se vería').toEqual(ver(ensayo.crudo))
+  expect(mismoCrudo(fusionarCrudo(crudo, ensayo.crudo).crudo, ensayo.crudo), 'juntarlo con una copia de antes no lo deshace').toBe(true)
   return { ...ensayo, cambios: cambiosEntre(crudo, ensayo.crudo) }
 }
 

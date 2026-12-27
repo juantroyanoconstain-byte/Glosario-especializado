@@ -59,9 +59,11 @@ describe('Poner una escritura en lo guardado', () => {
     expect(aplicada(base, { enlaces: { 'd1~t1': { preferida: true } } })).toEqual({ 'enlaces:d1~t1': PREFERIDA })
   })
 
-  it('un enlace que se ve sin estar guardado, entero, como se veía', () => {
-    const visto = enlace('d1', 't2', { actualizadoEn: 30, preferidaEn: 20, preferida: true })
-    expect(aplicada(base, { enlaces: { 'd1~t2': { preferida: false, visto } } })).toEqual({ 'enlaces:d1~t2': { ...visto, ...SIN_PREFERIDA } })
+  it('un enlace que llega de otro término, entero: vale lo que llega, y no lo que hubiera guardado', () => {
+    const llega = enlace('d1', 't2', { actualizadoEn: 30, preferidaEn: 20, preferida: true })
+    expect(aplicada(base, { enlaces: { 'd1~t2': { preferida: false, llega } } })).toEqual({ 'enlaces:d1~t2': { ...llega, ...SIN_PREFERIDA } })
+    const yaHabia = { ...base, enlaces: new Map(base.enlaces).set('d1~t2', enlace('d1', 't2', { ...quitado, actualizadoEn: 25, borradoEn: 25 })) }
+    expect(aplicada(yaHabia, { enlaces: { 'd1~t2': { preferida: false, llega } } })).toEqual({ 'enlaces:d1~t2': { actualizadoEn: 30, borradoEn: null, preferidaEn: T } })
   })
 
   it('un apunte, entero: puesto o quitado', () => {
@@ -225,6 +227,21 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
+    it('si el que se ve llega de un término unido, queda puesto como se veía: sin la marca que tuviera antes el que queda', () => {
+      const llega = crudoCon({
+        terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda'), termino('t2')],
+        definiciones: [definicion('d1')],
+        enlaces: [
+          enlace('d1', 'otro', { actualizadoEn: 40, borradoEn: 40, preferidaEn: 25 }),
+          enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, preferida: true, preferidaEn: 25 }),
+        ],
+      })
+      expect(seVeEn(ver(llega), 'd1')).toEqual(['queda'])
+      const { cambios, calculo } = hacer(llega, escribe(poner))
+      expect(cambios).toMatchObject({ 'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: 26 } })
+      expect(seVeEn(calculo, 'd1')).toEqual(['queda', 't2'])
+    })
+
     it('salvo que lo que haga sea quitarlo', () => {
       const cambiado = { enlaces: { ...poner.enlaces, 'd1~t1': { existe: { borrado: true, nombre: 'palabra ficticia t1' } } } }
       expect(seVeEn(hacer(base, escribe(cambiado)).calculo, 'd1')).toEqual(['t2'])
@@ -295,6 +312,28 @@ describe('Lo que arrastra cualquier gesto', () => {
       })
       expect(hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } })).cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~t1': SIN_PREFERIDA })
     })
+
+    // d1 se había quitado de «queda» (el 30) y se ve ahí porque llega de «otro», que se unió después (el 50).
+    it.each([
+      ['posterior', 40, 40],
+      ['anterior', 20, 31], // con la suya, al juntarlo con otra copia volvería a mandar el borrado
+    ])('si llega de un término unido y el que queda la tenía quitada, se escribe entera: con la fecha con que se veía, %s', (_, llegaDel, fecha) => {
+      const llega = crudoCon({
+        terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')],
+        definiciones: [definicion('d1'), definicion('d2')],
+        enlaces: [
+          enlace('d1', 'otro', { actualizadoEn: llegaDel, preferida: true, preferidaEn: 20 }),
+          enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 }),
+          enlace('d2', 'queda', { preferida: true, preferidaEn: 45 }),
+        ],
+      })
+      const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
+      expect(cambios).toEqual({
+        'definiciones:d2': A_LA_PAPELERA,
+        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
+      })
+      expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
+    })
   })
 
   describe('un enlace que llega de un término unido', () => {
@@ -316,7 +355,7 @@ describe('Lo que arrastra cualquier gesto', () => {
       const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
       expect(cambios).toEqual({
         'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: T, borradoEn: null, preferidaEn: T },
+        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: 40, borradoEn: null, preferidaEn: T },
       })
     })
 

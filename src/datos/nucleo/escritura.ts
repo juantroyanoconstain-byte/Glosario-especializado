@@ -60,8 +60,8 @@ export interface ExistenciaEscrita {
 export interface EnlaceEscrito {
   existe?: { borrado: boolean; nombre: string }
   preferida?: boolean
-  /** Si no está guardado con esa clave, pero se ve: cómo se ve. Lo pone `ensayar`. */
-  visto?: Enlace
+  /** Si llega de un término unido: el enlace del que se parte, en vez del guardado con esa clave. Lo pone `ensayar`. */
+  llega?: Enlace
 }
 
 export type ApunteEscrito = { quitado: boolean } & { [T in Suelto]: Omit<ApuntePorTabla[T], keyof Apunte> }[Suelto]
@@ -133,9 +133,9 @@ export function aplicar(crudo: Crudo, e: Escritura, T: number): Crudo {
     if (marcaDe(crudo, tabla, id)) nuevo.marcas.delete(id)
   }
 
-  for (const [id, { existe, preferida, visto }] of e.enlaces) {
+  for (const [id, { existe, preferida, llega }] of e.enlaces) {
     const { definicionId, terminoId } = partirEnlace(id)
-    const previo = crudo.enlaces.get(id) ?? visto
+    const previo = llega ?? crudo.enlaces.get(id)
     if (!nuevo.definiciones.has(definicionId) || (!previo && !existe)) imposible(`el enlace ${id} no existe`)
     nuevo.enlaces.set(id, {
       ...(previo ?? { id, definicionId, terminoId, nombre: '', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: T }),
@@ -192,7 +192,7 @@ const deUnaDefinicion = (e: Escritura, id: Id): Partial<Campos<'definiciones'>> 
  * 3. Si un término y una acepción pierden su preferida, las que la vista tenía apagadas se quedan sin marca: si no, saldría
  *    otra que el dueño no ha elegido. Las que ya no se ven ahí no se tocan: si su término se une a otro, lo suyo se ve en el
  *    que queda; y si llegaban de uno que se restaura, vuelven con él, y escribirlas las dejaría puestas en los dos.
- * 4. Un enlace que se ve puesto sin estarlo en lo guardado (llega de un término unido) se escribe entero.
+ * 4. Un enlace que llega de un término unido se escribe entero (`escribirEnlace`).
  */
 function completar(crudo: Crudo, antes: Calculo, gesto: Escritura): Escritura {
   const { visto, derivado } = antes
@@ -213,10 +213,7 @@ function completar(crudo: Crudo, antes: Calculo, gesto: Escritura): Escritura {
     for (const [id, queda] of derivado.apagadas) {
       const sigueIgual = grupoDePreferida(prueba, queda) === grupoDePreferida(antes, queda) && grupoDePreferida(prueba, id) === null
       const seFue = prueba.visto.enlaces.get(id)?.borradoEn !== null
-      if (sigueIgual || seFue || e.enlaces.get(id)?.preferida !== undefined) continue
-      // Solo la marca: que esté puesto o quitado en lo guardado no es cosa de este gesto.
-      if (crudo.enlaces.has(id)) e.enlaces.set(id, { ...e.enlaces.get(id), preferida: false })
-      else escribir(id, { preferida: false })
+      if (!sigueIgual && !seFue && e.enlaces.get(id)?.preferida === undefined) escribir(id, { preferida: false })
     }
   }
   return e
@@ -240,15 +237,32 @@ function lasQueDejanDeSerPreferidas(antes: Calculo, e: Escritura): string[] {
 }
 
 /**
- * Añade un cambio de un enlace a los que ya tenga la escritura. Si se ve puesto sin estarlo en lo guardado, porque llega de un
- * término unido a este, se escribe entero, tal como queda a la vista: el del otro término no se toca.
+ * Añade un cambio de un enlace a los que ya tenga la escritura. Si llega de un término unido, se escribe entero, tal como se ve: con
+ * solo la mitad, la vista seguiría mirando el del otro. El del otro no se toca.
  */
-export function escribirEnlace(e: Escritura, crudo: Crudo, { visto }: Calculo, id: string, cambio: EnlaceEscrito): void {
-  const escrito = { ...e.enlaces.get(id), ...cambio }
-  const guardado = crudo.enlaces.get(id)
-  const comoSeVe = visto.enlaces.get(id)
-  if (comoSeVe && !guardado) e.enlaces.set(id, { ...escrito, visto: comoSeVe })
-  else if (comoSeVe?.borradoEn === null && guardado && guardado.borradoEn !== null && !escrito.existe?.borrado) {
-    e.enlaces.set(id, { existe: { borrado: false, nombre: comoSeVe.nombre }, ...escrito })
-  } else e.enlaces.set(id, escrito)
+export function escribirEnlace(e: Escritura, crudo: Crudo, c: Calculo, id: string, cambio: EnlaceEscrito): void {
+  const llega = elQueLlega(crudo, c, id)
+  e.enlaces.set(id, { ...e.enlaces.get(id), ...cambio, ...(llega && { llega }) })
+}
+
+/**
+ * El enlace que se ve, si no es el guardado con esa clave: no hay ninguno, o está quitado y se ve el de un término unido. Lleva las
+ * fechas con que se veía, porque el dueño no lo ha vuelto a poner; pero posteriores a lo que hubiera guardado con esa clave, o al
+ * juntarlo con otra copia volvería a mandar eso.
+ */
+function elQueLlega(crudo: Crudo, { visto, derivado }: Calculo, id: string): Enlace | undefined {
+  const seVe = visto.enlaces.get(id)
+  const suyo = crudo.enlaces.get(id)
+  if (!seVe || !suyo) return seVe
+  const esElSuyo = seVe.actualizadoEn === suyo.actualizadoEn && (seVe.borradoEn !== null || derivado.devueltos.has(id))
+  if (suyo.borradoEn === null || esElSuyo) return undefined
+  const { nombre, borradoEn, preferida } = seVe
+  return {
+    ...suyo,
+    nombre,
+    actualizadoEn: Math.max(seVe.actualizadoEn, suyo.actualizadoEn + 1),
+    borradoEn,
+    preferida,
+    preferidaEn: Math.max(seVe.preferidaEn, suyo.preferidaEn + Number(preferida !== suyo.preferida)),
+  }
 }
