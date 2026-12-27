@@ -1,0 +1,454 @@
+import { describe, expect, it } from 'vitest'
+import type { Calculo, Crudo, Enlace } from '../../../src/datos/nucleo/tipos'
+import { borrada, crudoCon, definicion, enlace, expresion, familia, marca, termino, versiculo } from './ayudas'
+import { situacion, ver } from './ayudas-vista'
+
+/** «t1» se mandó a la papelera en el momento 50 (y se vació en ese mismo momento, si se dice). */
+const EN_PAPELERA = borrada(termino('t1'), 50)
+const VACIADO = marca('terminos', 't1', 50)
+
+const seVeEn = ({ visto }: Calculo, definicionId: string) =>
+  [...visto.enlaces.values()]
+    .filter((l) => l.definicionId === definicionId && l.borradoEn === null && visto.terminos.get(l.terminoId)?.borradoEn === null)
+    .map((l) => l.terminoId)
+    .sort()
+
+describe('c) Una definición que el dueño mandó a la papelera, o vació', () => {
+  it('se ve en la papelera aunque sus términos estén vivos, y no hace que se vea ninguno', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1'), borrada(termino('t2'), 50)],
+      definiciones: [borrada(definicion('d1'), 60)],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2', { actualizadoEn: 90 })],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('papelera')
+    expect(c.visto.definiciones.get('d1')?.borradoEn).toBe(60)
+    expect(situacion(c, 'terminos', 't2')).toBe('papelera')
+  })
+
+  it('tapada, no se ve en ningún sitio', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [borrada(definicion('d1'), 60)],
+      enlaces: [enlace('d1', 't1')],
+      marcas: [marca('definiciones', 'd1', 60)],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('no se ve')
+  })
+})
+
+describe('c 1) Con algún término vivo', () => {
+  it('se ve en los vivos, y no saca a ningún otro de la papelera aunque se la pusieran después', () => {
+    const c = ver(crudoCon({
+      terminos: [EN_PAPELERA, termino('t2'), termino('t3')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 90 }), enlace('d1', 't2'), enlace('d1', 't3')],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+    expect(seVeEn(c, 'd1')).toEqual(['t2', 't3'])
+    expect(situacion(c, 'terminos', 't1')).toBe('papelera')
+    expect(c.derivado.avisos).toEqual([])
+  })
+})
+
+describe('c 2) Con prueba de que se siguió usando después de borrar el término', () => {
+  const caso = (cosas: { enlaceEn?: number; existeEn?: number }) =>
+    ver(crudoCon({
+      terminos: [EN_PAPELERA],
+      definiciones: [definicion('d1', { existeEn: cosas.existeEn ?? 10 })],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: cosas.enlaceEn ?? 10 })],
+    }))
+
+  it('si se le puso ese término después, se ve viva, y el término, en uso', () => {
+    const c = caso({ enlaceEn: 51 })
+    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+    expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+    expect(c.visto.terminos.get('t1')).toEqual(termino('t1', { existeEn: 50 }))
+    expect(c.derivado.porNecesidad.get('terminos:t1')).toEqual({
+      desde: 'papelera',
+      por: { definiciones: ['d1'], obras: [], ediciones: [], apuntes: [], circulo: [] },
+      parcial: true,
+    })
+  })
+
+  it('si se restauró después, también', () => {
+    expect(situacion(caso({ existeEn: 51 }), 'terminos', 't1')).toBe('en uso')
+  })
+
+  it('tiene que ser después: en el mismo momento no basta', () => {
+    expect(situacion(caso({ enlaceEn: 50, existeEn: 50 }), 'definiciones', 'd1')).toBe('papelera')
+  })
+
+  it('después de borrar el ÚLTIMO de sus términos: lo que se hizo antes no cuenta', () => {
+    const dos = (enT1: number, enT2: number) =>
+      ver(crudoCon({
+        terminos: [EN_PAPELERA, borrada(termino('t2'), 70)],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 't1', { actualizadoEn: enT1 }), enlace('d1', 't2', { actualizadoEn: enT2 })],
+      }))
+    // Se puso en t1 después de borrar t1, pero luego se borró t2: el dueño la vio irse.
+    expect(situacion(dos(60, 10), 'definiciones', 'd1')).toBe('papelera')
+    // Puesta en t2 después de todo: se ve en t2, y solo en t2.
+    const c = dos(60, 80)
+    expect(seVeEn(c, 'd1')).toEqual(['t2'])
+    expect(situacion(c, 'terminos', 't1')).toBe('papelera')
+    // Las dos después: en los dos.
+    expect(seVeEn(dos(90, 80), 'd1')).toEqual(['t1', 't2'])
+  })
+
+  it('un término vaciado se enseña con su ficha, que sigue guardada', () => {
+    const c = ver(crudoCon({
+      terminos: [EN_PAPELERA],
+      definiciones: [definicion('d1', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1')],
+      marcas: [VACIADO],
+    }))
+    expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+    expect(c.derivado.porNecesidad.get('terminos:t1')?.desde).toBe('tapada')
+    expect(c.visto.terminos.get('t1')?.nombre).toBe('palabra ficticia t1')
+  })
+
+  it('si solo queda su marca, se hace uno con el nombre que recuerda el enlace más reciente', () => {
+    const c = ver(
+      crudoCon({
+        definiciones: [definicion('d1', { existeEn: 60 }), definicion('d2', { existeEn: 60 })],
+        enlaces: [enlace('d1', 't1', { nombre: 'ficticio nuevo', actualizadoEn: 20 }), enlace('d2', 't1', { nombre: 'ficticio viejo' })],
+        marcas: [VACIADO],
+      }),
+    )
+    expect(c.derivado.porNecesidad.get('terminos:t1')).toMatchObject({ desde: 'recreada', por: { definiciones: ['d1', 'd2'] } })
+    expect(c.visto.terminos.get('t1')).toEqual(termino('t1', { nombre: 'ficticio nuevo', creadoEn: 50, actualizadoEn: 50, existeEn: 50 }))
+  })
+
+  it('si no consta en ningún sitio, siempre hay prueba: nadie lo borró', () => {
+    const c = ver(crudoCon({ definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1')] }))
+    expect(seVeEn(c, 'd1')).toEqual(['t1'])
+    expect(c.visto.terminos.get('t1')?.nombre).toBe('palabra ficticia t1')
+  })
+
+  it('y si el enlace tampoco recuerda su nombre, «Término sin nombre (recuperado)»', () => {
+    const c = ver(crudoCon({ definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1', { nombre: '' })] }))
+    expect(c.visto.terminos.get('t1')?.nombre).toBe('Término sin nombre (recuperado)')
+    expect(c.derivado.avisos).toEqual([
+      {
+        clase: 'sin-palabra',
+        tabla: 'terminos',
+        id: 't1',
+        con: ['definiciones:d1'],
+        frase: 'Una definición se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+      },
+    ])
+  })
+})
+
+describe('c 3) Con algún término en la papelera', () => {
+  it('se ve en la papelera con él, y vuelve con él', () => {
+    const definiciones = [definicion('d1', { actualizadoEn: 80 })] // editar la cita no es prueba: no dice nada del término
+    const enlaces = [enlace('d1', 't1')]
+    const c = ver(crudoCon({ terminos: [EN_PAPELERA], definiciones, enlaces }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('papelera')
+    expect(c.visto.definiciones.get('d1')).toEqual({ ...definiciones[0], borradoEn: 50 })
+    expect(Object.fromEntries(c.derivado.conSuTermino)).toEqual({ d1: ['t1'] })
+    expect(c.derivado.avisos).toEqual([]) // es lo normal
+
+    const restaurado = ver(crudoCon({ terminos: [termino('t1', { existeEn: 90 })], definiciones, enlaces }))
+    expect(situacion(restaurado, 'definiciones', 'd1')).toBe('viva')
+    expect(restaurado.visto.definiciones.get('d1')).toBe(definiciones[0])
+  })
+
+  it('con todos los que estén en la papelera (los vaciados no cuentan), desde que se borró el último de esos', () => {
+    const c = ver(
+      crudoCon({
+        terminos: [EN_PAPELERA, borrada(termino('t2'), 70), borrada(termino('t3'), 80)],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 't2'), enlace('d1', 't1'), enlace('d1', 't3')],
+        marcas: [marca('terminos', 't3', 80, { con: { d1: 10 } })],
+      }),
+    )
+    expect(c.derivado.conSuTermino.get('d1')).toEqual(['t1', 't2'])
+    expect(c.visto.definiciones.get('d1')?.borradoEn).toBe(70)
+  })
+
+  it('un enlace quitado no cuenta: su término no se la lleva', () => {
+    const c = ver(crudoCon({
+      terminos: [EN_PAPELERA, termino('t2')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 't1', { borradoEn: 40, actualizadoEn: 40 }), enlace('d1', 't2')],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+  })
+})
+
+describe('c 4) Con todos sus términos vaciados', () => {
+  const caso = (con: Record<string, number> | undefined, existeEn = 10): Crudo =>
+    crudoCon({
+      terminos: [EN_PAPELERA],
+      definiciones: [definicion('d1', { existeEn })],
+      enlaces: [enlace('d1', 't1')],
+      marcas: [marca('terminos', 't1', 50, con ? { con } : {})],
+    })
+
+  it('si el dueño la vio en la papelera con uno de ellos y la vació, no se ve', () => {
+    const c = ver(caso({ d1: 10 }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('no se ve')
+    expect(c.visto.marcas.get('d1')).toEqual({ id: 'd1', tabla: 'definiciones' })
+    expect(Object.fromEntries(c.derivado.vaciadasConSuTermino)).toEqual({ d1: ['t1'] })
+    expect(c.derivado.avisos).toEqual([]) // lo hizo a sabiendas
+  })
+
+  it('si no la vio (se vació en otro aparato), está en la papelera con su letrero', () => {
+    for (const c of [ver(caso(undefined)), ver(caso({ d9: 10 }))]) {
+      expect(situacion(c, 'definiciones', 'd1')).toBe('papelera')
+      expect(c.visto.definiciones.get('d1')?.borradoEn).toBe(50)
+      expect(Object.fromEntries(c.derivado.conTerminoVaciado)).toEqual({ d1: ['t1'] })
+      expect(c.derivado.avisos).toEqual([
+        {
+          clase: 'termino-vaciado',
+          tabla: 'definiciones',
+          id: 'd1',
+          con: ['terminos:t1'],
+          frase: 'Una definición se ha quedado sin su palabra, que se vació en otro aparato: está en la papelera.',
+        },
+      ])
+    }
+  })
+
+  it('si se restauró después de que la viera, tampoco cuenta como vaciada', () => {
+    expect(situacion(ver(caso({ d1: 10 }, 11)), 'definiciones', 'd1')).toBe('papelera')
+    expect(situacion(ver(caso({ d1: 11 }, 11)), 'definiciones', 'd1')).toBe('no se ve')
+  })
+
+  it('basta con que la lleve la lista de uno de sus términos', () => {
+    const c = ver(crudoCon({
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2')],
+      marcas: [VACIADO, marca('terminos', 't2', 60, { con: { d1: 10 } })],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('no se ve')
+    expect(c.derivado.vaciadasConSuTermino.get('d1')).toEqual(['t1', 't2'])
+  })
+})
+
+describe('c 5) Sin ningún enlace, o con todos quitados', () => {
+  const quitado = (terminoId: string, en: number): Enlace => enlace('d1', terminoId, { actualizadoEn: en, borradoEn: en })
+  const con = (terminos: Parameters<typeof crudoCon>[0]['terminos'], enlaces: Enlace[]) => ver(crudoCon({
+    terminos: terminos ?? [],
+    definiciones: [definicion('d1')],
+    enlaces,
+  }))
+
+  it('si se le quitaron todos (cada aparato, uno), se le devuelve el que se quitó más tarde, y se avisa', () => {
+    const c = con([termino('t1'), termino('t2')], [quitado('t1', 40), quitado('t2', 30)])
+    expect(seVeEn(c, 'd1')).toEqual(['t1'])
+    expect(c.visto.enlaces.get('d1~t1')).toEqual(enlace('d1', 't1', { actualizadoEn: 40 }))
+    expect([...c.derivado.devueltos]).toEqual(['d1~t1'])
+    expect(c.derivado.avisos).toEqual([
+      {
+        clase: 'devuelta',
+        tabla: 'definiciones',
+        id: 'd1',
+        con: ['terminos:t1'],
+        frase: 'A una definición se le quitaron todos sus términos: se sigue viendo en «palabra ficticia t1». Cámbiaselo si no es el suyo.',
+      },
+    ])
+  })
+
+  it('mejor uno de un término vivo, aunque se quitara antes', () => {
+    expect(seVeEn(con([EN_PAPELERA, termino('t2')], [quitado('t1', 40), quitado('t2', 30)]), 'd1')).toEqual(['t2'])
+  })
+
+  it('en empate, el de mayor identificador', () => {
+    expect(seVeEn(con([termino('t1'), termino('t2')], [quitado('t2', 40), quitado('t1', 40)]), 'd1')).toEqual(['t2'])
+  })
+
+  it('devuelto o no, manda dónde esté su término: en la papelera, con él, y entonces no hay nada que avisar', () => {
+    const c = con([EN_PAPELERA], [quitado('t1', 40)])
+    expect(situacion(c, 'definiciones', 'd1')).toBe('papelera')
+    expect(c.derivado.conSuTermino.get('d1')).toEqual(['t1'])
+    expect(c.derivado.avisos).toEqual([])
+  })
+
+  it('a una definición de la papelera no se le devuelve nada', () => {
+    const c = ver(crudoCon({ terminos: [termino('t1')], definiciones: [borrada(definicion('d1'), 60)], enlaces: [quitado('t1', 40)] }))
+    expect(c.derivado.devueltos.size).toBe(0)
+  })
+
+  it('sin ninguno, ni quitado (una copia dañada), se enseña en un término sin nombre, solo para ella', () => {
+    const c = ver(crudoCon({ definiciones: [definicion('d1')] }))
+    expect(seVeEn(c, 'd1')).toEqual(['p-d1'])
+    expect(c.visto.terminos.get('p-d1')?.nombre).toBe('Término sin nombre (recuperado)')
+    expect(c.derivado.porNecesidad.get('terminos:p-d1')).toEqual({
+      desde: 'recreada',
+      por: { definiciones: ['d1'], obras: [], ediciones: [], apuntes: [], circulo: [] },
+      parcial: false,
+    })
+    expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['sin-palabra'])
+  })
+
+  it('y si el dueño restauró ese término y le puso nombre, se ve en él', () => {
+    const c = ver(crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' })], definiciones: [definicion('d1')] }))
+    expect(seVeEn(c, 'd1')).toEqual(['p-d1'])
+    expect(situacion(c, 'terminos', 'p-d1')).toBe('viva')
+    expect(c.derivado.avisos).toEqual([])
+  })
+})
+
+describe('c) Un término necesario por un versículo o por una expresión', () => {
+  it('un versículo puesto después de borrarlo hace que se vea; uno de antes, no', () => {
+    const con = (en: number) => ver(crudoCon({ terminos: [EN_PAPELERA], versiculos: [versiculo('t1', '1', { actualizadoEn: en })] }))
+    expect(situacion(con(50), 'terminos', 't1')).toBe('papelera')
+    const c = con(51)
+    expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+    expect(c.derivado.porNecesidad.get('terminos:t1')).toMatchObject({
+      desde: 'papelera',
+      por: { definiciones: [], apuntes: ['versiculos:t1~lucas.1.1'] },
+      parcial: true,
+    })
+  })
+
+  it('uno quitado no cuenta', () => {
+    expect(situacion(
+      ver(crudoCon({ terminos: [EN_PAPELERA], versiculos: [versiculo('t1', '1', { actualizadoEn: 60, borradoEn: 60 })] })),
+      'terminos',
+      't1',
+    )).toBe('papelera')
+  })
+
+  it('si no hay ficha, un versículo no recuerda ningún nombre', () => {
+    const c = ver(crudoCon({ versiculos: [versiculo('t1', '1')] }))
+    expect(c.visto.terminos.get('t1')?.nombre).toBe('Término sin nombre (recuperado)')
+    expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['por-necesidad'])
+  })
+
+  it('una expresión, si la otra palabra está viva o le pasa lo mismo', () => {
+    const con = (t2: ReturnType<typeof termino>, en = 60) => ver(crudoCon({
+      terminos: [EN_PAPELERA, t2],
+      expresiones: [expresion('t1', 't2', { actualizadoEn: en })],
+    }))
+    expect(situacion(con(termino('t2')), 'terminos', 't1')).toBe('en uso')
+    expect(situacion(con(termino('t2'), 50), 'terminos', 't1')).toBe('papelera')
+
+    const lasDos = con(borrada(termino('t2'), 55))
+    expect([situacion(lasDos, 'terminos', 't1'), situacion(lasDos, 'terminos', 't2')]).toEqual(['en uso', 'en uso'])
+    expect(lasDos.derivado.porNecesidad.get('terminos:t2')?.por.apuntes).toEqual(['expresiones:t1~t2'])
+
+    // t2 se borró después: la expresión no se vería, así que tampoco hace falta t1.
+    const ninguna = con(borrada(termino('t2'), 70))
+    expect([situacion(ninguna, 'terminos', 't1'), situacion(ninguna, 'terminos', 't2')]).toEqual(['papelera', 'papelera'])
+  })
+
+  it('un lazo de familia no hace necesario a nadie', () => {
+    expect(situacion(
+      ver(crudoCon({ terminos: [EN_PAPELERA, termino('t2')], familias: [familia('t1', 't2', { actualizadoEn: 90 })] })),
+      'terminos',
+      't1',
+    )).toBe('papelera')
+  })
+})
+
+describe('c) Qué se ve en un término que se ve por necesidad', () => {
+  const guardado = crudoCon({
+    terminos: [EN_PAPELERA, termino('t2'), termino('t3')],
+    definiciones: [definicion('nueva'), definicion('vieja'), definicion('de-los-dos'), definicion('de-los-dos-nueva')],
+    enlaces: [
+      enlace('nueva', 't1', { actualizadoEn: 60 }),
+      enlace('vieja', 't1'),
+      enlace('de-los-dos', 't1'),
+      enlace('de-los-dos', 't2'),
+      enlace('de-los-dos-nueva', 't1', { actualizadoEn: 60 }),
+      enlace('de-los-dos-nueva', 't2'),
+    ],
+    versiculos: [versiculo('t1', '1'), versiculo('t1', '2', { actualizadoEn: 60 })],
+    expresiones: [expresion('t3', 't1'), expresion('t2', 't1', { actualizadoEn: 60 })],
+    familias: [familia('t1', 't2')],
+  })
+
+  it('solo lo que lo hace necesario; lo demás suyo sigue en la papelera con él', () => {
+    const c = ver(guardado)
+    expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+    expect(seVeEn(c, 'nueva')).toEqual(['t1'])
+    expect(situacion(c, 'definiciones', 'vieja')).toBe('papelera')
+    expect(c.derivado.conSuTermino.get('vieja')).toEqual(['t1'])
+    expect([...c.visto.versiculos.values()].filter((v) => v.borradoEn === null).map((v) => v.versiculo)).toEqual(['2'])
+    expect([...c.visto.expresiones.values()].filter((x) => x.borradoEn === null).map((x) => x.expresionId)).toEqual(['t2'])
+    expect(c.derivado.porNecesidad.get('terminos:t1')?.por).toEqual({
+      definiciones: ['nueva'],
+      obras: [],
+      ediciones: [],
+      apuntes: ['expresiones:t2~t1', 'versiculos:t1~lucas.1.2'],
+      circulo: [],
+    })
+  })
+
+  it('una definición que ya se ve en otro término solo se ve en este si se la pusieron después de borrarlo', () => {
+    const c = ver(guardado)
+    expect(seVeEn(c, 'de-los-dos')).toEqual(['t2'])
+    expect(seVeEn(c, 'de-los-dos-nueva')).toEqual(['t1', 't2'])
+    expect(c.derivado.porNecesidad.get('terminos:t1')?.por.definiciones).toEqual(['nueva']) // no es ella quien lo pide
+  })
+
+  it('y se dice qué es lo que no se ve', () => {
+    const c = ver(guardado)
+    expect(c.derivado.ocultos.get('t1')).toEqual(['enlaces:de-los-dos~t1', 'expresiones:t3~t1', 'versiculos:t1~lucas.1.1'])
+    // Se ven quitados, con su misma fecha.
+    expect(c.visto.versiculos.get('t1~lucas.1.1')).toEqual(versiculo('t1', '1', { borradoEn: 10 }))
+  })
+
+  it('al restaurarlo vuelve todo', () => {
+    const c = ver(crudoCon({
+      ...Object.fromEntries([
+        'definiciones',
+        'enlaces',
+        'versiculos',
+        'expresiones',
+        'familias',
+      ].map((t) => [t, [...guardado[t as 'enlaces'].values()]])),
+      terminos: [termino('t1', { existeEn: 95 }), termino('t2'), termino('t3')],
+    }))
+    expect(['nueva', 'vieja', 'de-los-dos'].map((d) => seVeEn(c, d))).toEqual([['t1'], ['t1'], ['t1', 't2']])
+    expect(c.derivado.ocultos.size).toBe(0)
+    expect(c.derivado.porNecesidad.size).toBe(0)
+    expect([...c.visto.versiculos.values()].every((v) => v.borradoEn === null)).toBe(true)
+  })
+
+  it('con dos términos que se ven en parte, en cada uno lo suyo', () => {
+    const c = ver(
+      crudoCon({
+        terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 60)],
+        definiciones: [definicion('d1'), definicion('d2'), definicion('d3')],
+        enlaces: [
+          enlace('d1', 't1', { actualizadoEn: 55 }),
+          enlace('d1', 't2', { actualizadoEn: 70 }),
+          enlace('d2', 't1', { actualizadoEn: 80 }),
+          enlace('d2', 't2'),
+          enlace('d3', 't1', { actualizadoEn: 55 }),
+        ],
+      }),
+    )
+    expect([seVeEn(c, 'd1'), seVeEn(c, 'd2'), seVeEn(c, 'd3')]).toEqual([['t2'], ['t1'], ['t1']])
+    expect(Object.fromEntries(c.derivado.ocultos)).toEqual({ t1: ['enlaces:d1~t1'], t2: ['enlaces:d2~t2'] })
+  })
+
+  it('lo que se oculta en uno no cambia lo que se ve en el otro: se decide todo y después se oculta', () => {
+    // d1 se ve en t3. Se la pusieron a t1 después de borrarlo, pero antes de borrar t2: eso no es prueba. Si se ocultara
+    // primero su enlace a t2, el último borrado pasaría a ser el de t1, y parecería que sí.
+    const necesarios = ['t1', 't2'].map((t) => versiculo(t, '1', { actualizadoEn: 90 }))
+    const c = ver(
+      crudoCon({
+        terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 60), termino('t3')],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 't2'), enlace('d1', 't1', { actualizadoEn: 55 }), enlace('d1', 't3')],
+        versiculos: necesarios,
+      }),
+    )
+    expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['en uso', 'en uso'])
+    expect(seVeEn(c, 'd1')).toEqual(['t3'])
+  })
+})
+
+describe('c) Un término que nada hace necesario', () => {
+  it('en la papelera, ahí se ve; vaciado, no se ve', () => {
+    expect(situacion(ver(crudoCon({ terminos: [EN_PAPELERA] })), 'terminos', 't1')).toBe('papelera')
+    expect(situacion(ver(crudoCon({ terminos: [EN_PAPELERA], marcas: [VACIADO] })), 'terminos', 't1')).toBe('no se ve')
+    expect(situacion(ver(crudoCon({ marcas: [VACIADO] })), 'terminos', 't1')).toBe('no se ve')
+  })
+})
