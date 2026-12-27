@@ -70,6 +70,13 @@ describe('Fichas', () => {
     expect(nuevas({ marcas: [marca('obras', 't1', 50)] }), 'la marca era de otra cosa').toEqual([true])
   })
 
+  it('la misma ficha pasa a estar en uso, o deja de estarlo: la vació otro aparato, y una definición la necesita', () => {
+    const cosas = { ...unaDefinicion, definiciones: [definicion('d1', { existeEn: 60 })] }
+    const vaciada = { marcas: [marca('terminos', 't1', 50)] }
+    expect(resumen(pasarDe(cosas, vaciada))).toEqual(['terminos:t1 viva → en uso'])
+    expect(resumen(pasarDe({ ...cosas, ...vaciada }, { marcas: [] }))).toEqual(['terminos:t1 en uso → viva'])
+  })
+
   it('dice los campos que se ven distintos, y no los de dentro', () => {
     const e = pasarDe(unaDefinicion, { definiciones: [definicion('d1', { cita: 'Otra cita ficticia.', pagina: '7', actualizadoEn: 90, existeEn: 90, contenidoEn: 90 })] })
     expect(e.fichas).toMatchObject([{ id: 'd1', antes: 'viva', despues: 'viva', campos: ['cita', 'pagina'] }])
@@ -105,8 +112,21 @@ describe('Enlaces y preferidas', () => {
   })
 
   it('al irse el término, deja de verse en él', () => {
-    const e = pasarDe({ ...dos, enlaces: [enlace('d1', 't1'), enlace('d1', 't2')] }, { terminos: [borrada(termino('t1'), 50), termino('t2')] })
+    const e = pasarDe({ ...dos, enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d1', 't2')] }, { terminos: [borrada(termino('t1'), 50), termino('t2')] })
     expect([resumen(e), e.enlaces]).toEqual([['terminos:t1 viva → papelera'], [{ definicionId: 'd1', terminoId: 't1', aparece: false }]])
+    expect(e.preferidas).toEqual([{ terminoId: 't1', acepcion: '', antes: 'd1', despues: null }])
+  })
+
+  it('en un término que solo se veía porque otra lo usaba, cuando ya nada lo usa', () => {
+    // d2 lo sacaba de la papelera; d1 se ve también en t2, y por eso no.
+    const cosas = {
+      terminos: [borrada(termino('t1'), 50), termino('t2')],
+      definiciones: [definicion('d1', { existeEn: 60 }), definicion('d2', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2'), enlace('d2', 't1')],
+    }
+    const e = pasarDe(cosas, { definiciones: [definicion('d1', { existeEn: 60 }), borrada(definicion('d2'), 70)] })
+    expect(resumen(e)).toEqual(['terminos:t1 en uso → papelera', 'definiciones:d2 viva → papelera'])
+    expect(e.enlaces).toEqual([{ definicionId: 'd1', terminoId: 't1', aparece: false }, { definicionId: 'd2', terminoId: 't1', aparece: false }])
   })
 
   it('al irse la definición, también', () => {
