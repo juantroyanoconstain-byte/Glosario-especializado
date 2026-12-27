@@ -9,8 +9,8 @@
  * Nada de esto guarda, ni mira el reloj, ni inventa identificadores: la fecha y los identificadores los da quien llama.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
-import { claveDeFicha, clonar, conExistencia, fechaMasAlta, marcaDe, partirClave, partirEnlace } from './crudo'
-import { efectoDe, grupoDe, grupoDePreferida, type Efecto } from './efecto'
+import { claveDeFicha, clonar, conExistencia, fechaMasAlta, idEnlace, marcaDe, partirClave, partirEnlace } from './crudo'
+import { efectoDe, enlaceALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import type {
   Apunte,
   ApuntePorTabla,
@@ -189,35 +189,40 @@ const deUnaDefinicion = (e: Escritura, id: Id): Partial<Campos<'definiciones'>> 
  * 1. Si el gesto deja marcada una preferida, la que se veía en su mismo término y acepción deja de serlo.
  * 2. Si cambia algún enlace de una definición, el que se le había devuelto a la vista para que no se quedara sin término
  *    queda puesto: si no, al ponerle otro desaparecería de donde el dueño la estaba viendo.
- * 3. Si un término y una acepción pierden su preferida, las que la vista tenía apagadas se quedan sin marca: si no, saldría
- *    otra que el dueño no ha elegido. Las que ya no se ven ahí no se tocan: si su término se une a otro, lo suyo se ve en el
- *    que queda; y si llegaban de uno que se restaura, vuelven con él, y escribirlas las dejaría puestas en los dos.
- * 4. Un enlace que llega de un término unido se escribe entero (`escribirEnlace`).
+ * 3. Si una definición que deja viva vuelve a verse en otro término con la marca que tuviera allí, no le quita la preferida a la
+ *    que ya se ve: el gesto no iba con ese término.
+ * 4. Si un término y una acepción pierden su preferida, las que la vista tenía apagadas se quedan sin marca: si no, saldría
+ *    otra que el dueño no ha elegido.
+ * 5. Un enlace que llega de un término unido se escribe entero (`escribirEnlace`).
+ *
+ * En 3 y 4 no se adivina: se mira cómo quedaría. Es otra vista entera, así que solo si puede pasar.
  */
 function completar(crudo: Crudo, antes: Calculo, gesto: Escritura): Escritura {
   const { visto, derivado } = antes
   const e: Escritura = { ...gesto, enlaces: new Map() }
-  const escribir = (id: string, cambio: EnlaceEscrito) => escribirEnlace(e, crudo, antes, id, cambio)
-  for (const [id, cambio] of gesto.enlaces) escribir(id, cambio)
+  for (const [id, cambio] of gesto.enlaces) escribirEnlace(e, crudo, antes, id, cambio)
+  const quitarMarca = (ids: readonly string[], c: Calculo) => {
+    for (const id of ids) escribirEnlace(e, crudo, c, id, { preferida: false })
+  }
 
-  for (const id of lasQueDejanDeSerPreferidas(antes, e)) escribir(id, { preferida: false })
+  quitarMarca(lasQueDejanDeSerPreferidas(antes, e), antes)
 
   const tocadas = new Set([...e.enlaces.keys()].map((id) => partirEnlace(id).definicionId))
   for (const id of derivado.devueltos) {
     const l = visto.enlaces.get(id)
-    if (l && tocadas.has(l.definicionId) && !e.enlaces.get(id)?.existe) escribir(id, { existe: { borrado: false, nombre: l.nombre } })
+    if (l && tocadas.has(l.definicionId) && !e.enlaces.get(id)?.existe) escribirEnlace(e, crudo, antes, id, { existe: { borrado: false, nombre: l.nombre } })
   }
 
-  if (derivado.apagadas.size > 0) {
+  if (algunaPuedeVolver(crudo, antes, e)) {
     const prueba = comoSeVeria(crudo, e)
-    for (const [id, queda] of derivado.apagadas) {
-      const sigueIgual = grupoDePreferida(prueba, queda) === grupoDePreferida(antes, queda) && grupoDePreferida(prueba, id) === null
-      const seFue = prueba.visto.enlaces.get(id)?.borradoEn !== null
-      if (!sigueIgual && !seFue && e.enlaces.get(id)?.preferida === undefined) escribir(id, { preferida: false })
-    }
+    quitarMarca(lasQueVuelvenDondeHayOtra(antes, prueba, e), prueba)
   }
+  if (derivado.apagadas.size > 0) quitarMarca(lasQueSaldrian(antes, comoSeVeria(crudo, e), e), antes)
   return e
 }
+
+/** ¿Dice el gesto si ese enlace es el preferido? Entonces vale lo que dice. */
+const diceSiEsPreferida = (e: Escritura, id: string): boolean => e.enlaces.get(id)?.preferida !== undefined
 
 /** Las que se veían preferidas donde el gesto deja otra: porque la marca, o porque una marcada cambia de acepción. */
 function lasQueDejanDeSerPreferidas(antes: Calculo, e: Escritura): string[] {
@@ -227,13 +232,43 @@ function lasQueDejanDeSerPreferidas(antes: Calculo, e: Escritura): string[] {
     const { definicionId, terminoId } = partirEnlace(id)
     return grupoDe(terminoId, acepcionNueva(definicionId) ?? visto.definiciones.get(definicionId)?.acepcion ?? '')
   }
-  const deAntes = [...visto.enlaces.keys()].filter((id) => grupoDePreferida(antes, id) !== null && e.enlaces.get(id)?.preferida === undefined)
+  const deAntes = [...visto.enlaces.keys()].filter((id) => grupoDePreferida(antes, id) !== null && !diceSiEsPreferida(e, id))
   const marcadas = [
     ...[...e.enlaces].filter(([, l]) => l.preferida === true).map(([id]) => id),
     ...deAntes.filter((id) => acepcionNueva(partirEnlace(id).definicionId) !== undefined && !e.enlaces.get(id)?.existe?.borrado),
   ]
   const grupos = new Set(marcadas.map(grupoNuevo))
   return deAntes.filter((id) => !marcadas.includes(id) && grupos.has(grupoNuevo(id)))
+}
+
+const quedaViva = (e: Escritura, definicionId: Id): boolean => e.existencia.get(claveDeFicha('definiciones', definicionId))?.borrada === false
+
+const seVeia = (antes: Calculo, idDeEnlace: string): boolean => {
+  const l = antes.visto.enlaces.get(idDeEnlace)
+  return l !== undefined && enlaceALaVista(antes, l)
+}
+
+/** ¿Hay alguna definición que quede viva y tenga una marca de preferida en un término donde no se veía? */
+const algunaPuedeVolver = (crudo: Crudo, antes: Calculo, e: Escritura): boolean =>
+  [...crudo.enlaces.values()].some(({ definicionId, terminoId, preferida }) => {
+    const dondeSeVe = antes.derivado.destino.get(terminoId) ?? terminoId
+    return preferida && quedaViva(e, definicionId) && !seVeia(antes, idEnlace(definicionId, dondeSeVe))
+  })
+
+/** De cada dos que coinciden marcadas en un término y una acepción, la que no se veía ahí. */
+const lasQueVuelvenDondeHayOtra = (antes: Calculo, prueba: Calculo, e: Escritura): string[] =>
+  [...prueba.derivado.apagadas].flat().filter((id) => quedaViva(e, partirEnlace(id).definicionId) && !seVeia(antes, id) && !diceSiEsPreferida(e, id))
+
+/**
+ * Las que la vista tenía apagadas donde ya no se vería la que les ganaba. Las que tampoco se verían ahí no se tocan: si su término se
+ * une a otro, lo suyo se ve en el que queda; y si llegaban de uno que se restaura, vuelven con él, y escribirlas las dejaría
+ * puestas en los dos.
+ */
+function lasQueSaldrian(antes: Calculo, prueba: Calculo, e: Escritura): string[] {
+  const sigueIgual = (id: string, gana: string) =>
+    grupoDePreferida(prueba, gana) === grupoDePreferida(antes, gana) && grupoDePreferida(prueba, id) === null
+  const seFue = (id: string) => prueba.visto.enlaces.get(id)?.borradoEn !== null
+  return [...antes.derivado.apagadas].filter(([id, gana]) => !sigueIgual(id, gana) && !seFue(id) && !diceSiEsPreferida(e, id)).map(([id]) => id)
 }
 
 /**

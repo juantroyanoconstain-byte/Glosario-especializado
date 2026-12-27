@@ -25,11 +25,10 @@ import {
   idFamilia,
   idVersiculo,
   marcaDe,
-  partirEnlace,
   porTexto,
 } from './crudo'
 import { estaALaVista, situacionDe } from './efecto'
-import { comoSeVeria, escrituraVacia, type Escritura, type Gesto } from './escritura'
+import { escrituraVacia, type Escritura, type Gesto } from './escritura'
 import type { Calculo, Crudo, Obra, Registro, Termino } from './tipos'
 
 // ---------------------------------------------------------------------------
@@ -108,12 +107,6 @@ export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
     throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
   }
   dejarViva(e, crudo, c, tabla, id)
-  if (tabla === 'definiciones') {
-    // Vuelve con sus marcas de preferida; pero si en alguno de sus términos se ve ya otra, o va a verse, se queda la otra.
-    for (const dos of comoSeVeria(crudo, e).derivado.apagadas) {
-      for (const l of dos) if (partirEnlace(l).definicionId === id) e.enlaces.set(l, { preferida: false })
-    }
-  }
   return e
 }
 

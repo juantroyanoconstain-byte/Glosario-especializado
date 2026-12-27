@@ -56,6 +56,10 @@ export function situacionDe({ visto, derivado }: Calculo, tabla: Tabla, id: Id):
 /** ¿Se ve viva, por lo que sea? */
 export const estaALaVista = ({ visto }: Calculo, tabla: Tabla, id: Id): boolean => visto[tabla].get(id)?.borradoEn === null
 
+/** ¿Se ve esa definición en ese término? */
+export const enlaceALaVista = (c: Calculo, l: Enlace): boolean =>
+  l.borradoEn === null && estaALaVista(c, 'terminos', l.terminoId) && estaALaVista(c, 'definiciones', l.definicionId)
+
 /** Donde solo puede haber una preferida: un término y una acepción. */
 export const grupoDe = (terminoId: Id, acepcion: string): string => `${terminoId} ${clave(acepcion)}`
 
@@ -91,9 +95,6 @@ export function efectoDe(antes: Calculo, despues: Calculo): Efecto {
     capitulos: capitulos.map(({ apunte: { libro, capitulo }, aparece }) => ({ libro, capitulo, terminado: aparece })),
   }
 }
-
-const enlaceALaVista = (c: Calculo, l: Enlace): boolean =>
-  l.borradoEn === null && estaALaVista(c, 'terminos', l.terminoId) && estaALaVista(c, 'definiciones', l.definicionId)
 
 const expresionALaVista = (c: Calculo, x: EnlaceExpresion): boolean =>
   x.borradoEn === null && estaALaVista(c, 'terminos', x.expresionId) && estaALaVista(c, 'terminos', x.palabraId)
