@@ -1,0 +1,442 @@
+/**
+ * Las propiedades del apartado 12 de DATOS-v2.md, comprobadas mientras pasa una historia. Aquí se decide qué se comprueba en cada paso;
+ * lo que hay que ver después de cada gesto está en reglas.ts, lo que se anuncia y por qué cambia, en sorpresas.ts, y lo último que hizo
+ * el dueño, en diario.ts. P13 y la repetición sin vaciar necesitan otro mundo: están en dos-mundos.ts.
+ *
+ * No hay una P11: que valga con los relojes desajustados sale de que los aparatos de casi todas las historias los tienen así.
+ */
+import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
+import { claveDeAviso } from '../../../../src/datos/nucleo/avisos'
+import { crudoVacio } from '../../../../src/datos/nucleo/crudo'
+import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
+import { efectoDe } from '../../../../src/datos/nucleo/efecto'
+import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
+import { fusionarCrudo } from '../../../../src/datos/nucleo/fusion'
+import { restaurar, vaciarPapelera } from '../../../../src/datos/nucleo/gestos'
+import type { Calculo, Crudo, Registro } from '../../../../src/datos/nucleo/tipos'
+import { vista } from '../../../../src/datos/nucleo/vista'
+import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
+import { barajar, type Azar } from './azar'
+import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
+import { cambiosDe, comoEsta, fechaMayor, filas, loQueRetrocede, partesDe, texto, textoDe, type Parte } from './guardado'
+import { crudoDe, crudoDeCopia, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
+import { esNegativa, gestoDe, type Pedido } from './pedidos'
+import { loQueCambiaAlVaciar, loQueNoLeToca, loQueNoQuedo } from './reglas'
+import { comparados, distintas, invariantes, loVivo, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
+
+export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'PM', 'PV', 'PO'] as const
+export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
+
+export interface Fallo {
+  propiedad: Propiedad
+  /** El mismo fallo en dos historias distintas tiene la misma clase. */
+  clase: string
+  detalle: string
+  /** El paso en que se vio; null, al final. */
+  n: number | null
+  /** Solo pasa con aparatos de la versión 1: apartado 14 del diseño. */
+  porLaV1: boolean
+}
+
+export interface Opciones {
+  az: Azar
+  /** Las caras no se comprueban en todos los pasos: con 1, en los que les tocan; con menos, en menos; con Infinity, en todos. */
+  cuanto?: number
+  /** Comprueba solo esta, y siempre: para encoger. */
+  solo?: Propiedad | undefined
+}
+
+/** En qué parte de los pasos se comprueba cada propiedad cara; las demás, en todos. */
+const FRECUENCIA: Partial<Record<Propiedad, number>> = { P2: 1, P3: 0.12, P8: 0.35, P14: 0.25, P14c: 0.12, P18: 0.25, PV: 0.12, PO: 0.12 }
+
+type PasoGesto = Extract<Paso, { que: 'gesto' }>
+type PasoImportar = Extract<Paso, { que: 'importar' }>
+type PasoV1 = Extract<Paso, { que: 'gestoV1' | 'importarEnV1' | 'actualizar' }>
+
+export function crearInspector({ az, cuanto = 1, solo }: Opciones): { mirar(paso: Paso, mundo: Mundo): void; terminar(mundo: Mundo): void; fallos: Fallo[] } {
+  const fallos: Fallo[] = []
+  const diario = diarioVacio()
+  const ultimoGesto = new Map<number, PasoGesto>()
+  const enV1 = new Map<number, EstadoV1[]>()
+  /** Los aparatos que han vaciado el glosario: sus copias de antes traen lo que ya no tienen. */
+  const vaciados = new Set<number>()
+  let n: number | null = null
+
+  const toca = (p: Propiedad): boolean => (solo ? solo === p : az.prob((FRECUENCIA[p] ?? 1) * (p in FRECUENCIA ? cuanto : 1)))
+  const mal = (propiedad: Propiedad, clase: string, detalle: string, porLaV1 = false): void => void fallos.push({ propiedad, clase, detalle, n, porLaV1 })
+  const comprobar = (p: Propiedad, clase: string, malos: () => readonly string[]): void => {
+    if (toca(p)) for (const detalle of malos()) mal(p, clase, detalle)
+  }
+
+  /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
+  function siempre(m: Momento, sabe: ReadonlySet<number>): void {
+    comprobar('P6', 'invariante de la vista', () => invariantes(m.calculo))
+    comprobar('P7', 'en el limbo', () => enElLimbo(m))
+    if (toca('P7b')) for (const h of escondidasSinVaciar(diario, m.crudo, m.calculo)) mal(h.propiedad, h.clase, h.detalle)
+    if (toca('P16') || toca('P17')) {
+      for (const h of [...contraElDiario(diario, sabe, m.crudo, m.calculo), ...apuntesContraElDiario(diario, sabe, m.crudo, m.calculo)]) {
+        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.porLaV1)
+      }
+    }
+    comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
+    comprobar('PV', 'el orden cambia la vista', () => {
+      const otra = vista(barajado(az, m.crudo))
+      const [a, b] = [retrato(m.calculo), retrato(otra)]
+      const deLaVista = enOrden(m.calculo) === enOrden(otra) ? [] : ['cambia algo de lo derivado o de los avisos']
+      return distintas(a, b).length > 0 ? [comparados(a, b)] : deLaVista
+    })
+  }
+
+  function trasGesto(paso: PasoGesto, mundo: Mundo): void {
+    const { pedido, antes, ensayo, T, aparato } = paso
+    const clase = 'tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op
+    comprobar('P4', clase, () => loQueNoLeToca(paso))
+    comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
+    comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
+    comprobar('P15', clase, () => {
+      const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
+      return [...(igual ? [] : ['lo que se guarda no es lo ensayado']), ...loQueElEfectoDiceMal(antes, ensayo, ensayo.efecto)]
+    })
+    comprobar('P12', clase, () => sinExplicacion(antes, ensayo))
+    comprobar('PM', clase, () => loQueRetrocede(antes.crudo, ensayo.crudo))
+    comprobar('P3', clase, () => mundo.aparatos.flatMap((otro, i) => (i === aparato ? [] : loQueCambiaDeMas(antes.crudo, ensayo.crudo, crudoDe(otro)))))
+    comprobar('PO', clase, () => {
+      const crudo = barajado(az, antes.crudo)
+      const otra = ensayar(crudo, vista(crudo), gestoDe(pedido as Exclude<Pedido, { op: 'vaciarGlosario' }>), T, nuevosDe(pedido, paso.n))
+      return textoDe(otra.crudo) === textoDe(ensayo.crudo) ? [] : [`con otro orden escribe otra cosa: ${cambiosDe(ensayo.crudo, otra.crudo).map((x) => `${x.tabla}:${x.id}`).join(', ')}`]
+    })
+    siempre(ensayo, mundo.aparatos[aparato]!.sabe)
+    ultimoGesto.set(aparato, paso)
+  }
+
+  function trasImportar(paso: PasoImportar, mundo: Mundo): void {
+    const { antes, llega, gano, despues, aparato } = paso
+    const guardado = textoDe(despues.crudo)
+    comprobar('P1', 'no es conmutativa', () => (textoDe(fusionarCrudo(llega, antes.crudo).crudo) === guardado ? [] : ['juntar A con B no da lo mismo que B con A']))
+    comprobar('P1', 'no es idempotente', () => (textoDe(fusionarCrudo(despues.crudo, despues.crudo).crudo) === guardado ? [] : ['juntar algo consigo mismo lo cambia']))
+    comprobar('P9', 'la segunda vez cambia algo', () => {
+      const otra = fusionarCrudo(despues.crudo, llega)
+      const gana = [...Object.entries(otra.gano)].flatMap(([que, quien]) => (typeof quien === 'number' ? [] : [...(quien as ReadonlyMap<string, string>)].filter(([, lado]) => lado === 'llega').map(([k]) => `${que} de ${k}`)))
+      const deAntes = new Set(despues.calculo.derivado.avisos.map(claveDeAviso))
+      const nuevos = vista(otra.crudo).derivado.avisos.filter((a) => !deAntes.has(claveDeAviso(a)))
+      return [...(textoDe(otra.crudo) === guardado ? [] : ['cambia lo guardado']), ...gana.map((x) => `dice que gana ${x}`), ...nuevos.map((a) => `repite el aviso ${a.frase}`)]
+    })
+    comprobar('PM', 'importar', () => [...loQueRetrocede(antes.crudo, despues.crudo), ...loQueRetrocede(llega, despues.crudo)])
+    comprobar('P15', 'importar', () => [...loQueElEfectoDiceMal(antes, despues, efectoDe(antes.calculo, despues.calculo)), ...malContado(antes.crudo, llega, despues.crudo, gano)])
+    comprobar('P12', 'importar', () => sinExplicacion(antes, despues))
+    comprobar('P14', 'vaciar e importar no es importar y vaciar', () => {
+      const a = vista(fusionarCrudo(vaciada(antes).crudo, llega).crudo)
+      const b = vaciada(despues).calculo
+      return distintas(loVivo(retrato(a)), loVivo(retrato(b))).length > 0 ? [comparados(loVivo(retrato(a)), loVivo(retrato(b)))] : []
+    })
+    const gesto = ultimoGesto.get(aparato)
+    if (gesto && gesto.ensayo.crudo === antes.crudo && toca('P18')) for (const [clase, detalle] of operarEImportar(gesto, paso)) mal(clase === 'el efecto' ? 'P15' : 'P18', clase, detalle)
+    siempre(despues, mundo.aparatos[aparato]!.sabe)
+  }
+
+  function trasLaV1(paso: PasoV1): void {
+    const anteriores = enV1.get(paso.aparato) ?? []
+    if (paso.que === 'actualizar') {
+      comprobar('P8', 'actualizarse cambia lo que se ve', () => comparar(retratoV1(paso.antes), retrato(paso.despues.calculo)))
+      comprobar('P7', 'en el limbo', () => enElLimbo(paso.despues))
+      return
+    }
+    enV1.set(paso.aparato, [...anteriores, paso.despues])
+    if (!toca('P8')) return
+    const [era, es] = [desdeV1(paso.antes), desdeV1(paso.despues)]
+    for (const x of comparar(retratoV1(paso.despues), retrato(vista(es)))) mal('P8', 'actualizarse cambia lo que se ve', x)
+    // Quien se actualizó antes e importa ahora la copia de quien sigue en la 1 ve lo mismo que él.
+    for (const x of comparar(retratoV1(paso.despues), retrato(vista(fusionarCrudo(era, es).crudo)))) mal('P8', 'la copia de quien sigue en la 1 se ve de otra manera', x)
+  }
+
+  return {
+    fallos,
+    mirar(paso, mundo) {
+      n = paso.n
+      apuntarPaso(diario, paso)
+      if (paso.que === 'gesto') trasGesto(paso, mundo)
+      if (paso.que === 'importar') trasImportar(paso, mundo)
+      if (paso.que === 'gestoV1' || paso.que === 'importarEnV1' || paso.que === 'actualizar') trasLaV1(paso)
+      if (paso.que === 'vaciarGlosario') {
+        vaciados.add(paso.aparato)
+        comprobar('P10', 'queda algo', () => (textoDe(paso.despues.crudo) === textoDe(crudoVacio()) ? [] : ['quedan filas o marcas']))
+        comprobar('P10', 'la copia de antes no lo devuelve todo', () => (textoDe(fusionarCrudo(paso.despues.crudo, paso.antes.crudo).crudo) === textoDe(paso.antes.crudo) ? [] : ['no vuelve igual']))
+        comprobar('P10', 'borra algo en otros', () =>
+          mundo.aparatos.flatMap((otro) => (textoDe(fusionarCrudo(crudoDe(otro), paso.despues.crudo).crudo) === textoDe(crudoDe(otro)) ? [] : ['su copia cambia a otro aparato'])),
+        )
+      }
+    },
+    terminar(mundo) {
+      n = null
+      const crudos = mundo.aparatos.map(crudoDe)
+      if (toca('P2')) for (const [clase, detalle] of arbolesDistintos(crudos)) mal('P2', clase, detalle)
+      const ultimo = [...ultimoGesto.values()].sort((a, b) => b.n - a.n)[0]
+      if (ultimo && toca('P2')) for (const detalle of gestoIntercalado(ultimo, crudos)) mal('P2', 'el gesto intercalado cambia otra cosa', detalle)
+      for (const [i, a] of mundo.aparatos.entries()) {
+        if (a.version === 1) continue
+        comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(a))
+        if (vaciados.has(i)) continue
+        // Su propia copia de cuando tenía la versión 1, importada al final, no le cambia nada.
+        comprobar('P8', 'su propia copia de la versión 1 le cambia algo', () =>
+          [...mundo.copias.values()].filter((c) => c.version === 1 && c.de === i && !c.danada).flatMap((c) => comparar(retrato(a.calculo), retrato(vista(fusionarCrudo(a.crudo, crudoDeCopia(c)).crudo)))),
+        )
+      }
+      if (solo && solo !== 'P14') return
+      // Un mundo entero junto, y vaciado antes o después de juntarlo.
+      if (crudos.length > 1 && toca('P14')) {
+        const juntos = conVista(crudos.reduce((a, b) => fusionarCrudo(a, b).crudo))
+        const antes = conVista(crudos.map((c) => vaciada(conVista(c)).crudo).reduce((a, b) => fusionarCrudo(a, b).crudo))
+        const [a, b] = [loVivo(retrato(vaciada(antes).calculo)), loVivo(retrato(vaciada(juntos).calculo))]
+        if (distintas(a, b).length > 0) mal('P14', 'vaciar en todos y juntar no es juntar y vaciar', comparados(a, b))
+      }
+    },
+  }
+}
+
+const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })
+const comparar = (a: Retrato, b: Retrato): string[] => (distintas(a, b).length > 0 ? [comparados(a, b)] : [])
+const nadieCrea = (): Id => {
+  throw new Error('Este gesto no tenía que crear nada.')
+}
+const hacerEn = (m: Momento, gesto: Gesto): Ensayo => ensayar(m.crudo, m.calculo, gesto, fechaMayor(m.crudo) + 1, nadieCrea)
+const vaciada = (m: Momento): Momento => hacerEn(m, vaciarPapelera())
+
+/** Lo guardado, con las filas de cada tabla y las listas de las marcas en otro orden. */
+function barajado(az: Azar, c: Crudo): Crudo {
+  const tablas = Object.fromEntries(TODAS_LAS_TABLAS.map((t) => [t, new Map(barajar(az, [...filas(c, t)]))])) as unknown as Omit<Crudo, 'clase'>
+  const marcas = new Map([...tablas.marcas].map(([id, m]) => [id, m.con ? { ...m, con: Object.fromEntries(barajar(az, Object.entries(m.con))) } : m]))
+  return { clase: 'crudo', ...tablas, marcas }
+}
+
+/** Lo derivado y los avisos, con las claves en orden: no depende del orden en que estén guardadas las filas. */
+function enOrden({ derivado }: Calculo): string {
+  const plano = (x: unknown): unknown => (x instanceof Map ? [...x].map(([k, v]) => [k, plano(v)]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)) : x instanceof Set ? [...x].sort() : x)
+  return texto(Object.fromEntries(Object.entries(derivado).map(([k, v]) => [k, plano(v)])))
+}
+
+// ---------------------------------------------------------------------------
+// Las que no tienen archivo propio
+// ---------------------------------------------------------------------------
+
+/** P7. Cada ficha guardada está en un sitio que se puede decir, y cada apunte puesto en un término vivo se ve. */
+function enElLimbo({ crudo, calculo }: Momento): string[] {
+  const { visto, derivado: d } = calculo
+  const r = retrato(calculo)
+  const malos: string[] = []
+  const conLoSuyo: Partial<Record<Tabla, { enLaPapelera: ReadonlyMap<Id, unknown>[]; vaciada: ReadonlyMap<Id, unknown> }>> = {
+    definiciones: { enLaPapelera: [d.conSuTermino, d.conTerminoVaciado], vaciada: d.vaciadasConSuTermino },
+    ediciones: { enLaPapelera: [d.conSuDocumento, d.conDocumentoVaciado], vaciada: d.vaciadasConSuDocumento },
+  }
+  for (const tabla of TABLAS) {
+    for (const id of crudo[tabla].keys()) {
+      const [como, se] = [comoEsta(crudo, tabla, id), situacion(r, `${tabla}:${id}`)]
+      const conSuyo = conLoSuyo[tabla]
+      const bien = {
+        viva: () => se === 'viva' || (se === 'papelera' && conSuyo?.enLaPapelera.some((m) => m.has(id))) || (se === 'no se ve' && conSuyo?.vaciada.has(id)),
+        papelera: () => se === 'papelera' || se === 'en uso' || (tabla === 'terminos' && se === 'viva'), // el que queda de un círculo
+        tapada: () => se === 'no se ve' || se === 'en uso',
+        vaciada: () => false,
+        ausente: () => false,
+      }[como]()
+      if (!bien) malos.push(`${tabla}:${id} está guardada ${como} y ${se === 'no se ve' ? 'no se ve' : `se ve ${se}`}`)
+      if (visto[tabla].has(id) === visto.marcas.has(id)) malos.push(`${tabla}:${id} ${visto[tabla].has(id) ? 'se ve y consta como vaciada' : 'ni se ve ni consta como vaciada'}`)
+    }
+  }
+  const viva = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'viva' && situacion(r, `${tabla}:${id}`) === 'viva'
+  const deLaV1 = (l: { definicionId: Id }): boolean => [...crudo.enlaces.values()].some((x) => x.definicionId === l.definicionId && x.segunV1 !== undefined)
+  for (const l of crudo.enlaces.values()) {
+    if (l.borradoEn === null && viva('terminos', l.terminoId) && viva('definiciones', l.definicionId) && !r.has(`en:${l.id}`) && !(l.segunV1 !== undefined && deLaV1(l))) malos.push(`el enlace ${l.id} está puesto y no se ve`)
+  }
+  for (const v of crudo.versiculos.values()) {
+    if (v.borradoEn === null && viva('terminos', v.terminoId) && !r.has(`versiculo:${v.terminoId}~${v.libro}.${v.capitulo}.${v.versiculo}`)) malos.push(`el versículo ${v.id} está puesto y no se ve`)
+  }
+  for (const x of crudo.expresiones.values()) {
+    if (x.borradoEn === null && viva('terminos', x.expresionId) && viva('terminos', x.palabraId) && !r.has(`expresion:${x.id}`)) malos.push(`la expresión ${x.id} está puesta y no se ve`)
+  }
+  for (const x of crudo.familias.values()) {
+    if (x.borradoEn === null && viva('terminos', x.a) && viva('terminos', x.b) && !r.get(`familia:${x.a}`)?.split(' ').includes(x.b)) malos.push(`el lazo ${x.id} está puesto y no se ve`)
+  }
+  return malos
+}
+
+/** P5. Pedir dos veces lo mismo: la segunda no escribe nada, o dice que ya no se puede. */
+function repetirloEscribe({ pedido, ensayo, T, n }: PasoGesto): string[] {
+  if (pedido.op === 'crear' || pedido.op === 'vaciarGlosario') return []
+  // Si al guardarla ha aparecido también en un término «en uso», el mismo formulario ya no dice lo mismo: la quitaría de ahí.
+  if (pedido.op === 'corregir' && pedido.en && terminosDe(retrato(ensayo.calculo), pedido.id).some((t) => !(t in pedido.en!))) return []
+  try {
+    const otra = ensayar(ensayo.crudo, ensayo.calculo, gestoDe(pedido), T + 1, nuevosDe(pedido, n))
+    return noEscribeNada(otra.escritura) ? [] : [`repetirlo vuelve a escribir: ${cambiosDe(ensayo.crudo, otra.crudo).map((x) => `${x.tabla}:${x.id} (${x.parte})`).join(', ')}`]
+  } catch (error) {
+    if (esNegativa(error)) return []
+    throw error
+  }
+}
+
+/** P12. Lo que cambia a la vista sin que se haya escrito ni lo explique ninguna regla. */
+function sinExplicacion(antes: Momento, despues: Momento): string[] {
+  const escritos = new Set(cambiosDe(antes.crudo, despues.crudo).map((x) => `${x.tabla}:${x.id}`))
+  const [a, d] = [retrato(antes.calculo), retrato(despues.calculo)]
+  return distintas(a, d).flatMap((k) => (porQueCambia(k, antes, despues, escritos) === null ? [comparados(a, d, [k])] : []))
+}
+
+/** Las partes de cada registro que hay distintas, con la marca de una ficha junto a su existencia: van juntas. */
+const partesDistintas = (a: Crudo, b: Crudo): Set<string> =>
+  new Set(cambiosDe(a, b).flatMap(({ tabla, id, parte, antes, despues }) => {
+    if (parte !== 'marca') return [`${tabla}:${id} ${parte}`, ...(parte === 'existencia' && tabla !== 'enlaces' ? [`marcas:${id} marca`] : [])]
+    return [`marcas:${id} marca`, `${((despues ?? antes) as { tabla: Tabla }).tabla}:${id} existencia`]
+  }))
+
+/** P3. Con lo que se ha escrito entre dos fusiones, la segunda da lo mismo que sin ello en todo lo demás. */
+function loQueCambiaDeMas(antes: Crudo, despues: Crudo, otro: Crudo): string[] {
+  const suyo = partesDistintas(antes, despues)
+  const [sin, con] = [fusionarCrudo(antes, otro).crudo, fusionarCrudo(despues, otro).crudo]
+  const deMas = [...partesDistintas(sin, con)].filter((k) => !suyo.has(k))
+  // Y en lo suyo queda la versión de uno o la del otro, entera.
+  const inventado = cambiosDe(despues, con).filter((x) => x.parte !== 'marca' && texto(parteDe(otro, x.tabla, x.id, x.parte)) !== texto(x.despues) && x.parte !== 'preferida')
+  return [...deMas.map((k) => `cambia ${k}, que no se había tocado`), ...inventado.map((x) => `${x.tabla}:${x.id} (${x.parte}) no es de ninguno de los dos`)]
+}
+const parteDe = (c: Crudo, tabla: TablaGuardada, id: string, parte: Parte): object | undefined => {
+  const fila = filas(c, tabla).get(id)
+  return fila && partesDe(tabla, fila)[parte]
+}
+
+/** P15. Lo que la fusión cuenta que ha ganado cada lado es lo que ha pasado. */
+function malContado(aqui: Crudo, llega: Crudo, queda: Crudo, gano: PasoImportar['gano']): string[] {
+  const malos: string[] = []
+  const cuenta = (parte: Parte, tabla: TablaGuardada, id: string): string | undefined => {
+    if (parte === 'marca') {
+      const m = (llega.marcas.get(id) ?? aqui.marcas.get(id))!
+      return gano.marcas.get(`${m.tabla}:${id}`)
+    }
+    const clave = `${tabla}:${id}` as never
+    if (tabla === 'enlaces') return (parte === 'preferida' ? gano.preferidas : gano.apuntes).get(clave)
+    return (parte === 'contenido' ? gano.contenido : parte === 'existencia' ? gano.existencia : gano.apuntes).get(clave)
+  }
+  for (const { tabla, id, parte } of cambiosDe(aqui, queda)) {
+    // `segunV1` se queda el mayor de los dos sin que eso sea ganar ni perder; y la marca que desaparece es que su ficha ha vuelto.
+    if (parte === 'marca' && !queda.marcas.has(id)) continue
+    if (parte === 'preferida' && soloEl(aqui, queda, id)) continue
+    if (cuenta(parte, tabla, id) !== 'llega') malos.push(`${tabla}:${id} (${parte}) cambia, y no cuenta que gane lo que llega`)
+  }
+  return malos
+}
+const soloEl = (a: Crudo, b: Crudo, id: string): boolean => {
+  const [x, y] = [a.enlaces.get(id), b.enlaces.get(id)]
+  return Boolean(x && y && x.preferida === y.preferida && x.preferidaEn === y.preferidaEn)
+}
+
+/** P14c. Restaurar algo que se ve en la papelera lo devuelve, con lo que se fue con ello, y no deja de verse nada. */
+function loQueNoSeRestaura(m: Momento): string[] {
+  const { visto, derivado } = m.calculo
+  const a = retrato(m.calculo)
+  const malos: string[] = []
+  for (const tabla of TABLAS) {
+    for (const ficha of (visto[tabla] as ReadonlyMap<Id, Registro>).values()) {
+      const clave = `${tabla}:${ficha.id}` as const
+      if (ficha.borradoEn === null && !derivado.porNecesidad.has(clave)) continue
+      let ensayo: Ensayo
+      try {
+        ensayo = hacerEn(m, restaurar(tabla, ficha.id))
+      } catch (error) {
+        if (!esNegativa(error)) throw error
+        const { obraId = '' } = ficha as { obraId?: Id | null }
+        if (tabla !== 'ediciones' || ['viva', 'papelera', 'tapada'].includes(comoEsta(m.crudo, 'obras', obraId ?? ''))) malos.push(`${clave} no se deja restaurar: ${error.message}`)
+        continue
+      }
+      const d = retrato(ensayo.calculo)
+      const pedido = { op: 'restaurar', tabla, id: ficha.id } as const
+      malos.push(...loQueNoQuedo({ n: 0, suceso: { que: 'gesto', aparato: 0, hora: 0, pedido }, aparato: 0, que: 'gesto', pedido, T: 0, antes: { version: 2, ...m }, ensayo }).map((x) => `al restaurar ${clave}, ${x}`))
+      const conEl = tabla === 'terminos' ? [...derivado.conSuTermino, ...derivado.vaciadasConSuTermino].filter(([, suyos]) => suyos.includes(ficha.id)).map(([x]) => `definiciones:${x}`)
+        : tabla === 'obras' ? [...derivado.conSuDocumento, ...derivado.vaciadasConSuDocumento].filter(([, suya]) => suya === ficha.id).map(([x]) => `ediciones:${x}`) : []
+      malos.push(...conEl.filter((k) => !seVe(d, k)).map((k) => `al restaurar ${clave} no vuelve ${k}`))
+      if (tabla === 'terminos') for (const k of conEl) if (!terminosDe(d, k.slice('definiciones:'.length)).includes(ficha.id)) malos.push(`al restaurar ${clave}, ${k} no se ve en él`)
+      // Al separar un término unido, lo suyo vuelve a él desde el que quedó: cambia de sitio, no deja de verse. Y lo que se veía «en uso»
+      // puede volver a la papelera: con un término vivo, la definición ya no necesita a los otros.
+      const seSepara = m.crudo.terminos.get(ficha.id)?.unidoA !== undefined || m.crudo.marcas.get(ficha.id)?.unidoA !== undefined
+      const viva = (k: string): boolean => situacion(a, k) === 'viva'
+      const seguia = [...a.keys()].filter((k) => (k.includes('~') ? puntas(k).every(viva) && !seSepara : viva(k)))
+      malos.push(...seguia.filter((k) => (k.includes('~') ? !d.has(k) : !seVe(d, k))).map((k) => `al restaurar ${clave} deja de verse ${k}`))
+    }
+  }
+  return malos
+}
+
+/** Las fichas que une un enlace, un versículo o una expresión. */
+function puntas(k: string): string[] {
+  const [clase, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)]
+  const [uno, otro] = [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
+  return clase === 'versiculo' ? [`terminos:${uno}`] : [`${clase === 'en' ? 'definiciones' : 'terminos'}:${uno}`, `terminos:${otro}`]
+}
+
+/** P18 y P15. Hacer el gesto antes o después de importar: solo puede cambiar lo que el gesto escribe, y cada cosa con su porqué. */
+function operarEImportar({ pedido, antes, ensayo: primero, T, n }: PasoGesto, { llega, despues }: PasoImportar): [string, string][] {
+  if (pedido.op === 'vaciarGlosario') return []
+  const importado = conVista(fusionarCrudo(antes.crudo, llega).crudo)
+  const malos: [string, string][] = []
+  let segundo: Momento = importado
+  try {
+    const ensayo = ensayar(importado.crudo, importado.calculo, gestoDe(pedido), Math.max(T, fechaMayor(importado.crudo) + 1), nuevosDe(pedido, n))
+    malos.push(...loQueElEfectoDiceMal(importado, ensayo, ensayo.efecto).map((x): [string, string] => ['el efecto', `tras llegar otra copia, ${x}`]))
+    segundo = ensayo
+  } catch (error) {
+    if (!esNegativa(error)) throw error
+  }
+  const suyo = new Set([...partesDistintas(antes.crudo, primero.crudo), ...partesDistintas(importado.crudo, segundo.crudo)])
+  // Una ficha que se crea con otro identificador, porque el suyo ya está usado, es la misma.
+  const deMas = [...partesDistintas(despues.crudo, segundo.crudo)].filter((k) => !suyo.has(k))
+  malos.push(...deMas.map((k): [string, string] => ['cambia algo que el gesto no escribe', k]))
+  malos.push(...sinExplicacion(despues, segundo).map((x): [string, string] => ['una diferencia sin explicación', x]))
+  return malos
+}
+
+/** P2. Todos los árboles de fusión de lo que tiene cada aparato dan lo mismo. */
+function arbolesDistintos(crudos: readonly Crudo[]): [string, string][] {
+  const [uno, ...otros] = arboles(crudos)
+  if (!uno) return []
+  const [guardado, visto] = [textoDe(uno), retrato(vista(uno))]
+  return otros.flatMap((c): [string, string][] => {
+    if (textoDe(c) !== guardado) return [['el orden cambia lo guardado', cambiosDe(uno, c).map((x) => `${x.tabla}:${x.id} (${x.parte})`).join(', ')]]
+    return comparar(visto, retrato(vista(c))).map((x): [string, string] => ['el orden cambia lo que se ve', x])
+  })
+}
+/** Cada manera de ir juntando de dos en dos. Que A con B sea como B con A ya lo dice P1. */
+function arboles(cs: readonly Crudo[]): Crudo[] {
+  if (cs.length < 2) return [...cs]
+  const [primero, ...resto] = cs
+  const todos: Crudo[] = []
+  for (let mascara = 0; mascara < 2 ** resto.length - 1; mascara++) {
+    const conEl = [primero!, ...resto.filter((_, i) => mascara & (1 << i))]
+    const aparte = resto.filter((_, i) => !(mascara & (1 << i)))
+    for (const a of arboles(conEl)) for (const b of arboles(aparte)) todos.push(fusionarCrudo(a, b).crudo)
+  }
+  return todos
+}
+
+/** P2. El mismo gesto, con la misma fecha, hecho en cualquier momento mientras llegan las copias: solo puede cambiar lo que escribe. */
+function gestoIntercalado({ pedido, aparato, n }: PasoGesto, crudos: readonly Crudo[]): string[] {
+  if (pedido.op === 'vaciarGlosario') return []
+  const [suyo, otros] = [crudos[aparato]!, crudos.filter((_, i) => i !== aparato)]
+  const T = Math.max(...crudos.map(fechaMayor)) + 1
+  const escrito = new Set<string>()
+  const finales = [0, ...otros.keys()].map((_, puesto) => {
+    let c = suyo
+    for (const [i, otro] of [...otros, null].entries()) {
+      if (i === puesto) c = conElGesto(c, pedido, T, n, escrito)
+      if (otro) c = fusionarCrudo(c, otro).crudo
+    }
+    return c
+  })
+  return finales.slice(1).flatMap((c) => [...partesDistintas(finales[0]!, c)].filter((k) => !escrito.has(k)).map((k) => `${k}, que ninguno escribe`))
+}
+function conElGesto(c: Crudo, pedido: Exclude<Pedido, { op: 'vaciarGlosario' }>, T: number, n: number, escrito: Set<string>): Crudo {
+  try {
+    const ensayo = ensayar(c, vista(c), gestoDe(pedido), T, nuevosDe(pedido, n))
+    for (const k of partesDistintas(c, ensayo.crudo)) escrito.add(k)
+    return ensayo.crudo
+  } catch (error) {
+    if (esNegativa(error)) return c
+    throw error
+  }
+}
