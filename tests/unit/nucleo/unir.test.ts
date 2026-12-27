@@ -93,10 +93,10 @@ describe('Unir términos', () => {
   })
 
   describe('la preferida del que queda no cambia, y donde no tenía, recibe la de los otros', () => {
-    /** Tras unir «otro» (y «otro-2») en «queda», dónde se ve cada definición. */
+    /** Tras unir «otro» y «otro-2» en «queda», cuáles son sus preferidas. A «otro» ya se le había unido «de-antes». */
     const unidos = (enlaces: Parameters<typeof crudoCon>[0]['enlaces'], acepciones: Record<string, string> = {}) => {
       const base = crudoCon({
-        terminos: ['queda', 'otro', 'otro-2'].map((t) => termino(t)),
+        terminos: [...['queda', 'otro', 'otro-2'].map((t) => termino(t)), borrada(termino('de-antes'), 50, 'otro')],
         definiciones: ['d1', 'd2', 'd3'].map((d) => definicion(d, { acepcion: acepciones[d] ?? '' })),
         enlaces: [...['d1', 'd2', 'd3'].map((d) => enlace(d, 'queda')), ...(enlaces ?? [])],
       })
@@ -136,6 +136,15 @@ describe('Unir términos', () => {
     it('ni al revés: en el que queda no era la preferida, pero no había otra', () => {
       const x = unidos([enlace('d1', 'queda', { preferidaEn: 50 }), enlace('d1', 'otro', SI(30))])
       expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d1~otro': { preferidaEn: T } } })
+    })
+
+    it('igual con lo que al otro le llegaba de uno que ya se le había unido', () => {
+      const llega = enlace('d2', 'de-antes', SI(30))
+      expect(unidos([llega])).toEqual({ preferidas: ['d2'], cambios: {} })
+      // Se escribe en «otro», que es donde se veía: «de-antes» no se toca.
+      const enOtro = { ...llega, id: 'd2~otro', terminoId: 'otro' }
+      expect(unidos([enlace('d1', 'queda', SI(20)), llega])).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~otro': { ...enOtro, ...SIN_PREFERIDA } } })
+      expect(unidos([enlace('d2', 'queda', { preferidaEn: 40 }), llega])).toEqual({ preferidas: ['d2'], cambios: { 'enlaces:d2~otro': { ...enOtro, preferidaEn: T } } })
     })
   })
 })
