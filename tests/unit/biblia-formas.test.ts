@@ -3,6 +3,7 @@
  *
  * La regla mira solo cómo termina la palabra, así que a veces calla pudiendo proponer y a veces se equivoca. Aquí está
  * escrito también eso, con su nombre («silencio conocido», «fallo conocido»): no es lo que se quiere, es lo que hace hoy.
+ * De la tabla del plan están todos; fuera de ella, unos cuantos ejemplos de cada clase, no todas las palabras en que falla.
  * Si un día cambia, estas pruebas lo dirán y habrá que corregir lo que se le cuenta al dueño.
  */
 import { describe, expect, it } from 'vitest'
@@ -113,15 +114,30 @@ describe('cada fila de la regla', () => {
 })
 
 describe('fuera de la tabla', () => {
-  it('calla también en -imos sin tilde (casi siempre un verbo) y en -íes y -úes: ahí la regla propondría algo que no existe', () => {
-    for (const palabra of ['vivimos', 'dijimos', 'primos', 'rubíes', 'tabúes']) expect(otraForma(palabra), palabra).toBeNull()
+  it('calla también en -imos sin tilde, que casi siempre es un verbo: «vivimo» no existe', () => {
+    for (const palabra of ['vivimos', 'dijimos', 'decimos']) expect(otraForma(palabra), palabra).toBeNull()
+  })
+
+  // Lo que cuesta no proponer «vivimo» ni «rubíe».
+  it.each([['primos', 'primo'], ['racimos', 'racimo'], ['rubíes', 'rubí'], ['tabúes', 'tabú']])('silencio conocido: de «%s» no propone nada, y podría proponer «%s»', (palabra) => {
+    expect(otraForma(palabra)).toBeNull()
   })
 
   it.each([
-    ['dios', 'dio', '—'], ['hay', 'hayes', '—'], ['eres', 'er', '—'], ['tenía', 'tenías', '—'], ['quieres', 'quier', '—'],
-    ['aires', 'air', 'aire'], ['enlaces', 'enlaz', 'enlace'], ['relojes', 'reloje', 'reloj'], ['regímenes', 'regimen', 'régimen'], ['carácter', 'carácteres?', 'caracteres'],
-  ])('fallo conocido: %s → %s (lo correcto: %s)', (palabra, propuesta) => {
+    // Un singular que acaba en -s.
+    ['dios', 'dio', 'dioses'], ['mesías', 'mesía', '—'], ['mies', 'mie', 'mieses'], ['atlas', 'atla', '—'], ['caries', 'carie', '—'],
+    // Un plural en -es que pierde una letra de más o una de menos.
+    ['aires', 'air', 'aire'], ['víveres', 'víver', '—'], ['cofrades', 'cofrad', 'cofrade'], ['enlaces', 'enlaz', 'enlace'], ['índices', 'índiz', 'índice'],
+    ['vides', 'vide', 'vid'], ['ataúdes', 'ataúde', 'ataúd'], ['clubes', 'clube', 'club'], ['relojes', 'reloje', 'reloj'],
+    // La tilde.
+    ['regímenes', 'regimen', 'régimen'], ['especímenes', 'especimen', 'espécimen'], ['carácter', 'carácteres?', 'caracteres'], ['caracteres', 'caracter', 'carácter'],
+    // Un número: los de la lista corta callan, pero no están todos.
+    ['cuatro', 'cuatros', '—'], ['trece', 'treces', '—'], ['cuarenta', 'cuarentas', '—'],
+    // Un verbo.
+    ['hay', 'hayes', '—'], ['soy', 'soyes', '—'], ['eres', 'er', '—'], ['tenía', 'tenías', '—'], ['quieres', 'quier', '—'],
+  ])('fallo conocido: %s → %s (lo correcto: %s)', (palabra, propuesta, correcto) => {
     expect(propone(palabra)).toBe(propuesta)
+    expect(propuesta).not.toBe(correcto)
   })
 })
 
@@ -158,6 +174,26 @@ describe('entradas difíciles', () => {
 describe('las listas de palabras', () => {
   const LISTAS = { ARTICULOS_Y_PREPOSICIONES, CORRIENTES, SIN_OTRA_FORMA }
 
+  it('los artículos y las preposiciones son estos 30, escritos aquí a mano', () => {
+    const treinta = 'el la los las lo un una unos unas al del a ante bajo con contra de desde durante en entre hacia hasta mediante para por según sin sobre tras'
+    expect([...ARTICULOS_Y_PREPOSICIONES]).toEqual(treinta.split(' '))
+  })
+
+  it('son listas cerradas: quitar o añadir una palabra tiene que ser a propósito', () => {
+    expect(Object.values(LISTAS).map((lista) => lista.size)).toEqual([30, 225, 16])
+  })
+
+  it.each([
+    ['los relativos, como los interrogativos', 'que quien quienes cual cuales como cuando donde cuanto cuanta cuantos cuantas'],
+    ['los demostrativos, también con la tilde que se les ponía antes', 'este esta estos estas éste ésta éstos éstas ése ésa ésos ésas aquél aquélla aquéllos aquéllas'],
+    ['mismo, tal, ambos, varios, cualquiera y demás', 'mismo misma mismos mismas tal tales ambos ambas varios varias cualquier cualquiera demás'],
+    ['los de cantidad', 'mucho mucha muchos muchas poco poca pocos pocas tanto tanta tantos tantas bastante bastantes demasiado demasiada demasiados demasiadas'],
+    ['los adverbios de lugar', 'cerca lejos dentro fuera adentro afuera arriba abajo delante detrás adelante atrás encima debajo enfrente alrededor'],
+    ['otros adverbios', 'casi sólo además incluso acaso pronto'],
+  ])('entre las corrientes están %s', (_clase, palabras) => {
+    expect(palabras.split(' ').filter((palabra) => !CORRIENTES.has(palabra))).toEqual([])
+  })
+
   it('no se repite ninguna palabra, ni en una lista ni de una a otra, y todas están en minúsculas y con las tildes juntas', () => {
     const todas = Object.values(LISTAS).flatMap((lista) => [...lista])
     expect(new Set(todas).size).toBe(todas.length)
@@ -169,7 +205,7 @@ describe('las listas de palabras', () => {
     for (const palabra of ['té', 'dé', 'sé']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
   })
 
-  it('no están «bien», «mal», «mañana» ni «solo», que pueden ser lo que se busca, ni los verbos', () => {
+  it('no están «bien», «mal», «mañana» ni «solo» sin tilde, que pueden ser lo que se busca, ni los verbos', () => {
     for (const palabra of ['bien', 'mal', 'mañana', 'solo', 'hay', 'es', 'son']) for (const lista of Object.values(LISTAS)) expect(lista.has(palabra), palabra).toBe(false)
   })
 })

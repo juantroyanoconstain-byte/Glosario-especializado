@@ -2,10 +2,11 @@
  * «La otra forma» de una palabra: el plural de una en singular y el singular de una en plural. Se propone al añadir
  * palabras desde un versículo («testigos» → «testigo»).
  *
- * La regla solo mira cómo termina la palabra: no sabe gramática ni distingue un nombre de un verbo («dijo» → «dijos»).
- * Por eso solo propone: la pantalla pide repasar las formas y siempre deja añadir otra a mano. Ante la duda, calla: la
- * forma que falta se escribe en un momento; la que no existe estorba en el glosario. Lo que acierta, lo que calla y lo
- * que falla está escrito, palabra por palabra, en tests/unit/biblia-formas.test.ts.
+ * La regla solo mira cómo termina la palabra: no sabe gramática, no distingue un nombre de un verbo («dijo» → «dijos»)
+ * y también se equivoca con algunos nombres («atlas» → «atla»). Por eso solo propone: la pantalla pide repasar las formas
+ * y siempre deja añadir otra a mano. Ante la duda, calla: la forma que falta se escribe en un momento; la que no existe
+ * estorba en el glosario. En tests/unit/biblia-formas.test.ts están la tabla de 40 palabras del plan y ejemplos de cada
+ * clase de silencio y de fallo que se conoce; no todas las palabras en que falla.
  */
 
 export interface OtraForma {
@@ -27,9 +28,9 @@ export const ARTICULOS_Y_PREPOSICIONES = lista(`
 `)
 
 /**
- * Conjunciones, pronombres (con los posesivos y los demostrativos) y adverbios corrientes: casi nunca son lo que se
- * quiere anotar. Lista cerrada, una línea por clase. No están, a propósito, «bien», «mal», «mañana» ni «solo», que pueden
- * ser justo la palabra que se busca, ni ningún verbo.
+ * Conjunciones, pronombres (con los posesivos, los demostrativos y los de cantidad) y adverbios corrientes: casi nunca
+ * son lo que se quiere anotar. Lista cerrada, una línea por clase. No están, a propósito, «bien», «mal», «mañana» ni
+ * «solo» sin tilde, que pueden ser justo la palabra que se busca, ni ningún verbo.
  */
 export const CORRIENTES = lista(`
   y e ni o u que si pero mas sino aunque porque pues como cuando donde mientras
@@ -38,11 +39,15 @@ export const CORRIENTES = lista(`
   mi mis tu tus su sus mío mía míos mías tuyo tuya tuyos tuyas suyo suya suyos suyas
   nuestro nuestra nuestros nuestras vuestro vuestra vuestros vuestras
   este esta esto estos estas ese esa eso esos esas aquel aquella aquello aquellos aquellas
+  éste ésta éstos éstas ése ésa ésos ésas aquél aquélla aquéllos aquéllas
   todo toda todos todas cada uno otro otra otros otras algo alguien algún alguno alguna algunos algunas nada nadie ningún ninguno ninguna
-  quien quienes cual cuales cuyo cuya cuyos cuyas qué quién quiénes cuál cuáles cómo cuándo dónde cuánto cuánta cuántos cuántas
-  no también tampoco muy más menos tan así apenas quizá quizás
-  ya aún aun todavía ahora entonces luego después antes hoy ayer siempre nunca jamás
-  aquí ahí allí acá allá cerca lejos
+  mismo misma mismos mismas tal tales ambos ambas varios varias cualquier cualquiera demás
+  mucho mucha muchos muchas poco poca pocos pocas tanto tanta tantos tantas bastante bastantes demasiado demasiada demasiados demasiadas
+  quien quienes cual cuales cuanto cuanta cuantos cuantas cuyo cuya cuyos cuyas
+  qué quién quiénes cuál cuáles cómo cuándo dónde cuánto cuánta cuántos cuántas
+  no también tampoco muy más menos tan así apenas casi sólo además incluso quizá quizás acaso
+  ya aún aun todavía ahora entonces luego después antes pronto hoy ayer siempre nunca jamás
+  aquí ahí allí acá allá cerca lejos dentro fuera adentro afuera arriba abajo delante detrás adelante atrás encima debajo enfrente alrededor
 `)
 
 /** Acaban en -s sin ser un plural, o no tienen otra forma. */
