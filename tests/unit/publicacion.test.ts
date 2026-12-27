@@ -61,6 +61,34 @@ describe('publicación automática', () => {
     expect(pasos('pruebas').some((p) => p.includes('run: npm run verificar'))).toBe(true)
   })
 
+  it('la verificación completa son los tipos, las pruebas, la build, los controles y las pruebas de navegador', () => {
+    const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    // Con «&&», el primero que falla para lo demás. Los controles revisan dist/: van detrás de la build.
+    expect(scripts.verificar).toBe('npm run tipos && npm run test && npm run build && npm run controles && npm run e2e')
+    expect(scripts.controles).toBe('node scripts/controles.mjs')
+  })
+
+  it('lo que se publica pasa antes los controles: la build de ese trabajo es otra', () => {
+    const lista = pasos('publicar')
+    const sitio = (orden: string): number => {
+      const sitios = lista.flatMap((p, i) => (p.split('\n').some((l) => l.trim() === orden) ? [i] : []))
+      expect(sitios, orden).toHaveLength(1)
+      return sitios[0] ?? -1
+    }
+    const build = sitio('run: npm run build')
+    const controles = sitio('run: npm run controles')
+    const subir = lista.findIndex((p) => p.includes('actions/upload-pages-artifact@'))
+    expect(controles).toBe(build + 1)
+    expect(subir).toBeGreaterThan(controles)
+    // Con la misma condición que los demás pasos, y sin nada que lo deje fallar.
+    expect(lista[controles]).toMatch(
+      /^ {6}- name: [^\n]+\n {8}if: steps\.ultimo\.outputs\.publicar == 'si'\n {8}run: npm run controles$/,
+    )
+    expect(texto).not.toContain('continue-on-error')
+  })
+
   it('solo publica desde main, nunca desde un pull request, y solo si pasan las pruebas', () => {
     const publicar = trabajo('publicar').join('\n')
     expect(publicar).toMatch(/^ {4}needs: pruebas$/m)
