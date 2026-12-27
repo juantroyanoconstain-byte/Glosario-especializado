@@ -166,6 +166,38 @@ test('en el teléfono, el título está a la misma altura en todas las pantallas
   expect(await alturas([{ termino: SLUG }, 'borradores', 'papelera', 'ajustes', 'instalar']), 'por una barra').toBeLessThan(2)
 })
 
+test('en una tableta y en un computador, el aviso de arriba empieza y acaba donde la pantalla que tiene debajo', async ({ page }) => {
+  /** Dónde empieza y dónde acaba lo de dentro del aviso, y lo de la pantalla (con su margen quitado). */
+  const columnas = () =>
+    page.evaluate(() => {
+      const dentro = (e: Element) => {
+        const { left, right } = e.getBoundingClientRect()
+        const { paddingLeft, paddingRight } = getComputedStyle(e)
+        return [left + parseFloat(paddingLeft), right - parseFloat(paddingRight)].map(Math.round)
+      }
+      const h1 = [...document.querySelectorAll('h1')].find((t) => t.checkVisibility())!
+      return { aviso: dentro(document.querySelector('.zona-instalar')!), pantalla: dentro(h1.closest('.hoja, #contenido > section')!) }
+    })
+  const mirar = async (destinos: Destino[]) => {
+    for (const { ancho, alto } of [{ ancho: 768, alto: 1024 }, { ancho: 1280, alto: 800 }]) {
+      await page.setViewportSize({ width: ancho, height: alto })
+      for (const destino of destinos) {
+        await irA(page, destino)
+        await expect(titulo(page)).toBeFocused()
+        const { aviso, pantalla } = await columnas()
+        expect(aviso, `${rutaDe(destino)}, a ${ancho} px`).toEqual(pantalla)
+      }
+    }
+  }
+  // (Al abrir la app, el foco no va al título: por eso se entra por otra.)
+  await irA(page, 'ajustes')
+  await expect(titulo(page)).toHaveText('Ajustes')
+  await mirar(['inicio', 'glosario', 'biblia', 'localizar', 'mas', 'papelera'])
+  await page.setViewportSize(TELEFONO)
+  await crearDocumentada(page)
+  await mirar(['inicio', 'biblia', 'localizar', 'mas', 'papelera', 'instalar'])
+})
+
 test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan por dónde seguir', async ({ page }) => {
   await crearDocumentada(page)
   const contenido = page.locator('#contenido')

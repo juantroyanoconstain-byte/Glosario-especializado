@@ -50,15 +50,22 @@
   padding: var(--arriba) var(--lado-der) 0 var(--lado-izq); /* el hueco del final lo deja .contenido, que sabe cuánto tapa la navegación */
 }
 
-/* Más ancha (dos columnas de tarjetas) o más estrecha (solo un recado o unos pasos) */
-:where(#contenido, .contenido) > .ancha,
-.hoja.ancha {
-  --ancho: 56rem;
-}
+/*
+ * En un computador, más ancha (dos columnas de tarjetas) o más estrecha (solo un recado o unos pasos); y los avisos de
+ * encima, igual. En una tableta, donde va centrada, todas miden lo mismo: así el título no baila al ir de una a otra.
+ */
+@media (min-width: 64em) {
+  :where(#contenido, .contenido) > .ancha,
+  .hoja.ancha,
+  .avisos-fijos:has(+ .contenido > .ancha) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
+    --ancho: 56rem;
+  }
 
-:where(#contenido, .contenido) > .estrecha,
-.hoja.estrecha {
-  --ancho: 42rem;
+  :where(#contenido, .contenido) > .estrecha,
+  .hoja.estrecha,
+  .avisos-fijos:has(+ .contenido > .estrecha) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
+    --ancho: 42rem;
+  }
 }
 
 /* Mientras se abre el glosario no hay nada más: en mitad de la pantalla */
@@ -455,7 +462,7 @@
   }
 
   /* Los avisos de encima, como las dos columnas juntas: de donde empieza el texto de una a donde acaba el de la otra. */
-  .avisos-fijos:has(+ .contenido > .dos) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
+  .avisos-fijos:has(+ .contenido > .dos:not(.sin-terminos)) > :is(.zona-incidencia, .zona-actualizacion, .zona-recordatorio, .zona-instalar) {
     --orilla: var(--e5);
     --lado-der: var(--orilla);
   }
