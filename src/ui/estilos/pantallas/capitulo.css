@@ -127,6 +127,7 @@
 @container (min-width: 36rem) {
   .fin > .boton {
     justify-self: start;
+    width: auto; /* de lado a lado, solo en un teléfono */
   }
 }
 

@@ -277,6 +277,26 @@ test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho 
   })
 })
 
+test('el botón que cierra un capítulo va de lado a lado en un teléfono y mide lo que su texto en el computador', async ({ page }) => {
+  await page.goto('#/borradores')
+  await page.locator('#contenido > section').evaluate((pantalla) => {
+    const fin = document.createElement('div')
+    fin.className = 'fin'
+    const boton = document.createElement('button')
+    boton.className = 'boton ancho'
+    boton.textContent = 'Marcar capítulo como terminado'
+    fin.append(boton)
+    pantalla.replaceChildren(fin)
+  })
+  const anchos: number[] = []
+  for (const pantalla of [TELEFONO, COMPUTADOR]) {
+    await page.setViewportSize(pantalla)
+    anchos.push((await page.locator('.fin > .boton').boundingBox())!.width)
+  }
+  expect(anchos[0]).toBeGreaterThan(350)
+  expect(anchos[1]).toBeLessThan(300)
+})
+
 test('en la lista de al lado de la ficha, los términos van en línea con las letras, también en una tableta tumbada', async ({ page }) => {
   await page.goto('#/borradores')
   await page.locator('#contenido').evaluate((contenido) => {
