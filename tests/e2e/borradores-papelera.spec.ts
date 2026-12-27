@@ -56,6 +56,11 @@ test('en la papelera se ve qué es cada cosa, de dónde y desde cuándo está, y
   const fila = page.locator('.lista-papelera li', { hasText: PALABRAS[0]! })
   await expect(fila).toContainText('«Cita inventada para las pruebas.»')
   await expect(fila).toContainText('Tratado Inventado de Pruebas · se borró hace 9 días')
+  // Si hace mucho, el número de días no dice nada: la fecha.
+  await page.clock.setSystemTime(new Date('2027-04-23T10:00:00'))
+  await irA(page, 'borradores')
+  await irA(page, 'papelera')
+  await expect(fila).toContainText('Tratado Inventado de Pruebas · se borró el 10-03-2026')
 
   await page.getByRole('button', { name: `Restaurar la definición de «${PALABRAS[0]}»` }).click()
   await expect(fila).toHaveCount(0)

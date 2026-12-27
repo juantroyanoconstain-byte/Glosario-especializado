@@ -1,6 +1,6 @@
 /** Textos cortos que salen en varias pantallas (src/ui/texto.ts). */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { haceCuanto } from '../../src/ui/texto'
+import { cuando, haceCuanto } from '../../src/ui/texto'
 
 describe('Cuánto hace de algo', () => {
   // En una zona que cambia la hora dos veces al año: en UTC (la de la integración continua) no se notaría un fallo.
@@ -36,5 +36,15 @@ describe('Cuánto hace de algo', () => {
     // El mismo día, más tarde, sigue siendo hoy.
     expect(desde(2026, 2, 30, 23, 59)).toBe('hoy')
     expect(desde(2026, 2, 31, 0, 1)).toBe('31-03-2026')
+  })
+
+  it('cuándo se hizo: los días mientras son pocos; si hace más de un mes, la fecha', () => {
+    const fue = (...f: [number, number, number, number, number]) => cuando(ms(...f), ms(2026, 2, 30, 9, 15))
+    expect(fue(2026, 2, 30, 0, 1)).toBe('hoy')
+    expect(fue(2026, 2, 21, 9, 15)).toBe('hace 9 días')
+    expect(fue(2026, 1, 28, 23, 59)).toBe('hace 30 días')
+    expect(fue(2026, 1, 27, 23, 59)).toBe('el 27-02-2026')
+    expect(fue(2025, 1, 14, 9, 15)).toBe('el 14-02-2025')
+    expect(fue(2026, 2, 31, 0, 1)).toBe('el 31-03-2026')
   })
 })

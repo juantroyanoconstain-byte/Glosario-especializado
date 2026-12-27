@@ -9,7 +9,7 @@ import { estadoVacio } from '../componentes/estados'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { h } from '../h'
 import { restaurar } from '../restaurar'
-import { haceCuanto, mensajeDe, plural } from '../texto'
+import { cuando, mensajeDe, plural } from '../texto'
 import type { Contexto, Vista } from './tipos'
 
 const GRUPOS: [tabla: Tabla, titulo: string][] = [
@@ -70,12 +70,12 @@ export function vistaPapelera(ctx: Contexto): Vista {
 
   const fila = (b: Borrado): HTMLElement => {
     const { que, deDonde, nombre } = describir(b)
-    const cuando = `se borró ${haceCuanto(b.registro.borradoEn ?? 0)}`
+    const seBorro = `se borró ${cuando(b.registro.borradoEn ?? 0)}`
     return h(
       'li',
       // De quién es cada «Restaurar»: tras pulsar uno, el foco no pasa al de otro (ver senas.ts).
       { class: 'registro', 'data-registro': b.registro.id, tabindex: '-1' },
-      h('div', null, que, h('p', { class: 'ayuda' }, deDonde ? [conSuNumero(deDonde), ' · '] : '', h('span', { class: 'nr' }, cuando))),
+      h('div', null, que, h('p', { class: 'ayuda' }, deDonde ? [conSuNumero(deDonde), ' · '] : '', h('span', { class: 'nr' }, seBorro))),
       h(
         'div',
         { class: 'acciones' },
