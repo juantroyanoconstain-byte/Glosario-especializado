@@ -597,7 +597,7 @@ label.opcion :is(strong, .ayuda) {
  * renglones de pastillas echarían la cita fuera de la pantalla. En la hoja llega hasta el borde, y así se ve que sigue. En
  * el computador, donde sobra sitio y deslizar con el ratón es incómodo, saltan de renglón como las demás.
  */
-@media (max-width: 63.99em) {
+@media not all and (min-width: 64em) {
   .tira.en-fila {
     --aro: 0.375rem; /* lo que se desliza corta lo que se sale: el sitio del aro del foco */
     flex-wrap: nowrap;
@@ -1550,6 +1550,7 @@ details.seccion[open] {
 
 :is(.resumen-errores, .faltan) li > a {
   display: block;
+  min-height: var(--toque);
   padding-block: 0.6875rem;
 }
 
@@ -2046,6 +2047,10 @@ label.opcion:has(:disabled) {
     background-image: none; /* la flecha la pone aquí el navegador */
   }
 
+  .cargando > .giro {
+    border-top-color: Highlight; /* sin un trozo de otro color, no se ve girar */
+  }
+
   .medidor {
     border: 1px solid CanvasText;
   }
@@ -2078,6 +2083,13 @@ label.opcion:has(:disabled) {
   :is(.pastilla, .chip, .nav a, .nav-principal a):focus-visible {
     outline: 3px solid Highlight;
     outline-offset: 1px;
+  }
+
+  /* A un botón apagado ya le pone su gris el navegador; a una etiqueta, no. */
+  .pastilla.grande:has(:disabled),
+  :is(.casilla, .opcion) > label:has(:disabled),
+  label.opcion:has(:disabled) {
+    color: GrayText;
   }
 
   mark {

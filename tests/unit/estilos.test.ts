@@ -323,6 +323,13 @@ describe('variables', () => {
 })
 
 describe('teléfonos y tabletas', () => {
+  it('lo del teléfono es justo lo contrario de lo del computador: ningún ancho se queda sin lo uno ni lo otro', () => {
+    // Con zoom hay anchos con decimales (1023,9 px): entre «max-width: 63.99em» y «min-width: 64em» quedaría un hueco.
+    const conTope = TODAS.filter((d) => d.dentro.some((x) => x.startsWith('@media') && /max-width|width\s*</.test(x)))
+    expect(conTope.map((d) => `${d.donde} ${d.dentro[0]}`)).toEqual([])
+    expect(TODAS.some((d) => d.dentro.includes('@media not all and (min-width: 64em)'))).toBe(true)
+  })
+
   it('lo de «con el ratón encima», solo con ratón: al tocar con el dedo se quedaría puesto', () => {
     const encima = TODAS.filter((d) => d.dentro.some((x) => x.includes(':hover')))
     expect(encima.length).toBeGreaterThan(10)

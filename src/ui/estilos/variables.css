@@ -188,8 +188,8 @@
   --pie-fijo: 4.5rem;
 }
 
-/* En el teléfono y la tableta, la de navegar está abajo; en el computador, a un lado. */
-@media (max-width: 63.99em) {
+/* En el teléfono y la tableta (todo lo que no es un computador), la de navegar está abajo; en el computador, a un lado. */
+@media not all and (min-width: 64em) {
   /* La de guardar, con el renglón «Faltan 3 datos» encima de los botones. */
   :root:has(.que-falta) {
     --pie-fijo: 7.25rem;
@@ -247,7 +247,7 @@
 }
 
 /* Teléfono tumbado: la de navegar es más baja (el icono y su palabra van en un renglón). */
-@media (max-height: 30em) and (min-width: 35em) and (max-width: 63.99em) {
+@media (max-height: 30em) and (min-width: 35em) {
   :root {
     --alto-barra: 2.75rem;
   }

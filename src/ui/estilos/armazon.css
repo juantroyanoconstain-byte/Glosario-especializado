@@ -289,7 +289,7 @@
 }
 
 /* Teléfono tumbado: el icono y su palabra, en un renglón */
-@media (max-height: 30em) and (min-width: 35em) and (max-width: 63.99em) {
+@media (max-height: 30em) and (min-width: 35em) {
   .nav-lista a {
     flex-direction: row;
     gap: var(--e1);
@@ -398,7 +398,7 @@
 /* --- Dos columnas: la lista y el detalle, o la pantalla y su panel ---------- */
 
 /* En el teléfono son pantallas seguidas: aquí solo se ve la principal. */
-@media (max-width: 63.99em) {
+@media not all and (min-width: 64em) {
   .dos > .panel {
     display: none;
   }
