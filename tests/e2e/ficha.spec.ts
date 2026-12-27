@@ -3,8 +3,17 @@
  * (La lista que va a su lado en un computador se prueba en glosario.spec.ts; volver al mismo sitio, en navegacion.spec.ts.)
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { cargarCuatroFuentes, direccionDe, enElMenuDe, EN_UNA_FICHA, importarFusionando, irA, nombresEnLaLista, simularCompartir } from './ayudas'
-import { copiaConMuchasDefiniciones, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+import {
+  cargarCuatroFuentes,
+  direccionDe,
+  enElMenuDe,
+  EN_UNA_FICHA,
+  importarFusionando,
+  irA,
+  nombresEnLaLista,
+  simularCompartir,
+} from './ayudas'
+import { copiaConMuchasDefiniciones, copiaConMuchosAutores, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 /** El más pequeño que se atiende: casi todo queda fuera de la pantalla. */
@@ -86,6 +95,99 @@ test.describe('De quién se ven las definiciones', () => {
     const despues = await orillas(cortada)
     expect(despues.izquierda).toBeGreaterThanOrEqual(0)
     expect(despues.derecha).toBeLessThanOrEqual(TELEFONO.width)
+  })
+
+  test('en un computador, con muchos autores las etiquetas ocupan dos renglones y un botón enseña las demás; la elegida se ve siempre', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, copiaConMuchosAutores(TERMINO_FUENTES, 16))
+    await irA(page, { termino: SLUG_FUENTES })
+    const aLaVista = etiquetas(page).filter({ visible: true })
+    const renglones = async () => new Set(await aLaVista.evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().top)))).size
+    const mas = page.locator('.selector-autor').getByRole('button')
+    await expect(mas).toHaveText(/^y \d+ más$/)
+    await expect(mas).toHaveAttribute('aria-expanded', 'false')
+    expect(await renglones()).toBe(2)
+    // Los que no se ven son los que dice.
+    const vistas = await aLaVista.count()
+    await expect(mas).toHaveText(`y ${17 - vistas} más`)
+    await expect(page.locator('.tarjeta .cita').first()).toBeInViewport({ ratio: 1 })
+
+    // Con el teclado: al pedirlas, se sigue por la primera que no se veía.
+    await mas.focus()
+    await page.keyboard.press('Enter')
+    await expect(aLaVista).toHaveCount(17)
+    await expect(etiquetas(page).nth(vistas)).toBeFocused()
+    expect(await renglones()).toBeGreaterThan(2)
+    // Al volver de otra pantalla, como se dejaron.
+    await irA(page, 'inicio')
+    await page.goBack()
+    await expect(aLaVista).toHaveCount(17)
+    await expect(mas).toHaveText('Ver menos')
+    await expect(mas).toHaveAttribute('aria-expanded', 'true')
+
+    // Se elige una de las del final y se pliegan: esa sigue a la vista.
+    const ultimo = page.locator('.selector-autor').getByRole('link', { name: 'Autor Inventado 16' })
+    await ultimo.click()
+    await expect(tarjetas(page)).toHaveCount(1)
+    await mas.click()
+    await expect(mas).toBeFocused()
+    await expect(mas).toBeInViewport({ ratio: 1 })
+    await expect(ultimo).toBeVisible()
+    await expect(ultimo).toHaveAttribute('aria-current', 'true')
+    expect(await renglones()).toBe(2)
+    await page.reload()
+    await expect(ultimo).toBeVisible()
+    expect(await renglones()).toBe(2)
+    await etiquetas(page).first().click()
+    await expect(ultimo).toBeHidden()
+    expect(await renglones()).toBe(2)
+
+    // Al estrechar la ventana, donde se deslizan, están todas.
+    await page.setViewportSize(TELEFONO)
+    await expect(mas).toBeHidden()
+    await expect(aLaVista).toHaveCount(17)
+  })
+
+  test('con el teclado, los filtros que se abren son lo siguiente a su botón; y cuántas quedan se dice encima de ellos', async ({ page }) => {
+    await page.setViewportSize(PEQUENO)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    await filtros(page).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Orden')).toBeFocused()
+
+    const cuantas = page.locator('.estado-lista')
+    const siglo = page.getByLabel('Siglo')
+    await expect(cuantas).toHaveText('Sin ningún filtro: 4 definiciones.')
+    await siglo.focus()
+    const antes = (await caja(siglo)).y
+    await siglo.selectOption({ label: 'Siglo XX' })
+    await expect(cuantas).toHaveText('Se muestran 2 de 4 definiciones.')
+    // Lo que se está tocando no se mueve de su sitio.
+    expect(Math.abs((await caja(siglo)).y - antes)).toBeLessThanOrEqual(1)
+    await page.getByLabel('Orden').focus()
+    await expect(cuantas).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Quitar filtros' })).toBeInViewport({ ratio: 1 })
+  })
+
+  test('en los filtros se lee entero lo que se elige', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    for (const pantalla of [TELEFONO, COMPUTADOR]) {
+      await page.setViewportSize(pantalla)
+      await irA(page, 'inicio')
+      await irA(page, { termino: SLUG_FUENTES })
+      await filtros(page).click()
+      for (const [nombre, opcion] of [['Orden', 'Recientes primero'], ['Clase', 'Definición formal'], ['Siglo', 'Siglo XX'], ['Estado', 'Sin verificar']] as const) {
+        const cabe = await page.getByLabel(nombre).evaluate((el, texto) => {
+          const estilo = getComputedStyle(el)
+          const lienzo = document.createElement('canvas').getContext('2d')!
+          lienzo.font = estilo.font
+          return el.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight) - lienzo.measureText(texto).width
+        }, opcion)
+        expect(cabe, `a ${pantalla.width} px, «${opcion}»`).toBeGreaterThanOrEqual(0)
+      }
+    }
   })
 
   test('con el teclado, cada etiqueta se ve entera al llegar a ella', async ({ page }) => {

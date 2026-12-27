@@ -119,15 +119,20 @@
   font-size: var(--t-menor);
 }
 
-.ver-de + .tira {
+/* Pegadas a su rótulo, si no hay nada en medio */
+.vista-termino > .selector-autor {
   gap: 0.375rem;
   margin-top: 0;
 }
 
 @media not all and (min-width: 64em) {
-  .ver-de + .tira.en-fila {
+  .vista-termino > .selector-autor.en-fila {
     margin-top: calc(-1 * var(--aro));
   }
+}
+
+.vista-termino > .filtros:not([hidden]) + .selector-autor {
+  margin-top: var(--e3);
 }
 
 .selector-autor .chip {
@@ -135,13 +140,23 @@
   font-size: var(--t-menor);
 }
 
-/* El orden y los demás filtros, que casi nunca hacen falta: salen al pedirlos, debajo de la tira */
+/* «y 12 más», que enseña las demás */
+.selector-autor .boton {
+  padding-inline: var(--e2);
+  font-size: var(--t-menor);
+}
+
+/* El orden y los demás filtros, que casi nunca hacen falta: salen al pedirlos, debajo de su botón */
 .filtros {
-  scroll-margin-top: 7rem; /* al abrirlos se baja hasta verlos (termino.ts), con su botón y las etiquetas encima */
-  padding: var(--e4);
+  scroll-margin-top: 6rem; /* al abrirlos se baja hasta verlos (termino.ts), con su botón y la cuenta encima */
+  padding: var(--e3) var(--e4);
   border: 1px solid var(--linea);
   border-radius: var(--r2);
   background: var(--superficie);
+}
+
+.vista-termino > .filtros {
+  margin-top: 0;
 }
 
 .filtros > .ayuda {
@@ -150,15 +165,7 @@
 
 .campos-filtro {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
-  gap: var(--e3) var(--e4);
-}
-
-/* El orden, que es una frase, ocupa dos sitios donde caben. */
-@container (min-width: 22.4rem) {
-  .campos-filtro > :first-child {
-    grid-column: span 2;
-  }
+  gap: var(--e2) var(--e4);
 }
 
 .campo-filtro > label {
@@ -168,13 +175,43 @@
   font-weight: 600;
 }
 
-/* Cuántas se ven, si hay algún filtro puesto, y cómo quitarlos */
+/* En un teléfono, el nombre al lado: así cabe lo elegido, y los seis en media pantalla */
+@container (min-width: 20rem) and (max-width: 33.99rem) {
+  .campo-filtro {
+    display: grid;
+    grid-template-columns: 8.25rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--e2);
+  }
+
+  .campo-filtro > label {
+    margin-bottom: 0;
+  }
+}
+
+@container (min-width: 34rem) {
+  .campos-filtro {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--e3);
+  }
+}
+
+/* Cuántas se ven, si hay algún filtro puesto (o si se van a poner), y cómo quitarlos */
 .filtros-activos {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--e3);
+}
+
+.vista-termino > .filtros-activos {
+  margin-top: 0;
+}
+
+/* Con los filtros abiertos, el sitio de «Quitar filtros» ya está: al poner el primero no se mueve nada. */
+.filtros-activos:has(+ .filtros:not([hidden])) {
+  min-height: var(--toque);
 }
 
 .filtros-activos > .boton {
@@ -187,8 +224,8 @@
   font-size: var(--t-menor);
 }
 
-/* Sus sitios, vacíos, no dejan hueco. (El recado no se oculta: así el lector de pantalla anuncia lo que llegue.) */
-.vista-termino > :is(.zona-nota:empty, .filtros-activos:not(:has(> .boton:not([hidden])))) {
+/* Su sitio, vacío, no deja hueco. (El recado no se oculta: así el lector de pantalla anuncia lo que llegue.) */
+.vista-termino > .zona-nota:empty {
   margin-top: 0;
 }
 

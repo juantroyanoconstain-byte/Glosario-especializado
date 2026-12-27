@@ -24,7 +24,7 @@ import { estadoVacio } from '../componentes/estados'
 import { figuraDefiniciones } from '../componentes/lista-terminos'
 import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
-import { asomarElegida, enFila } from '../componentes/tira'
+import { asomarElegida, enFila, plegarTira, type TiraPlegada } from '../componentes/tira'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
@@ -49,6 +49,8 @@ export interface EstadoFicha {
   inverso: boolean
   /** Si los filtros estaban desplegados. */
   abiertos: boolean
+  /** Si se habían pedido las etiquetas de todos los autores (cuando son muchos: ver plegarTira). */
+  todosLosAutores: boolean
   /** Cuántas definiciones había pintadas, si son muchas. */
   pintados: number
 }
@@ -175,14 +177,15 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
   const seleccion = () => (autorElegido ? porAutor.get(autorElegido) : undefined)
 
   const opciones = opcionesDe(documentadas, repo)
-  const previo = op.guardada?.terminoId === t.id ? op.guardada : recordado?.terminoId === t.id ? recordado : null
+  const guardada = op.guardada?.terminoId === t.id ? op.guardada : null
+  const previo = guardada ?? (recordado?.terminoId === t.id ? recordado : null)
   const filtros: Filtros = { ...SIN_FILTROS, ...(previo?.filtros ?? {}) }
   // Un filtro recordado que ya no tiene sentido (porque cambiaron los datos) se quita.
   for (const clave of Object.keys(filtros) as (keyof Filtros)[]) {
     if (filtros[clave] && !opciones[clave].some(([v]) => v === filtros[clave])) filtros[clave] = ''
   }
   let inverso = previo?.inverso ?? false
-  let abiertos = op.guardada?.terminoId === t.id && op.guardada.abiertos
+  let abiertos = guardada?.abiertos ?? false
 
   // --- La lista de definiciones ---
 
@@ -193,7 +196,15 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
   const selects: HTMLSelectElement[] = []
   let tramos: ListaPorTramos<Definicion> | null = null
   const activos = () => (Object.keys(filtros) as (keyof Filtros)[]).filter((k) => filtros[k] !== '').length
-  const estado = (): EstadoFicha => ({ terminoId: t.id, filtros: { ...filtros }, inverso, abiertos, pintados: tramos?.pintados ?? 0 })
+  let plegada: TiraPlegada | null = null
+  const estado = (): EstadoFicha => ({
+    terminoId: t.id,
+    filtros: { ...filtros },
+    inverso,
+    abiertos,
+    todosLosAutores: plegada?.entera ?? false,
+    pintados: tramos?.pintados ?? 0,
+  })
 
   const visibles = () =>
     ordenarDefiniciones(
@@ -219,7 +230,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       onclick: () => {
         abiertos = !abiertos
         pintarBotonFiltros()
-        // En un teléfono se abren por debajo de lo que se ve: sin esto, parecería que no ha pasado nada.
+        // En un teléfono pequeño no caben en lo que queda de pantalla: sin esto, parecería que no ha pasado nada.
         if (abiertos) campos.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       },
     },
@@ -228,20 +239,22 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
   )
   const idFiltros = idUnico('filtros')
   botonFiltros.setAttribute('aria-controls', idFiltros)
-  const pintarBotonFiltros = () => {
+  /** El botón y, justo debajo, cuántas quedan: con los filtros abiertos, la lista puede no verse. */
+  const pintarBotonFiltros = (lista = visibles()) => {
     const n = activos()
+    const deCuantas = plural((seleccion()?.defs ?? documentadas).length, 'definición', 'definiciones')
     botonFiltros.lastElementChild!.textContent = n ? `Filtros (${n})` : 'Filtros'
     botonFiltros.setAttribute('aria-expanded', String(abiertos))
     campos.hidden = !abiertos
+    // Con ellos abiertos y ninguno puesto también dice algo: así, al poner el primero, nada se mueve de su sitio.
+    estadoLista.textContent = n ? `Se muestran ${lista.length} de ${deCuantas}.` : abiertos ? `Sin ningún filtro: ${deCuantas}.` : ''
+    quitar.hidden = n === 0 || lista.length === 0
   }
 
   const pintarLista = (hasta?: number) => {
     const lista = visibles()
-    const n = activos()
     const elegido = seleccion()
-    pintarBotonFiltros()
-    estadoLista.textContent = n ? `Se muestran ${lista.length} de ${plural((elegido?.defs ?? documentadas).length, 'definición', 'definiciones')}.` : ''
-    quitar.hidden = n === 0 || lista.length === 0
+    pintarBotonFiltros(lista)
     tramos?.destruir()
     tramos = lista.length
       ? porTramos({
@@ -314,8 +327,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
         pintarLista()
       },
     },
-    h('option', { value: 'cronologico', selected: !inverso }, 'De la más antigua a la más reciente'),
-    h('option', { value: 'inverso', selected: inverso }, 'De la más reciente a la más antigua'),
+    h('option', { value: 'cronologico', selected: !inverso }, 'Antiguas primero'),
+    h('option', { value: 'inverso', selected: inverso }, 'Recientes primero'),
   )
   const campos = h(
     'div',
@@ -357,6 +370,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       if (autor === elegida) a.setAttribute('aria-current', 'true')
       else a.removeAttribute('aria-current')
     }
+    plegada?.ajustar()
   }
 
   const idVerDe = idUnico('ver-de')
@@ -371,26 +385,23 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
         }),
       ]
     }
-    // Con una sola no hay nada que elegir ni que ordenar.
-    const elegir =
-      documentadas.length === 1
-        ? []
-        : [
-            h('div', { class: 'ver-de' }, h('h2', { id: idVerDe }, 'Ver definiciones de:'), botonFiltros),
-            enFila(
-              h(
-                'ul',
-                { class: 'tira selector-autor', 'aria-labelledby': idVerDe },
-                etiqueta(`Todas (${documentadas.length})`, undefined),
-                autores.map((g) => etiqueta(etiquetaAutor(g.autor, g.defs, repo), g.autor.id)),
-              ),
-            ),
-            campos,
-            h('div', { class: 'filtros-activos' }, estadoLista, quitar),
-          ]
-    pintarEtiquetas()
     pintarLista((pintadosDe(op.guardada) ?? 0) - 1)
-    return [...elegir, zonaNota, zonaLista, zonaAutor]
+    const lista = [zonaNota, zonaLista, zonaAutor]
+    // Con una sola no hay nada que elegir ni que ordenar.
+    if (documentadas.length === 1) return lista
+    const cabecera = h('div', { class: 'ver-de' }, h('h2', { id: idVerDe }, 'Ver definiciones de:'), botonFiltros)
+    const tira = enFila(
+      h(
+        'ul',
+        { class: 'tira selector-autor', 'aria-labelledby': idVerDe },
+        etiqueta(`Todas (${documentadas.length})`, undefined),
+        autores.map((g) => etiqueta(etiquetaAutor(g.autor, g.defs, repo), g.autor.id)),
+      ),
+    )
+    pintarEtiquetas()
+    plegada = plegarTira(tira, cabecera, guardada?.todosLosAutores ?? false)
+    // Los filtros se abren justo debajo de su botón, antes de las etiquetas: con el teclado son lo siguiente.
+    return [cabecera, h('div', { class: 'filtros-activos' }, estadoLista, quitar), campos, tira, ...lista]
   }
 
   const autoresDistintos = porAutor.size

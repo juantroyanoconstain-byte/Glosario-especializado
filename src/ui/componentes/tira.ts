@@ -1,3 +1,5 @@
+import { h } from '../h'
+
 /** La pastilla elegida, como se marca en todas: con un botón o con un enlace. */
 const ELEGIDA = '[aria-pressed="true"], [aria-current]:not([aria-current="false"])'
 
@@ -27,7 +29,7 @@ export function asomarEnLaFila(tira: HTMLElement, pastilla: Element): void {
 export function seguirElFoco(tira: HTMLElement): void {
   tira.addEventListener('focusin', (e) => {
     const enfocado = e.target as Element
-    if (enfocado.matches(':focus-visible')) tira.scrollLeft += hastaElCentro(tira, [...tira.children].find((p) => p.contains(enfocado)) ?? enfocado)
+    if (enfocado.matches(':focus-visible')) tira.scrollLeft += hastaElCentro(tira, enfocado.closest('.tira > *') ?? enfocado)
   })
 }
 
@@ -60,4 +62,87 @@ export function asomarElegida(tira: HTMLElement): void {
   if (!elegida || seVeEntera(tira, elegida)) return
   const sinPrisa = window.matchMedia('(prefers-reduced-motion: no-preference)').matches
   tira.scrollBy({ left: hastaElCentro(tira, elegida), behavior: sinPrisa ? 'smooth' : 'instant' })
+}
+
+/** Cuántos renglones se ven de una tira que salta de línea, mientras no se pidan todos. */
+const RENGLONES = 2
+
+/** Los renglones que ocupan unas cajas de esos anchos, una detrás de otra. */
+export function renglonesDe(anchos: readonly number[], hueco: number, caben: number): number {
+  let renglones = 0
+  let llevaba = Number.POSITIVE_INFINITY
+  for (const ancho of anchos) {
+    // Medio punto de margen: los anchos salen redondeados.
+    if (llevaba + hueco + ancho > caben + 0.5) {
+      renglones++
+      llevaba = ancho
+    } else {
+      llevaba += hueco + ancho
+    }
+  }
+  return renglones
+}
+
+export interface TiraPlegada {
+  /** Si se han pedido todas. */
+  readonly entera: boolean
+  /** Vuelve a mirar cuáles caben: para llamarla al elegir otra. */
+  ajustar(): void
+}
+
+/**
+ * Pliega una tira que salta de renglón (enFila, en un computador): con veinte autores ocuparía diez y echaría la cita fuera
+ * de la pantalla. Se ven las que caben en dos y, detrás, «y 12 más», que las enseña todas. La elegida se ve siempre.
+ *
+ * `regla` es algo de su mismo ancho: mirar el de la propia tira no vale, porque al plegarla cambia de alto y habría que
+ * volver a mirar. `entera`: si ya se habían pedido todas (al volver a la pantalla).
+ */
+export function plegarTira(tira: HTMLElement, regla: HTMLElement, entera: boolean): TiraPlegada {
+  const boton = h('button', { type: 'button', class: 'boton llano' })
+  const resto = h('li', null, boton)
+  const todas = [...tira.children] as HTMLElement[]
+
+  const ajustar = () => {
+    for (const t of todas) t.hidden = false
+    tira.append(resto)
+    boton.textContent = entera ? 'Ver menos' : `y ${todas.length} más`
+    boton.setAttribute('aria-expanded', String(entera))
+    const { flexWrap, columnGap } = getComputedStyle(tira)
+    const ancho = (el: HTMLElement) => el.getBoundingClientRect().width
+    const anchos = todas.map(ancho)
+    const renglones = (cuales: number[]) => renglonesDe(cuales, parseFloat(columnGap) || 0, ancho(tira))
+    if (flexWrap === 'nowrap' || renglones(anchos) <= RENGLONES) {
+      resto.remove()
+      return
+    }
+    if (entera) return
+    const elegida = todas.findIndex((t) => t.querySelector(ELEGIDA))
+    let hasta = todas.length - 1
+    const caben = () => renglones([...anchos.slice(0, hasta), ...(elegida >= hasta ? [anchos[elegida]!] : []), ancho(resto)]) <= RENGLONES
+    while (hasta > 1 && !caben()) hasta--
+    todas.forEach((t, i) => (t.hidden = i >= hasta && i !== elegida))
+    boton.textContent = `y ${todas.filter((t) => t.hidden).length} más`
+  }
+
+  boton.addEventListener('click', () => {
+    const primeraNueva = todas.find((t) => t.hidden)
+    entera = !entera
+    ajustar()
+    // Se sigue por la primera que no se veía. Al plegar, el botón sube: que siga a la vista, con el foco.
+    if (primeraNueva) primeraNueva.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
+    else {
+      boton.focus({ preventScroll: true })
+      boton.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+  })
+  // Avisa al ponerla en la página y cuando cambia el ancho; y otra vez cuando llegan las letras, que lo cambian todo.
+  new ResizeObserver(ajustar).observe(regla)
+  void document.fonts?.ready.then(() => tira.isConnected && ajustar())
+
+  return {
+    get entera() {
+      return entera
+    },
+    ajustar,
+  }
 }

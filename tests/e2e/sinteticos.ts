@@ -274,6 +274,19 @@ export function copiaConMuchasDefiniciones(termino: string, cuantas: number): st
   return copia({ ...datos, terminos, definiciones })
 }
 
+/** Un término con una definición de cada autor: «Autor Inventado 1», «Autor Inventado 2»… Cada uno, un año después. */
+export function copiaConMuchosAutores(termino: string, cuantos: number): string {
+  const { datos } = JSON.parse(copiaConMuchasDefiniciones(termino, cuantos)) as Copia
+  const [autor, obra] = [datos.autores[0]!, datos.obras[0]!]
+  const n = Array.from({ length: cuantos }, (_, i) => i + 1)
+  return copia({
+    ...datos,
+    autores: n.map((i) => ({ ...autor, id: `prueba-autor-${i}`, nombre: `Autor Inventado ${i}` })),
+    obras: n.map((i) => ({ ...obra, id: `prueba-obra-${i}`, titulo: `Tratado Inventado ${i}`, autorId: `prueba-autor-${i}`, fecha: { precision: 'anio', anio: 1900 + i } })),
+    definiciones: datos.definiciones.map((d, i) => ({ ...d, obraId: `prueba-obra-${i + 1}` })),
+  })
+}
+
 /** Las cuatro fuentes ficticias, con algo cambiado en una de sus definiciones. */
 export function copiaCuatroFuentesCon(definicion: string, cambios: Partial<Definicion>): string {
   const { datos } = JSON.parse(copiaCuatroFuentes()) as Copia
