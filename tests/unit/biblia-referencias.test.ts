@@ -64,6 +64,18 @@ describe('leer', () => {
     expect(lee('2Ficticio C 1,13')).toBe('La app no tiene ningún libro llamado «2Ficticio C». Escribe el nombre completo, sin abreviaturas: por ejemplo, «Lucas 1,2».')
   })
 
+  it('capítulos y versículos de tres cifras: Lucas no los tiene, pero la app está preparada para otros libros', () => {
+    const largo = [{ ...FICTICIO_A, id: 'ficticio-largo', nombre: 'Libro Ficticio Largo', capitulos: Array.from({ length: 130 }, () => '1-210') }]
+    const lejos = ref('ficticio-largo', 128, '205')
+    expect(escribirRef(lejos, largo)).toBe('Libro Ficticio Largo 128,205')
+    expect(leerRef('Libro Ficticio Largo 128,205', null, largo)).toEqual({ ref: lejos, aviso: null })
+    expect(leerRef('128:205', 'ficticio-largo', largo)).toEqual({ ref: lejos, aviso: null })
+    expect(leerRef('Libro Ficticio Largo 128,211', null, largo).aviso).toBe('Libro Ficticio Largo 128 llega hasta el versículo 210: no hay 211.')
+    expect(leerRef('Libro Ficticio Largo 131,1', null, largo).aviso).toBe('Libro Ficticio Largo tiene 130 capítulos: no hay capítulo 131.')
+    const refs = [lejos, ref('ficticio-largo', 20, '1'), ref('ficticio-largo', 128, '30'), ref('ficticio-largo', 9, '1')]
+    expect(refs.sort((a, b) => compararRefs(a, b, largo)).map((r) => `${r.capitulo},${r.versiculo}`)).toEqual(['9,1', '20,1', '128,30', '128,205'])
+  })
+
   it('ida y vuelta: cada versículo se lee tal como se escribe, con el libro y dentro de él', () => {
     expect(todasLasRefs).toHaveLength(1151 + 22 + 7 + 13)
     for (const r of todasLasRefs) {
@@ -90,6 +102,18 @@ describe('leer', () => {
     const cuarenta = 'ab'.repeat(20)
     expect(lee(cuarenta)).toContain(`«${cuarenta}».`)
     expect(lee(`${cuarenta}c`)).toContain(`«${cuarenta}…».`)
+    // Un emoji ocupa por dentro el sitio de dos letras: el corte no lo parte por la mitad.
+    const conEmoji = `${'a'.repeat(39)}\u{1f600}`
+    expect(lee(`${conEmoji}b`)).toContain(`«${conEmoji}…».`)
+  })
+
+  it('se lee una de 80 letras; con una más ya no se mira, aunque el libro exista', () => {
+    const conNombreDe = (letras: number): Libro => ({ ...FICTICIO_A, id: `nombre-de-${letras}`, nombre: 'Libro Ficticio '.padEnd(letras, 'a') })
+    const libros = [conNombreDe(76), conNombreDe(77)]
+    const [justa = '', larga = ''] = libros.map((l) => `${l.nombre} 1,2`)
+    expect([justa.length, larga.length]).toEqual([80, 81])
+    expect(leerRef(justa, null, libros)).toEqual({ ref: ref('nombre-de-76', 1, '2'), aviso: null })
+    expect(leerRef(larga, null, libros).aviso).toMatch(/^No se entiende «Libro Ficticio a+…»\. Escribe/)
   })
 
   it('un texto larguísimo se rechaza en el acto y el aviso solo enseña el principio', () => {
