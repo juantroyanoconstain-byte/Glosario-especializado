@@ -252,11 +252,12 @@ export function escribirEnlace(e: Escritura, crudo: Crudo, c: Calculo, id: strin
  */
 function elQueLlega(crudo: Crudo, { visto, derivado }: Calculo, id: string): Enlace | undefined {
   const seVe = visto.enlaces.get(id)
+  if (!seVe) return undefined
+  const borradoEn = derivado.devueltos.has(id) ? seVe.actualizadoEn : seVe.borradoEn // uno devuelto está quitado, aunque se vea puesto
   const suyo = crudo.enlaces.get(id)
-  if (!seVe || !suyo) return seVe
-  const esElSuyo = seVe.actualizadoEn === suyo.actualizadoEn && (seVe.borradoEn !== null || derivado.devueltos.has(id))
-  if (suyo.borradoEn === null || esElSuyo) return undefined
-  const { nombre, borradoEn, preferida } = seVe
+  if (!suyo) return { ...seVe, borradoEn }
+  if (suyo.borradoEn === null || (borradoEn !== null && seVe.actualizadoEn === suyo.actualizadoEn)) return undefined
+  const { nombre, preferida } = seVe
   return {
     ...suyo,
     nombre,

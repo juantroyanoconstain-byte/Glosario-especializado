@@ -313,6 +313,20 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } })).cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~t1': SIN_PREFERIDA })
     })
 
+    it.each([
+      ['sin más', [], { ...enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...quitado }), ...SIN_PREFERIDA }],
+      ['y el que queda también la tenía quitada', [enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 })], { nombre: 'palabra ficticia otro', ...quitado, preferidaEn: T }],
+    ])('ni aunque el que se ha devuelto llegue de un término unido: %s', (_, suyo, escrito) => {
+      const llega = crudoCon({
+        terminos: [termino('queda'), borrada(termino('otro'), 60, 'queda')],
+        definiciones: [definicion('d1'), definicion('d2')],
+        enlaces: [enlace('d1', 'otro', { ...quitado, preferida: true, preferidaEn: 20 }), enlace('d2', 'queda', { preferida: true, preferidaEn: 30 }), ...suyo],
+      })
+      const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~queda': escrito })
+      expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
+    })
+
     // d1 se había quitado de «queda» (el 30) y se ve ahí porque llega de «otro», que se unió después (el 50).
     it.each([
       ['posterior', 40, 40],
