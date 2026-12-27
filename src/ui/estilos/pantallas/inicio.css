@@ -25,6 +25,23 @@
   }
 }
 
+/* Nada pendiente: se dice, y se ve de un vistazo */
+.todo-al-dia {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  padding-block: var(--e3);
+}
+
+.todo-al-dia > .i {
+  color: var(--bien);
+}
+
+/* Si se puede usar sin internet: al final, que casi siempre es que sí */
+.vista-inicio > .estado-sin-conexion {
+  margin-top: var(--e5);
+}
+
 /* Los pasos, numerados. El que toca ahora, con el número lleno. (Es una .lista.) */
 ol.primeros-pasos {
   margin-top: var(--e5);
