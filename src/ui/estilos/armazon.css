@@ -548,3 +548,10 @@
     --alto-cabecera: 6.25rem;
   }
 }
+
+/* Con el mismo margen que la pantalla de debajo */
+@media (min-width: 64em) {
+  .cabecera {
+    padding-inline: var(--e6);
+  }
+}
