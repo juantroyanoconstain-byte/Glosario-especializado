@@ -4,8 +4,8 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
-import { cargarCuatroFuentes, crearDocumentada, importarFusionando, respuestaShare, simularCompartir } from './ayudas'
-import { copiaConTerminos } from './sinteticos'
+import { cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
+import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
@@ -22,11 +22,11 @@ test.describe('La barra de guardar', () => {
     await cargarCuatroFuentes(page)
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
       await page.setViewportSize(pantalla)
-      await page.goto('#/editar/obras/prueba-obra-tratado')
+      await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
       expect(await loDeDebajo(page), `editar, a ${pantalla.width} px`).toBe(0)
     }
     // En el computador también al añadir. (En el teléfono, no: ahí «Cancelar» va después de la barra.)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     expect(await loDeDebajo(page), 'añadir, en el computador').toBe(0)
   })
 
@@ -34,7 +34,7 @@ test.describe('La barra de guardar', () => {
     await cargarCuatroFuentes(page)
     // Una pantalla alta, donde caben todos los campos y sobra sitio.
     await page.setViewportSize({ width: 1280, height: 1200 })
-    await page.goto('#/termino/palabra-ficticia')
+    await irA(page, { termino: SLUG_FUENTES })
     await page.getByRole('link', { name: 'Editar término' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar término')
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0)
@@ -44,7 +44,7 @@ test.describe('La barra de guardar', () => {
   test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
     await cargarCuatroFuentes(page)
     await page.setViewportSize({ width: 320, height: 568 })
-    await page.goto('#/editar/obras/prueba-obra-tratado')
+    await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
     const altos = await page.locator('.acciones-formulario > .boton').evaluateAll((b) => b.map((x) => Math.round(x.getBoundingClientRect().height)))
     expect(altos).toHaveLength(3)
     expect(new Set(altos).size, altos.join(', ')).toBe(1)
@@ -52,7 +52,7 @@ test.describe('La barra de guardar', () => {
 
   test('con el renglón «Faltan 3 datos», los botones siguen centrados en la barra donde ese renglón no sale', async ({ page }) => {
     await page.setViewportSize(COMPUTADOR)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     // Hoy no lo lleva ninguna pantalla: se pone donde irá. En el computador lo que falta se ve entero, a un lado.
     const { renglon, arriba, abajo } = await page.locator('.acciones-formulario').evaluate((barra) => {
       const falta = document.createElement('button')
@@ -68,7 +68,7 @@ test.describe('La barra de guardar', () => {
   })
 
   test('encima del formulario, un botón o una etiqueta sueltos miden lo que su texto: no se estiran de lado a lado', async ({ page }) => {
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
     const anchos = await page.locator('#contenido > section').evaluate((pantalla) =>
       (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
@@ -100,7 +100,7 @@ test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro',
 test('los mensajes breves no tapan lo que recibe el foco al ir con el tabulador', async ({ page }) => {
   await simularCompartir(page, { aceptaJson: true })
   await cargarCuatroFuentes(page)
-  await page.goto('#/ajustes')
+  await irA(page, 'copias')
   await respuestaShare(page, 'fallar')
   await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
   // El de error no se va solo. Se guarda para ponerlo en cada pantalla: al abrir un formulario la app cierra los que haya,
@@ -109,10 +109,10 @@ test('los mensajes breves no tapan lo que recibe el foco al ir con el tabulador'
   // Con 420 px de alto se queda un teléfono con el teclado abierto.
   for (const pantalla of [TELEFONO, { width: 390, height: 420 }]) {
     await page.setViewportSize(pantalla)
-    for (const [ruta, titulo] of [['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
-      const donde = `${ruta}, a ${pantalla.width}×${pantalla.height}`
-      await page.goto('#/borradores')
-      await page.goto(ruta)
+    for (const [destino, titulo] of [[{ termino: SLUG_FUENTES }, 'palabra ficticia'], ['nueva', 'Añadir definición']] satisfies [Destino, string][]) {
+      const donde = `${rutaDe(destino)}, a ${pantalla.width}×${pantalla.height}`
+      await irA(page, 'borradores')
+      await irA(page, destino)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
       await page.evaluate((a) => document.querySelector('.avisos')!.replaceChildren(a!), aviso)
       await page.locator('#contenido h1').focus()
@@ -148,7 +148,7 @@ test.describe('Los avisos que se quedan arriba', () => {
     await page.clock.install({ time: new Date('2026-03-02T10:00:00Z') })
     await crearDocumentada(page)
     await page.clock.setSystemTime(new Date('2026-03-20T10:00:00Z'))
-    await page.goto('#/borradores')
+    await irA(page, 'borradores')
     const aviso = page.locator('.aviso-recordatorio')
     const [copiar, despues] = [aviso.getByRole('button', { name: 'Descargar copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
@@ -163,7 +163,7 @@ test.describe('Los avisos que se quedan arriba', () => {
 test('el número de un lugar baja entero al renglón siguiente, y solo se parte si ni así cabe', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto('#/termino/palabra-ficticia')
+  await irA(page, { termino: SLUG_FUENTES })
   // Las pantallas de hoy no lo llevan todavía: se pone donde irá, en la referencia de una tarjeta.
   const medidas = await page.locator('.tarjeta .referencia').first().evaluate((referencia) =>
     ['n.º 12', 'párrafo ficticio 5', 'parte ficticia, cuestión inventada 104, artículo 2, respuesta de prueba'].map((lugar) => {
@@ -183,7 +183,7 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
 test('en el índice, la cuenta no estruja el nombre del término, y con la letra más grande va debajo, en línea con él', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto('#/')
+  await irA(page, 'glosario')
   const fila = page.locator('.lista-terminos > li').first()
   const parte = await fila.evaluate((f) => {
     const cuenta = f.querySelector('.cuenta')!
@@ -226,7 +226,7 @@ test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho 
 
   test('el pie de una tarjeta cabe en un renglón a cualquier ancho, con «···» al final', async ({ page }) => {
     await cargarCuatroFuentes(page)
-    await page.goto('#/termino/palabra-ficticia')
+    await irA(page, { termino: SLUG_FUENTES })
     await page.locator('.tarjeta').first().evaluate((tarjeta) => {
       const pie = document.createElement('footer')
       for (const texto of ['Copiar', 'Compartir', 'Comparar']) {
@@ -253,7 +253,7 @@ test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho 
   })
 
   test('en la cabeza de un capítulo, las dos barras de avance van a la misma altura', async ({ page }) => {
-    await page.goto('#/borradores')
+    await irA(page, 'borradores')
     await page.locator('#contenido > section').evaluate((pantalla) => {
       const cabeza = document.createElement('div')
       cabeza.className = 'cabeza'
@@ -278,7 +278,7 @@ test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho 
 })
 
 test('el botón que cierra un capítulo va de lado a lado en un teléfono y mide lo que su texto en el computador', async ({ page }) => {
-  await page.goto('#/borradores')
+  await irA(page, 'borradores')
   await page.locator('#contenido > section').evaluate((pantalla) => {
     const fin = document.createElement('div')
     fin.className = 'fin'
@@ -298,7 +298,7 @@ test('el botón que cierra un capítulo va de lado a lado en un teléfono y mide
 })
 
 test('en la lista de al lado de la ficha, los términos van en línea con las letras, también en una tableta tumbada', async ({ page }) => {
-  await page.goto('#/borradores')
+  await irA(page, 'borradores')
   await page.locator('#contenido').evaluate((contenido) => {
     const crear = (etiqueta: string, clase: string, ...hijos: (Node | string)[]) => {
       const e = document.createElement(etiqueta)
@@ -326,7 +326,7 @@ test('en la lista de al lado de la ficha, los términos van en línea con las le
 
 test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) => {
   await cargarCuatroFuentes(page)
-  await page.goto('#/termino/palabra-ficticia')
+  await irA(page, { termino: SLUG_FUENTES })
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     const [referencia, primero] = await page.locator('.tarjeta').first().evaluate((tarjeta) =>
@@ -342,7 +342,7 @@ test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) 
 
 test('con el glosario entero a la vista, un mensaje breve o una fila nueva no obligan a repasar toda la página', async ({ page }) => {
   await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
-  await page.goto('#/')
+  await irA(page, 'glosario')
   await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
   await page.evaluate(() => document.querySelector('.avisos')!.replaceChildren())
 
@@ -411,11 +411,11 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
   }
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 768, height: 1024 })
-  await page.goto('#/editar/autores/prueba-autor-medieval')
+  await irA(page, { editar: 'autores', id: ID_FUENTES.medieval })
   await expect(page.getByRole('group', { name: 'Tipos (puedes marcar varios)' })).toBeVisible()
   comprobar(await medir(page.locator('form')))
 
-  await page.goto('#/termino/palabra-ficticia')
+  await irA(page, { termino: SLUG_FUENTES })
   await page.locator('.tarjeta').first().getByRole('button', { name: 'Copiar o compartir' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   comprobar(await medir(page.getByRole('dialog')))
@@ -423,7 +423,7 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
 
 test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfono', async ({ page }) => {
   await cargarCuatroFuentes(page)
-  await page.goto('#/editar/obras/prueba-obra-tratado')
+  await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
   const fecha = page.getByRole('group', { name: 'Fecha del texto' })
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
@@ -444,23 +444,34 @@ test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfo
 test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   /** Las de la copia congelada de la versión 1: nombres largos, varios autores, borradores y papelera. Todo es ficticio. */
   const { autores, obras, ediciones, definiciones, terminos } = copiaV1().datos
-  const idDe = (filas: FilaV1[]) => filas.find((f) => !f.borradoEn)!.id
-  const PANTALLAS = [
-    '#/',
-    '#/termino/palabra-ficticia',
-    '#/termino/termino-solo-con-borradores-ficticio',
-    ...autores.filter((a) => !a.borradoEn).map((a) => `#/autor/${a.id}`),
-    '#/nueva',
-    `#/definicion/${idDe(definiciones)}`,
-    `#/editar/terminos/${idDe(terminos)}`,
-    `#/editar/autores/${idDe(autores)}`,
-    `#/editar/obras/${idDe(obras)}`,
-    `#/editar/ediciones/${idDe(ediciones)}`,
-    '#/borradores',
-    '#/papelera',
-    '#/ajustes',
-    '#/instalar',
+  const vivas = (filas: FilaV1[]) => filas.filter((f) => !f.borradoEn)
+  const idDe = (filas: FilaV1[]) => vivas(filas)[0]!.id
+  const PANTALLAS: Destino[] = [
+    'inicio',
+    'glosario',
+    { termino: 'palabra-ficticia' },
+    { termino: 'termino-solo-con-borradores-ficticio' },
+    'nueva',
+    { definicion: idDe(definiciones) },
+    { editar: 'terminos', id: idDe(terminos) },
+    { editar: 'autores', id: idDe(autores) },
+    { editar: 'obras', id: idDe(obras) },
+    { editar: 'ediciones', id: idDe(ediciones) },
+    'borradores',
+    'papelera',
+    'copias',
+    'ajustes',
+    'instalar',
   ]
+
+  /** La página de cada autor: se llega desde el buscador, que los da todos (en su nombre todos dicen que son ficticios). */
+  const paginasDeAutores = async (page: Page): Promise<Destino[]> => {
+    await irA(page, 'glosario')
+    await page.getByRole('searchbox').fill('fictici')
+    const enlaces = page.locator('.resultado-autor > a')
+    await expect(enlaces).toHaveCount(vivas(autores).length)
+    return enlaces.evaluateAll((todos) => todos.map((a) => ({ enlace: a.getAttribute('href')! })))
+  }
 
   /**
    * Lo que sobra por la derecha y lo que se toca y mide menos de 44 px. Un enlace dentro de una frase, o entre los datos
@@ -490,11 +501,11 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
       await page.setViewportSize(pantalla)
       await importarFusionando(page, textoCopiaV1())
       if (letra) await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
-      for (const ruta of PANTALLAS) {
-        await page.goto(ruta)
+      for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
+        await irA(page, destino)
         await expect(page.locator('#contenido h1')).toBeVisible()
         await page.locator('details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
-        expect(await mirar(page), ruta).toEqual({ sobra: 0, pequenos: [] })
+        expect(await mirar(page), rutaDe(destino)).toEqual({ sobra: 0, pequenos: [] })
       }
     })
   }

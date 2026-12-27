@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { campo, cargarCuatroFuentes, FICTICIA, rellenarDefinicion } from './ayudas'
+import { campo, cargarCuatroFuentes, FICTICIA, irA, rellenarDefinicion, rutaDe, type Destino } from './ayudas'
+import { SLUG_FUENTES } from './sinteticos'
 
 test.describe('Los campos, con un lector de pantalla', () => {
   test('la ayuda de cada opción se oye con su opción', async ({ page }) => {
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await page.locator('details[data-seccion="verificacion"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
     const estado = campo(page, 'estado')
     for (const [opcion, ayuda] of [
@@ -69,7 +70,7 @@ test.describe('El campo con el foco', () => {
   for (const [width, height] of [[390, 844], [1280, 700]] as const) {
     test(`al llegar con el tabulador a un campo alto, la barra de guardar no tapa ni una parte (${width}×${height})`, async ({ page }) => {
       await page.setViewportSize({ width, height })
-      await page.goto('#/nueva')
+      await irA(page, 'nueva')
       const cita = campo(page, 'cita').getByRole('textbox')
       const barra = page.locator('.acciones-formulario')
       // El foco está en el campo de antes, y media «Cita literal» queda debajo de la barra.
@@ -96,8 +97,9 @@ test.describe('El aro del foco', () => {
   test('se ve en todo lo que se recorre con el tabulador, y no tapa las letras de lo que señala', async ({ page }) => {
     await cargarCuatroFuentes(page)
     await page.setViewportSize({ width: 390, height: 844 })
-    for (const [ruta, titulo] of [['#/', 'Glosario'], ['#/termino/palabra-ficticia', 'palabra ficticia'], ['#/nueva', 'Añadir definición']] as const) {
-      await page.goto(ruta)
+    const PANTALLAS = [['glosario', 'Glosario'], [{ termino: SLUG_FUENTES }, 'palabra ficticia'], ['nueva', 'Añadir definición']] satisfies [Destino, string][]
+    for (const [destino, titulo] of PANTALLAS) {
+      await irA(page, destino)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
       await page.evaluate(() => (document.querySelector('.saltar') as HTMLElement).focus())
       const [sinAro, tapadas]: [string[], string[]] = [[], []]
@@ -121,9 +123,9 @@ test.describe('El aro del foco', () => {
         if (!parada.hayAro) sinAro.push(parada.que)
         if (parada.tapa) tapadas.push(parada.que)
       }
-      expect(paradas, ruta).toBeGreaterThan(9)
-      expect(sinAro, ruta).toEqual([])
-      expect(tapadas, ruta).toEqual([])
+      expect(paradas, rutaDe(destino)).toBeGreaterThan(9)
+      expect(sinAro, rutaDe(destino)).toEqual([])
+      expect(tapadas, rutaDe(destino)).toEqual([])
     }
   })
 })

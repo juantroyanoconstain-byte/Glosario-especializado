@@ -29,6 +29,69 @@ export const FICTICIA: Required<DatosFormulario> = {
   tomadaDe: '',
 }
 
+// ---------------------------------------------------------------------------
+// Adónde van las pruebas
+// ---------------------------------------------------------------------------
+
+/**
+ * Las pantallas con dirección fija, llamadas por lo que las pruebas van a hacer en ellas. Este apartado es lo único de
+ * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio. Por eso
+ * hay nombres que hoy llevan al mismo lugar: el índice A–Z está en Inicio, y las copias, en Ajustes.
+ * (`page.goto('./')` no es ir a una pantalla: es abrir la app desde cero, y eso lo dice cada prueba.)
+ */
+const PANTALLAS = {
+  /** El buscador, los avisos y «Primeros pasos»; también, «otra pantalla» cuando solo hace falta salir de donde se está. */
+  inicio: '#/',
+  /** El índice A–Z. */
+  glosario: '#/',
+  nueva: '#/nueva',
+  borradores: '#/borradores',
+  papelera: '#/papelera',
+  /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
+  copias: '#/ajustes',
+  /** Lo demás de Ajustes: instalar, el uso sin conexión y «Acerca de». */
+  ajustes: '#/ajustes',
+  instalar: '#/instalar',
+} as const
+
+export type Destino =
+  | keyof typeof PANTALLAS
+  /** La ficha de un término, por su enlace («slug»); con `autor` (su identificador), con ese autor ya elegido. */
+  | { termino: string; autor?: string }
+  /** «Editar definición», por el identificador de la definición. */
+  | { definicion: string }
+  /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
+  | { editar: 'terminos' | 'autores' | 'obras' | 'ediciones'; id: string }
+  /** Una dirección que da la propia app: el `href` de uno de sus enlaces. */
+  | { enlace: string }
+
+/** La dirección (#/…) de un destino. */
+export function rutaDe(destino: Destino): string {
+  if (typeof destino === 'string') return PANTALLAS[destino]
+  if ('termino' in destino) return `#/termino/${destino.termino}${destino.autor ? `?autor=${destino.autor}` : ''}`
+  if ('definicion' in destino) return `#/definicion/${destino.definicion}`
+  if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
+  return destino.enlace
+}
+
+/** Va a una pantalla de la app (si ya está abierta, sin recargarla). */
+export async function irA(page: Page, destino: Destino): Promise<void> {
+  await page.goto(rutaDe(destino))
+}
+
+/** Para comprobar en qué pantalla está la app: `await expect(page).toHaveURL(direccionDe('borradores'))`. */
+export function direccionDe(destino: Destino): RegExp {
+  return new RegExp(`${rutaDe(destino).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+}
+
+/** Lo mismo, cuando da igual de qué término o de qué definición sea la pantalla. */
+export const EN_UNA_FICHA = /#\/termino\//
+export const EN_EDITAR_DEFINICION = /#\/definicion\//
+/** «Añadir definición» abierta desde la ficha de un término, con él ya puesto. */
+export const EN_NUEVA_DE_UN_TERMINO = /#\/nueva\?termino=/
+
+// ---------------------------------------------------------------------------
+
 export function campo(page: Page, nombre: string) {
   return page.locator(`[data-campo="${nombre}"]`)
 }
