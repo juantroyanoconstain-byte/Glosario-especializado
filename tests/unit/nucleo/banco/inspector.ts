@@ -13,7 +13,7 @@ import { efectoDe } from '../../../../src/datos/nucleo/efecto'
 import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../../../src/datos/nucleo/fusion'
 import { restaurar, vaciarPapelera } from '../../../../src/datos/nucleo/gestos'
-import type { Calculo, Crudo, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
@@ -350,9 +350,14 @@ function enElLimbo({ crudo, calculo }: Momento): string[] {
     }
   }
   const viva = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'viva' && situacion(r, `${tabla}:${id}`) === 'viva'
-  const deLaV1 = (l: { definicionId: Id }): boolean => [...crudo.enlaces.values()].some((x) => x.definicionId === l.definicionId && x.segunV1 !== undefined)
+  /** El único que puede no verse: el que solo dijo la versión 1, si ella misma dijo después que la definición era de otro término. */
+  const yaNoVale = ({ definicionId, terminoId, segunV1, actualizadoEn }: Enlace): boolean => {
+    if (segunV1 === undefined || actualizadoEn !== crudo.definiciones.get(definicionId)?.creadoEn) return false
+    const manda = (x: Enlace): boolean => x.segunV1 !== undefined && (x.segunV1 > segunV1 || (x.segunV1 === segunV1 && x.terminoId > terminoId))
+    return [...crudo.enlaces.values()].some((x) => x.definicionId === definicionId && manda(x))
+  }
   for (const l of crudo.enlaces.values()) {
-    if (l.borradoEn === null && viva('terminos', l.terminoId) && viva('definiciones', l.definicionId) && !r.has(`en:${l.id}`) && !(l.segunV1 !== undefined && deLaV1(l))) malos.push(`el enlace ${l.id} está puesto y no se ve`)
+    if (l.borradoEn === null && viva('terminos', l.terminoId) && viva('definiciones', l.definicionId) && !r.has(`en:${l.id}`) && !yaNoVale(l)) malos.push(`el enlace ${l.id} está puesto y no se ve`)
   }
   for (const v of crudo.versiculos.values()) {
     if (v.borradoEn === null && viva('terminos', v.terminoId) && !r.has(`versiculo:${v.terminoId}~${v.libro}.${v.capitulo}.${v.versiculo}`)) malos.push(`el versículo ${v.id} está puesto y no se ve`)

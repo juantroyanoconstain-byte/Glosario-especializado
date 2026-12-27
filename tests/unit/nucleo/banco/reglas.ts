@@ -135,10 +135,18 @@ function camposDe(paso: Gesto, tabla: Tabla, id: Id): 'todos' | string[] | null 
   if (p.op !== 'unir') return null
   const guardada = antes.crudo[tabla].get(id) as { autorId?: Id; promulgadoPorId?: Id; obraId?: Id; url?: string; fecha?: unknown } | undefined
   const usaba = (que: Id | null | undefined): boolean => typeof que === 'string' && p.otros.includes(que)
-  if (tabla === p.tabla) return id !== p.queda ? null : p.tabla === 'terminos' ? ['variantes'] : 'todos'
+  if (tabla === p.tabla) return id === p.queda ? loQueRecibe(p.tabla, antes.calculo.visto[tabla].get(id)!) : null
   if (p.tabla === 'autores' && tabla === 'obras') return [...(usaba(guardada?.autorId) ? ['autorId'] : []), ...(usaba(guardada?.promulgadoPorId) ? ['promulgadoPorId'] : [])]
   if (p.tabla !== 'obras' || !usaba(guardada?.obraId)) return null
   return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+}
+
+/** Lo que unir puede escribir en la que queda: los nombres o los tipos de las otras, y los datos que ella enseñaba vacíos. Nunca otro. */
+function loQueRecibe(tabla: Tabla, queda: object): string[] {
+  const vacios = (...campos: string[]): string[] => campos.filter((k) => !String((queda as Record<string, unknown>)[k] ?? '').trim())
+  if (tabla === 'terminos') return ['variantes']
+  if (tabla === 'autores') return ['tipos', ...vacios('notaFechas')]
+  return vacios('tipoDocumento', 'fecha', 'notaFecha', 'idiomaOriginal', 'url', 'promulgadoPorId')
 }
 
 /** Los apuntes sueltos (todos menos los enlaces) que escribe el gesto. */

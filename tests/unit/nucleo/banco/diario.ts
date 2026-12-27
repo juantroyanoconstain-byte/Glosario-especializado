@@ -285,7 +285,10 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   return hallazgos
 }
 
-/** P16 y P17 de lo que se pone y se quita: enlaces, versículos, familias, expresiones y capítulos. */
+/**
+ * P16 y P17 de lo que se pone y se quita: enlaces, versículos, expresiones y capítulos. De las familias, solo la P17: que dos sigan juntos
+ * después de quitar un lazo no dice nada, porque los pueden unir otros. Que la familia es la que sale de los lazos lo dice P6.
+ */
 export function apuntesContraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo, calculo: Calculo): Hallazgo[] {
   const r = retrato(calculo)
   const { destino, devueltos } = calculo.derivado
