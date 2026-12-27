@@ -198,7 +198,7 @@ export interface Derivado {
   readonly porNecesidad: ReadonlyMap<ClaveDeFicha, Necesidad>
   /** Definición viva en lo guardado que se ve en la papelera porque se fue con su término → los que están en la papelera. */
   readonly conSuTermino: ReadonlyMap<Id, readonly Id[]>
-  /** Definición viva que se ve en la papelera, con su letrero: sus términos se vaciaron en otro aparato → esos términos. */
+  /** Definición viva que se ve en la papelera, con su letrero: al vaciar sus términos, el dueño no la vio con ellos → esos términos. */
   readonly conTerminoVaciado: ReadonlyMap<Id, readonly Id[]>
   /** Definición viva que no se ve en ningún sitio: el dueño la vio en la papelera con su término y la vació → sus términos. */
   readonly vaciadasConSuTermino: ReadonlyMap<Id, readonly Id[]>
@@ -268,7 +268,7 @@ export type ClaseDeAviso =
   | 'devuelta'
   /** Términos unidos en círculo: se ve uno. */
   | 'circulo'
-  /** Una definición o una edición en la papelera porque lo suyo se vació en otro aparato. */
+  /** Una definición o una edición en la papelera porque lo suyo se vació sin que el dueño la viera con ello (o no consta). */
   | 'termino-vaciado'
   | 'documento-vaciado'
   /** Referencias que se ven vacías. */

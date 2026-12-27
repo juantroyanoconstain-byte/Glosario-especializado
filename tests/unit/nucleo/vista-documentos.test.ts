@@ -92,7 +92,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['obras:o1'],
-        frase: 'Una definición apunta a una obra que ya no existe: queda en Borradores, sin obra.',
+        frase: 'La definición «Cita ficticia d1.» apunta a una obra que ya no existe: queda en Borradores, sin obra.',
       },
     ])
   })
@@ -113,7 +113,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['ediciones:e1'],
-        frase: 'Una definición apunta a una edición que ya no existe: se ve sin edición.',
+        frase: 'La definición «Cita ficticia d1.» apunta a una edición que ya no existe: se ve sin edición.',
       },
     ])
   })
@@ -128,7 +128,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['ediciones:e2'],
-        frase: 'Una definición apunta a una edición de otra obra: se ve sin edición.',
+        frase: 'La definición «Cita ficticia d1.» apunta a una edición de otra obra: se ve sin edición.',
       },
     ])
   })
@@ -212,7 +212,7 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
           tabla: 'ediciones',
           id: 'e1',
           con: ['obras:o1'],
-          frase: 'La edición «Edición Ficticia e1» es de una obra que ya no existe: está en la papelera.',
+          frase: 'La edición «Edición Ficticia e1» se ha quedado sin su obra, «Obra Ficticia o1», que se vació de la papelera: está en la papelera.',
         },
       ])
     }
@@ -231,7 +231,9 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
     const c = ver(crudoCon({ ediciones: [edicion('e1', 'o1', { actualizadoEn: 30 })] }))
     expect(situacion(c, 'ediciones', 'e1')).toBe('papelera')
     expect(c.visto.ediciones.get('e1')?.borradoEn).toBe(30)
-    expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['documento-vaciado'])
+    expect(c.derivado.avisos.map((a) => [a.clase, a.frase])).toEqual([
+      ['documento-vaciado', 'La edición «Edición Ficticia e1» es de una obra que ya no existe: está en la papelera.'],
+    ])
   })
 
   it('las que mandó el dueño a la papelera siguen ahí, y no piden nada', () => {

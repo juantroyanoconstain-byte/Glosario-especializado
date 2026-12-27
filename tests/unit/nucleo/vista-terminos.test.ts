@@ -201,10 +201,22 @@ describe('c 4) Con todos sus términos vaciados', () => {
           tabla: 'definiciones',
           id: 'd1',
           con: ['terminos:t1'],
-          frase: 'Una definición se ha quedado sin su palabra, que se vació en otro aparato: está en la papelera.',
+          frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra, «palabra ficticia t1», que se vació en otro aparato: está en la papelera.',
         },
       ])
     }
+  })
+
+  it('el letrero nombra todas sus palabras, como se llamaban al final: el nombre que recuerda el enlace, solo si no hay otro', () => {
+    const c = ver(crudoCon({
+      terminos: [borrada(termino('t1', { nombre: 'palabra corregida' }), 50)],
+      definiciones: [definicion('d1', { cita: '' })],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2')],
+      marcas: [VACIADO, marca('terminos', 't2', 60)],
+    }))
+    expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
+      'La definición «sin cita» se ha quedado sin sus palabras, «palabra corregida» y «palabra ficticia t2», que se vaciaron en otro aparato: está en la papelera.',
+    ])
   })
 
   it('si se restauró después de que la viera, tampoco cuenta como vaciada', () => {
@@ -242,7 +254,7 @@ describe('c 5) Sin ningún enlace, o con todos quitados', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['terminos:t1'],
-        frase: 'A una definición se le quitaron todos sus términos: se sigue viendo en «palabra ficticia t1». Cámbiaselo si no es el suyo.',
+        frase: 'A la definición «Cita ficticia d1.» se le quitaron todos sus términos: se sigue viendo en «palabra ficticia t1». Cámbiaselo si no es el suyo.',
       },
     ])
   })

@@ -123,7 +123,7 @@ describe('Avisos de lo que se ve por necesidad', () => {
     expect(porque({ terminos: [t1], versiculos: [versiculo('t1', '1', { actualizadoEn: 60 })] }, 'terminos')).toBe('se le puso un versículo después')
     const enUnaExpresion = { terminos: [t1, termino('t2')], expresiones: [expresion('t2', 't1', { actualizadoEn: 60 })] }
     expect(porque(enUnaExpresion, 'terminos')).toBe('se usó después en una expresión')
-    expect(porque({ obras: [borrada(obra('o1'), 50)], ediciones: [edicion('e1', 'o1', { existeEn: 60 })] }, 'obras')).toBe('tiene ediciones en uso')
+    expect(porque({ obras: [borrada(obra('o1'), 50)], ediciones: [edicion('e1', 'o1', { existeEn: 60 })] }, 'obras')).toBe('se guardó o se restauró después una edición suya')
     expect(porque({ obras: [obra('o1', { promulgadoPorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe('promulgó una obra')
   })
 
