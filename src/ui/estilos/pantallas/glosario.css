@@ -165,6 +165,11 @@
   border-top: 1px solid var(--linea);
 }
 
+/* En línea con las letras, también cuando la columna es estrecha (una tableta tumbada, la letra muy grande) */
+.lista-lado .termino {
+  padding-left: var(--e4);
+}
+
 .lista-lado .termino > .i {
   display: none;
 }

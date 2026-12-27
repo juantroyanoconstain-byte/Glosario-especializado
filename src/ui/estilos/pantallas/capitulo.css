@@ -18,6 +18,7 @@
 .medidas > div {
   display: flex;
   flex-wrap: wrap;
+  align-content: space-between; /* las dos barras, a la misma altura, aunque solo una de las cifras baje de renglón */
   align-items: baseline;
   justify-content: space-between;
   gap: 0.3125rem var(--e1);
@@ -29,6 +30,13 @@
 
 .medidas dd {
   font-weight: 700;
+}
+
+/* En un teléfono estrecho no caben al lado: van debajo las dos, no solo la que no cabe. */
+@container (max-width: 24rem) {
+  .medidas dd {
+    flex-basis: 100%;
+  }
 }
 
 /* Un versículo, de borde a borde. Nunca lleva su texto: la app solo guarda la cita y los términos. */

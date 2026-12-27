@@ -1386,21 +1386,25 @@ details[open] > summary > .gira {
   padding-inline: var(--e3);
 }
 
-/* El pie: las acciones, sin borde, para que no compitan con la cita */
+/*
+ * El pie: las acciones, sin borde, para que no compitan con la cita. Cada botón lleva su aire a los lados; el pie lo
+ * descuenta, y así la primera palabra empieza justo donde el texto de encima.
+ */
 .tarjeta > :is(.acciones, footer) {
+  --aire: var(--e2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0;
-  padding-inline: calc(var(--dentro) - var(--e3));
+  padding-inline: calc(var(--dentro) - var(--aire) - 1px); /* el borde del botón, que no se ve */
   border-top: 1px solid var(--linea);
 }
 
 .tarjeta > :is(.acciones, footer) > .boton {
   gap: 0.3125rem;
   margin: 0;
-  padding-inline: var(--e2);
+  padding-inline: var(--aire);
   border-color: transparent;
   background: none;
   color: var(--acento);
@@ -1411,8 +1415,13 @@ details[open] > summary > .gira {
   color: var(--mal);
 }
 
+/* Los dibujos no llenan su cuadro: se corren lo que les sobra. */
+.tarjeta > :is(.acciones, footer) > .boton:first-child > .i {
+  margin-left: -0.125rem;
+}
+
 .tarjeta > :is(.acciones, footer) > .solo-icono:last-child {
-  margin-left: auto;
+  margin-inline: auto -0.1875rem;
 }
 
 @container (min-width: 40rem) {
@@ -1423,12 +1432,15 @@ details[open] > summary > .gira {
   .tarjeta > :is(.acciones, footer) {
     justify-content: flex-start;
     gap: 0 var(--e2);
-    padding-inline: calc(var(--dentro) - var(--e2));
   }
 }
 
-/* En un teléfono estrecho, las palabras bastan: así caben en un renglón. */
-@container (max-width: 23.4rem) {
+/* En un teléfono estrecho, las palabras bastan: así caben en un renglón, con «···» al final. */
+@container (max-width: 24rem) {
+  .tarjeta > :is(.acciones, footer) {
+    --aire: 0.375rem;
+  }
+
   .tarjeta > :is(.acciones, footer) > .boton > .i {
     display: none;
   }

@@ -182,6 +182,117 @@ test('en el índice, la cuenta no estruja el nombre del término, y con la letra
   expect(cuenta!.renglones).toBe(1)
 })
 
+test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho de teléfono', () => {
+  /** De uno en uno: un tope mal puesto puede fallar en un solo píxel (pasó a 375, lo que mide un iPhone pequeño). */
+  const ANCHOS = Array.from({ length: 111 }, (_, i) => 320 + i)
+
+  /** Mira la pieza, ya puesta en la pantalla, a cada ancho, y devuelve los anchos donde no está bien. */
+  const enCadaAncho = async <T>(page: Page, mirar: () => T, bien: (visto: T) => boolean) => {
+    const mal: { ancho: number; visto: T }[] = []
+    for (const width of ANCHOS) {
+      await page.setViewportSize({ width, height: 700 })
+      const visto = await page.evaluate(mirar)
+      if (!bien(visto)) mal.push({ ancho: width, visto })
+    }
+    return mal
+  }
+
+  test('el pie de una tarjeta cabe en un renglón a cualquier ancho, con «···» al final', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await page.goto('#/termino/palabra-ficticia')
+    await page.locator('.tarjeta').first().evaluate((tarjeta) => {
+      const pie = document.createElement('footer')
+      for (const texto of ['Copiar', 'Compartir', 'Comparar']) {
+        const boton = document.createElement('button')
+        boton.className = 'boton llano'
+        const dibujo = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        dibujo.setAttribute('class', 'i s')
+        boton.append(dibujo, texto)
+        pie.append(boton)
+      }
+      const mas = document.createElement('button')
+      mas.className = 'solo-icono'
+      pie.append(mas)
+      tarjeta.querySelector('.acciones')!.replaceWith(pie)
+    })
+    const renglones = () => {
+      const centros = [...document.querySelector('.tarjeta > footer')!.children].map((b) => {
+        const { top, bottom } = b.getBoundingClientRect()
+        return Math.round((top + bottom) / 2)
+      })
+      return new Set(centros).size
+    }
+    expect(await enCadaAncho(page, renglones, (n) => n === 1)).toEqual([])
+  })
+
+  test('en la cabeza de un capítulo, las dos barras de avance van a la misma altura', async ({ page }) => {
+    await page.goto('#/borradores')
+    await page.locator('#contenido > section').evaluate((pantalla) => {
+      const cabeza = document.createElement('div')
+      cabeza.className = 'cabeza'
+      const medidas = document.createElement('dl')
+      medidas.className = 'medidas'
+      for (const [nombre, cifras] of [['Con definiciones', '12 de 40'], ['Revisión terminada', '5 de 40']]) {
+        const medida = document.createElement('div')
+        const [dt, dd] = [document.createElement('dt'), document.createElement('dd')]
+        dt.textContent = nombre!
+        dd.textContent = cifras!
+        const barra = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        barra.setAttribute('class', 'medidor')
+        medida.append(dt, dd, barra)
+        medidas.append(medida)
+      }
+      cabeza.append(medidas)
+      pantalla.replaceChildren(cabeza)
+    })
+    const alturas = () => [...document.querySelectorAll('.medidas .medidor')].map((b) => Math.round(b.getBoundingClientRect().top))
+    expect(await enCadaAncho(page, alturas, ([a, b]) => a === b)).toEqual([])
+  })
+})
+
+test('en la lista de al lado de la ficha, los términos van en línea con las letras, también en una tableta tumbada', async ({ page }) => {
+  await page.goto('#/borradores')
+  await page.locator('#contenido').evaluate((contenido) => {
+    const crear = (etiqueta: string, clase: string, ...hijos: (Node | string)[]) => {
+      const e = document.createElement(etiqueta)
+      e.className = clase
+      e.append(...hijos)
+      return e
+    }
+    const termino = crear('a', 'termino elegido', crear('span', 'termino-nombre', 'palabra ficticia'), crear('span', 'datos', '1 definición'))
+    const lado = crear('aside', 'panel lista-lado', crear('h2', '', 'P'), crear('ul', '', crear('li', '', termino)))
+    contenido.replaceChildren(crear('section', 'dos con-lista', lado, crear('div', 'principal-col', crear('div', 'hoja'))))
+  })
+  for (const { width, letra } of [{ width: 1024, letra: '' }, { width: 1280, letra: '' }, { width: 1280, letra: 'muy-grande' }]) {
+    await page.setViewportSize({ width, height: 768 })
+    await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+    const [rotulo, nombre] = await page.locator('.lista-lado').evaluate((lado) =>
+      [lado.querySelector('h2')!, lado.querySelector('.termino-nombre')!].map((e) => {
+        const letras = document.createRange()
+        letras.selectNodeContents(e)
+        return letras.getBoundingClientRect().left
+      }),
+    )
+    expect(Math.abs(nombre! - rotulo!), `a ${width} px${letra ? `, letra ${letra}` : ''}`).toBeLessThan(1.5)
+  }
+})
+
+test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.goto('#/termino/palabra-ficticia')
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    const [referencia, primero] = await page.locator('.tarjeta').first().evaluate((tarjeta) =>
+      [tarjeta.querySelector('.referencia')!, tarjeta.querySelector('.acciones > .boton')!].map((e) => {
+        const letras = document.createRange()
+        letras.selectNodeContents(e)
+        return letras.getBoundingClientRect().left
+      }),
+    )
+    expect(Math.abs(primero! - referencia!), `a ${width} px`).toBeLessThan(1)
+  }
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>
