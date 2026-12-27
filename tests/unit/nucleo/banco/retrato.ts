@@ -4,9 +4,9 @@
  */
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import type { Calculo } from '../../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo } from '../../../../src/datos/nucleo/tipos'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
-import { unaVez } from './guardado'
+import { comoEsta, unaVez } from './guardado'
 import type { Aparato } from './mundo'
 import { VACIAS } from './pedidos'
 
@@ -131,4 +131,16 @@ export function invariantes(c: Calculo): string[] {
   }
   for (const [id, { tabla }] of visto.marcas) if (visto[tabla].has(id)) malos.push(`${tabla}:${id} se ve, y consta que no`)
   return malos
+}
+
+/** P6. De los términos que se unieron unos con otros, en círculo, se ve el de menor identificador, y ninguno más. */
+export function circulosMalCortados(crudo: Crudo, c: Calculo): string[] {
+  const seUnio = (t: Id): Id | undefined => (comoEsta(crudo, 'terminos', t) === 'viva' ? undefined : (crudo.terminos.get(t) ?? crudo.marcas.get(t))?.unidoA)
+  return [...crudo.terminos.keys()].flatMap((t) => {
+    const camino = [t]
+    for (let s = seUnio(t); s !== undefined && !camino.includes(s); s = seUnio(s)) camino.push(s)
+    if (seUnio(camino[camino.length - 1]!) !== t) return []
+    const [seVeEste, tocaba] = [c.visto.terminos.get(t)?.borradoEn === null, [...camino].sort()[0] === t]
+    return seVeEste === tocaba ? [] : [`del círculo ${camino.join(' → ')} ${tocaba ? 'no se ve' : 'se ve'} ${t}`]
+  })
 }

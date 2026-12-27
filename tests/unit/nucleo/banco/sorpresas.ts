@@ -72,6 +72,14 @@ export function loQueElEfectoDiceMal(antes: Momento, despues: Momento, efecto: E
   return malos
 }
 
+/** Los de su familia, también los que no se ven y hacen de puente entre otros dos. */
+function suFamilia({ visto }: Calculo, id: Id): Set<Id> {
+  const suyos = new Set([id])
+  const lazos = [...visto.familias.values()].filter((x) => x.borradoEn === null)
+  for (const t of suyos) for (const { a, b } of lazos) if (a === t || b === t) suyos.add(a).add(b)
+  return suyos
+}
+
 /**
  * Por qué cambia lo que cambia: porque se ha escrito, o por una de las reglas de la vista. `escritos`: los registros que han cambiado en
  * lo guardado. Null, si no hay ninguna que lo explique.
@@ -99,9 +107,8 @@ export function porQueCambia(k: string, antes: Momento, despues: Momento, escrit
   }
   if (clase === 'capitulo') return escritos.has(`capitulos:${id}`) ? 'se ha escrito' : null
   if (clase === 'familia') {
-    const suyos = [id, ...(a.get(k)?.split(' ') ?? []), ...(d.get(k)?.split(' ') ?? [])]
     if ([...escritos].some((x) => x.startsWith('familias:'))) return 'se ha escrito'
-    return suyos.some((t) => seMueve(`terminos:${t}`) || tocado(t) || vieneDeUnido(t, tocado)) ? 'uno de su familia se ve, se une o deja de verse' : null
+    return [...suFamilia(antes.calculo, id), ...suFamilia(despues.calculo, id)].some((t) => seMueve(`terminos:${t}`) || tocado(t) || vieneDeUnido(t, tocado)) ? 'uno de su familia se ve, se une o deja de verse' : null
   }
   const corte = id.lastIndexOf('~')
   const [uno, otro] = [id.slice(0, corte), id.slice(corte + 1)]
@@ -121,10 +128,11 @@ export function porQueCambia(k: string, antes: Momento, despues: Momento, escrit
   if (escritos.has(`enlaces:${id}`)) return 'se ha escrito'
   if (seMueve(`definiciones:${uno}`) || seMueve(`terminos:${otro}`)) return 'uno de los dos se ve o deja de verse'
   if (enAlguno((c) => c.derivado.devueltos.has(id))) return 'se quedaba sin ningún término'
+  if (otro === `p-${uno}` && [...escritos].some((x) => x.startsWith(`enlaces:${uno}~`))) return 'no constaba su término, y ya consta'
   if (enAlguno((c) => c.derivado.apagadas.has(id))) return 'hay dos preferidas'
   if (vieneDeUnido(otro, (unido) => tocado(unido) || escritos.has(`enlaces:${uno}~${unido}`))) return 'viene de un término unido'
   // En un término «en uso» se ve o no según tenga prueba: cuándo se tocó la definición y cuándo se borró el último de sus términos.
-  const susTerminos = momentos.flatMap((m) => [...m.crudo.enlaces.values()].filter((l) => l.definicionId === uno).map((l) => l.terminoId))
+  const susTerminos = momentos.flatMap((m) => [...m.crudo.enlaces.values()].filter((l) => l.definicionId === uno).flatMap((l) => [l.terminoId, m.calculo.derivado.destino.get(l.terminoId) ?? l.terminoId]))
   const cambiaSuPrueba = escritos.has(`definiciones:${uno}`) || susTerminos.some((t) => tocado(t) || escritos.has(`enlaces:${uno}~${t}`))
   if (cambiaSuPrueba && enAlguno((c) => c.derivado.porNecesidad.has(`terminos:${otro}`))) return 'su término está en uso'
   // Dos copias de la versión 1 la ponen en términos distintos: vale lo último que dijo, también si el de antes se unió a este.

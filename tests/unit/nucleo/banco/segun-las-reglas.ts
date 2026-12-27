@@ -33,7 +33,7 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
     const ultima = Math.max(...sinVida.map((l) => borrada('terminos', l.terminoId)))
     const conPrueba = sinVida.filter((l) => Math.max(l.actualizadoEn, d.existeEn) > ultima)
     if (sinVida.length === puestos.length) for (const l of conPrueba) pedir('terminos', l.terminoId)
-    return { d, puestos, posibles: puestos.filter((l) => !sinVida.includes(l) || conPrueba.includes(l)) }
+    return { d, puestos, posibles: puestos.filter((l) => !sinVida.includes(l) || conPrueba.includes(l)), piden: sinVida.length === puestos.length ? conPrueba : [] }
   })
   // Un versículo o una expresión de después de borrar el término también lo hacen necesario.
   const deDespues = (a: Registro, t: Id): boolean => viva('terminos', t) || a.actualizadoEn > borrada('terminos', t)
@@ -45,6 +45,18 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
     if (se.get(donde) !== 'misma') se.set(donde, v.otraForma ? 'otra' : 'misma')
   }
   for (const x of expresiones) se.set(`expresion:${x.id}`, 'sí')
+
+  // De un término «en uso» sin ficha se recuerda el nombre que le dio el último enlace que lo pide; y lo suyo de antes de borrarlo, no se ve.
+  const ocultar = (t: Id, apunte: string): void => void (enUso.has(`terminos:${t}`) && se.set(`oculto:${t} ${apunte}`, 'sí'))
+  for (const t of [...enUso].filter((k) => k.startsWith('terminos:')).map((k) => k.slice('terminos:'.length))) {
+    const [ultimo] = sitios.flatMap((x) => x.piden.filter((l) => l.terminoId === t)).sort((x, y) => y.actualizadoEn - x.actualizadoEn || (x.definicionId < y.definicionId ? 1 : -1))
+    if (!consta('terminos', t)) se.set(`nombre:${t}`, ultimo?.nombre || 'Término sin nombre (recuperado)')
+  }
+  for (const { d, puestos, posibles } of sitios) {
+    if (posibles.some((l) => seVe('terminos', l.terminoId))) for (const l of puestos) if (!posibles.includes(l)) ocultar(l.terminoId, `enlaces:${d.id}~${l.terminoId}`)
+  }
+  for (const v of crudo.versiculos.values()) if (v.borradoEn === null && !versiculos.includes(v)) ocultar(v.terminoId, `versiculos:${v.id}`)
+  for (const x of crudo.expresiones.values()) if (x.borradoEn === null) for (const t of [x.expresionId, x.palabraId]) if (!deDespues(x as unknown as Registro, t)) ocultar(t, `expresiones:${x.id}`)
 
   // Las definiciones, en los términos que se ven; y lo que usan, que tiene que verse.
   const grupos = new Map<string, { l: Enlace; donde: string }[]>()
@@ -104,7 +116,10 @@ function dondeEsta(crudo: Crudo, d: Definicion, vivo: (t: Id) => boolean): Enlac
 /** Lo que se ve de otra manera que como dicen las reglas. */
 export function loQueNoSigueLasReglas({ crudo, calculo }: Momento): string[] {
   if ([...crudo.terminos.values(), ...crudo.marcas.values()].some((x) => x.unidoA !== undefined)) return []
-  const [debe, r] = [loQueDicenLasReglas(crudo), retrato(calculo)]
+  const [debe, r] = [loQueDicenLasReglas(crudo), new Map(retrato(calculo))]
+  const { visto, derivado } = calculo
+  for (const t of visto.terminos.values()) if (!crudo.terminos.has(t.id)) r.set(`nombre:${t.id}`, t.nombre)
+  for (const [t, suyos] of derivado.ocultos) for (const apunte of suyos) r.set(`oculto:${t} ${apunte}`, 'sí')
   const deFicha = (k: string): boolean => TABLAS.some((t) => k.startsWith(`${t}:`))
   const como = (k: string): string | undefined => (deFicha(k) ? situacion(r, k) : r.get(k))
   const claves = new Set([...debe.keys(), ...[...r.keys()].filter((k) => !/^(familia|capitulo):/.test(k))])

@@ -8,7 +8,7 @@
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import { crearAzar } from './azar'
-import { apuntarPaso, crearLector, diarioVacio, type Diario } from './diario'
+import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { comoEsta } from './guardado'
 import type { Fallo } from './inspector'
 import { crearMundo, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
@@ -32,9 +32,14 @@ export function conActualizaciones(historia: Historia, semilla: number): Histori
   return { titulo: `${historia.titulo}, en dos mundos`, aparatos, sucesos }
 }
 
-/** Solo lo que sabe hacer la versión 1. */
-export const laSabeHacerLaV1 = ({ sucesos }: Historia): boolean =>
-  sucesos.every((s) => s.que !== 'gesto' || ['crear', 'corregir', 'mandar', 'restaurar', 'vaciar', 'unir'].includes(s.pedido.op))
+/** Solo lo que sabe hacer la versión 1: sin crear dos veces lo mismo, que ella lo guardaría encima, ni copias a las que les falte algo que no tiene. */
+export const laSabeHacerLaV1 = ({ sucesos }: Historia): boolean => {
+  const pedidos = sucesos.flatMap((s) => (s.que === 'gesto' ? [s.pedido] : []))
+  const creadas = pedidos.flatMap((p) => (p.op === 'crear' ? [p.id] : []))
+  const leFalta = sucesos.flatMap((s) => (s.que === 'copiar' ? (s.sin ?? []) : []))
+  if (leFalta.some(([tabla]) => tabla !== 'marcas' && !(TABLAS as readonly string[]).includes(tabla))) return false
+  return new Set(creadas).size === creadas.length && pedidos.every((p) => ['crear', 'corregir', 'mandar', 'restaurar', 'vaciar', 'unir'].includes(p.op))
+}
 
 export function peorQueLaV1(historia: Historia): Fallo[] {
   const enLa1 = crearMundo({ ...historia, aparatos: historia.aparatos.map((a) => ({ ...a, version: 1 })) })
@@ -126,9 +131,9 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
       anotar(true, `la vació un aparato que seguía en la versión 1 (${tabla})`, k)
       continue
     }
-    // Lo que se llevó con su término un aparato con la versión 1 consta como mandado a la papelera, y ahí se ve, también para vaciarlo.
-    if (lector.ficha(tabla, id)?.vida === null) {
-      anotar(true, `se la llevó con lo suyo un aparato que seguía en la versión 1 (${tabla})`, k)
+    const ultima = lector.ficha(tabla, id)
+    if (ultima && seQuedoSola(diario, b.sabe, ultima)) {
+      anotar(true, `la versión 1 se la llevó con lo suyo, y lo recuperó sin ella (${tabla})`, k)
       continue
     }
     if (tabla === 'terminos' && noLlego(id)) {

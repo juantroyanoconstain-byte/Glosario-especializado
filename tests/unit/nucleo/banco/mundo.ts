@@ -35,6 +35,8 @@ export interface Historia {
 
 /** Los gestos de los que tiene noticia un aparato o una copia: suyos o llegados. Son su puesto en la historia. */
 type Sabe = ReadonlySet<number>
+/** Entre lo que sabe: que alguna copia, de primera mano o no, le llegó sin todas sus filas. De algún gesto puede no tener lo que escribió. */
+export const LE_FALTAN_FILAS = -1
 interface ConV1 {
   version: 1
   datos: EstadoV1
@@ -102,7 +104,8 @@ export function suceder(mundo: Mundo, suceso: Suceso, n: number): Paso | null {
       return hacer(mundo, a, suceso.pedido, base, queda)
     case 'copiar': {
       const { copia, sin = [] } = suceso
-      const comun = { de: aparato, danada: sin.length > 0, sabe: a.sabe }
+      const danada = sin.length > 0
+      const comun = { de: aparato, danada, sabe: danada ? juntas(a.sabe, new Set([LE_FALTAN_FILAS])) : a.sabe }
       if (a.version === 1) {
         const datos = clonarEstado(a.datos)
         for (const [tabla, id] of sin) if (tabla in datos) datos[tabla as Tabla].delete(id)

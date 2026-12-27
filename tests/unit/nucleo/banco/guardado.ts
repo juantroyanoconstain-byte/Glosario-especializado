@@ -108,6 +108,10 @@ export function loQueRetrocede(antes: Crudo, despues: Crudo): string[] {
   return malos
 }
 
+/** PM. Las marcas más viejas que la existencia de su ficha: esa ficha ha vuelto, y no se guardan. */
+export const marcasViejas = (c: Crudo): string[] =>
+  [...c.marcas.values()].filter((m) => ((c[m.tabla].get(m.id) as Registro | undefined)?.existeEn ?? -Infinity) > m.actualizadoEn).map((m) => `${m.tabla}:${m.id} guarda una marca más vieja que ella`)
+
 /** Una marca puede desaparecer solo si su ficha ha vuelto después; y su lista puede perderse solo si gana otra más nueva. */
 function laMarcaSigue(a: Marca, d: Marca | undefined, despues: Crudo): boolean {
   if (!d || d.tabla !== a.tabla) return ((despues[a.tabla].get(a.id) as Registro | undefined)?.existeEn ?? 0) > a.actualizadoEn || (d?.actualizadoEn ?? 0) > a.actualizadoEn

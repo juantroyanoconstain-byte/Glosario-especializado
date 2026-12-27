@@ -9,7 +9,7 @@ import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Apunte as Suelto, Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import type { Definicion as DefinicionV1 } from '../../../datos/v1/codigo/dominio/tipos'
 import { cambiosDe, comoEsta } from './guardado'
-import type { Paso } from './mundo'
+import { LE_FALTAN_FILAS, type Paso } from './mundo'
 import { retrato, seVe, situacion } from './retrato'
 
 export interface Apunte {
@@ -24,6 +24,10 @@ export interface Apunte {
   version: 1 | 2
   /** Un término que se unió a otro. */
   unidoA?: Id
+  /** Con quién se la llevó a la papelera la versión 1: «terminos:t1», «obras:o1». */
+  con?: string
+  /** Un término o una obra que se restaura: lo que la versión 1 se había llevado con él, que vuelve sin escribirlo. */
+  trae?: readonly Id[]
 }
 type Hoja = Map<string, Apunte[]>
 
@@ -34,10 +38,10 @@ export interface Diario {
   readonly vaciadas: Map<string, number>
   /** Lo que se vació en un aparato con la versión 1: no sabe de listas ni de palabras compartidas. */
   readonly vaciadasEnV1: Set<string>
-  /** Lo que ha escrito la versión 1 sin que el dueño lo tocara. */
-  readonly escribioLaV1: Set<string>
+  /** Lo que ha escrito la versión 1 sin que el dueño lo tocara, y la última fecha que le puso. */
+  readonly escribioLaV1: Map<string, number>
 }
-export const diarioVacio = (): Diario => ({ hojas: new Map(), vaciadas: new Map(), vaciadasEnV1: new Set(), escribioLaV1: new Set() })
+export const diarioVacio = (): Diario => ({ hojas: new Map(), vaciadas: new Map(), vaciadasEnV1: new Set(), escribioLaV1: new Map() })
 
 function apuntar(hojas: Hoja, clave: string, apunte: Apunte): void {
   hojas.set(clave, [...(hojas.get(clave) ?? []), apunte])
@@ -48,15 +52,16 @@ export function apuntarPaso(d: Diario, paso: Paso): void {
   if (paso.que === 'gesto') apuntarGesto(d, paso)
   if (paso.que === 'gestoV1') apuntarEnV1(d, paso)
   // Al importar, la versión 1 repara: escribe fichas que el dueño no ha tocado, y con fecha de ahora.
-  if (paso.que === 'importarEnV1') for (const tabla of TABLAS) for (const [id, f] of paso.despues[tabla]) if (paso.antes[tabla].get(id) !== f) d.escribioLaV1.add(`${tabla}:${id}`)
+  if (paso.que === 'importarEnV1') for (const tabla of TABLAS) for (const [id, f] of paso.despues[tabla]) if (paso.antes[tabla].get(id) !== f) laEscribio(d, `${tabla}:${id}`, f.actualizadoEn)
 }
+const laEscribio = (d: Diario, clave: string, fecha: number): void => void d.escribioLaV1.set(clave, Math.max(fecha, d.escribioLaV1.get(clave) ?? 0))
 
 function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extract<Paso, { que: 'gesto' }>): void {
   const cambios = cambiosDe(antes.crudo, ensayo.crudo)
   if (cambios.length === 0) return
   const escritos = new Set(cambios.map((x) => `${x.tabla}:${x.id}`))
   for (const x of cambios) if (x.parte === 'apunte') apuntar(d.hojas, `${x.tabla}:${x.id}`, { n, fecha, vida: (x.despues as Suelto).borradoEn === null, version: 2 })
-  const suyo = (clave: string, vida: boolean, mas: { unidoA?: Id } = {}): void => void (escritos.has(clave) && apuntar(d.hojas, clave, { n, fecha, vida, version: 2, ...mas }))
+  const suyo = (clave: string, vida: boolean, mas: Pick<Apunte, 'unidoA' | 'trae'> = {}): void => void (escritos.has(clave) && apuntar(d.hojas, clave, { n, fecha, vida, version: 2, ...mas }))
   const nuevas = (tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
   // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta.
   for (const x of cambios) {
@@ -73,8 +78,12 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
       return
     }
     case 'mandar':
-    case 'restaurar':
-      return suyo(`${p.tabla}:${p.id}`, p.op === 'restaurar')
+      return suyo(`${p.tabla}:${p.id}`, false)
+    case 'restaurar': {
+      const seFueEn = antes.crudo[p.tabla].get(p.id)?.existeEn
+      const deEl = (tabla: Tabla): Id[] => [...antes.crudo[tabla].values()].filter((f) => f.existeEn === seFueEn && d.hojas.get(`${tabla}:${f.id}`)?.some((x) => x.fecha === seFueEn && x.con === `${p.tabla}:${p.id}`)).map((f) => f.id)
+      return suyo(`${p.tabla}:${p.id}`, true, { trae: [...deEl('definiciones'), ...deEl('ediciones')] })
+    }
     case 'unir':
       suyo(`${p.tabla}:${p.queda}`, true)
       for (const id of p.otros) suyo(`${p.tabla}:${id}`, false, p.tabla === 'terminos' ? { unidoA: p.queda } : {})
@@ -111,10 +120,12 @@ function apuntarEnV1(d: Diario, { n, pedido: p, antes, despues }: Extract<Paso, 
       const era = antes[tabla].get(f.id)
       if (era === f) continue
       const suya = 'tabla' in p && p.tabla === tabla && suyas.includes(f.id)
-      const apunte: Apunte = { n, fecha: f.actualizadoEn, vida: f.borradoEn === null ? true : suya ? false : null, version: 1 }
+      const vida = f.borradoEn === null ? true : suya ? false : null
+      const con = 'terminoId' in f ? `terminos:${f.terminoId}` : 'obraId' in f ? `obras:${f.obraId}` : ''
+      const apunte: Apunte = { n, fecha: f.actualizadoEn, vida, version: 1, ...(vida === null && { con }) }
       const vaOVuelve = era !== undefined && (era.borradoEn === null) !== (f.borradoEn === null)
       if (suya || vaOVuelve || !era) apuntar(d.hojas, `${tabla}:${f.id}`, apunte)
-      else d.escribioLaV1.add(`${tabla}:${f.id}`)
+      else laEscribio(d, `${tabla}:${f.id}`, f.actualizadoEn)
       // Cada vez que escribe una definición vuelve a decir cuál es su término.
       if (tabla === 'definiciones') apuntar(d.hojas, `enlaces:${f.id}~${(f as DefinicionV1).terminoId}`, { ...apunte, vida: true })
     }
@@ -129,13 +140,15 @@ function apuntarEnV1(d: Diario, { n, pedido: p, antes, despues }: Extract<Paso, 
 }
 
 /**
- * Lo último que se hizo con algo, entre lo que sabe el aparato y ha llegado entero. A igual fecha vale quitarla; y si dos aparatos la
- * mandaron a la papelera y la unieron a otra en el mismo instante, lo que quedó guardado (`unidoA`), que solo puede ser uno.
+ * Lo último que se hizo con algo, entre lo que sabe el aparato. A igual fecha vale quitarlo; y si dos aparatos lo mandaron a la papelera y lo
+ * unieron a otro en el mismo instante, lo que quedó guardado (`unidoA`), que solo puede ser uno. Si alguna copia le llegó dañada, puede que
+ * de lo último no tenga nada: vale hasta lo que tiene guardado, y a igual fecha, eso.
  */
-function ultimo(d: Diario, sabe: ReadonlySet<number>, clave: string, guardadoEn: number, unidoA?: Id): Apunte | undefined {
-  const peso = (x: Apunte): number => (x.vida ? 0 : x.unidoA === unidoA ? 2 : 1)
+function ultimo(d: Diario, sabe: ReadonlySet<number>, clave: string, guardado: { en: number; vivo: boolean; unidoA?: Id | undefined }): Apunte | undefined {
+  const danada = sabe.has(LE_FALTAN_FILAS)
+  const peso = (x: Apunte): number => (danada && x.vida === guardado.vivo ? 3 : 0) + (x.vida ? 0 : x.unidoA === guardado.unidoA ? 2 : 1)
   return (d.hojas.get(clave) ?? [])
-    .filter((x) => sabe.has(x.n) && x.fecha <= guardadoEn)
+    .filter((x) => sabe.has(x.n) && (x.fecha <= guardado.en || !danada))
     .reduce<Apunte | undefined>((a, b) => (!a || b.fecha > a.fecha || (b.fecha === a.fecha && peso(b) > peso(a)) ? b : a), undefined)
 }
 
@@ -147,8 +160,8 @@ export interface Lector {
 export function crearLector(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo): Lector {
   return {
     ficha(tabla, id) {
-      const guardada = crudo[tabla].get(id) as { unidoA?: Id } | undefined
-      return ultimo(d, sabe, `${tabla}:${id}`, existenciaEn(crudo, tabla, id), (guardada ?? crudo.marcas.get(id))?.unidoA)
+      const guardada = crudo[tabla].get(id) as (Registro & { unidoA?: Id }) | undefined
+      return ultimo(d, sabe, `${tabla}:${id}`, { en: existenciaEn(crudo, tabla, id), vivo: guardada?.borradoEn === null, unidoA: (guardada ?? crudo.marcas.get(id))?.unidoA })
     },
     enlace: delEnlace(d, sabe, crudo),
   }
@@ -172,7 +185,7 @@ function delEnlace(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo): (l: Enla
   }
   return (l) => {
     const suyo = deLaV1.get(l.definicionId)
-    const u = ultimo(d, sabe, `enlaces:${l.id}`, Math.max(l.actualizadoEn, suyo?.en ?? 0))
+    const u = ultimo(d, sabe, `enlaces:${l.id}`, { en: Math.max(l.actualizadoEn, suyo?.en ?? 0), vivo: l.borradoEn === null })
     return u?.version === 1 && suyo && suyo.termino !== l.terminoId ? { ...u, vida: false } : u
   }
 }
@@ -191,6 +204,16 @@ export interface Hallazgo {
 const YA_LA_ESCRIBIO = ', porque la versión 1 escribió la ficha después'
 const LA_VACIO = ', porque la vació la versión 1'
 const LA_QUITO = ', porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar'
+const SE_QUEDO_SOLA = ', porque la versión 1 recuperó lo suyo sin ella'
+const EMPATE = ', por un empate exacto de fechas en la versión 1'
+
+/**
+ * Al restaurar una definición, o al importar una que lo usa, la versión 1 recupera también su término, y las demás que se fueron con él se
+ * quedan en la papelera (lo mismo, una obra y sus ediciones). Quien se había actualizado antes, y restauró el término con todas, las ve irse
+ * al importar esa copia: las dos dicen lo suyo con la misma fecha, la del borrado, y vale la papelera.
+ */
+export const seQuedoSola = (d: Diario, sabe: ReadonlySet<number>, u: Apunte): boolean =>
+  u.con !== undefined && (d.escribioLaV1.has(u.con) || (d.hojas.get(u.con) ?? []).some((x) => sabe.has(x.n) && x.version === 1 && x.vida === true && x.fecha > u.fecha))
 
 /** P16 y P17: lo que se ve en un aparato es lo último que hizo el dueño, hasta donde sabe el aparato. */
 export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo, calculo: Calculo): Hallazgo[] {
@@ -198,8 +221,13 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   const hallazgos: Hallazgo[] = []
   const { ficha: deLaFicha, enlace } = crearLector(d, sabe, crudo)
   const vaciadaEnV1 = (tabla: Tabla, id: Id): boolean => d.vaciadasEnV1.has(`${tabla}:${id}`) && ['tapada', 'vaciada'].includes(comoEsta(crudo, tabla, id))
-  /** Lo guardado es posterior al último gesto con ella: solo lo escribe la versión 1, al unir, al reparar o al llevársela con otra. */
-  const laEscribioLaV1 = (tabla: Tabla, id: Id, u: Apunte): boolean => d.escribioLaV1.has(`${tabla}:${id}`) && existenciaEn(crudo, tabla, id) > u.fecha
+  /** Lo guardado es posterior al último gesto con ella, o del mismo instante: eso solo lo escribe la versión 1, al unir, al reparar o al llevársela con otra. */
+  const laEscribioLaV1 = (tabla: Tabla, id: Id, u: Apunte): boolean => Math.min(d.escribioLaV1.get(`${tabla}:${id}`) ?? 0, existenciaEn(crudo, tabla, id)) >= u.fecha
+  /** Un aparato con la versión 1 la mandó a la papelera en el mismo instante en que otro mandó a su término o a su obra: consta como que se fue con él. */
+  const seFueALaVez = (ficha: Registro, u: Apunte): boolean => {
+    const duenos = 'obraId' in ficha && !('cita' in ficha) ? [`obras:${(ficha as { obraId: Id }).obraId}`] : [...crudo.enlaces.values()].filter((l) => l.definicionId === ficha.id).map((l) => `terminos:${l.terminoId}`)
+    return u.version === 1 && duenos.some((k) => d.hojas.get(k)?.some((x) => x.version === 1 && x.vida === false && x.fecha === u.fecha))
+  }
   const porQue = (fichas: [Tabla, Id, Apunte][]): string =>
     fichas.some(([tabla, id]) => vaciadaEnV1(tabla, id)) ? LA_VACIO : fichas.some(([tabla, id, u]) => laEscribioLaV1(tabla, id, u)) ? YA_LA_ESCRIBIO : ''
 
@@ -208,8 +236,8 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
     for (const ficha of crudo[tabla].values()) {
       const u = deLaFicha(tabla, ficha.id)
       if (u?.vida !== false || situacion(r, `${tabla}:${ficha.id}`) !== 'viva') continue
-      const reescrita = laEscribioLaV1(tabla, ficha.id, u)
-      hallazgos.push({ propiedad: 'P16', clase: `resucita (${tabla})${reescrita ? YA_LA_ESCRIBIO : ''}`, detalle: `${tabla}:${ficha.id}: lo último fue quitarla (paso ${u.n + 1}) y se ve viva`, admitida: reescrita })
+      const motivo = laEscribioLaV1(tabla, ficha.id, u) ? YA_LA_ESCRIBIO : seFueALaVez(ficha, u) ? EMPATE : ''
+      hallazgos.push({ propiedad: 'P16', clase: `resucita (${tabla})${motivo}`, detalle: `${tabla}:${ficha.id}: lo último fue quitarla (paso ${u.n + 1}) y se ve viva`, admitida: motivo !== '' })
     }
   }
 
@@ -217,11 +245,14 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   for (const l of crudo.enlaces.values()) {
     const def = deLaFicha('definiciones', l.definicionId)
     const puesta = enlace(l)
-    if (!def?.vida || !puesta?.vida) continue
-    const camino = [l.terminoId]
     let t = deLaFicha('terminos', l.terminoId)
+    if (!def || !(def.vida ?? t?.trae?.includes(l.definicionId)) || !puesta?.vida) continue
+    const camino = [l.terminoId]
     const apuntes = [def, puesta, t]
     while (t && t.vida === false && t.unidoA !== undefined && !camino.includes(t.unidoA)) {
+      // De una copia dañada pudo no llegar la ficha del unido: si queda la de antes, manda ella, y aquí no consta a quién se unió.
+      const suya = crudo.terminos.get(camino[camino.length - 1]!)
+      if (sabe.has(LE_FALTAN_FILAS) && suya && suya.unidoA !== t.unidoA) break
       camino.push(t.unidoA)
       t = deLaFicha('terminos', t.unidoA)
       apuntes.push(t)
@@ -232,7 +263,7 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
     if (camino.slice(1).some((x) => (d.hojas.get(`enlaces:${l.definicionId}~${x}`) ?? []).some((y) => y.vida === false))) continue
     if (r.has(`en:${l.definicionId}~${donde}`)) continue
     const terminos = camino.map((x): [Tabla, Id, Apunte] => ['terminos', x, deLaFicha('terminos', x)!])
-    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : porQue([['definiciones', l.definicionId, def], ...terminos])
+    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : seQuedoSola(d, sabe, def) ? SE_QUEDO_SOLA : porQue([['definiciones', l.definicionId, def], ...terminos])
     hallazgos.push({
       propiedad: 'P17',
       clase: `${camino.length > 1 ? 'se pierde al unir' : 'se pierde'}${motivo}`,
@@ -244,10 +275,10 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   for (const tabla of ['terminos', 'autores', 'obras', 'ediciones'] as const) {
     for (const ficha of crudo[tabla].values()) {
       const u = deLaFicha(tabla, ficha.id)
-      if (!u?.vida || seVe(r, `${tabla}:${ficha.id}`)) continue
       const obra = 'obraId' in ficha ? deLaFicha('obras', ficha.obraId) : undefined
+      if (!u || !(u.vida ?? obra?.trae?.includes(ficha.id)) || seVe(r, `${tabla}:${ficha.id}`)) continue
       if (tabla === 'ediciones' && !obra?.vida) continue
-      const motivo = porQue([[tabla, ficha.id, u], ...('obraId' in ficha && obra ? [['obras', ficha.obraId, obra] as [Tabla, Id, Apunte]] : [])])
+      const motivo = seQuedoSola(d, sabe, u) ? SE_QUEDO_SOLA : porQue([[tabla, ficha.id, u], ...('obraId' in ficha && obra ? [['obras', ficha.obraId, obra] as [Tabla, Id, Apunte]] : [])])
       hallazgos.push({ propiedad: 'P17', clase: `se pierde (${tabla})${motivo}`, detalle: `${tabla}:${ficha.id}: lo último fue de vida (paso ${u.n + 1}) y ${situacion(r, `${tabla}:${ficha.id}`)}`, admitida: motivo !== '' })
     }
   }
@@ -277,14 +308,14 @@ export function apuntesContraElDiario(d: Diario, sabe: ReadonlySet<number>, crud
     ...[...crudo.capitulos.values()].map((x) => ({ x, tabla: 'capitulos', terminos: [], se: `capitulo:${x.id}`, como: 'sí' })),
   ]
   for (const { x, tabla, terminos, se, como } of sueltos) {
-    const u = ultimo(d, sabe, `${tabla}:${x.id}`, x.actualizadoEn)
+    const u = ultimo(d, sabe, `${tabla}:${x.id}`, { en: x.actualizadoEn, vivo: x.borradoEn === null })
     if (!u || !terminos.every(vivo)) continue
     // Las dos formas de un versículo, puestas en dos aparatos: se ve «misma».
     if (u.vida && r.get(se) !== como && !(como === 'otra' && r.get(se) === 'misma')) anotar('P17', `se pierde (${tabla})`, `${se}: lo último fue ponerlo (paso ${u.n + 1}) y se ve ${r.get(se) ?? 'sin él'}`)
     if (!u.vida && r.get(se) === como && !terminos.some((t) => recibe.has(t))) anotar('P16', `resucita (${tabla})`, `${se}: lo último fue quitarlo (paso ${u.n + 1}) y se ve`)
   }
   for (const x of crudo.familias.values()) {
-    const u = ultimo(d, sabe, `familias:${x.id}`, x.actualizadoEn)
+    const u = ultimo(d, sabe, `familias:${x.id}`, { en: x.actualizadoEn, vivo: x.borradoEn === null })
     if (u?.vida && vivo(x.a) && vivo(x.b) && !r.get(`familia:${x.a}`)?.split(' ').includes(x.b)) anotar('P17', 'se pierde (familias)', `${x.a} y ${x.b} ya no son de la misma familia, y lo último fue juntarlos (paso ${u.n + 1})`)
   }
   return hallazgos
