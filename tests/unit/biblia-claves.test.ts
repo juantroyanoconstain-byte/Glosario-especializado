@@ -48,6 +48,17 @@ describe('clave de un término', () => {
     }
   })
 
+  it('las letras pegadas en un solo carácter (al copiar de algunos PDF) son las mismas letras', () => {
+    const LIGADURAS = [['\ufb00', 'ff'], ['\ufb01', 'fi'], ['\ufb02', 'fl'], ['\ufb03', 'ffi'], ['\ufb04', 'ffl'], ['\ufb05', 'st'], ['\ufb06', 'st']] as const
+    for (const [pegadas, sueltas] of LIGADURAS) expect(limpiarTermino(`Ra${pegadas}o`), sueltas).toBe(`Ra${sueltas}o`)
+    expect(claveDeTermino('Con\ufb01anza')).toBe(claveDeTermino('confianza'))
+    expect(claveSinTildes('con\ufb01anza')).toBe('confianza')
+    // Con la tilde aparte, primero se separan las letras: si no, la tilde se quedaría suelta.
+    expect(limpiarTermino('desa\ufb01\u0301o')).toBe('desafío')
+    // Solo esas: los demás caracteres que juntan varios se ven distintos, y se quedan como están.
+    expect(limpiarTermino('1.ª ½ x² … ™')).toBe('1.ª ½ x² … ™')
+  })
+
   it('los espacios de cualquier clase valen por uno, y en los extremos sobran', () => {
     for (const espacio of ['  ', '\u00a0', '\u2003', '\u2009', '\u202f', '\u3000', '\t', '\n', '\r\n', '\u2028', '\u0085', ' \u200b ']) {
       expect(claveDeTermino(`${espacio}testigos${espacio}oculares${espacio}`), JSON.stringify(espacio)).toBe('testigos oculares')
