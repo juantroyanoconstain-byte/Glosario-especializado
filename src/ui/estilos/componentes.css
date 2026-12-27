@@ -256,7 +256,13 @@
     cursor: pointer;
   }
 
-  :is(input[list]:hover, input[list]:focus)::-webkit-calendar-picker-indicator {
+  input[list]:focus::-webkit-calendar-picker-indicator {
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: none) and (hover: hover) {
+  input[list]:hover::-webkit-calendar-picker-indicator {
     opacity: 1;
   }
 }
@@ -294,10 +300,16 @@
 }
 
 :where(input, select, textarea):disabled {
+  opacity: 1; /* el iPhone y Chrome los aclaran tanto que no se leen */
   border-color: var(--linea);
   background-color: var(--hundido);
   color: var(--tinta-2);
   cursor: default;
+}
+
+/* Sin la flecha: no se puede abrir. */
+select:disabled {
+  background-image: none;
 }
 
 /* Un número corto (el día, el año, la página) y los campos que van en un renglón */
@@ -457,9 +469,10 @@ label.opcion > input {
   margin-top: calc((1.3 * var(--t-dato) - 1.375rem) / 2);
 }
 
+/* Debajo de su texto y en línea con él: sube parte del aire que el renglón lleva para poder tocarlo. */
 .casilla > :is(.ayuda, .error-campo),
 .opcion > .ayuda {
-  margin: -0.5rem 0 var(--e2) calc(1.375rem + 0.625rem);
+  margin: calc((1.3 * var(--t-dato) - var(--toque)) / 3) 0 var(--e2) calc(1.375rem + 0.625rem);
 }
 
 label.opcion > span {
@@ -524,14 +537,14 @@ label.opcion :is(strong, .ayuda) {
   border-radius: calc(var(--toque) / 2);
 }
 
-:is(.pastilla, .chip):is([aria-pressed='true'], [aria-current]:not([aria-current='false'])) {
+:is(.pastilla, .chip):where([aria-pressed='true'], [aria-current]:not([aria-current='false'])) {
   border-color: var(--acento);
   background: var(--acento);
   color: var(--sobre-acento);
   font-weight: 700;
 }
 
-:is(.pastilla, .chip):is([aria-pressed='true'], [aria-current]:not([aria-current='false'])) > .n {
+:is(.pastilla, .chip):where([aria-pressed='true'], [aria-current]:not([aria-current='false'])) > .n {
   color: inherit;
 }
 
@@ -1221,6 +1234,7 @@ summary {
 /* La punta de flecha, si no lleva ya un dibujo: hacia abajo cerrado, hacia arriba abierto */
 summary:not(:has(> svg))::after {
   content: '';
+  display: inline-block; /* por si el navegador no admite un summary flexible */
   flex: none;
   width: 0.5rem;
   height: 0.5rem;
@@ -1706,9 +1720,9 @@ details.seccion[open] {
 /* Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. */
 .avisos {
   position: fixed;
-  right: max(var(--e3), env(safe-area-inset-right));
+  right: var(--margen-der);
   bottom: calc(var(--pie) + var(--pie-seguro) + var(--e3));
-  left: max(var(--e3), env(safe-area-inset-left));
+  left: var(--margen-izq);
   z-index: 40;
   display: grid;
   gap: var(--e2);
@@ -1870,6 +1884,35 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   border-radius: var(--r3);
 }
 
+/* --- Apagado ------------------------------------------------------------------------- */
+
+/* Lo que ahora no se puede usar se ve gris, y se sigue leyendo. (.boton, .solo-icono y los campos, en su sitio.) */
+.boton.llano:disabled,
+.tarjeta > :is(.acciones, footer) > .boton:disabled,
+.boton-enlace:disabled,
+.enlace-fila:disabled,
+.letra:disabled,
+:is(.pastilla, .chip):disabled,
+.pastilla.grande:has(:disabled),
+:is(.casilla, .opcion) > label:has(:disabled),
+label.opcion:has(:disabled) {
+  color: var(--tinta-2);
+  cursor: default;
+}
+
+.letra:disabled,
+:is(.pastilla, .chip):disabled,
+.pastilla.grande:has(:disabled) {
+  border-color: var(--linea);
+  background: var(--hundido);
+}
+
+/* La elegida lo sigue siendo. */
+:is(.pastilla, .chip)[aria-pressed='true']:disabled,
+.pastilla.grande:has(:checked:disabled) {
+  border-color: var(--control);
+}
+
 /* --- Con el ratón encima ------------------------------------------------------------ */
 
 /* Solo con ratón: en una pantalla táctil, el color se quedaría puesto después de tocar. */
@@ -1910,14 +1953,14 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
     background: var(--superficie);
   }
 
-  .enlace-fila:hover,
+  .enlace-fila:not(:disabled):hover,
   .termino:not(.elegido):hover {
     background: var(--hundido);
   }
 
-  .letra:hover,
+  .letra:not(:disabled):hover,
   .numeros a:hover,
-  :is(.pastilla, .chip):not([aria-pressed='true'], [aria-current]:not([aria-current='false']), :has(> .solo-icono)):hover {
+  :is(.pastilla, .chip):not(:disabled, :has(:disabled), [aria-pressed='true'], [aria-current]:not([aria-current='false']), :has(> .solo-icono)):hover {
     background: var(--acento-suave);
   }
 }
@@ -1959,6 +2002,12 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 
 /* La letra al doble en un teléfono: la cifra, debajo del texto, y sin el dibujo de delante (solo acompaña). */
 @container (max-width: 13rem) {
+  /* La ayuda de una casilla, de lado a lado */
+  .casilla > :is(.ayuda, .error-campo),
+  .opcion > .ayuda {
+    margin-left: 0;
+  }
+
   .enlace-fila {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

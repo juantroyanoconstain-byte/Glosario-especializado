@@ -321,3 +321,19 @@ describe('variables', () => {
     expect(usadas.filter((u) => !definidas.has(u.variable)).map((u) => `${u.donde} ${u.variable}`)).toEqual([])
   })
 })
+
+describe('teléfonos y tabletas', () => {
+  it('lo de «con el ratón encima», solo con ratón: al tocar con el dedo se quedaría puesto', () => {
+    const encima = TODAS.filter((d) => d.dentro.some((x) => x.includes(':hover')))
+    expect(encima.length).toBeGreaterThan(10)
+    const siempre = encima.filter((d) => !d.dentro.some((x) => x.startsWith('@media') && x.includes('(hover: hover)')))
+    expect(siempre.map((d) => `${d.donde} ${d.dentro.at(-1)}`)).toEqual([])
+  })
+
+  it('el alto de la pantalla va en dvh, sin lo que tapa la barra del navegador; antes, en vh, para el que no lo entienda', () => {
+    const enVh = TODAS.flatMap((d, i) => (/\dvh\b/.test(d.valor) ? [{ ...d, siguiente: TODAS[i + 1] }] : []))
+    expect(enVh.length).toBeGreaterThan(2)
+    const solas = enVh.filter((d) => d.siguiente?.propiedad !== d.propiedad || d.siguiente.valor !== d.valor.replace(/(\d)vh\b/g, '$1dvh'))
+    expect(solas.map((d) => `${d.donde} ${d.propiedad}: ${d.valor}`)).toEqual([])
+  })
+})

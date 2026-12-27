@@ -306,6 +306,7 @@
     grid-template-columns: min(13.5rem, 24vw) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     min-height: 100vh;
+    min-height: 100dvh;
   }
 
   #app > .avisos-fijos {
@@ -325,6 +326,7 @@
     display: flex;
     flex-direction: column;
     height: calc(100vh - var(--alto-aviso));
+    height: calc(100dvh - var(--alto-aviso));
     padding: var(--e4) var(--e3) var(--e4) max(var(--e3), env(safe-area-inset-left));
     border-top: 0;
     border-right: 1px solid var(--linea);
@@ -378,16 +380,18 @@
     text-decoration: none;
   }
 
-  .nav a:not([aria-current]):hover {
-    background: var(--fondo);
-  }
-
   .nav-pie {
     display: block;
     margin-top: auto;
     padding: var(--e4) var(--e3) 0;
     color: var(--tinta-2);
     font-size: var(--t-minimo);
+  }
+}
+
+@media (min-width: 64em) and (hover: hover) {
+  .nav a:not([aria-current]):hover {
+    background: var(--fondo);
   }
 }
 
@@ -462,6 +466,7 @@
     position: sticky;
     top: var(--alto-aviso);
     height: calc(100vh - var(--alto-aviso));
+    height: calc(100dvh - var(--alto-aviso));
     overflow-y: auto;
     scroll-padding-block: var(--e4);
     background: var(--superficie);
@@ -540,8 +545,15 @@
   text-decoration: none;
 }
 
-.nav-principal a:hover {
-  background: var(--fondo);
+@media (hover: hover) {
+  .nav-principal a:hover {
+    background: var(--fondo);
+  }
+}
+
+/* Con la letra al doble, la cabecera empieza en el borde: el aro va por dentro, para que no se corte. */
+.nav-principal a:focus-visible {
+  outline-offset: -3px;
 }
 
 .nav-principal a[aria-current='page'] {
@@ -559,6 +571,7 @@
     position: sticky;
     top: 0;
     z-index: 20;
+    padding-inline: max(var(--margen-izq), (100% - 44rem) / 2) max(var(--margen-der), (100% - 44rem) / 2);
   }
 
   /* Con la cabecera fija, lo que recibe el foco o la app enseña queda por debajo de ella, no tapado. */
