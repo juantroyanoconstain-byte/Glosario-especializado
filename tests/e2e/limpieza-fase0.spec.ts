@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { RUTA_BASE } from '../../ruta-base.ts'
-import { campo, crearDocumentada } from './ayudas'
+import { campo, crearDocumentada, irA } from './ayudas'
 
 /**
  * Limpieza de lo que pudo dejar en el aparato la página de prueba de la fase 0 (src/datos/limpieza-fase0.ts, llamada
@@ -221,7 +221,7 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     // El glosario, con datos (ficticios), un formulario a medias y listo para usarse sin conexión.
     await abrirApp(page)
     await crearDocumentada(page)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await campo(page, 'termino').getByRole('combobox').fill(A_MEDIAS)
     await expect.poll(() => page.evaluate((c) => localStorage.getItem(c) ?? '', CLAVE_A_MEDIAS)).toContain(A_MEDIAS)
 
@@ -264,7 +264,7 @@ test.describe('Limpieza de la página de prueba de la fase 0', () => {
     // Y la app sigue como siempre: el término en la A–Z, lo escrito a medias y su propio service worker al mando.
     await expect(page.locator('.lista-terminos a')).toHaveCount(1)
     expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null)).toBe(`${ORIGEN}${RUTA_BASE}sw.js`)
-    await page.goto('#/nueva')
+    await irA(page, 'nueva')
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue(A_MEDIAS)
     expect(oido).toEqual([])
   })
