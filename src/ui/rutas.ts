@@ -1,8 +1,8 @@
 /**
  * Rutas con «#» (GitHub Pages no reescribe rutas): #/termino/obediencia, #/ajustes…
  *
- * Aquí solo se leen y se escriben. Las que ya dio una versión publicada no se cambian nunca: el dueño puede tenerlas en
- * un marcador (ver tests/e2e/direcciones-v1.spec.ts).
+ * Aquí solo se leen y se escriben: ir de una a otra es cosa de navegacion.ts. Las que ya dio una versión publicada no se
+ * cambian nunca: el dueño puede tenerlas en un marcador (ver tests/e2e/direcciones-v1.spec.ts).
  */
 export type TablaEditable = 'terminos' | 'autores' | 'obras' | 'ediciones'
 
@@ -117,8 +117,7 @@ export function mismaPantalla(a: Ruta, b: Ruta): boolean {
   return a.vista === b.vista && enlace(sinFiltros(a)) === enlace(sinFiltros(b))
 }
 
-export function ir(r: Ruta): void {
-  const destino = enlace(r)
-  if (location.hash === destino) window.dispatchEvent(new HashChangeEvent('hashchange'))
-  else location.hash = destino
+/** `r`, con los filtros de `como`: la ficha de un término al que se le cambió el nombre, con la etiqueta que tenía. */
+export function conSusFiltros(r: Ruta, como: Ruta): Ruta {
+  return r.vista === 'termino' && como.vista === 'termino' && como.autor ? { ...r, autor: como.autor } : r
 }

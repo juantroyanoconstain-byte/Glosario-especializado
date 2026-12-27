@@ -1,0 +1,504 @@
+/**
+ * Ir a otra pantalla y volver al mismo sitio: a la misma altura, con el foco donde estaba y la pantalla como se dejó.
+ * (Qué guarda cada pantalla y cuándo: src/ui/navegacion.ts.)
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  campo,
+  cargarCuatroFuentes,
+  crearDocumentada,
+  direccionDe,
+  EN_NUEVA_DE_UN_TERMINO,
+  FICTICIA,
+  guardar,
+  guardarComoBorrador,
+  importarFusionando,
+  irA,
+  rellenarDefinicion,
+  SLUG,
+  type Destino,
+} from './ayudas'
+import { copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+
+/** Otra definición de la misma obra ficticia, que ya está guardada: sus datos no se vuelven a pedir. */
+const DE_LA_MISMA_OBRA = { obra: FICTICIA.obra, cita: 'Otra cita inventada para las pruebas.', localizacion: 'cap. 2', url: FICTICIA.url }
+
+const TELEFONO = { width: 390, height: 844 }
+/** Muy baja: así, casi todo queda fuera de la vista y hay que bajar a buscarlo. */
+const TELEFONO_BAJO = { width: 390, height: 480 }
+
+const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
+const terminos = (page: Page) => page.locator('.lista-terminos a')
+const cancelar = (page: Page) => page.getByRole('button', { name: 'Cancelar' }).filter({ visible: true })
+
+const altura = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
+/** Cuántas entradas hay en el historial de esta pestaña. */
+const entradas = (page: Page) => page.evaluate(() => history.length)
+const bajarA = (page: Page, y: number) => page.evaluate((v) => window.scrollTo(0, v), y)
+/** A qué altura de la pantalla se ve algo. */
+const donde = async (algo: Locator) => (await algo.boundingBox())!.y
+
+/** Deja algo a la vista sin nada que lo tape, para que pulsarlo no mueva la página. Devuelve por dónde va la página. */
+async function ponerALaVista(algo: Locator): Promise<number> {
+  await algo.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await algo.click({ trial: true })
+  return altura(algo.page())
+}
+
+/** La página está en esa altura (con un punto de margen: los navegadores redondean). */
+async function esperarAltura(page: Page, y: number): Promise<void> {
+  await expect.poll(async () => Math.abs((await altura(page)) - y), { message: `la página, en ${y}` }).toBeLessThanOrEqual(1)
+}
+
+/** Una pantalla nueva empieza arriba, con el foco en su título. */
+async function esperarPrincipio(page: Page, texto: string): Promise<void> {
+  await expect(titulo(page)).toHaveText(texto)
+  await expect(titulo(page)).toBeFocused()
+  expect(await altura(page)).toBe(0)
+}
+
+async function otraPestana(page: Page): Promise<Page> {
+  const otra = await page.context().newPage()
+  await otra.setViewportSize(page.viewportSize()!)
+  return otra
+}
+
+test.describe('Volver al mismo sitio', () => {
+  test('de una lista larga a una ficha y volver, las veces que sea: la misma altura y el foco en ese término', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaSintetica(2_000))
+    await irA(page, 'glosario')
+    const elegido = terminos(page).nth(120)
+    const nombre = (await elegido.textContent())!
+    const y = await ponerALaVista(elegido)
+    expect(y).toBeGreaterThan(2_000)
+
+    await elegido.click()
+    await esperarPrincipio(page, nombre)
+    await bajarA(page, 900)
+    for (let vez = 0; vez < 3; vez++) {
+      await page.goBack()
+      await expect(titulo(page)).toHaveText('Glosario')
+      await expect(elegido).toBeFocused()
+      await esperarAltura(page, y)
+      await page.goForward()
+      await expect(titulo(page)).toHaveText(nombre)
+      await esperarAltura(page, 900)
+    }
+    // Lo que va con cada entrada del historial son solo números: nada del glosario.
+    const guardado = await page.evaluate(() => history.state as Record<string, unknown>)
+    expect(Object.values(guardado).map((v) => typeof v)).toEqual(Object.keys(guardado).map(() => 'number'))
+  })
+
+  test('al recargar a media pantalla se sigue ahí; y al volver atrás después, también', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaSintetica(2_000))
+    await irA(page, 'glosario')
+    const elegido = terminos(page).nth(90)
+    const nombre = (await elegido.textContent())!
+    const y = await ponerALaVista(elegido)
+    await elegido.click()
+    await expect(titulo(page)).toHaveText(nombre)
+
+    // Sin esperar a nada entre bajar y recargar.
+    await bajarA(page, 1_100)
+    await page.reload()
+    await expect(titulo(page)).toHaveText(nombre)
+    await esperarAltura(page, 1_100)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+    await esperarAltura(page, y)
+    await page.goForward()
+    await expect(titulo(page)).toHaveText(nombre)
+    await esperarAltura(page, 1_100)
+  })
+
+  test('con el teclado: al volver, el foco está donde estaba, y se puede seguir desde ahí', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
+    await irA(page, 'glosario')
+    await terminos(page).nth(38).focus()
+    await page.keyboard.press('Tab')
+    await expect(terminos(page).nth(39)).toBeFocused()
+    const y = await altura(page)
+    await page.keyboard.press('Enter')
+    await esperarPrincipio(page, 'palabra inventada 49')
+    await page.goBack()
+    await expect(terminos(page).nth(39)).toBeFocused()
+    await esperarAltura(page, y)
+    await page.keyboard.press('Tab')
+    await expect(terminos(page).nth(40)).toBeFocused()
+
+    // «‹ Glosario», también con el teclado.
+    await page.keyboard.press('Enter')
+    await expect(titulo(page)).toHaveText('palabra inventada 50')
+    await page.locator('.barra').getByRole('link', { name: 'Glosario' }).press('Enter')
+    await expect(terminos(page).nth(40)).toBeFocused()
+  })
+
+  test('la pantalla sale como se dejó: lo que se buscaba, los filtros, el orden y lo que estaba desplegado', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await crearDocumentada(page)
+    await irA(page, 'inicio')
+    await page.getByRole('searchbox').fill('ficticia')
+    await page.locator('[data-grupo="terminos"] a').click()
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    await page.locator('details.filtros summary').click()
+    await page.locator('[data-filtro="siglo"]').selectOption({ label: 'Siglo XX' })
+    await page.locator('[data-orden]').selectOption('inverso')
+    await expect(page.locator('.tarjeta')).toHaveCount(2)
+    const tarjeta = page.locator(`[data-definicion="${ID_FUENTES.defCatecismo}"]`)
+    await tarjeta.locator('summary').click()
+    const autor = tarjeta.getByRole('link', { name: 'Organización Ficticia' })
+    await ponerALaVista(autor)
+    const alto = await donde(autor)
+    await autor.click()
+    await esperarPrincipio(page, 'Organización Ficticia')
+    // Entre medias se mira la ficha de otro término, con sus propios filtros.
+    await irA(page, { termino: SLUG })
+    await expect(titulo(page)).toHaveText(FICTICIA.termino)
+
+    await page.goBack()
+    await page.goBack()
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    await expect(page.locator('.tarjeta')).toHaveCount(2)
+    await expect(page.locator('[data-orden]')).toHaveValue('inverso')
+    await expect(tarjeta.locator('details')).toHaveAttribute('open')
+    await expect(autor).toBeFocused()
+    expect(Math.abs((await donde(autor)) - alto)).toBeLessThanOrEqual(1)
+
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Inicio')
+    await expect(page.getByRole('searchbox')).toHaveValue('ficticia')
+    await expect(page.locator('[data-grupo="terminos"] a')).toBeFocused()
+  })
+
+  test('elegir de quién se ven las definiciones no llena el historial, ni sube, ni mueve el foco', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    const antes = await entradas(page)
+    const etiqueta = (nombre: string) => page.locator('.selector-autor').getByRole('link', { name: nombre })
+    const y = await ponerALaVista(etiqueta('Santo Ficticio Antiguo'))
+    expect(y).toBeGreaterThan(0)
+    for (const [nombre, autor, cuantas] of [
+      ['Santo Ficticio Antiguo', ID_FUENTES.antiguo, 1],
+      ['Papa Ficticio', ID_FUENTES.papa, 1],
+      ['Todas', undefined, 4],
+      ['Autora Ficticia Medieval', ID_FUENTES.medieval, 1],
+    ] as const) {
+      const alto = await ponerALaVista(etiqueta(nombre))
+      await etiqueta(nombre).click()
+      await expect(page).toHaveURL(direccionDe(autor ? { termino: SLUG_FUENTES, autor } : { termino: SLUG_FUENTES }))
+      await expect(etiqueta(nombre)).toHaveAttribute('aria-current', 'true')
+      await expect(page.locator('.tarjeta')).toHaveCount(cuantas)
+      await expect(etiqueta(nombre)).toBeFocused()
+      await esperarAltura(page, alto)
+    }
+    expect(await entradas(page)).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+    // La dirección es la de lo último elegido: al volver a ella, sigue así.
+    await page.goForward()
+    await expect(etiqueta('Autora Ficticia Medieval')).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('tocar en la navegación el sitio en el que ya se está sube arriba, sin añadir nada al historial', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
+    await nav(page).getByRole('link', { name: 'Inicio' }).click()
+    await nav(page).getByRole('link', { name: 'Glosario' }).click()
+    await expect(titulo(page)).toHaveText('Glosario')
+    const antes = await entradas(page)
+    await bajarA(page, 1_500)
+    await nav(page).getByRole('link', { name: 'Glosario' }).click()
+    await esperarPrincipio(page, 'Glosario')
+    expect(await entradas(page)).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Inicio')
+  })
+
+  test('«‹ Glosario» vuelve al mismo sitio si se venía de allí (también tras recargar); si no, va a Glosario', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
+    await irA(page, 'glosario')
+    const elegido = terminos(page).nth(30)
+    const volver = page.locator('.barra').getByRole('link', { name: 'Glosario' })
+    const y = await ponerALaVista(elegido)
+    for (const recargar of [false, true]) {
+      await elegido.click()
+      await expect(titulo(page)).toHaveText('palabra inventada 40')
+      const antes = await entradas(page)
+      if (recargar) await page.reload()
+      await volver.click()
+      await expect(titulo(page)).toHaveText('Glosario')
+      await esperarAltura(page, y)
+      expect(await entradas(page)).toBe(antes)
+    }
+
+    // Desde otra pantalla: a Glosario, desde el principio.
+    await irA(page, 'inicio')
+    await page.getByRole('searchbox').fill('inventada 40')
+    await page.locator('[data-grupo="terminos"] a').first().click()
+    await expect(titulo(page)).toHaveText('palabra inventada 40')
+    await volver.click()
+    await esperarPrincipio(page, 'Glosario')
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('palabra inventada 40')
+  })
+
+  test('al cambiar de pantalla no queda abierto ningún diálogo de la anterior', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    for (const boton of ['Copiar o compartir', 'Borrar']) {
+      await page.locator('.tarjeta').first().getByRole('button', { name: boton }).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.goBack()
+      await expect(titulo(page)).toHaveText('Glosario')
+      await expect(page.locator('dialog')).toHaveCount(0)
+      // Y no se hizo nada de lo que preguntaba.
+      await page.goForward()
+      await expect(page.locator('.tarjeta')).toHaveCount(4)
+    }
+  })
+})
+
+test.describe('Al salir de un formulario', () => {
+  test('entrando directamente, «Cancelar» lleva a su sitio en la app: no saca de ella', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    for (const [destino, formulario, sitio] of [
+      ['nueva', 'Añadir definición', 'Inicio'],
+      [{ definicion: ID_FUENTES.defRegla }, 'Editar definición', TERMINO_FUENTES],
+      [{ editar: 'terminos', id: ID_FUENTES.termino }, 'Editar término', TERMINO_FUENTES],
+      [{ editar: 'autores', id: ID_FUENTES.papa }, 'Editar autor u organización', 'Papa Ficticio'],
+      [{ editar: 'obras', id: ID_FUENTES.regla }, 'Editar obra', 'Inicio'],
+      [{ editar: 'ediciones', id: ID_FUENTES.edicionRegla }, 'Editar edición', 'Inicio'],
+    ] satisfies [Destino, string, string][]) {
+      const otra = await otraPestana(page)
+      // Se viene de otra página web.
+      await otra.goto('data:text/html,<h1>Otra web</h1>')
+      await irA(otra, destino)
+      await expect(titulo(otra)).toHaveText(formulario)
+      const antes = await entradas(otra)
+      await cancelar(otra).click()
+      await expect(titulo(otra)).toHaveText(sitio)
+      // Sustituye al formulario: atrás no vuelve a él.
+      expect(await entradas(otra)).toBe(antes)
+      await otra.close()
+    }
+  })
+
+  test('«Guardar» desde la ficha vuelve a ella, al mismo sitio; después, atrás no enseña el formulario', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await crearDocumentada(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    await expect(titulo(page)).toHaveText(FICTICIA.termino)
+    const editar = page.locator('.tarjeta').getByRole('link', { name: 'Editar' })
+    const y = await ponerALaVista(editar)
+    expect(y).toBeGreaterThan(0)
+    await editar.click()
+    await esperarPrincipio(page, 'Editar definición')
+    const antes = await entradas(page)
+    await campo(page, 'localizacion').getByRole('textbox').fill('cap. 7')
+    await guardar(page)
+    await expect(page.locator('.tarjeta .referencia')).toContainText('cap. 7')
+    await expect(editar).toBeFocused()
+    await esperarAltura(page, y)
+
+    // Y otra nueva del mismo término.
+    await page.locator('.acciones').getByRole('link', { name: 'Añadir definición' }).click()
+    await expect(page).toHaveURL(EN_NUEVA_DE_UN_TERMINO)
+    await campo(page, 'obra').getByRole('combobox').fill(DE_LA_MISMA_OBRA.obra)
+    await campo(page, 'cita').getByRole('textbox').fill(DE_LA_MISMA_OBRA.cita)
+    await campo(page, 'localizacion').getByRole('textbox').fill(DE_LA_MISMA_OBRA.localizacion)
+    await page.locator('details[data-seccion="consulta"] summary').click()
+    await campo(page, 'url').getByRole('textbox').fill(DE_LA_MISMA_OBRA.url)
+    await guardar(page)
+    await expect(titulo(page)).toHaveText(FICTICIA.termino)
+    await expect(page.locator('.tarjeta')).toHaveCount(2)
+    expect(await entradas(page)).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+  })
+
+  test('«Guardar» viniendo de otra pantalla lleva a la ficha, en el lugar del formulario; sin completar, a Borradores', async ({ page }) => {
+    await irA(page, 'glosario')
+    await rellenarDefinicion(page, FICTICIA)
+    const antes = await entradas(page)
+    await guardar(page)
+    await esperarPrincipio(page, FICTICIA.termino)
+    expect(await entradas(page)).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+
+    await rellenarDefinicion(page, { ...DE_LA_MISMA_OBRA, termino: 'otra palabra ficticia', localizacion: '' })
+    await guardarComoBorrador(page)
+    await esperarPrincipio(page, 'Borradores')
+    // Desde Borradores se vuelve a Borradores (sigue sin completar) y, completada, lleva a su ficha.
+    const completar = page.locator('.item-borrador').getByRole('link', { name: 'Completar' })
+    await completar.click()
+    await expect(titulo(page)).toHaveText('Editar definición')
+    await guardarComoBorrador(page)
+    await expect(titulo(page)).toHaveText('Borradores')
+    await expect(completar).toBeFocused()
+    await completar.click()
+    await campo(page, 'localizacion').getByRole('textbox').fill('cap. 3')
+    await guardar(page)
+    await esperarPrincipio(page, 'otra palabra ficticia')
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Borradores')
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+  })
+
+  test('al renombrar un término desde su ficha se vuelve a ella, con su nombre y su dirección nuevos (también si se recargó)', async ({ page }) => {
+    await crearDocumentada(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    let actual = { nombre: FICTICIA.termino, slug: SLUG }
+    for (const [nombre, slug, recargar] of [['palabra renombrada ficticia', 'palabra-renombrada-ficticia', false], ['otra vez ficticia', 'otra-vez-ficticia', true]] as const) {
+      await expect(titulo(page)).toHaveText(actual.nombre)
+      await page.getByRole('link', { name: 'Editar término' }).click()
+      await page.getByLabel('Término').fill(nombre)
+      if (recargar) {
+        await page.reload()
+        await expect(page.getByLabel('Término')).toHaveValue(nombre)
+      }
+      await guardar(page)
+      await expect(titulo(page)).toHaveText(nombre)
+      await expect(page).toHaveURL(direccionDe({ termino: slug }))
+      await expect(page.locator('.tarjeta')).toHaveCount(1)
+      actual = { nombre, slug }
+    }
+    await page.goBack()
+    await expect(titulo(page)).toHaveText('Glosario')
+    await page.goForward()
+    await expect(titulo(page)).toHaveText(actual.nombre)
+  })
+
+  test('al mandar un término a la papelera se vuelve a donde se estaba antes de su ficha', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
+    await irA(page, 'glosario')
+    const elegido = terminos(page).nth(30)
+    const y = await ponerALaVista(elegido)
+    await elegido.click()
+    await expect(titulo(page)).toHaveText('palabra inventada 40')
+    await page.getByRole('link', { name: 'Editar término' }).click()
+    await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(titulo(page)).toHaveText('Glosario')
+    await expect(terminos(page)).toHaveCount(59)
+    await esperarAltura(page, y)
+
+    // Entrando directamente en «Editar término» no hay adonde volver: a Glosario.
+    const otra = await otraPestana(page)
+    await otra.goto('data:text/html,<h1>Otra web</h1>')
+    await irA(otra, { editar: 'terminos', id: 'prueba-termino-5' })
+    await otra.getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await otra.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(titulo(otra)).toHaveText('Glosario')
+    await expect(terminos(otra)).toHaveCount(58)
+  })
+
+  test('pulsar «Cancelar» dos veces seguidas vuelve atrás una sola vez', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    await page.getByRole('link', { name: 'Editar término' }).click()
+    await expect(titulo(page)).toHaveText('Editar término')
+    await cancelar(page).evaluate((b) => {
+      ;(b as HTMLButtonElement).click()
+      ;(b as HTMLButtonElement).click()
+    })
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+    // Si hubiera otro «atrás» en camino, ya habría llegado.
+    await page.waitForTimeout(300)
+    await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
+  })
+})
+
+test.describe('Cuando los datos cambian en otra pestaña', () => {
+  test('la ficha se pone al día sin moverse: la misma altura, el foco y lo desplegado', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const tarjeta = page.locator(`[data-definicion="${ID_FUENTES.defCatecismo}"]`)
+    await tarjeta.locator('summary').click()
+    const editar = tarjeta.getByRole('link', { name: 'Editar' })
+    await ponerALaVista(editar)
+    await editar.focus()
+    const alto = await donde(editar)
+
+    // En la otra se alarga la cita de la primera: empuja hacia abajo todo lo demás.
+    const LARGA = Array.from({ length: 60 }, (_, i) => `inventada${i}`).join(' ')
+    const otra = await otraPestana(page)
+    await irA(otra, { definicion: ID_FUENTES.defRegla })
+    await campo(otra, 'cita').getByRole('textbox').fill(LARGA)
+    await guardar(otra)
+    await expect(titulo(otra)).toHaveText(TERMINO_FUENTES)
+
+    await expect(page.locator('.tarjeta blockquote.cita').first()).toHaveText(`«${LARGA}»`)
+    await expect(editar).toBeFocused()
+    await expect(tarjeta.locator('details')).toHaveAttribute('open')
+    expect(Math.abs((await donde(editar)) - alto)).toBeLessThanOrEqual(1)
+  })
+
+  test('en Glosario, el término con el foco no se mueve aunque lleguen otros antes que él', async ({ page }) => {
+    await page.setViewportSize(TELEFONO)
+    const nombres = Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)
+    await importarFusionando(page, copiaConTerminos(nombres))
+    await irA(page, 'glosario')
+    const elegido = page.locator('.lista-terminos').getByRole('link', { name: 'palabra inventada 40' })
+    await ponerALaVista(elegido)
+    await elegido.focus()
+    const alto = await donde(elegido)
+
+    const otra = await otraPestana(page)
+    await rellenarDefinicion(otra, { ...DE_LA_MISMA_OBRA, termino: 'abecedario ficticio' })
+    await guardar(otra)
+    await expect(titulo(otra)).toHaveText('abecedario ficticio')
+
+    await expect(terminos(page)).toHaveCount(61)
+    await expect(elegido).toBeFocused()
+    expect(Math.abs((await donde(elegido)) - alto)).toBeLessThanOrEqual(1)
+  })
+
+  test('si lo que tenía el foco ya no está, no pasa a lo de otro: va al título, sin mover la página', async ({ page }) => {
+    await page.setViewportSize(TELEFONO_BAJO)
+    await cargarCuatroFuentes(page)
+    await irA(page, { termino: SLUG_FUENTES })
+    const borrar = (p: Page, id: string) => p.locator(`[data-definicion="${id}"]`).getByRole('button', { name: 'Borrar' })
+    const y = await ponerALaVista(borrar(page, ID_FUENTES.defTratado))
+    await borrar(page, ID_FUENTES.defTratado).focus()
+
+    const otra = await otraPestana(page)
+    await irA(otra, { termino: SLUG_FUENTES })
+    await borrar(otra, ID_FUENTES.defTratado).click()
+    await otra.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+
+    await expect(page.locator('.tarjeta')).toHaveCount(3)
+    await expect(titulo(page)).toBeFocused()
+    await esperarAltura(page, y)
+  })
+
+  test('si allí se renombra el término, aquí sigue su ficha, con el nombre nuevo', async ({ page }) => {
+    await crearDocumentada(page)
+    const otra = await otraPestana(page)
+    await irA(otra, { termino: SLUG })
+    await otra.getByRole('link', { name: 'Editar término' }).click()
+    await otra.getByLabel('Término').fill('palabra renombrada ficticia')
+    await guardar(otra)
+    await expect(titulo(otra)).toHaveText('palabra renombrada ficticia')
+
+    await expect(titulo(page)).toHaveText('palabra renombrada ficticia')
+    await expect(page).toHaveURL(direccionDe({ termino: 'palabra-renombrada-ficticia' }))
+    await expect(page.locator('.tarjeta')).toHaveCount(1)
+  })
+})

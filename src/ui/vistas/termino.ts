@@ -13,8 +13,10 @@ import {
 import { autorDe, fechaEfectiva, obraDe } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
 import { indice, ordenarDefiniciones, slugDe, terminoDeSlug } from '../consultas'
+import { barra } from '../componentes/barra'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { h, idUnico, vaciarYPoner } from '../h'
+import { cambiarDireccion } from '../navegacion'
 import { enlace } from '../rutas'
 import { plural } from '../texto'
 import type { Contexto, Vista } from './tipos'
@@ -45,8 +47,21 @@ const SIN_FILTROS: Filtros = { tipoAutor: '', tipoDocumento: '', siglo: '', clas
 const CLASES: ClaseDefinicion[] = ['formal', 'ensenanza', 'sin']
 const ESTADOS: EstadoVerificacion[] = ['verificada', 'por-cotejar', 'sin-verificar']
 
+/** Cómo se dejó una ficha: de qué término es (por si entretanto cambia de nombre, y con él su dirección), sus filtros y el orden. */
+interface EstadoFicha {
+  terminoId: Id
+  filtros: Filtros
+  inverso: boolean
+}
+
 /** Los filtros y el orden se recuerdan mientras sigas en el mismo término (también al elegir otro autor). */
-let recordado: { terminoId: Id; filtros: Filtros; inverso: boolean } | null = null
+let recordado: EstadoFicha | null = null
+
+/** Lo que dio `estado()` al salir de la ficha, si se vuelve a ella (lo que se recibe se comprueba siempre: ver Contexto). */
+function fichaGuardada(guardado: unknown): EstadoFicha | null {
+  const g = guardado as Partial<EstadoFicha> | null | undefined
+  return typeof g?.terminoId === 'string' && typeof g.filtros === 'object' && typeof g.inverso === 'boolean' ? (g as EstadoFicha) : null
+}
 
 function conocida(f: Fecha | null): f is Fecha {
   return f !== null && valorOrden(f) !== Number.POSITIVE_INFINITY
@@ -111,11 +126,16 @@ function opcionesDe(defs: Definicion[], repo: Repositorio): Opciones {
 
 export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: string): Vista {
   const { repo } = ctx
-  const t = terminoDeSlug(slugParam, repo)
+  const guardada = fichaGuardada(ctx.guardado)
+  const elDeAntes = guardada ? repo.estado.terminos.get(guardada.terminoId) : undefined
+  const deLaDireccion = terminoDeSlug(slugParam, repo)
+  const t = elDeAntes?.borradoEn === null ? elDeAntes : deLaDireccion
   if (!t) return vistaNoEncontrada('Ese término no existe (o está en la papelera).')
   const f = repo.fuentes
   const ind = indice(repo)
   const slug = slugDe(t, repo)
+  // Se le cambió el nombre mientras se veía, o antes de volver a él: la dirección, la de ahora.
+  if (t !== deLaDireccion) cambiarDireccion(autorParam ? { vista: 'termino', slug, autor: autorParam } : { vista: 'termino', slug })
   const documentadas = ind.documentadasPor.get(t.id) ?? []
   const nBorradores = ind.borradores.filter((b) => b.definicion.terminoId === t.id).length
 
@@ -135,7 +155,7 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
   const seleccion = autorParam && porAutor.has(autorParam) ? porAutor.get(autorParam) : undefined
 
   const opciones = opcionesDe(documentadas, repo)
-  const previo = recordado && recordado.terminoId === t.id ? recordado : null
+  const previo = guardada?.terminoId === t.id ? guardada : recordado?.terminoId === t.id ? recordado : null
   const filtros: Filtros = { ...SIN_FILTROS, ...(previo?.filtros ?? {}) }
   // Un filtro recordado que ya no tiene sentido (porque cambiaron los datos) se quita.
   for (const clave of Object.keys(filtros) as (keyof Filtros)[]) {
@@ -148,6 +168,7 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
   const resumenFiltros = h('summary', null)
   const selects: HTMLSelectElement[] = []
   const activos = () => (Object.keys(filtros) as (keyof Filtros)[]).filter((k) => filtros[k] !== '').length
+  const estado = (): EstadoFicha => ({ terminoId: t.id, filtros: { ...filtros }, inverso })
 
   const quitarFiltros = () => {
     Object.assign(filtros, SIN_FILTROS)
@@ -176,7 +197,7 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
             h('button', { type: 'button', class: 'boton', onclick: quitarFiltros }, 'Quitar filtros'),
           ),
     )
-    recordado = { terminoId: t.id, filtros: { ...filtros }, inverso }
+    recordado = estado()
   }
 
   const selector = (etiqueta: string, clave: keyof Filtros, todos: string) => {
@@ -226,6 +247,8 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
           href: enlace(autorId ? { vista: 'termino', slug, autor: autorId } : { vista: 'termino', slug }),
           'aria-current': actual ? 'true' : null,
           'data-autor': autorId ?? null,
+          // Sigue siendo esta ficha: ni llena el historial ni mueve la página (ver navegacion.ts).
+          'data-filtra': '',
         },
         texto,
       ),
@@ -291,9 +314,11 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
 
   return {
     titulo: t.nombre,
+    estado,
     el: h(
       'section',
       { class: 'vista-termino' },
+      barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }),
       h('h1', { tabindex: '-1' }, t.nombre),
       t.variantes.length ? h('p', { class: 'variantes' }, 'También: ', t.variantes.join(', ')) : '',
       h(

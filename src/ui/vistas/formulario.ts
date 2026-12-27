@@ -35,7 +35,8 @@ import { parteObra } from '../formulario/obra'
 import { parteTermino } from '../formulario/termino'
 import { seccionVerificacion } from '../formulario/verificacion'
 import { h } from '../h'
-import { enlace, ir, type Ruta } from '../rutas'
+import { terminarEn, volverO } from '../navegacion'
+import { enlace, type Ruta } from '../rutas'
 import type { Contexto, Vista } from './tipos'
 
 export { conLoGuardado, formularioDe, formularioRecuperado, formularioVacio, recuperarFormulario, type EstadoFormulario } from '../formulario/estado'
@@ -66,12 +67,23 @@ function dondeEsta(repo: Repositorio, def: Definicion): { ruta: Ruta; documentad
   return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
 }
 
+/** Adónde lleva «Cancelar» si no hay ninguna pantalla anterior de la app a la que volver. */
+function aDondeSalir(repo: Repositorio, idDefinicion: Id | null, terminoInicial?: Id): Ruta {
+  const def = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
+  if (def?.borradoEn === null) return dondeEsta(repo, def).ruta
+  const termino = terminoInicial ? repo.estado.terminos.get(terminoInicial) : undefined
+  return termino?.borradoEn === null ? { vista: 'termino', slug: slugDe(termino, repo) } : { vista: 'inicio' }
+}
+
 export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoInicial?: Id): Vista {
   const { repo } = ctx
   const existente = idDefinicion ? repo.estado.definiciones.get(idDefinicion) : undefined
   if (idDefinicion && (!existente || existente.borradoEn !== null)) {
     return definicionNoEncontrada(repo, idDefinicion)
   }
+
+  // De dónde se viene, si es de la ficha: el término puede cambiar de nombre en otra pestaña mientras se escribe.
+  const alEntrar = aDondeSalir(repo, idDefinicion, terminoInicial)
 
   const claveBorrador = idDefinicion ?? 'nueva'
   const inicial = existente ? formularioDe(existente, repo.estado) : formularioVacio()
@@ -165,7 +177,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       const { ruta, documentada } = dondeEsta(repo, def)
       if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
       else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
-      ir(ruta)
+      // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
+      if (form.isConnected) terminarEn(ruta, alEntrar)
     } catch (err) {
       if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
@@ -196,8 +209,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       if (!ok) return
     }
     borrador.borrar()
-    if (history.length > 1) history.back()
-    else ir({ vista: 'inicio' })
+    volverO(aDondeSalir(repo, idDefinicion, terminoInicial), alEntrar)
   }
   botonCancelar.addEventListener('click', () => void cancelar())
   botonCancelarFinal.addEventListener('click', () => void cancelar())

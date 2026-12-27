@@ -3,6 +3,7 @@ import { comparar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type Definicion, type Obra } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva } from '../../dominio/validacion'
 import { indice, slugDe } from '../consultas'
+import { barra } from '../componentes/barra'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { h } from '../h'
 import { enlace } from '../rutas'
@@ -86,6 +87,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
     el: h(
       'section',
       { class: 'vista-autor' },
+      barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }),
       h('h1', { tabindex: '-1' }, a.nombre),
       h(
         'div',

@@ -84,7 +84,8 @@ export function vistaPapelera(ctx: Contexto): Vista {
                   g.items.map((r) =>
                     h(
                       'li',
-                      null,
+                      // De quién es cada «Restaurar»: tras pulsar uno, el foco no pasa al de otro (ver senas.ts).
+                      { 'data-registro': r.id },
                       h('span', null, descripcion(g.tabla, r)),
                       h('span', { class: 'ayuda' }, ` — borrado el ${fechaDia(r.borradoEn ?? 0)} `),
                       h('button', { type: 'button', class: 'boton', onclick: () => void restaurar(g.tabla, r.id) }, 'Restaurar'),

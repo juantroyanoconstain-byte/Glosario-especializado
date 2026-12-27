@@ -4,7 +4,7 @@
  * a mano, tests/e2e/direcciones-v1.spec.ts.)
  */
 import { describe, expect, it } from 'vitest'
-import { destinoDe, enlace, leerRuta, mismaPantalla, type Destino, type Ruta } from '../../src/ui/rutas'
+import { conSusFiltros, destinoDe, enlace, leerRuta, mismaPantalla, type Destino, type Ruta } from '../../src/ui/rutas'
 
 const NO_ENCONTRADA: Ruta = { vista: 'no-encontrada' }
 
@@ -112,5 +112,21 @@ describe('mismaPantalla: si dos direcciones abren lo mismo, aunque se vea con ot
     expect(mismaPantalla({ vista: 'editar', tabla: 'obras', id: 'x' }, { vista: 'editar', tabla: 'autores', id: 'x' })).toBe(false)
     // «Añadir definición» en blanco y con un término ya puesto son dos formularios distintos.
     expect(mismaPantalla({ vista: 'nueva' }, { vista: 'nueva', terminoId: 'x' })).toBe(false)
+  })
+})
+
+describe('conSusFiltros: la misma ficha, con otra dirección, conserva la etiqueta elegida', () => {
+  it('la de un término al que se le cambió el nombre', () => {
+    const conEtiqueta: Ruta = { vista: 'termino', slug: 'nombre-de-antes', autor: 'a' }
+    expect(conSusFiltros({ vista: 'termino', slug: 'nombre-de-ahora' }, conEtiqueta)).toEqual({ vista: 'termino', slug: 'nombre-de-ahora', autor: 'a' })
+    expect(conSusFiltros({ vista: 'termino', slug: 'nombre-de-ahora' }, { vista: 'termino', slug: 'nombre-de-antes' })).toEqual({
+      vista: 'termino',
+      slug: 'nombre-de-ahora',
+    })
+  })
+
+  it('las que no tienen filtros se quedan igual', () => {
+    expect(conSusFiltros({ vista: 'autor', id: 'x' }, { vista: 'termino', slug: 'palabra', autor: 'a' })).toEqual({ vista: 'autor', id: 'x' })
+    expect(conSusFiltros({ vista: 'termino', slug: 'palabra' }, { vista: 'glosario' })).toEqual({ vista: 'termino', slug: 'palabra' })
   })
 })

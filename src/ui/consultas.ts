@@ -3,6 +3,7 @@ import { comparar, slug } from '../dominio/normalizar'
 import type { Definicion, Id, Termino } from '../dominio/tipos'
 import { autorDe, estaDocumentada, faltantes, fechaEfectiva, type Problema } from '../dominio/validacion'
 import type { Repositorio } from '../datos/repositorio'
+import type { Ruta } from './rutas'
 
 /** Datos derivados (qué está documentado, qué es borrador, índice A–Z…), recalculados solo cuando cambian los datos. */
 export interface Indice {
@@ -96,4 +97,26 @@ export function terminoDeSlug(s: string, repo: Repositorio): Termino | undefined
   if (porId && porId.borradoEn === null) return porId
   const lista = indice(repo).porSlug.get(slug(s))
   return lista?.[0]
+}
+
+/** Si esa pantalla sigue teniendo algo que enseñar: no es la de algo que se ha borrado. */
+export function sigueExistiendo(ruta: Ruta, repo: Repositorio): boolean {
+  const e = repo.estado
+  const vivo = (r: { borradoEn: number | null } | undefined) => r?.borradoEn === null
+  switch (ruta.vista) {
+    case 'termino':
+      return terminoDeSlug(ruta.slug, repo) !== undefined
+    case 'nueva':
+      return !ruta.terminoId || vivo(e.terminos.get(ruta.terminoId))
+    case 'definicion':
+      return vivo(e.definiciones.get(ruta.id))
+    case 'autor':
+      return vivo(e.autores.get(ruta.id))
+    case 'editar':
+      return vivo(e[ruta.tabla].get(ruta.id))
+    case 'no-encontrada':
+      return false
+    default:
+      return true
+  }
 }

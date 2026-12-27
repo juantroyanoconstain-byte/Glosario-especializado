@@ -4,7 +4,7 @@
  * de la pantalla. Que se pinte al bajar de verdad se mira en el navegador.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { finDeTramo, porTramos, TRAMO } from '../../src/ui/componentes/por-tramos'
+import { finDeTramo, pintadosDe, porTramos, TRAMO } from '../../src/ui/componentes/por-tramos'
 
 // --- Un DOM de mentira, con lo que hace falta ---
 
@@ -179,6 +179,18 @@ describe('hasta dónde se pinta', () => {
     expect(finDeTramo({ total: 1000, pintados: 0, tramo: 80, hasta: 80 })).toBe(160)
     // Uno que ya no está (se borraron términos mientras tanto): hasta el final.
     expect(finDeTramo({ total: 100, pintados: 0, tramo: 80, hasta: 5000 })).toBe(100)
+  })
+
+  it('al volver a la pantalla, los que había: ni uno menos, ni un tramo de más', () => {
+    for (const pintados of [80, 160, 205]) {
+      const hasta = (pintadosDe({ consulta: 'algo', pintados }) ?? 0) - 1
+      expect(finDeTramo({ total: 205, pintados: 0, tramo: 80, hasta })).toBe(pintados)
+    }
+    // Si no se sabe (se entra por primera vez, o lo guardado es de otra cosa), el primer tramo.
+    for (const raro of [undefined, null, 'pintados', 80, [], {}, { pintados: '160' }, { pintados: 0 }, { pintados: -5 }, { pintados: 1.5 }, { pintados: Number.NaN }]) {
+      expect(pintadosDe(raro), JSON.stringify(raro)).toBeUndefined()
+      expect(finDeTramo({ total: 205, pintados: 0, tramo: 80, hasta: (pintadosDe(raro) ?? 0) - 1 })).toBe(80)
+    }
   })
 })
 

@@ -10,6 +10,7 @@ import { mapa, type Estado } from '../../datos/estado'
 import { igual } from '../../datos/operaciones'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
+import { abrirDeNuevo } from '../navegacion'
 
 /** Una clave por formulario: «nueva», el identificador de la definición que se edita, o «tabla:identificador» en «Editar…». */
 const PREFIJO = 'glosario-espiritual:formulario:'
@@ -144,7 +145,7 @@ export function avisoRecuperado(borrador: BorradorLocal, alDescartar: string, ..
           const ok = await confirmar({ titulo: '¿Descartar lo recuperado?', texto: alDescartar, aceptar: 'Descartar', peligro: true })
           if (!ok) return
           borrador.borrar()
-          window.dispatchEvent(new HashChangeEvent('hashchange'))
+          abrirDeNuevo()
         },
       },
       'Descartar lo recuperado',

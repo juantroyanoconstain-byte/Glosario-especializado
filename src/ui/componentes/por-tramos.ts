@@ -40,6 +40,16 @@ export function finDeTramo(op: { total: number; pintados: number; tramo: number;
   return Math.min(op.total, fin)
 }
 
+/**
+ * Cuántos había pintados al salir de una pantalla con una lista larga: los que su Vista.estado() dio en `pintados`. Para
+ * que al volver salgan de golpe, `hasta: (pintadosDe(guardado) ?? 0) - 1`.
+ */
+export function pintadosDe(guardado: unknown): number | undefined {
+  if (typeof guardado !== 'object' || guardado === null || !('pintados' in guardado)) return undefined
+  const { pintados } = guardado
+  return typeof pintados === 'number' && Number.isInteger(pintados) && pintados > 0 ? pintados : undefined
+}
+
 const ENFOCABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]'
 
 /** Lleva el foco a lo primero que se puede tocar de un elemento o, si no hay nada, a él mismo. */

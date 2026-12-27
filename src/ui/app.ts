@@ -3,8 +3,9 @@ import { avisarCambioDePantalla } from '../pwa/registro'
 import { avisar, cerrarAvisos, montarAvisos } from './avisos'
 import { montarAvisosFijos } from './componentes/avisos-fijos'
 import { montarNav } from './componentes/nav'
-import { h, vaciarYPoner } from './h'
-import { leerRuta, type Ruta } from './rutas'
+import { h } from './h'
+import { montarNavegacion } from './navegacion'
+import type { Ruta } from './rutas'
 import { vistaAjustes } from './vistas/ajustes'
 import { vistaAutor } from './vistas/autor'
 import { vistaBiblia } from './vistas/biblia'
@@ -59,13 +60,12 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
 }
 
 export interface App {
-  /** true si la pantalla actual es un formulario con cambios sin guardar. */
+  /** true si en la pantalla actual hay algo escrito sin guardar. */
   formularioAMedias(): boolean
 }
 
 /** Monta la app: la navegación, los avisos y la pantalla que indique la ruta (#/…). */
 export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
-  const ctx: Contexto = { repo }
   const contenido = h('main', { id: 'contenido', class: 'contenido', tabindex: '-1' })
   const nav = montarNav(repo)
   const avisosFijos = h('div', { class: 'avisos-fijos' })
@@ -79,45 +79,26 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
     contenido.focus()
   })
 
-  let vista: Vista | null = null
-  const pintar = (enfocar: boolean) => {
-    vista?.destruir?.()
-    const ruta = leerRuta(location.hash)
-    vista = crearVista(ruta, ctx)
-    document.title = `${vista.titulo} · Glosario espiritual`
-    vaciarYPoner(contenido, vista.el)
-    // Los avisos de la pantalla anterior no deben tapar los botones del formulario.
-    if (vista.esFormulario) cerrarAvisos()
-    nav.marcar(ruta)
-    nav.refrescar()
-    avisos.refrescar()
-    if (enfocar) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-      contenido.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
-    }
-    // Si se pidió actualizar mientras había un formulario a medias, ahora quizá ya se pueda.
-    avisarCambioDePantalla()
-  }
-
-  window.addEventListener('hashchange', () => pintar(true))
+  const navegacion = montarNavegacion({
+    contenido,
+    crear: (ruta, guardado) => crearVista(ruta, { repo, guardado }),
+    alMostrar: (vista, ruta) => {
+      document.title = `${vista.titulo} · Glosario espiritual`
+      // Los avisos de la pantalla anterior no deben tapar los botones del formulario.
+      if (vista.esFormulario) cerrarAvisos()
+      nav.marcar(ruta)
+      nav.refrescar()
+      avisos.refrescar()
+      // Si se pidió actualizar mientras había un formulario a medias, ahora quizá ya se pueda.
+      avisarCambioDePantalla()
+    },
+  })
   repo.suscribir((origen) => {
     nav.refrescar()
-    if (!vista) return
-    if (vista.alCambiarDatos) vista.alCambiarDatos()
-    else if (!vista.esFormulario) {
-      const y = window.scrollY
-      const foco = document.activeElement
-      const enfocadoDentro = foco instanceof HTMLElement && contenido.contains(foco)
-      pintar(false)
-      window.scrollTo({ top: y, left: 0, behavior: 'instant' })
-      if (enfocadoDentro) contenido.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
-    } else if (origen === 'otra-pestana') {
+    if (!navegacion.alCambiarDatos() && origen === 'otra-pestana') {
       avisar('Los datos cambiaron en otra pestaña o ventana. Al guardar se tendrán en cuenta.', 'info')
     }
   })
-  pintar(false)
 
-  return {
-    formularioAMedias: () => Boolean(vista?.esFormulario && (vista.tieneCambios?.() ?? true)),
-  }
+  return { formularioAMedias: navegacion.aMedias }
 }
