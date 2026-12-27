@@ -161,16 +161,23 @@ describe('Los versículos', () => {
     expect(hacer(con({ ...tal, ...quitado }), ponerVersiculo('t1', REF, false)).cambios).toEqual({ 'versiculos:t1~lucas.1.2': PUESTO_AHORA })
   })
 
-  it('si constaba en otra forma, ahora consta tal cual', () => {
+  it('si constaba en otra forma, ahora consta tal cual; y al revés', () => {
     const x = hacer(con(otra), ponerVersiculo('t1', REF, false))
-    expect(x.cambios).toEqual({ 'versiculos:t1~lucas.1.2': { ...tal, actualizadoEn: T } })
+    expect(x.cambios).toEqual({ 'versiculos:t1~lucas.1.2': { ...tal, actualizadoEn: T }, 'versiculos:t1~lucas.1.2~otra': QUITADO_AHORA })
     expect(x.efecto.versiculos).toEqual([{ ...REF, terminoId: 't1', antes: 'otra', despues: 'misma' }])
+    const y = hacer(con(tal), ponerVersiculo('t1', REF, true))
+    expect(y.cambios).toEqual({ 'versiculos:t1~lucas.1.2~otra': { ...otra, actualizadoEn: T }, 'versiculos:t1~lucas.1.2': QUITADO_AHORA })
+    expect(y.efecto.versiculos).toEqual([{ ...REF, terminoId: 't1', antes: 'misma', despues: 'otra' }])
   })
 
-  it('si ya constaba así, o tal cual, nada', () => {
+  it('si constaba de las dos (cada aparato puso una), queda solo la que se dice', () => {
+    expect(hacer(con(tal, otra), ponerVersiculo('t1', REF, false)).cambios).toEqual({ 'versiculos:t1~lucas.1.2~otra': QUITADO_AHORA })
+    expect(hacer(con(tal, otra), ponerVersiculo('t1', REF, true)).cambios).toEqual({ 'versiculos:t1~lucas.1.2': QUITADO_AHORA })
+  })
+
+  it('si ya constaba así, nada', () => {
     noHaceNada(con(tal), ponerVersiculo('t1', REF, false))
     noHaceNada(con(otra), ponerVersiculo('t1', REF, true))
-    noHaceNada(con(tal), ponerVersiculo('t1', REF, true))
   })
 
   it('quitarlo: el término deja de estar en él, de ninguna forma', () => {
@@ -184,6 +191,22 @@ describe('Los versículos', () => {
     const x = hacer(conLoDeLaPapelera, ponerVersiculo('t2', REF, false))
     expect(Object.keys(x.cambios)).toEqual(['versiculos:t2~lucas.1.2'])
     expect(x.efecto.versiculos).toEqual([{ ...REF, terminoId: 't2', antes: null, despues: 'misma' }])
+  })
+
+  it('en uno que se ve solo en parte, la forma que no se ve tampoco se queda: saldría al restaurarlo', () => {
+    // t1 está en la papelera desde el 50, y se ve porque después se le puso el versículo 2 tal cual.
+    const enParte = crudoCon({ terminos: [borrada(termino('t1'), 50)], versiculos: [{ ...tal, actualizadoEn: 60 }, otra] })
+    expect(hacer(enParte, quitarVersiculo('t1', REF)).cambios).toEqual({ 'versiculos:t1~lucas.1.2': QUITADO_AHORA, 'versiculos:t1~lucas.1.2~otra': QUITADO_AHORA })
+    expect(hacer(enParte, ponerVersiculo('t1', REF, false)).cambios).toEqual({ 'versiculos:t1~lucas.1.2~otra': QUITADO_AHORA })
+    // Y poner la que no se ve la escribe otra vez: así se ve.
+    expect(hacer(enParte, ponerVersiculo('t1', REF, true)).cambios).toEqual({ 'versiculos:t1~lucas.1.2~otra': DE_AHORA, 'versiculos:t1~lucas.1.2': QUITADO_AHORA })
+  })
+
+  it('tampoco si la que no se ve llega de otro término unido a él', () => {
+    const unidos = [borrada(termino('t1'), 50), borrada(termino('otro'), 40, 't1')]
+    const enParte = crudoCon({ terminos: unidos, versiculos: [{ ...tal, actualizadoEn: 60 }, versiculo('otro', '2', { otraForma: true })] })
+    const { cambios } = hacer(enParte, quitarVersiculo('t1', REF))
+    expect(cambios).toEqual({ 'versiculos:t1~lucas.1.2': QUITADO_AHORA, 'versiculos:t1~lucas.1.2~otra': versiculo('t1', '2', { otraForma: true, ...QUITADO_AHORA }) })
   })
 
   it('en uno de la papelera, o que ya no está, no', () => {
@@ -375,7 +398,7 @@ describe('Crear varios términos de una vez', () => {
     const base = crudoCon({ terminos: [termino('t1'), termino('t2')], versiculos: [versiculo('t1', '2'), versiculo('t2', '2', { otraForma: true })] })
     noHaceNada(base, crearTerminos(plan({ terminos: [yaEsta('t1', true), yaEsta('t2', true)] })))
     const x = hacer(base, crearTerminos(plan({ terminos: [yaEsta('t1'), yaEsta('t2')] })))
-    expect(x.cambios).toEqual({ 'versiculos:t2~lucas.1.2': versiculo('t2', '2', DE_AHORA) })
+    expect(x.cambios).toEqual({ 'versiculos:t2~lucas.1.2': versiculo('t2', '2', DE_AHORA), 'versiculos:t2~lucas.1.2~otra': QUITADO_AHORA })
   })
 
   it('sin nombre, o con uno elegido que ya no existe', () => {

@@ -207,9 +207,16 @@ export const fijarPreferida =
 // Versículos, familias, expresiones y capítulos
 // ---------------------------------------------------------------------------
 
+type Suelto = 'versiculos' | 'familias' | 'expresiones' | 'capitulos'
+
 /** ¿Se ve puesto? Los que tiene escondidos un término que se ve por necesidad, no. */
-const puesto = ({ visto }: Calculo, tabla: 'versiculos' | 'familias' | 'expresiones' | 'capitulos', id: string): boolean =>
-  visto[tabla].get(id)?.borradoEn === null
+const puesto = ({ visto }: Calculo, tabla: Suelto, id: string): boolean => visto[tabla].get(id)?.borradoEn === null
+
+/** ¿Se ve puesto, o se vería al restaurar su término? También los que llegan de otro unido a él, que no están guardados así. */
+const guardaPuesto = (crudo: Crudo, c: Calculo, tabla: Suelto, id: string): boolean =>
+  puesto(c, tabla, id) ||
+  crudo[tabla].get(id)?.borradoEn === null ||
+  [...c.derivado.ocultos.values()].some((escondidos) => escondidos.includes(claveDeApunte(tabla, id)))
 
 function escribirVersiculo(e: Escritura, terminoId: Id, { libro, capitulo, versiculo }: Ref, otraForma: boolean, quitado: boolean): void {
   const apunte = { terminoId, libro, capitulo, versiculo, otraForma, quitado }
@@ -224,29 +231,26 @@ function escribirExpresion(e: Escritura, expresionId: Id, palabraId: Id, quitado
   e.apuntes.set(claveDeApunte('expresiones', idExpresion(expresionId, palabraId)), { expresionId, palabraId, quitado })
 }
 
-/**
- * El término aparece en ese versículo, tal cual o en otra forma. Son dos apuntes, y si están los dos vale el primero: decir que
- * está tal cual uno que estaba en otra forma lo añade, y al revés no hay nada que decir.
- */
-export const ponerVersiculo = (terminoId: Id, ref: Ref, otraForma: boolean): Gesto => (_crudo, c) => {
+/** El término aparece en ese versículo, tal cual o en otra forma. Son dos apuntes: poner uno quita el otro. */
+export const ponerVersiculo = (terminoId: Id, ref: Ref, otraForma: boolean): Gesto => (crudo, c) => {
   const e = escrituraVacia()
   exigirALaVista(c, terminoId)
-  if (!consta((id) => puesto(c, 'versiculos', id), terminoId, ref, otraForma)) escribirVersiculo(e, terminoId, ref, otraForma, false)
+  if (!puesto(c, 'versiculos', idVersiculo(terminoId, ref, otraForma))) escribirVersiculo(e, terminoId, ref, otraForma, false)
+  quitarForma(e, crudo, c, terminoId, ref, !otraForma)
   return e
 }
 
-/** ¿Está ya en ese versículo, al menos así? */
-const consta = (yaEsta: (id: string) => boolean, terminoId: Id, ref: Ref, otraForma: boolean): boolean =>
-  yaEsta(idVersiculo(terminoId, ref, false)) || (otraForma && yaEsta(idVersiculo(terminoId, ref, true)))
-
 /** El término deja de estar en ese versículo, de ninguna forma. */
-export const quitarVersiculo = (terminoId: Id, ref: Ref): Gesto => (_crudo, c) => {
+export const quitarVersiculo = (terminoId: Id, ref: Ref): Gesto => (crudo, c) => {
   const e = escrituraVacia()
   exigirALaVista(c, terminoId)
-  for (const otra of [false, true]) {
-    if (puesto(c, 'versiculos', idVersiculo(terminoId, ref, otra))) escribirVersiculo(e, terminoId, ref, otra, true)
-  }
+  for (const otraForma of [false, true]) quitarForma(e, crudo, c, terminoId, ref, otraForma)
   return e
+}
+
+/** También la que no se ve ahora: si no, saldría al restaurar el término. */
+function quitarForma(e: Escritura, crudo: Crudo, c: Calculo, terminoId: Id, ref: Ref, otraForma: boolean): void {
+  if (guardaPuesto(crudo, c, 'versiculos', idVersiculo(terminoId, ref, otraForma))) escribirVersiculo(e, terminoId, ref, otraForma, true)
 }
 
 const ES_EL_MISMO = 'Es el mismo término: elige otro.'
@@ -348,14 +352,16 @@ export const crearTerminos = (plan: PlanTerminos): Gesto => (crudo, c, nuevoId) 
     if (id === undefined) throw new Error(`En el plan no hay ningún término en la posición ${posicion}.`)
     return id
   }
-  /** Lo que se verá puesto al acabar: también lo que tenía guardado uno que se restaura. */
-  const yaEsta = (tabla: 'versiculos' | 'familias' | 'expresiones', id: string) => puesto(c, tabla, id) || crudo[tabla].get(id)?.borradoEn === null
+  // Los que están en la papelera se restauran: lo que tenían guardado también cuenta.
+  const yaEsta = (tabla: Suelto, id: string) => guardaPuesto(crudo, c, tabla, id)
 
   const { ref } = plan
   if (ref) {
     for (const id of new Set(ids)) {
       const otraForma = plan.terminos.every((t, i) => ids[i] !== id || t.otraForma)
-      if (!consta((x) => yaEsta('versiculos', x), id, ref, otraForma)) escribirVersiculo(e, id, ref, otraForma, false)
+      if (yaEsta('versiculos', idVersiculo(id, ref, false))) continue // si ya consta tal cual, no pasa a constar en otra forma
+      if (!yaEsta('versiculos', idVersiculo(id, ref, otraForma))) escribirVersiculo(e, id, ref, otraForma, false)
+      quitarForma(e, crudo, c, id, ref, !otraForma)
     }
   }
   for (const [x, y] of plan.familias) {
