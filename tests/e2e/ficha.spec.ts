@@ -7,10 +7,13 @@ import {
   cargarCuatroFuentes,
   direccionDe,
   enElMenuDe,
+  EN_NUEVA_DE_UN_TERMINO,
   EN_UNA_FICHA,
+  guardarComoBorrador,
   importarFusionando,
   irA,
   nombresEnLaLista,
+  rellenarDefinicion,
   simularCompartir,
 } from './ayudas'
 import { copiaConMuchasDefiniciones, copiaConMuchosAutores, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
@@ -365,6 +368,30 @@ test.describe('Lo que se hace con cada definición', () => {
       await expect(dialogo).toBeHidden()
     }
   })
+})
+
+test('un término que solo tiene borradores lo dice, con lo que les falta, y lleva a completarlos', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos([], ['zozobra ficticia']))
+  await irA(page, { termino: 'zozobra-ficticia' })
+  await expect(page.locator('.dos-datos b')).toHaveText('solo borradores')
+  const recuadro = page.locator('.caja.vacio')
+  await expect(recuadro.getByRole('heading')).toHaveText('«zozobra ficticia» solo tiene un borrador')
+  await expect(recuadro).toContainText('Le falta: la localización exacta.')
+  await recuadro.getByRole('link', { name: 'Completar el borrador' }).click()
+  await expect(page).toHaveURL(direccionDe({ definicion: 'prueba-definicion-0' }))
+  await page.goBack()
+  await recuadro.getByRole('link', { name: 'Añadir otra definición' }).click()
+  await expect(page).toHaveURL(EN_NUEVA_DE_UN_TERMINO)
+
+  // Con otro más, a la lista de todos.
+  await rellenarDefinicion(page, { termino: 'zozobra ficticia', cita: 'Otra cita inventada, a medias.' })
+  await guardarComoBorrador(page)
+  await irA(page, { termino: 'zozobra-ficticia' })
+  await expect(recuadro.getByRole('heading')).toHaveText('«zozobra ficticia» solo tiene borradores')
+  await expect(recuadro).toContainText('Tiene 2 definiciones a medias.')
+  await recuadro.getByRole('link', { name: 'Ver los borradores' }).click()
+  await expect(titulo(page)).toHaveText('Borradores')
+  await expect(page.locator('.item-borrador')).toHaveCount(2)
 })
 
 test.describe('Llegar a una definición en concreto', () => {

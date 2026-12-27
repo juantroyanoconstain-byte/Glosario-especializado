@@ -26,6 +26,7 @@ import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-t
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { asomarElegida, enFila, plegarTira, type TiraPlegada } from '../componentes/tira'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
+import { loQueFalta } from '../lo-que-falta'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
 import { plural } from '../texto'
@@ -153,6 +154,7 @@ export interface Ficha {
 export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): Ficha {
   const f = repo.fuentes
   const documentadas = indice(repo).documentadasPor.get(t.id) ?? []
+  const borradores = indice(repo).borradores.filter(({ definicion }) => definicion.terminoId === t.id)
   const cuenta = cuentaDe(t, repo)
   const datos = datosDeTermino(cuenta)
   const slug = slugDe(t, repo)
@@ -373,18 +375,37 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
     plegada?.ajustar()
   }
 
+  /** Sin ninguna definición que enseñar: qué hacer. Si hay algo a medias, lo primero es terminarlo. */
+  const sinDefiniciones = (): HTMLElement => {
+    const nueva: Ruta = { vista: 'nueva', terminoId: t.id }
+    const [primero] = borradores
+    if (!primero) {
+      return estadoVacio({
+        icono: 'libro',
+        titulo: `«${t.nombre}» todavía no tiene definiciones`,
+        texto: 'Añade la primera: una cita literal, con el documento del que sale.',
+        acciones: [h('a', { class: 'boton primario', href: enlace(nueva) }, icono('suma', true), 'Añadir definición')],
+      })
+    }
+    const unoSolo = borradores.length === 1
+    return estadoVacio({
+      icono: 'lapiz',
+      titulo: `«${t.nombre}» solo tiene ${unoSolo ? 'un borrador' : 'borradores'}`,
+      texto: unoSolo
+        ? ['Saldrá aquí cuando esté completo. Le falta: ', loQueFalta(primero.faltan), '.']
+        : `Tiene ${borradores.length} definiciones a medias. Cada una saldrá aquí cuando esté completa.`,
+      acciones: [
+        unoSolo
+          ? h('a', { class: 'boton primario', href: enlace({ vista: 'definicion', id: primero.definicion.id }) }, icono('lapiz', true), 'Completar el borrador')
+          : h('a', { class: 'boton primario', href: enlace({ vista: 'borradores' }) }, 'Ver los borradores'),
+        h('a', { class: 'boton llano', href: enlace(nueva) }, icono('suma', true), 'Añadir otra definición'),
+      ],
+    })
+  }
+
   const idVerDe = idUnico('ver-de')
   const definiciones = (): Hijo[] => {
-    if (documentadas.length === 0) {
-      return [
-        estadoVacio({
-          icono: 'libro',
-          titulo: `«${t.nombre}» todavía no tiene definiciones`,
-          texto: 'Añade la primera: una cita literal, con el documento del que sale.',
-          acciones: [h('a', { class: 'boton primario', href: enlace({ vista: 'nueva', terminoId: t.id }) }, icono('suma', true), 'Añadir definición')],
-        }),
-      ]
-    }
+    if (documentadas.length === 0) return [sinDefiniciones()]
     pintarLista((pintadosDe(op.guardada) ?? 0) - 1)
     const lista = [zonaNota, zonaLista, zonaAutor]
     // Con una sola no hay nada que elegir ni que ordenar.
@@ -431,11 +452,11 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       h('li', { class: 'apagado' }, figura('nada'), h('p', null, datos.lugares)),
     ),
     definiciones(),
-    cuenta.borradores
+    borradores.length && documentadas.length
       ? h(
           'p',
           { class: 'nota' },
-          `Hay ${plural(cuenta.borradores, 'borrador', 'borradores')} de este término sin completar: `,
+          `Hay ${plural(borradores.length, 'borrador', 'borradores')} de este término sin completar: `,
           h('a', { href: enlace({ vista: 'borradores' }) }, 'ver Borradores'),
           '.',
         )
