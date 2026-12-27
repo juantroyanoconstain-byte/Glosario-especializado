@@ -135,7 +135,7 @@ test.describe('Criterio 6: sin conexión', () => {
     await irA(page, { termino: SLUG_FUENTES })
     await page.getByRole('link', { name: 'Papa Ficticio · 1975' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
-    await expect(page.locator('.tarjeta .referencia')).toHaveText('— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)')
+    await expect(page.locator('.tarjeta .referencia')).toHaveText('Exhortación Inventada, n. 91, 2.º párrafo Papa Ficticio · 1975 · enseñanza o descripción')
 
     // Exportar.
     const { texto } = await descargarCopia(page)

@@ -8,6 +8,7 @@ import {
   cargarCuatroFuentes,
   crearDocumentada,
   direccionDe,
+  enElMenuDe,
   EN_NUEVA_DE_UN_TERMINO,
   FICTICIA,
   guardar,
@@ -16,6 +17,7 @@ import {
   irA,
   rellenarDefinicion,
   SLUG,
+  terminosDeLaLista as terminos,
   type Destino,
 } from './ayudas'
 import { copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
@@ -29,7 +31,10 @@ const TELEFONO_BAJO = { width: 390, height: 480 }
 
 const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
-const terminos = (page: Page) => page.locator('.lista-terminos a')
+/** Cómo se llama el término de un renglón de la lista. */
+const nombreDe = async (renglon: Locator) => (await renglon.locator('.termino-nombre').textContent())!
+/** El botón «···» de la tarjeta de una definición, con lo que se puede hacer con ella. */
+const masDe = (tarjeta: Locator) => tarjeta.getByRole('button', { name: /^Más acciones de / })
 const cancelar = (page: Page) => page.getByRole('button', { name: 'Cancelar' }).filter({ visible: true })
 
 const altura = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
@@ -44,6 +49,16 @@ async function ponerALaVista(algo: Locator): Promise<number> {
   await algo.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await algo.click({ trial: true })
   return altura(algo.page())
+}
+
+/** Un término de una lista larga, que se pinta por tramos: baja hasta que sale. */
+async function bajarHastaElTermino(page: Page, n: number): Promise<Locator> {
+  const elegido = terminos(page).nth(n)
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(elegido).toBeVisible({ timeout: 500 })
+  }).toPass()
+  return elegido
 }
 
 /** La página está en esa altura (con un punto de margen: los navegadores redondean). */
@@ -69,8 +84,8 @@ test.describe('Volver al mismo sitio', () => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaSintetica(2_000))
     await irA(page, 'glosario')
-    const elegido = terminos(page).nth(120)
-    const nombre = (await elegido.textContent())!
+    const elegido = await bajarHastaElTermino(page, 120)
+    const nombre = await nombreDe(elegido)
     const y = await ponerALaVista(elegido)
     expect(y).toBeGreaterThan(2_000)
 
@@ -95,8 +110,8 @@ test.describe('Volver al mismo sitio', () => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaSintetica(2_000))
     await irA(page, 'glosario')
-    const elegido = terminos(page).nth(90)
-    const nombre = (await elegido.textContent())!
+    const elegido = await bajarHastaElTermino(page, 90)
+    const nombre = await nombreDe(elegido)
     const y = await ponerALaVista(elegido)
     await elegido.click()
     await expect(titulo(page)).toHaveText(nombre)
@@ -133,7 +148,7 @@ test.describe('Volver al mismo sitio', () => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaSintetica(2_000))
     await irA(page, 'glosario')
-    const elegido = terminos(page).nth(150)
+    const elegido = await bajarHastaElTermino(page, 150)
     const y = await ponerALaVista(elegido)
     const antes = await donde(elegido)
     await elegido.click()
@@ -183,7 +198,7 @@ test.describe('Volver al mismo sitio', () => {
     await page.getByRole('searchbox').fill('ficticia')
     await page.locator('[data-grupo="terminos"] a').click()
     await expect(titulo(page)).toHaveText(TERMINO_FUENTES)
-    await page.locator('details.filtros summary').click()
+    await page.locator('[data-accion="filtros"]').click()
     await page.locator('[data-filtro="siglo"]').selectOption({ label: 'Siglo XX' })
     await page.locator('[data-orden]').selectOption('inverso')
     await expect(page.locator('.tarjeta')).toHaveCount(2)
@@ -293,7 +308,7 @@ test.describe('Volver al mismo sitio', () => {
     await cargarCuatroFuentes(page)
     await irA(page, 'glosario')
     await terminos(page).click()
-    for (const boton of ['Copiar o compartir', 'Borrar']) {
+    for (const boton of [/^Copiar la cita de /, /^Más acciones de /]) {
       await page.locator('.tarjeta').first().getByRole('button', { name: boton }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.goBack()
@@ -337,20 +352,20 @@ test.describe('Al salir de un formulario', () => {
     await irA(page, 'glosario')
     await terminos(page).click()
     await expect(titulo(page)).toHaveText(FICTICIA.termino)
-    const editar = page.locator('.tarjeta').getByRole('link', { name: 'Editar' })
-    const y = await ponerALaVista(editar)
+    const mas = masDe(page.locator('.tarjeta'))
+    const y = await ponerALaVista(mas)
     expect(y).toBeGreaterThan(0)
-    await editar.click()
+    await enElMenuDe(page.locator('.tarjeta'), 'Editar')
     await esperarPrincipio(page, 'Editar definición')
     const antes = await entradas(page)
     await campo(page, 'localizacion').getByRole('textbox').fill('cap. 7')
     await guardar(page)
     await expect(page.locator('.tarjeta .referencia')).toContainText('cap. 7')
-    await expect(editar).toBeFocused()
+    await expect(mas).toBeFocused()
     await esperarAltura(page, y)
 
     // Y otra nueva del mismo término.
-    await page.locator('.acciones').getByRole('link', { name: 'Añadir definición' }).click()
+    await page.locator('.dos-datos').getByRole('link', { name: 'Añadir definición' }).click()
     await expect(page).toHaveURL(EN_NUEVA_DE_UN_TERMINO)
     await campo(page, 'obra').getByRole('combobox').fill(DE_LA_MISMA_OBRA.obra)
     await campo(page, 'cita').getByRole('textbox').fill(DE_LA_MISMA_OBRA.cita)
@@ -469,10 +484,10 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
     await irA(page, { termino: SLUG_FUENTES })
     const tarjeta = page.locator(`[data-definicion="${ID_FUENTES.defCatecismo}"]`)
     await tarjeta.locator('summary').click()
-    const editar = tarjeta.getByRole('link', { name: 'Editar' })
-    await ponerALaVista(editar)
-    await editar.focus()
-    const alto = await donde(editar)
+    const mas = masDe(tarjeta)
+    await ponerALaVista(mas)
+    await mas.focus()
+    const alto = await donde(mas)
 
     // En la otra se alarga la cita de la primera: empuja hacia abajo todo lo demás.
     const LARGA = Array.from({ length: 60 }, (_, i) => `inventada${i}`).join(' ')
@@ -483,9 +498,9 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
     await expect(titulo(otra)).toHaveText(TERMINO_FUENTES)
 
     await expect(page.locator('.tarjeta blockquote.cita').first()).toHaveText(`«${LARGA}»`)
-    await expect(editar).toBeFocused()
+    await expect(mas).toBeFocused()
     await expect(tarjeta.locator('details')).toHaveAttribute('open')
-    expect(Math.abs((await donde(editar)) - alto)).toBeLessThanOrEqual(1)
+    expect(Math.abs((await donde(mas)) - alto)).toBeLessThanOrEqual(1)
   })
 
   test('en Glosario, el término con el foco no se mueve aunque lleguen otros antes que él', async ({ page }) => {
@@ -512,13 +527,13 @@ test.describe('Cuando los datos cambian en otra pestaña', () => {
     await page.setViewportSize(TELEFONO_BAJO)
     await cargarCuatroFuentes(page)
     await irA(page, { termino: SLUG_FUENTES })
-    const borrar = (p: Page, id: string) => p.locator(`[data-definicion="${id}"]`).getByRole('button', { name: 'Borrar' })
-    const y = await ponerALaVista(borrar(page, ID_FUENTES.defTratado))
-    await borrar(page, ID_FUENTES.defTratado).focus()
+    const laDelTratado = (p: Page) => p.locator(`[data-definicion="${ID_FUENTES.defTratado}"]`)
+    const y = await ponerALaVista(masDe(laDelTratado(page)))
+    await masDe(laDelTratado(page)).focus()
 
     const otra = await otraPestana(page)
     await irA(otra, { termino: SLUG_FUENTES })
-    await borrar(otra, ID_FUENTES.defTratado).click()
+    await enElMenuDe(laDelTratado(otra), 'Mandar a la papelera…')
     await otra.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
 
     await expect(page.locator('.tarjeta')).toHaveCount(3)

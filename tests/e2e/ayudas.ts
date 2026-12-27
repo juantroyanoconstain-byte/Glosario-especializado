@@ -1,7 +1,7 @@
 /**
  * Ayudas para las pruebas de extremo a extremo. Los datos son claramente ficticios.
  */
-import { expect, type Download, type Page } from '@playwright/test'
+import { expect, type Download, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { copiaCuatroFuentes } from './sinteticos'
 
@@ -44,6 +44,8 @@ const PANTALLAS = {
   biblia: '#/biblia',
   /** El índice A–Z, con su buscador. */
   glosario: '#/glosario',
+  /** El mismo, con los términos que aún no tienen ninguna definición. */
+  glosarioConLosQueFaltan: '#/glosario?faltan=1',
   localizar: '#/localizar',
   mas: '#/mas',
   nueva: '#/nueva',
@@ -58,8 +60,13 @@ const PANTALLAS = {
 
 export type Destino =
   | keyof typeof PANTALLAS
-  /** La ficha de un término, por su enlace («slug»); con `autor` (su identificador), con ese autor ya elegido. */
-  | { termino: string; autor?: string }
+  /**
+   * La ficha de un término, por su enlace («slug»). Con `autor` (su identificador), con ese autor ya elegido; con
+   * `definicion` (el suyo), en esa definición.
+   */
+  | { termino: string; autor?: string; definicion?: string }
+  /** «Añadir definición», con el nombre de un término que aún no existe ya escrito. */
+  | { nuevaDe: string }
   /** «Editar definición», por el identificador de la definición. */
   | { definicion: string }
   /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
@@ -70,7 +77,11 @@ export type Destino =
 /** La dirección (#/…) de un destino. */
 export function rutaDe(destino: Destino): string {
   if (typeof destino === 'string') return PANTALLAS[destino]
-  if ('termino' in destino) return `#/termino/${destino.termino}${destino.autor ? `?autor=${destino.autor}` : ''}`
+  if ('termino' in destino) {
+    const detras = [destino.autor && `autor=${destino.autor}`, destino.definicion && `definicion=${destino.definicion}`].filter(Boolean).join('&')
+    return `#/termino/${destino.termino}${detras && `?${detras}`}`
+  }
+  if ('nuevaDe' in destino) return `#/nueva?nombre=${encodeURIComponent(destino.nuevaDe)}`
   if ('definicion' in destino) return `#/definicion/${destino.definicion}`
   if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
   return destino.enlace
@@ -179,10 +190,34 @@ export async function cargarCuatroFuentes(page: Page): Promise<void> {
   await importarFusionando(page, copiaCuatroFuentes())
 }
 
+/** Los nombres de los términos de la lista del Glosario. (Cada renglón lleva además sus dos datos.) */
+export const nombresEnLaLista = (page: Page): Locator => page.locator('.lista-terminos .termino-nombre')
+
+/** Los renglones de esa lista: lo que se pulsa para abrir la ficha de cada término. */
+export const terminosDeLaLista = (page: Page): Locator => page.locator('.lista-terminos a.termino')
+
+/** Baja por una lista larga, que se pinta por tramos, hasta que está entera. */
+export async function listaEntera(page: Page): Promise<void> {
+  const resto = page.locator('.mostrar-mas')
+  await expect(async () => {
+    if (await resto.count()) await resto.evaluate((e) => e.scrollIntoView())
+    await expect(resto).toHaveCount(0, { timeout: 200 })
+  }).toPass()
+}
+
+/** Abre el menú «···» de una tarjeta y elige una de las cosas que se pueden hacer con ella. */
+export async function enElMenuDe(
+  tarjeta: Locator,
+  accion: 'Editar' | 'Marcar como preferida' | 'Quitar como preferida' | 'Mandar a la papelera…',
+): Promise<void> {
+  await tarjeta.getByRole('button', { name: /^Más acciones de / }).click()
+  await tarjeta.page().getByRole('dialog').getByRole('button', { name: accion, exact: true }).click()
+}
+
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
 export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
   await irA(page, { termino: slug })
-  await page.locator('.tarjeta').getByRole('button', { name: 'Borrar' }).click()
+  await enElMenuDe(page.locator('.tarjeta'), 'Mandar a la papelera…')
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.tarjeta')).toHaveCount(0)
 }
@@ -190,7 +225,7 @@ export async function borrarDefinicionDe(page: Page, slug: string): Promise<void
 /** Cambia la cita de la (única) definición de la ficha indicada y la guarda. */
 export async function editarCitaDe(page: Page, slug: string, cita: string): Promise<void> {
   await irA(page, { termino: slug })
-  await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+  await enElMenuDe(page.locator('.tarjeta'), 'Editar')
   await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
   await campo(page, 'cita').getByRole('textbox').fill(cita)
   await guardar(page)
