@@ -18,9 +18,9 @@
 import { describe, expect, it } from 'vitest'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
-import { PROPIEDADES, type Propiedad } from './banco/inspector'
+import { PROPIEDADES } from './banco/inspector'
 import { crudoDe, repetir, type Mundo } from './banco/mundo'
-import { contar, probar } from './banco/tandas'
+import { contar, nadaHecho, probar } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
 const cuantas = Number(HISTORIAS ?? 12)
@@ -28,14 +28,14 @@ const desde = Number(DESDE)
 const perfiles = (PERFIL ? PERFIL.split(',') : Object.keys(PERFILES)) as Perfil[]
 const cuanto = HISTORIAS ? Infinity : 1
 const LIMITE = HISTORIAS ? 3_600_000 : 30_000
-const veces = new Map<Propiedad, number>()
+const hecho = nadaHecho()
 
 describe('el banco de historias', () => {
   it.each(perfiles)('perfil «%s»: se cumple todo lo prometido', (perfil) => {
     const vistos = new Set<string>()
     const contados: string[] = []
     for (let i = 0; i < cuantas; i++) {
-      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, cuanto, veces).filter((f) => !f.admitida)) {
+      for (const fallo of probar(perfil, PERFILES[perfil].desde + desde + i, cuanto, hecho).filter((f) => !f.admitida)) {
         const clase = `${fallo.propiedad} ${fallo.clase}`
         if (vistos.has(clase) || vistos.size > 5) continue
         vistos.add(clase)
@@ -46,7 +46,12 @@ describe('el banco de historias', () => {
   }, LIMITE)
 
   it.skipIf(HISTORIAS || PERFIL)('ninguna propiedad se queda sin comprobar', () => {
-    expect(PROPIEDADES.filter((p) => (veces.get(p) ?? 0) < 20)).toEqual([])
+    expect(PROPIEDADES.filter((p) => (hecho.veces.get(p) ?? 0) < 20)).toEqual([])
+    // Una historia hecha en dos mundos se deja a medias si uno no deja hacer lo que el otro sí: si fueran casi todas, no se compararía nada.
+    expect(hecho.conLaV1.hastaElFinal).toBeGreaterThan(25)
+    expect(hecho.conLaV1.campos).toBeGreaterThan(50_000)
+    expect(hecho.conLaV1.preferidas).toBeGreaterThan(500)
+    expect(hecho.sinVaciar.hastaElFinal).toBeGreaterThan(80)
   })
 
   it('la misma semilla da siempre la misma historia, y hacerla otra vez, lo mismo', () => {

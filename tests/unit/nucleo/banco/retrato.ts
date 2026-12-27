@@ -18,7 +18,8 @@ import { VACIAS } from './pedidos'
  */
 export type Retrato = ReadonlyMap<string, string>
 
-const CAMPOS = Object.fromEntries(TABLAS.map((t) => [t, Object.keys(VACIAS[t])])) as Record<Tabla, string[]>
+/** Lo que se lee en una ficha de cada tabla: los campos de su formulario. */
+export const CAMPOS = Object.fromEntries(TABLAS.map((t) => [t, Object.keys(VACIAS[t])])) as Record<Tabla, string[]>
 const contenido = (tabla: Tabla, ficha: object): string => {
   const suya = ficha as Record<string, unknown> // una ficha es también un objeto cualquiera: aquí se miran sus campos por su nombre
   return JSON.stringify(CAMPOS[tabla].map((k) => suya[k]))

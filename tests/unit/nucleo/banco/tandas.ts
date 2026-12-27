@@ -3,7 +3,7 @@
  * hasta dejar los que hacen falta, y la cuenta en español.
  */
 import { crearAzar } from './azar'
-import { cambiaPorVaciar, conActualizaciones, laSabeHacerLaV1, peorQueLaV1 } from './dos-mundos'
+import { cambiaPorVaciar, conActualizaciones, laSabeHacerLaV1, nadaComparado, peorQueLaV1 } from './dos-mundos'
 import { inventar, type Perfil } from './generador'
 import { contarVez, crearInspector, type Fallo, type Propiedad } from './inspector'
 import { contarHistoria, repetir, type Historia, type Suceso } from './mundo'
@@ -17,22 +17,30 @@ const elError = (error: unknown): Fallo => {
   return { propiedad: 'ERROR', clase: message.replace(/\d+|«[^»]*»|[a-z]\d+/g, '…'), detalle: `${message} ${stack.split('\n').slice(1, 4).map((x) => x.trim()).join(' ')}`, n: null, admitida: false }
 }
 
+/** Lo que se ha comprobado: cuántas veces cada propiedad, y cuánto se ha comparado con la 1.0.0 (P13) y sin vaciar nunca (P14). */
+export const nadaHecho = () => ({ veces: new Map<Propiedad, number>(), conLaV1: nadaComparado(), sinVaciar: nadaComparado() })
+
 /** Inventa la historia de esa semilla y la comprueba a la vez; y si hace falta otro mundo para compararla, también. */
-export function probar(perfil: Perfil, semilla: number, cuanto = 1, veces?: Map<Propiedad, number>): Encontrado[] {
-  const inspector = crearInspector({ az: crearAzar(semilla), cuanto, veces })
-  const de = (historia: Historia, fallos: readonly Fallo[]): Encontrado[] => fallos.map((f) => ({ ...f, historia }))
+export function probar(perfil: Perfil, semilla: number, cuanto = 1, hecho = nadaHecho()): Encontrado[] {
+  const inspector = crearInspector({ az: crearAzar(semilla), cuanto, veces: hecho.veces })
   try {
     const { historia, mundo } = inventar(perfil, semilla, inspector.mirar)
     inspector.terminar(mundo)
-    const fallos = de(historia, [...inspector.fallos, ...cambiaPorVaciar(historia)])
-    if (!laSabeHacerLaV1(historia)) return fallos
-    contarVez(veces, 'P13')
-    const enDosMundos = conActualizaciones(historia, semilla)
-    return [...fallos, ...de(enDosMundos, peorQueLaV1(enDosMundos))]
+    return [...de(historia, [...inspector.fallos, ...cambiaPorVaciar(historia, hecho.sinVaciar)]), ...conLaV1(historia, semilla, hecho)]
   } catch (error) {
     return de(inventarSinMirar(perfil, semilla), [...inspector.fallos, elError(error)])
   }
 }
+const de = (historia: Historia, fallos: readonly Fallo[]): Encontrado[] => fallos.map((f) => ({ ...f, historia }))
+
+/** Solo P13: esa historia, si la 1.0.0 sabe hacerla, comparada con ella. */
+export function conLaV1(historia: Historia, semilla: number, hecho = nadaHecho()): Encontrado[] {
+  if (!laSabeHacerLaV1(historia)) return []
+  contarVez(hecho.veces, 'P13')
+  const enDosMundos = conActualizaciones(historia, semilla)
+  return de(enDosMundos, peorQueLaV1(enDosMundos, hecho.conLaV1))
+}
+
 function inventarSinMirar(perfil: Perfil, semilla: number): Historia {
   try {
     return inventar(perfil, semilla).historia
