@@ -153,6 +153,17 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
   expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
 })
 
+test('en el índice, una cuenta larga no estruja el nombre del término', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('#/')
+  const parte = await page.locator('.lista-terminos > li').first().evaluate((fila) => {
+    fila.querySelector('.cuenta')!.textContent = '12 definiciones y 3 borradores de prueba'
+    return fila.querySelector('a')!.getBoundingClientRect().width / fila.getBoundingClientRect().width
+  })
+  expect(parte).toBeGreaterThan(0.4)
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>

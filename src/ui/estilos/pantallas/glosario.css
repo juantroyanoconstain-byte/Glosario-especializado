@@ -51,9 +51,10 @@
 }
 
 .cuenta {
+  max-width: 50%;
   color: var(--tinta-2);
   font-size: var(--t-menor);
-  white-space: nowrap;
+  text-align: right;
 }
 
 /* Un resultado: el término y, si es una cita, el trozo que coincide y de dónde es */

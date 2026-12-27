@@ -100,10 +100,10 @@ ol.primeros-pasos .boton.llano {
   margin-top: var(--e2);
 }
 
-/* «Seguir donde lo dejé»: adónde, cuánto va hecho y el botón (dentro de .caja) */
+/* «Seguir donde lo dejé»: adónde, cuánto va hecho y el botón (dentro de .caja), que no pasa de la mitad del renglón */
 .seguir {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
   align-items: center;
   gap: 0 var(--e3);
 }

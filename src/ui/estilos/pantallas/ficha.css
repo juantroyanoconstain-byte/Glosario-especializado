@@ -37,6 +37,7 @@
 
 .dos-datos .boton {
   min-width: 7rem;
+  max-width: 55%; /* el dato, siempre con sitio */
   padding-inline: var(--e3);
 }
 
