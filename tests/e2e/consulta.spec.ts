@@ -11,7 +11,7 @@ import {
   irA,
   nombresEnLaLista,
 } from './ayudas'
-import { consultasSinteticas, copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
+import { consultasSinteticas, copiaConMuchasDefiniciones, copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 /**
  * Las referencias de las cuatro fuentes ficticias, como se leen en sus tarjetas: en orden cronológico y con las fechas tal
@@ -440,4 +440,39 @@ test.describe('Copiar o compartir la cita', () => {
       ].join('\n'),
     )
   })
+})
+
+test('al imprimir, o al guardar la página en un PDF, sale todo: la lista y la ficha enteras, en claro y sin lo que solo sirve para tocar', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos(Array.from({ length: 200 }, (_, i) => `término ficticio ${String(i + 1).padStart(3, '0')}`)))
+  // (Con otros identificadores: si no, sería el primero de esos doscientos.)
+  await importarFusionando(page, copiaConMuchasDefiniciones('palabra con muchas', 60).replaceAll('prueba-', 'otra-'))
+  await irA(page, 'ajustes')
+  await page.getByRole('radio', { name: 'Oscuro' }).check()
+  const fondo = () => page.locator('body').evaluate((b) => getComputedStyle(b).backgroundColor)
+  const oscuro = await fondo()
+  const tarjetas = page.locator('article.tarjeta')
+  const titulo = page.getByRole('heading', { level: 1 })
+  for (const pantalla of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(pantalla)
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page).first()).toBeVisible()
+    await page.pdf()
+    await expect(nombresEnLaLista(page)).toHaveCount(201)
+    await irA(page, { termino: 'palabra-con-muchas' })
+    await expect(titulo).toHaveText('palabra con muchas')
+    await page.pdf()
+    await expect(tarjetas).toHaveCount(60)
+    // Después, la pantalla sigue como estaba.
+    expect(await fondo()).toBe(oscuro)
+
+    // Lo que va al papel, visto como lo ve la impresora.
+    await page.emulateMedia({ media: 'print' })
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+    expect(await fondo()).toBe('rgb(255, 255, 255)')
+    await expect(page.locator('.nav, .avisos-fijos, .barra, .boton, .chip').filter({ visible: true })).toHaveCount(0)
+    await expect(titulo).toBeVisible()
+    await expect(tarjetas.last()).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+    await page.emulateMedia({ media: null })
+  }
 })

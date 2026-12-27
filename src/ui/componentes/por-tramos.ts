@@ -29,7 +29,7 @@ export interface ListaPorTramos<T = unknown> {
    * devolver los que ya estaban, y quitar los que sobren es cosa de quien los puso.
    */
   cambiarDatos(datos: readonly T[], hasta?: number): void
-  /** Al salir de la pantalla: deja de mirar cuándo se llega abajo. */
+  /** Al salir de la pantalla: deja de mirar cuándo se llega abajo, o si se va a imprimir. */
   destruir(): void
 }
 
@@ -125,9 +125,15 @@ export function porTramos<T>(op: OpcionesTramos<T>): ListaPorTramos<T> {
     vigia?.unobserve(pie)
     if (!fuera && elementos.length < datos.length) vigia?.observe(pie)
   }
+  /** Al imprimir, o al guardar la página en un PDF, sale lo que haya pintado: se pinta todo. */
+  const alImprimir = (): void => {
+    if (elementos.length < datos.length) pintarSiguientes(datos.length - 1)
+  }
+  if (typeof window !== 'undefined') window.addEventListener('beforeprint', alImprimir)
   const destruir = (): void => {
     fuera = true
     vigia?.disconnect()
+    if (typeof window !== 'undefined') window.removeEventListener('beforeprint', alImprimir)
   }
 
   boton.addEventListener('click', () => {

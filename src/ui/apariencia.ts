@@ -37,4 +37,7 @@ export function prepararApariencia(): void {
   poner()
   tema.suscribir(poner)
   letra.suscribir(poner)
+  // En papel, en claro: en oscuro, o se va la tinta en el fondo, o sin él queda letra clara sobre blanco.
+  window.addEventListener('beforeprint', () => (document.documentElement.dataset.tema = 'claro'))
+  window.addEventListener('afterprint', poner)
 }

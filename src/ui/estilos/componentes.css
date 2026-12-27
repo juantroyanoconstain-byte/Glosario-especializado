@@ -2466,3 +2466,70 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
     outline-offset: -4px;
   }
 }
+
+/* --- En papel (o en un PDF) ------------------------------------------------------------ */
+
+/*
+ * Lo que se lee, seguido y a todo lo ancho. Lo que solo sirve para tocar no sale: la barra de navegar, que se queda fija,
+ * salía en todas las hojas y tapaba un renglón. (La app pinta antes las listas enteras: por-tramos.ts; y siempre en claro:
+ * apariencia.ts.)
+ */
+@media print {
+  :root {
+    --fondo: var(--superficie);
+    --margen: 0rem;
+    --pie: 0rem;
+    --fija: static;
+  }
+
+  .nav,
+  .avisos-fijos,
+  .avisos,
+  .saltar,
+  .barra,
+  .boton,
+  .busqueda,
+  .letras,
+  .interruptor,
+  .termino > .i,
+  .lista-lado > .hoja > .cabeza-lista,
+  .con-ficha > .panel,
+  .con-lista:not(.con-ficha) > .principal-col,
+  .vista-termino > :is(.ver-de, .filtros, .selector-autor),
+  .tarjeta > footer,
+  .detalles-fuente:not([open]),
+  .mostrar-mas,
+  .acciones-formulario {
+    display: none !important;
+  }
+
+  /* También a lo ancho, donde la lista y la ficha iban al lado, y la lista se desplazaba por su cuenta. */
+  #app:has(> .nav),
+  .dos,
+  .dos.con-lista {
+    display: block;
+    max-width: none;
+  }
+
+  .panel {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+
+  .tarjeta {
+    padding-bottom: var(--e4);
+  }
+
+  :is(.tarjeta, .termino, .lista > li) {
+    break-inside: avoid;
+  }
+
+  :is(h1, h2, h3) {
+    break-after: avoid;
+  }
+
+  .indice-az .lista-terminos > li {
+    content-visibility: visible !important;
+  }
+}
