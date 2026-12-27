@@ -4,7 +4,7 @@ import { avisar, confirmar } from '../avisos'
 import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
 import { estadoError } from '../componentes/estados'
-import { conFechasEnteras } from '../componentes/fecha-entera'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, vaciarYPoner } from '../h'
 import { icono } from '../svg'
 import { fechaHora, haceCuanto, plural } from '../texto'
@@ -123,7 +123,7 @@ export function seccionInstantaneas({ repo }: Contexto, { alVolverAtras }: { alV
       texto: h(
         'div',
         null,
-        h('p', null, h('strong', null, conFechasEnteras(`Instantánea del ${cuando}.`)), ` ${i.detalle}.`),
+        h('p', null, h('strong', null, sinPartir(`Instantánea del ${cuando}.`)), sinPartir(` ${i.detalle}.`)),
         h(
           'p',
           null,
@@ -175,7 +175,7 @@ export function seccionInstantaneas({ repo }: Contexto, { alVolverAtras }: { alV
               h(
                 'p',
                 { tabindex: '-1', 'data-foco': '' },
-                conFechasEnteras(
+                sinPartir(
                   `Última importación: ${ultima.archivo ? `«${ultima.archivo}»` : 'una copia'}, con «${ultima.modo === 'fusionar' ? 'Fusionar' : 'Reemplazar'}», el ${fechaHora(ultima.cuando)}.`,
                 ),
               ),
@@ -203,7 +203,7 @@ export function seccionInstantaneas({ repo }: Contexto, { alVolverAtras }: { alV
                 h(
                   'li',
                   { 'data-instantanea': i.id },
-                  h('div', null, h('strong', null, i.detalle), h('p', { class: 'ayuda' }, `${fechaHora(i.creadaEn)}. ${textoResumen(i.resumen)}`)),
+                  h('div', null, h('strong', null, sinPartir(i.detalle)), h('p', { class: 'ayuda' }, `${fechaHora(i.creadaEn)}. ${textoResumen(i.resumen)}`)),
                   h(
                     'button',
                     {

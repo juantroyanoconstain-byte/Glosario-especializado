@@ -1,6 +1,7 @@
 import { consultarProteccion, pedirPersistencia, suscribirProteccion, tamanoLegible, type EstadoProteccion } from '../../datos/proteccion'
 import { avisar } from '../avisos'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, vaciarYPoner } from '../h'
 import { icono } from '../svg'
 import type { Seccion } from './tipos'
@@ -48,7 +49,7 @@ export function seccionProteccion(): Seccion {
           icono(e.persistente === true ? 'escudo' : 'info'),
           h('span', null, textoProteccion(e)),
         ),
-        h('p', { class: 'espacio-usado' }, textoEspacio(e)),
+        h('p', { class: 'espacio-usado' }, sinPartir(textoEspacio(e))),
         e.sePuedePedir && e.persistente !== true
           ? h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'boton', onclick: () => void pedirProteccion() }, 'Pedir al navegador que los conserve'))
           : null,

@@ -1,6 +1,6 @@
 import { NOMBRE_APP } from '../../configuracion'
 import { AJUSTE } from '../../datos/repositorio'
-import { conFechasEnteras } from '../componentes/fecha-entera'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, vaciarYPoner } from '../h'
 import { fechaHora } from '../texto'
 import type { Contexto } from '../vistas/tipos'
@@ -19,7 +19,7 @@ export function seccionAcerca({ repo }: Contexto): Seccion {
     vaciarYPoner(
       zonaAcerca,
       h('p', null, `${NOMBRE_APP}, versión ${__VERSION_APP__}.`),
-      ultimoCambio ? h('p', { class: 'ayuda' }, conFechasEnteras(`Último cambio: ${fechaHora(ultimoCambio)}.`)) : '',
+      ultimoCambio ? h('p', { class: 'ayuda' }, sinPartir(`Último cambio: ${fechaHora(ultimoCambio)}.`)) : '',
     )
   }
 

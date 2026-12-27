@@ -4,7 +4,7 @@ import type { InformeImportacion, Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar, enfocarAviso } from '../avisos'
 import { estadoError } from '../componentes/estados'
 import { botonesCopia } from '../componentes/exportar'
-import { conFechasEnteras } from '../componentes/fecha-entera'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { icono } from '../svg'
 import { plural } from '../texto'
@@ -25,7 +25,7 @@ function resumenCopia({ copia: c, archivo, migradaDesde }: CopiaElegida): HTMLEl
     'div',
     { class: 'resumen-copia' },
     h('strong', null, archivo),
-    h('p', null, conFechasEnteras(textoCopiaElegida(c.exportedAt, c.appVersion)), migradaDesde ? ' Es de antes de los últimos cambios de la app: se ha puesto al día al leerla.' : ''),
+    h('p', null, sinPartir(textoCopiaElegida(c.exportedAt, c.appVersion)), migradaDesde ? ' Es de antes de los últimos cambios de la app: se ha puesto al día al leerla.' : ''),
     vacia
       ? h('div', null, 'No trae nada: se hizo con el glosario vacío.')
       : h(

@@ -7,7 +7,7 @@ import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '.
 import { avisar, confirmar } from '../avisos'
 import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
-import { conFechasEnteras } from '../componentes/fecha-entera'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
 import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
@@ -143,7 +143,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       texto: h(
         'div',
         null,
-        h('p', null, conFechasEnteras(`Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`)),
+        h('p', null, sinPartir(`Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`)),
         h('p', null, textoRecibe(g.tabla, nombre, otros.length)),
         completados ? h('p', null, completados) : '',
         tipos ? h('p', null, tipos) : '',
@@ -202,7 +202,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
           h(
             'div',
             { class: 'ayuda', id: idDetalle },
-            h('p', null, conFechasEnteras(detalleCandidato(g.tabla, id))),
+            h('p', null, sinPartir(detalleCandidato(g.tabla, id))),
             contenido.length ? h('ul', { class: 'contenido-candidato' }, contenido.map((c) => h('li', null, c))) : null,
           ),
         )
