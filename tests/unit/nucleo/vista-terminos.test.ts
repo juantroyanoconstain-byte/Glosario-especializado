@@ -357,8 +357,8 @@ describe('c) Qué se ve en un término que se ve por necesidad', () => {
       enlace('de-los-dos-nueva', 't1', { actualizadoEn: 60 }),
       enlace('de-los-dos-nueva', 't2'),
     ],
-    versiculos: [versiculo('t1', '1'), versiculo('t1', '2', { actualizadoEn: 60 })],
-    expresiones: [expresion('t3', 't1'), expresion('t2', 't1', { actualizadoEn: 60 })],
+    versiculos: [versiculo('t1', '1'), versiculo('t1', '2', { actualizadoEn: 60 }), versiculo('t2', '3')],
+    expresiones: [expresion('t3', 't1'), expresion('t2', 't1', { actualizadoEn: 60 }), expresion('t2', 't3')],
     familias: [familia('t1', 't2')],
   })
 
@@ -368,8 +368,9 @@ describe('c) Qué se ve en un término que se ve por necesidad', () => {
     expect(seVeEn(c, 'nueva')).toEqual(['t1'])
     expect(situacion(c, 'definiciones', 'vieja')).toBe('papelera')
     expect(c.derivado.conSuTermino.get('vieja')).toEqual(['t1'])
-    expect([...c.visto.versiculos.values()].filter((v) => v.borradoEn === null).map((v) => v.versiculo)).toEqual(['2'])
-    expect([...c.visto.expresiones.values()].filter((x) => x.borradoEn === null).map((x) => x.expresionId)).toEqual(['t2'])
+    // Los de los términos vivos (el versículo 3 y la expresión de t2 con t3) no tienen nada que ver.
+    expect([...c.visto.versiculos.values()].filter((v) => v.borradoEn === null).map((v) => v.versiculo)).toEqual(['2', '3'])
+    expect([...c.visto.expresiones.values()].filter((x) => x.borradoEn === null).map((x) => x.id)).toEqual(['t2~t1', 't2~t3'])
     expect(c.derivado.porNecesidad.get('terminos:t1')?.por).toEqual({
       definiciones: ['nueva'],
       obras: [],
@@ -394,16 +395,7 @@ describe('c) Qué se ve en un término que se ve por necesidad', () => {
   })
 
   it('al restaurarlo vuelve todo', () => {
-    const c = ver(crudoCon({
-      ...Object.fromEntries([
-        'definiciones',
-        'enlaces',
-        'versiculos',
-        'expresiones',
-        'familias',
-      ].map((t) => [t, [...guardado[t as 'enlaces'].values()]])),
-      terminos: [termino('t1', { existeEn: 95 }), termino('t2'), termino('t3')],
-    }))
+    const c = ver({ ...guardado, terminos: new Map(guardado.terminos).set('t1', termino('t1', { existeEn: 95 })) })
     expect(['nueva', 'vieja', 'de-los-dos'].map((d) => seVeEn(c, d))).toEqual([['t1'], ['t1'], ['t1', 't2']])
     expect(c.derivado.ocultos.size).toBe(0)
     expect(c.derivado.porNecesidad.size).toBe(0)

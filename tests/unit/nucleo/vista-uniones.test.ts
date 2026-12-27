@@ -338,6 +338,16 @@ describe('b) Círculos: cada aparato los unió al revés', () => {
     }
   })
 
+  it('si hay varios, cada uno se corta por su cuenta', () => {
+    const c = ver(crudoCon({
+      terminos: [borrada(termino('t4'), 50, 't3'), borrada(termino('t2'), 50, 't1'), borrada(termino('t1'), 50, 't2'), borrada(termino('t3'), 50, 't4')],
+      definiciones: [definicion('d2'), definicion('d4')],
+      enlaces: [enlace('d2', 't2'), enlace('d4', 't4')],
+    }))
+    expect([seVeEn(c, 'd2'), seVeEn(c, 'd4')]).toEqual([['t1'], ['t3']])
+    expect(c.derivado.avisos.map((a) => [a.id, a.con])).toEqual([['t1', ['terminos:t2']], ['t3', ['terminos:t4']]])
+  })
+
   it('un término unido a sí mismo (una copia dañada) también es un círculo', () => {
     const c = ver(crudoCon({ terminos: [borrada(termino('t1'), 50, 't1')], definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1')] }))
     expect(seVeEn(c, 'd1')).toEqual(['t1'])

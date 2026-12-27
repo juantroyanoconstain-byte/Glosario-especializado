@@ -57,49 +57,50 @@ function siguienteDe(c: Crudo, x: Id): Id | undefined {
   return ficha ? ficha.unidoA : marcaDe(c, 'terminos', x)?.unidoA
 }
 
-/**
- * Sigue cada cadena hasta el final. Un círculo (x se unió a y en un aparato, y a x en otro) se corta en el término de
- * menor identificador: ese se ve vivo, y los demás le aportan lo suyo.
- */
+/** Sigue cada cadena hasta el final. */
 function seguirCadenas(v: EnCurso): Map<Id, Cadena> {
-  const cadenas = new Map<Id, Cadena>()
   const siguiente = (x: Id) => (v.vivos.has(x) ? undefined : siguienteDe(v.crudo, x))
-  const empiezan: Id[] = []
-  for (const t of v.crudo.terminos.values()) if (siguiente(t.id) !== undefined) empiezan.push(t.id)
-  for (const m of v.crudo.marcas.values()) if (m.tabla === 'terminos' && siguiente(m.id) !== undefined) empiezan.push(m.id)
+  const unidos: Id[] = []
+  for (const t of v.crudo.terminos.values()) if (siguiente(t.id) !== undefined) unidos.push(t.id)
+  for (const m of v.crudo.marcas.values()) if (m.tabla === 'terminos' && siguiente(m.id) !== undefined) unidos.push(m.id)
+  cortarCirculos(v, unidos, siguiente)
 
-  for (const x of empiezan) {
-    const camino = new Set<Id>()
-    let y: Id | undefined = x
-    while (y !== undefined && !cadenas.has(y) && !camino.has(y)) {
-      camino.add(y)
-      y = siguiente(y)
-    }
-    let porResolver = [...camino]
-    if (y === undefined) {
-      const ultimo = porResolver.pop()
-      if (ultimo !== undefined) {
-        const consta = estadoGuardado(v.crudo, 'terminos', ultimo) !== 'ausente'
-        cadenas.set(ultimo, { siguiente: undefined, fin: consta ? ultimo : null, pasos: 0 })
-      }
-    } else if (camino.has(y)) {
-      const circulo = porResolver.slice(porResolver.indexOf(y))
-      const queda = circulo.reduce((a, b) => (b < a ? b : a))
-      cadenas.set(queda, { siguiente: undefined, fin: queda, pasos: 0 })
-      v.vivos.add(queda)
-      v.circulos.set(queda, [...circulo].sort())
-      // El círculo se abre por el que queda: detrás de él van los que le siguen, y al final el que se unió a él.
-      const i = circulo.indexOf(queda)
-      porResolver = [...porResolver.slice(0, porResolver.indexOf(y)), ...circulo.slice(i + 1), ...circulo.slice(0, i)]
-    }
+  const cadenas = new Map<Id, Cadena>()
+  for (const x of unidos) {
+    const camino: Id[] = []
+    for (let y: Id | undefined = x; y !== undefined && !cadenas.has(y); y = siguiente(y)) camino.push(y)
     // De atrás adelante: cada uno, cuando ya se sabe cómo acaba el siguiente.
-    for (const z of porResolver.reverse()) {
-      const s = siguiente(z)
+    for (const y of camino.reverse()) {
+      const s = siguiente(y)
       const resto = s === undefined ? undefined : cadenas.get(s)
-      if (resto) cadenas.set(z, { siguiente: s, fin: resto.fin, pasos: resto.pasos + 1 })
+      if (resto) cadenas.set(y, { siguiente: s, fin: resto.fin, pasos: resto.pasos + 1 })
+      else cadenas.set(y, { siguiente: undefined, fin: estadoGuardado(v.crudo, 'terminos', y) === 'ausente' ? null : y, pasos: 0 })
     }
   }
   return cadenas
+}
+
+/**
+ * Un círculo (x se unió a y en un aparato, y a x en otro) se corta en el término de menor identificador: ese se ve vivo, y
+ * los demás le aportan lo suyo. Desde aquí, toda cadena acaba.
+ */
+function cortarCirculos(v: EnCurso, unidos: readonly Id[], siguiente: (x: Id) => Id | undefined): void {
+  const mirados = new Set<Id>()
+  for (const x of unidos) {
+    const camino = new Set<Id>()
+    let y: Id | undefined = x
+    while (y !== undefined && !mirados.has(y)) {
+      mirados.add(y)
+      camino.add(y)
+      y = siguiente(y)
+    }
+    if (y === undefined || !camino.has(y)) continue
+    const circulo = [y]
+    for (let z = siguiente(y); z !== undefined && z !== y; z = siguiente(z)) circulo.push(z)
+    const queda = circulo.reduce((a, b) => (b < a ? b : a))
+    v.vivos.add(queda)
+    v.circulos.set(queda, circulo)
+  }
 }
 
 // ---------------------------------------------------------------------------

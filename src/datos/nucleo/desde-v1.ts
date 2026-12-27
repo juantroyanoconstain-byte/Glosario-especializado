@@ -65,7 +65,7 @@ function conFechas<F extends RegistroV1>(tabla: ReadonlyMap<Id, F>): Map<Id, F &
  * Su existencia lleva la fecha de aquel borrado, no la del último cambio: a una definición de la papelera se le puede
  * haber cambiado después el documento (al unir dos), y con esa fecha parecería que alguien la quiso recuperar.
  */
-function conLoSuyo<F extends RegistroV1>(ficha: F, duenno: RegistroV1 | undefined): F & { existeEn: number } {
-  if (ficha.borradoEn === null || duenno?.borradoEn !== ficha.borradoEn) return existente(ficha)
+function conLoSuyo<F extends RegistroV1>(ficha: F, dueno: RegistroV1 | undefined): F & { existeEn: number } {
+  if (ficha.borradoEn === null || dueno?.borradoEn !== ficha.borradoEn) return existente(ficha)
   return { ...ficha, borradoEn: null, existeEn: ficha.borradoEn }
 }

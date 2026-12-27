@@ -121,8 +121,8 @@ export function ensenarPorNecesidad(v: EnCurso, nombre: Tabla, ficha: Registro, 
 }
 
 /** ¿Estaba esta ficha en la papelera, con su término o su documento, cuando el dueño la vació? */
-export function seVacioCon(v: EnCurso, tabla: 'terminos' | 'obras', duenno: Id, ficha: Registro): boolean {
-  const vaciada = marcaDe(v.crudo, tabla, duenno)?.con?.[ficha.id]
+export function seVacioCon(v: EnCurso, tabla: 'terminos' | 'obras', dueno: Id, ficha: Registro): boolean {
+  const vaciada = marcaDe(v.crudo, tabla, dueno)?.con?.[ficha.id]
   return vaciada !== undefined && vaciada >= ficha.existeEn
 }
 
