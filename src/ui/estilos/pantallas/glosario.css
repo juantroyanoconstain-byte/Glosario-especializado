@@ -168,8 +168,16 @@
 
 /* De borde a borde, con las letras como rótulos. El buscador se queda arriba. */
 @media (min-width: 64em) {
+  /*
+   * Lo que recibe el foco no cae debajo del buscador. Va en cada cosa, y no en la columna (con scroll-padding), porque
+   * entonces, al enfocar el propio buscador con «/» o con el tabulador, la lista se movería media pantalla.
+   */
   .lista-lado {
-    scroll-padding-top: 7rem; /* lo que tapa el buscador, para que no caiga debajo de él lo que recibe el foco */
+    scroll-padding-top: 0;
+  }
+
+  .lista-lado :is(.zona-indice, .resultados-busqueda) :is(a, button, input) {
+    scroll-margin-top: 7rem;
   }
 
   .lista-lado > .hoja {

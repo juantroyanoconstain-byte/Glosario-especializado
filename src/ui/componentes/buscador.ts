@@ -187,11 +187,14 @@ export function buscadorDelGlosario(ctx: Contexto, op: OpcionesBuscador): Buscad
     const consulta = entrada.value.trim()
     ultimas[op.en] = entrada.value
     const buscando = consulta.length >= MINIMO
-    op.alBuscar?.(buscando)
+    // Los resultados van delante de la lista. Se avisa cuando no están (aún, o ya), para que quien quiera anotar por dónde
+    // va la lista, o volver a ponerla ahí, no tenga que descontar lo que ocupan.
+    if (buscando) op.alBuscar?.(true)
     zonaResultados.hidden = !buscando
     if (!buscando) {
       vaciarYPoner(zonaResultados)
       estado.textContent = consulta.length > 0 ? `Escribe al menos ${MINIMO} letras para buscar.` : ''
+      op.alBuscar?.(false)
       return
     }
     const r = buscar(repo, consulta, LIMITE)
