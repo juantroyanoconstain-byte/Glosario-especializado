@@ -1,6 +1,6 @@
 /**
  * Hacer una copia de los datos:
- * - «Descargar copia» («Hacer una copia», en su pantalla), siempre;
+ * - «Hacer una copia» (descargarla), siempre, y con el mismo nombre en Copias y en los avisos;
  * - «Enviar o guardar en Archivos» (compartir el archivo), si el navegador lo permite: se decide por lo que
  *   admite el navegador (`navigator.canShare`), nunca por el dispositivo. Es lo recomendado en la app instalada
  *   en iPhone o iPad.
@@ -81,7 +81,7 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, h
   }
 }
 
-/** «Descargar copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
+/** «Hacer una copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
 export async function descargarCopia(repo: Repositorio): Promise<boolean> {
   const ahora = new Date()
   // La marca y el archivo, juntos: son de los mismos datos.
@@ -136,7 +136,7 @@ export interface OpcionesCopia {
 
 /** Los botones para hacer una copia, con el archivo para compartir ya preparado. */
 export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): BotonesCopia {
-  const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Descargar copia', dibujo } = opciones
+  const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Hacer una copia', dibujo } = opciones
   const el = h('div', { class: 'botones-copia' })
   let preparado: { archivo: File; version: number; marca: number; dia: string } | null = null
   let pintadoConEnviar: boolean | null = null

@@ -44,7 +44,7 @@ function situacion(repo: Repositorio): Situacion {
 
 /** Lo primero de Copias: cómo están los datos y el botón para hacer otra copia. */
 export function seccionCopia({ repo }: Contexto): Seccion {
-  const copia = botonesCopia(repo, { textoDescargar: 'Hacer una copia', dibujo: 'copia' })
+  const copia = botonesCopia(repo, { dibujo: 'copia' })
   const zonaUltimaCopia = h('p', { class: 'ultima-copia' })
 
   const pintarUltimaCopia = () => {

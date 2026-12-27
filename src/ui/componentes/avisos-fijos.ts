@@ -2,7 +2,7 @@
  * Avisos que se ven en todas las pantallas, encima del contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
- *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
+ *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Hacer una copia» y,
  *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
  *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
  * - «Hay una versión nueva.», con «Actualizar»;
@@ -140,7 +140,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               'div',
               { ...atributos, class: `${atributos.class} datos-desaparecidos` },
               h('p', null, AVISO_DATOS_DESAPARECIDOS),
-              // Como en Copias: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
+              // Como en Copias: «Hacer una copia» (el principal) y, si el navegador permite enviar el archivo,
               // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
               botonesCopia(repo, { ayuda: true }).el,
               // Cómo fue la copia («Copia descargada…»): aquí, antes de «Recargar», y no abajo tapando estos botones.

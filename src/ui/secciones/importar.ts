@@ -171,7 +171,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
   const pintarElegir = () => elegir.classList.toggle('primario', sinEstrenar(repo) && !zonaImportacion.querySelector('.maneras'))
 
   const confirmarReemplazo = (archivo: string): Promise<boolean> => {
-    const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Descargar copia de lo actual' })
+    const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Hacer una copia de lo actual' })
     return confirmar({
       titulo: '¿Reemplazar todos tus datos?',
       texto: h(
