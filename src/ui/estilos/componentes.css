@@ -1780,9 +1780,7 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 }
 
 /* Un renglón de texto y su botón al lado, si cabe */
-.aviso-actualizacion,
-.aviso-incidencia,
-.aviso-instalar.plegado {
+:where(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1790,11 +1788,11 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   gap: var(--e2) var(--e4);
 }
 
-:is(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > * {
+:where(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > :where(*) {
   margin-top: 0;
 }
 
-:is(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > p {
+:where(.aviso-actualizacion, .aviso-incidencia, .aviso-instalar.plegado) > p {
   flex: 1 1 14rem;
 }
 
@@ -1803,10 +1801,35 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   background: var(--acento-suave);
 }
 
+/* Su texto es corto: con menos sitio también cabe el botón al lado. */
+.aviso-actualizacion > p {
+  flex-basis: 8rem;
+}
+
+/* El recordatorio de copia: el texto y, debajo, todos sus botones seguidos, aunque vengan en dos grupos */
+.aviso-recordatorio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.aviso-recordatorio :is(.botones-copia, .acciones) {
+  display: contents;
+}
+
+.aviso-recordatorio p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.aviso-recordatorio .boton {
+  margin: 0;
+}
+
 .aviso-incidencia {
   border-color: var(--mal);
   background: var(--mal-suave);
-  font-weight: 600;
 }
 
 /* Con los datos borrados lleva más cosas (texto, botones de copia con su ayuda y «Recargar»): una debajo de otra. */
@@ -1816,10 +1839,6 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 
 .aviso-incidencia.datos-desaparecidos > * + * {
   margin-top: var(--e3);
-}
-
-.aviso-incidencia .ayuda {
-  font-weight: 400;
 }
 
 /* Lo que pasó con lo que se intentaba («No se guardó.»…): dentro del aviso y al principio, sin tapar sus botones. */

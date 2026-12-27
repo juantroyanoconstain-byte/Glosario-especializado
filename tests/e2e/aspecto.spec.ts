@@ -62,6 +62,25 @@ test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro',
   await expect(dialogo.getByText('Formato', { exact: true })).toHaveCSS('font-weight', '600')
 })
 
+test.describe('Los avisos que se quedan arriba', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('el recordatorio de copia lleva sus dos botones en el mismo renglón', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-02T10:00:00Z') })
+    await crearDocumentada(page)
+    await page.clock.setSystemTime(new Date('2026-03-20T10:00:00Z'))
+    await page.goto('#/borradores')
+    const aviso = page.locator('.aviso-recordatorio')
+    const [copiar, despues] = [aviso.getByRole('button', { name: 'Descargar copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
+    for (const pantalla of [TELEFONO, COMPUTADOR]) {
+      await page.setViewportSize(pantalla)
+      await expect(despues).toBeVisible()
+      const [a, b] = [(await copiar.boundingBox())!, (await despues.boundingBox())!]
+      expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)), `a ${pantalla.width} px`).toBeLessThan(2)
+    }
+  })
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
     raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>
