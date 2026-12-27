@@ -7,7 +7,7 @@ import type { Contexto } from '../vistas/tipos'
 import { importarCopia } from './importar'
 import type { Seccion } from './tipos'
 
-export interface SeccionCopia extends Seccion {
+interface SeccionCopia extends Seccion {
   /** Las dos partes de `refrescar`, por separado: Ajustes pinta otras secciones entre una y otra. */
   refrescarUltimaCopia(): void
   refrescarBotones(): void
