@@ -112,14 +112,16 @@ function motivo(visto: Estado, tabla: Tabla, id: Id, por: Necesidad['por']): str
   return por.apuntes.some((a) => a.startsWith('versiculos:')) ? 'se le puso un versículo después' : 'se usó después en una expresión'
 }
 
-function nombreDe(visto: Estado, tabla: Tabla, id: Id): string {
+/** Cómo se nombra una ficha: su nombre, su título o el principio de su cita. */
+export function nombreDe(visto: Estado, tabla: Tabla, id: Id): string {
   const e = visto.ediciones.get(id)
+  const cita = visto.definiciones.get(id)?.cita ?? ''
   const nombre = {
     terminos: visto.terminos.get(id)?.nombre,
     autores: visto.autores.get(id)?.nombre,
     obras: visto.obras.get(id)?.titulo,
     ediciones: e && (e.titulo || e.traductor || e.editorial),
-    definiciones: visto.definiciones.get(id)?.cita,
+    definiciones: cita.length > 60 ? `${cita.slice(0, 57)}…` : cita,
   }[tabla]
   return nombre || 'sin nombre'
 }

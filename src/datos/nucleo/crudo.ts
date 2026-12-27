@@ -5,7 +5,7 @@
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
 import type { Id, Tabla } from '../../dominio/tipos'
 import { APUNTES } from './tipos'
-import type { Apunte, ClaveDeApunte, ClaveDeFicha, Crudo, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
+import type { Apunte, ClaveDeFicha, Crudo, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
 
 /** Todas las tablas de lo guardado: las cinco de fichas, las cinco de apuntes y las marcas. */
 export const TABLAS_DEL_CRUDO = ['terminos', 'autores', 'obras', 'ediciones', 'definiciones', ...APUNTES, 'marcas'] as const
@@ -50,14 +50,18 @@ export function clonar(c: Crudo): Modificable<Crudo> {
 // ---------------------------------------------------------------------------
 
 export const claveDeFicha = (tabla: Tabla, id: Id): ClaveDeFicha => `${tabla}:${id}`
-export const claveDeApunte = (tabla: TablaDeApuntes, id: string): ClaveDeApunte => `${tabla}:${id}`
-/** De «definiciones:<id>» a su tabla y su identificador. */
-export function partirClave(clave: ClaveDeFicha): { tabla: Tabla; id: Id } {
+export const claveDeApunte = <T extends TablaDeApuntes>(tabla: T, id: string): `${T}:${string}` => `${tabla}:${id}`
+/** De «definiciones:<id>» a su tabla y su identificador; lo mismo, un apunte. */
+export function partirClave<T extends Tabla | TablaDeApuntes>(clave: `${T}:${string}`): { tabla: T; id: string } {
   const i = clave.indexOf(':')
-  return { tabla: clave.slice(0, i) as Tabla, id: clave.slice(i + 1) }
+  return { tabla: clave.slice(0, i) as T, id: clave.slice(i + 1) }
 }
 
 export const idEnlace = (definicionId: Id, terminoId: Id): string => `${definicionId}~${terminoId}`
+export function partirEnlace(id: string): { definicionId: Id; terminoId: Id } {
+  const i = id.indexOf('~')
+  return { definicionId: id.slice(0, i), terminoId: id.slice(i + 1) }
+}
 /** «t~lucas.1.2»; con otra forma de la palabra, «t~lucas.1.2~otra»: son dos apuntes distintos. */
 export const idVersiculo = (terminoId: Id, { libro, capitulo, versiculo }: Ref, otraForma: boolean): string =>
   `${terminoId}~${libro}.${capitulo}.${versiculo}${otraForma ? '~otra' : ''}`
