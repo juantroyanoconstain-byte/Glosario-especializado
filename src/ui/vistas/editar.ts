@@ -25,7 +25,7 @@ import {
   type BorradorLocal,
   type Valores,
 } from '../componentes/borrador-local'
-import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, resumenErrores, type Campo } from '../componentes/campos'
+import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, leyenda, resumenErrores, type Campo } from '../componentes/campos'
 import { sigueExistiendo, slugDe } from '../consultas'
 import { tramo, tramoSinTitulo } from '../formulario/comun'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
@@ -265,7 +265,7 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
   const tipos = h(
     'fieldset',
     { class: 'campo tipos' },
-    h('legend', null, 'Tipos (puedes marcar varios)'),
+    leyenda('Tipos (puedes marcar varios)'),
     h(
       'div',
       { class: 'opciones-tipos' },

@@ -4,7 +4,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
-import { campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
+import { campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, rellenarDefinicion, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
 import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
@@ -453,6 +453,41 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
   await page.locator('.tarjeta').first().getByRole('button', { name: /^Copiar la cita de / }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   comprobar(await medir(page.getByRole('dialog')), false)
+})
+
+test('lo que se aclara entre paréntesis al final del nombre de un campo va en gris y sin negrita, también en el de un grupo', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  /** Todos los nombres de campos y de grupos que acaban en un paréntesis, y cómo se ve lo de dentro. */
+  const parentesis = () =>
+    page.locator('form :is(label, legend)').evaluateAll((todos) =>
+      todos
+        .filter((e) => /\S \([^()]+\)$/.test(e.textContent!.trim()) && !e.querySelector('input'))
+        .map((e) => {
+          const ultimo = e.lastElementChild ?? e
+          const { color, fontWeight } = getComputedStyle(ultimo)
+          return { nombre: e.textContent!.trim(), solo: /^ ?\([^()]+\)$/.test(ultimo.textContent!), como: `${color}, ${fontWeight}` }
+        }),
+    )
+  const vistos: Awaited<ReturnType<typeof parentesis>> = []
+  const formularios: Destino[] = [
+    { definicion: ID_FUENTES.defRegla },
+    { editar: 'terminos', id: ID_FUENTES.termino },
+    { editar: 'autores', id: ID_FUENTES.medieval },
+    { editar: 'obras', id: ID_FUENTES.tratado },
+    { editar: 'ediciones', id: ID_FUENTES.edicionRegla },
+  ]
+  for (const destino of formularios) {
+    await irA(page, destino)
+    await expect(page.locator('form')).toBeVisible()
+    vistos.push(...(await parentesis()))
+  }
+  // Los datos de una obra y de un autor nuevos salen al escribir unos que no están.
+  await rellenarDefinicion(page, { termino: 'palabra inventada', obra: 'Obra inventada que no está', autor: 'Autor Ficticio que no está' })
+  vistos.push(...(await parentesis()))
+
+  expect(vistos.map((v) => v.nombre)).toEqual(expect.arrayContaining(['Tipos (puedes marcar varios)', 'Fecha propia de esta cita (opcional)', 'Término (obligatorio)']))
+  expect(vistos.filter((v) => !v.solo), 'el paréntesis va aparte').toEqual([])
+  expect([...new Set(vistos.map((v) => v.como))], 'todos iguales').toHaveLength(1)
 })
 
 test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfono', async ({ page }) => {

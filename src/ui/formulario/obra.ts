@@ -5,7 +5,7 @@
 import { fechaCorta } from '../../dominio/fechas'
 import { limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
-import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
+import { campoFecha, campoTexto, casilla, grupoRadios, leyenda } from '../componentes/campos'
 import { conSuNumero } from '../componentes/cita'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
@@ -57,7 +57,7 @@ function pintarAutorNuevo({ repo, s, cambio, registrar, listas, idListaAutores }
         h(
           'fieldset',
           { class: 'campo tipos' },
-          h('legend', null, 'Tipos (puedes marcar varios)'),
+          leyenda('Tipos (puedes marcar varios)'),
           h(
             'div',
             { class: 'opciones-tipos' },

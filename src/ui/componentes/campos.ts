@@ -130,6 +130,9 @@ function partesEtiqueta(texto: string): Hijo[] {
   return m ? [m[1] ?? texto, h('span', { class: 'obligatorio' }, ` ${m[2] ?? ''}`)] : [texto]
 }
 
+/** El nombre de un grupo de campos: se escribe como la etiqueta de uno solo. */
+export const leyenda = (texto: string): HTMLElement => h('legend', null, ...partesEtiqueta(texto))
+
 export function campoTexto(op: OpcionesTexto): Campo<HTMLInputElement | HTMLTextAreaElement> {
   const id = idUnico('campo')
   const idAyuda = op.ayuda ? `${id}-ayuda` : null
@@ -200,7 +203,7 @@ export function grupoRadios<V extends string>(op: {
   const fieldset = h(
     'fieldset',
     { class: 'campo radios', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
-    h('legend', null, op.leyenda),
+    leyenda(op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     h(
       'div',
@@ -505,7 +508,7 @@ export function campoFecha(op: {
   const fieldset = h(
     'fieldset',
     { class: 'campo fecha', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
-    h('legend', null, op.leyenda),
+    leyenda(op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     h('div', { class: 'campo en-linea' }, h('label', { for: idSel }, 'Precisión'), selPrecision),
     detalles,
