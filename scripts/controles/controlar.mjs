@@ -180,9 +180,9 @@ function revisar({ ruta, bytes, problema, nota }, enBuild) {
     if (web === 'conferencia' && (enBuild || ruta === TABLA_DE_LIBROS)) return undefined
     const de = `dirección de la web de ${NOMBRE_DE_LA_WEB[web]}`
     if (conRuta && !(enMarkdown && ruta.startsWith('docs/'))) {
-      return enBuild
-        ? `${de}: en la app publicada no puede haber ninguna`
-        : `${de} fuera de docs/: ni en el código, ni en las pruebas, ni en README.md o CLAUDE.md puede haber ninguna`
+      if (enBuild) return `${de}: en la app publicada no puede haber ninguna`
+      const sitios = web === 'conferencia' ? `docs/ y de ${TABLA_DE_LIBROS}` : 'docs/'
+      return `${de} fuera de ${sitios}: ni en el código, ni en las pruebas, ni en README.md o CLAUDE.md puede haber ninguna`
     }
     lugarDe ??= comoSeVe(texto)
     const lugar = lugarDe(desde, hasta)

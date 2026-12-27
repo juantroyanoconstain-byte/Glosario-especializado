@@ -275,6 +275,7 @@ describe('Controles · direcciones: dónde pueden estar', () => {
       'src/dominio/biblia/otro.ts': ['direcciones:1'], 'tests/unit/biblia.test.ts': ['direcciones:1'],
       'README.md': ['direcciones:1'], 'docs/suelta.md': ['direcciones:1'],
     })
+    expect(reglasDe(raiz, 'tests/unit/biblia.test.ts')).toEqual([expect.stringContaining('fuera de docs/ y de src/dominio/biblia/libros.ts')])
   })
 
   it('la tabla de libros no puede llevar las de la Santa Sede', () => {
