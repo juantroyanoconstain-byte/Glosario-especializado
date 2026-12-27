@@ -105,8 +105,9 @@ function avisarEnElAvisoDeArriba(texto: string, tipo: TipoAviso): boolean {
  * centraría y se perdería el principio.)
  */
 function enfocarAviso(aviso: HTMLElement): void {
-  // Con la cabecera fija (pantallas anchas), lo que queda por debajo de ella.
-  const hueco = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)
+  // Lo que queda a la vista entre las barras fijas: la de arriba de la pantalla y, en el teléfono, las de abajo.
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement)
+  const hueco = window.innerHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0)
   if (aviso.offsetHeight <= hueco) {
     aviso.focus()
     return

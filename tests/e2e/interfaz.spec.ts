@@ -167,6 +167,23 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     })
   })
 
+  test('si ese aviso cabe en la pantalla, pero no con las barras, también se ve desde el principio', async ({ page }) => {
+    await crearDocumentada(page)
+    const aviso = await borrarDatosDelSitio(page)
+    // La pantalla se deja con el alto justo: el del aviso y lo que se guarda arriba, sin contar las barras de abajo. (Lo de
+    // arriba también depende del alto: con poca altura, la barra de esa parte no se queda fija.)
+    for (let vez = 0; vez < 2; vez++) {
+      const arriba = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+      await page.setViewportSize({ width: 390, height: Math.ceil((await aviso.boundingBox())!.height + arriba) })
+    }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(aviso).not.toBeInViewport()
+    await guardar(page)
+    await expect(aviso).toBeFocused()
+    // Tal como ha quedado, sin mover la página.
+    expect((await aviso.locator('.error-incidencia').boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  })
+
   /**
    * Los botones del aviso que se ven (aunque sea en parte) y que algo tapa, sin mover la página: cada uno se mira en
    * nueve puntos, como en avisoIncidenciaALaVista. Lo que se ve acaba donde empieza la barra de navegar.
