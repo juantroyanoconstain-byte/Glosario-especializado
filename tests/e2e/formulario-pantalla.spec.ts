@@ -104,6 +104,20 @@ test.describe('El resumen de los errores', () => {
   })
 })
 
+test('en el teléfono, el título de «Añadir definición» y el de «Editar…» quedan a la misma altura', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize(TELEFONO)
+  const alto = async (destino: Destino, titulo: string) => {
+    await irA(page, destino)
+    const h1 = page.getByRole('heading', { level: 1, name: titulo })
+    await expect(h1).toBeVisible()
+    return Math.round((await h1.boundingBox())!.y)
+  }
+  // Con un aviso encima (el de instalar), que es cuando se separaban.
+  await expect(page.locator('.aviso-instalar')).toBeVisible()
+  expect(await alto('nueva', 'Añadir definición')).toBe(await alto({ editar: 'terminos', id: ID_FUENTES.termino }, 'Editar término'))
+})
+
 test.describe('Lo que hace falta y lo opcional', () => {
   test('lo que hace falta se dice arriba en el teléfono y, en el computador, al lado, con un enlace a cada campo', async ({ page }) => {
     await cargarCuatroFuentes(page)

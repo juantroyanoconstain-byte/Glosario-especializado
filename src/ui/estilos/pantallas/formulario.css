@@ -7,6 +7,16 @@
 }
 
 /*
+ * En una sola columna, el título de «Añadir definición» queda bajo los avisos a la misma altura que el de «Editar…»: el
+ * aire de más es para las pantallas de dos columnas, que empiezan por una barra.
+ */
+@media not all and (min-width: 64em) {
+  .avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos.vista-formulario) {
+    padding-bottom: 0;
+  }
+}
+
+/*
  * La cita se escribe con la letra con la que luego se lee, y su cuadro crece con ella: así se repasa entera, sin mirarla
  * por una rendija. (Donde el navegador no sabe hacerlo crecer, se estira de la esquina, como siempre.)
  */
