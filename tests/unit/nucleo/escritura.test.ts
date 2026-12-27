@@ -227,18 +227,18 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
-    it('si el que se ve llega de un término unido, queda puesto como se veía: sin la marca que tuviera antes el que queda', () => {
+    it.each([
+      ['sin la marca que tuviera antes el que queda', { preferida: true, preferidaEn: 25 }, { preferida: false, preferidaEn: 26 }],
+      ['si tampoco la tenía el que queda, no se decide nada de eso', { preferidaEn: 25 }, {}],
+    ])('si el que se ve llega de un término unido, queda puesto como se veía: %s', (_, loQueDecia, cambia) => {
       const llega = crudoCon({
         terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda'), termino('t2')],
         definiciones: [definicion('d1')],
-        enlaces: [
-          enlace('d1', 'otro', { actualizadoEn: 40, borradoEn: 40, preferidaEn: 25 }),
-          enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, preferida: true, preferidaEn: 25 }),
-        ],
+        enlaces: [enlace('d1', 'otro', { actualizadoEn: 40, borradoEn: 40, preferidaEn: 25 }), enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, ...loQueDecia })],
       })
       expect(seVeEn(ver(llega), 'd1')).toEqual(['queda'])
       const { cambios, calculo } = hacer(llega, escribe(poner))
-      expect(cambios).toMatchObject({ 'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: 26 } })
+      expect(cambios['enlaces:d1~queda']).toEqual({ nombre: 'palabra ficticia otro', actualizadoEn: T, borradoEn: null, ...cambia })
       expect(seVeEn(calculo, 'd1')).toEqual(['queda', 't2'])
     })
 
@@ -349,13 +349,19 @@ describe('Lo que arrastra cualquier gesto', () => {
       })
     })
 
-    it('también si el que queda lo tenía quitado de antes', () => {
-      const base = unidos(enlace('d1', 'otro', { actualizadoEn: 40, preferida: true, preferidaEn: 40 }), enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 }))
+    it.each([
+      ['de antes', 40, 40],
+      ['a la vez: el dueño la pasó de uno a otro', 30, 31],
+    ])('también si el que queda lo tenía quitado %s', (_, puestoEl, fecha) => {
+      const base = unidos(
+        enlace('d1', 'otro', { actualizadoEn: puestoEl, preferida: true, preferidaEn: 40, segunV1: 5 }),
+        enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, segunV1: 8 }), // lo que decía de él la versión 1 no cambia
+      )
       expect(seVeEn(ver(base), 'd1')).toEqual(['queda*'])
       const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
       expect(cambios).toEqual({
         'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: 40, borradoEn: null, preferidaEn: T },
+        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
       })
     })
 

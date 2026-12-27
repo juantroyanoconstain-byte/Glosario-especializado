@@ -78,6 +78,7 @@ describe('Lo que se avisa al unir obras', () => {
     expect(avisos({ url: '' }, { url: '' }, 1, 0, {}, ['o2', 'o3'])).toEqual([
       'No recibe la URL de las otras obras: 1 definición no tiene URL y parecería que se consultó en ella. Las definiciones que usaban esa URL la conservan.',
     ])
+    expect(avisos({ url: '' }, { url: '' }), 'ninguna tiene: no hay nada que explicar').toEqual([])
     const base = crudoCon({
       terminos: [termino('t1')],
       obras: [obra('o1'), obra('o2', { url: URL_2 })],
@@ -171,6 +172,7 @@ describe('Cuál se propone conservar', () => {
     expect(propone(base, 'autores', 'a2', 'a3', 'a4')).toBe('a4')
     const sinDefiniciones = { ...base, definiciones: new Map() }
     expect(propone(sinDefiniciones, 'autores', 'a1', 'a2')).toBe('a2')
+    expect(propone(sinDefiniciones, 'autores', 'a2', 'a3')).toBe('a3')
   })
 
   it('de las obras: antes que nada, una que se pueda conservar; después, la más completa', () => {

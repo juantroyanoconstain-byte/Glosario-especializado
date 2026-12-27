@@ -185,8 +185,8 @@ describe('Versículos, familias, expresiones y capítulos', () => {
 
   it('un lazo que sobra se puede quitar sin que cambie la familia', () => {
     const terminos = ['t1', 't2', 't3'].map((t) => termino(t))
-    const familias = [familia('t1', 't2'), familia('t2', 't3'), familia('t1', 't3')]
-    expect(pasarDe({ terminos, familias }, { familias: familias.slice(0, 2) })).toEqual(NADA)
+    const familias = [familia('t2', 't3'), familia('t1', 't2'), familia('t1', 't3')]
+    expect(pasarDe({ terminos, familias }, { familias: familias.slice(1) })).toEqual(NADA)
   })
 
   it('expresiones y capítulos: se ponen y se quitan', () => {

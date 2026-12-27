@@ -55,6 +55,9 @@ describe('Los términos de una definición', () => {
   it('poner uno que estaba quitado: vuelve sin ser la preferida, aunque lo fuera', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }))
     expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': { ...PUESTO_AHORA, ...SIN_PREFERIDA } })
+    // Si no lo era, de eso no se dice nada: quizá en otro aparato la han marcado mientras.
+    const nuncaLoFue = { ...base, enlaces: new Map(base.enlaces).set('d1~t3', enlace('d1', 't3', quitado)) }
+    expect(hacer(nuncaLoFue, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] })).cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': PUESTO_AHORA })
   })
 
   it('quitar y poner a la vez: cambiarla de término', () => {
@@ -237,7 +240,7 @@ describe('Las familias', () => {
   })
 
   it('sacar a uno quita sus lazos y une a sus vecinos en cadena: los demás siguen juntos', () => {
-    const x = hacer(con(familia('t3', 't1'), familia('t3', 't2'), familia('t3', 't4')), sacarDeFamilia('t3'))
+    const x = hacer(con(familia('t3', 't1'), familia('t3', 't2'), familia('t3', 't4'), familia('t3', 't5', quitado)), sacarDeFamilia('t3'))
     expect(x.cambios).toEqual({
       'familias:t1~t3': QUITADO_AHORA,
       'familias:t2~t3': QUITADO_AHORA,
@@ -364,17 +367,20 @@ describe('Crear varios términos de una vez', () => {
     expect(escrito.cambios).toEqual({ 'terminos:t2': VIVA })
   })
 
-  it('lo que tenía guardado el que se restaura vuelve con él: no se escribe otra vez', () => {
+  it.each([
+    ['solo', undefined, VIVA],
+    ['unido a otro, que es donde se ve ahora', 't3', { ...VIVA, unidoA: 'quitado' }],
+  ])('lo que tenía guardado el que se restaura vuelve con él, y no se escribe otra vez: %s', (_, unidoA, vuelve) => {
     const base = crudoCon({
-      terminos: [borrada(termino('t1'), 50), termino('t2')],
+      terminos: [borrada(termino('t1'), 50, unidoA), termino('t2'), termino('t3')],
       versiculos: [versiculo('t1', '2')],
       familias: [familia('t1', 't2')],
       expresiones: [expresion('t1', 't2')],
     })
     const gesto = plan({ ref: REF, terminos: [yaEsta('t1', true)], familias: [], expresiones: [] })
-    expect(hacer(base, crearTerminos(gesto)).cambios).toEqual({ 'terminos:t1': VIVA })
+    expect(hacer(base, crearTerminos(gesto)).cambios).toEqual({ 'terminos:t1': vuelve })
     const conOtro = plan({ ref: null, terminos: [yaEsta('t1'), yaEsta('t2')], familias: [[0, 1]], expresiones: [{ expresion: 0, palabra: 1 }] })
-    expect(hacer(base, crearTerminos(conOtro)).cambios).toEqual({ 'terminos:t1': VIVA })
+    expect(hacer(base, crearTerminos(conOtro)).cambios).toEqual({ 'terminos:t1': vuelve })
   })
 
   it('dos posiciones que son el mismo término: el lazo consigo mismo no se escribe', () => {
