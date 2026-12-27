@@ -27,8 +27,6 @@ import type {
 } from './tipos'
 import { vista } from './vista'
 
-export { efectoDe, type Efecto } from './efecto'
-
 /** El contenido de una ficha: lo que se escribe en su formulario. */
 export type Campos<T extends Tabla> = Omit<FichaPorTabla[T], keyof Registro | 'unidoA'>
 export type Contenido = { [T in Tabla]: Partial<Campos<T>> }[Tabla]

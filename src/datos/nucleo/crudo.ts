@@ -5,7 +5,7 @@
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
 import type { Id, Tabla } from '../../dominio/tipos'
 import { APUNTES } from './tipos'
-import type { Apunte, ClaveDeFicha, Crudo, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
+import type { Apunte, ClaveDeFicha, Crudo, Enlace, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
 
 /** Todas las tablas de lo guardado: las cinco de fichas, las cinco de apuntes y las marcas. */
 export const TABLAS_DEL_CRUDO = ['terminos', 'autores', 'obras', 'ediciones', 'definiciones', ...APUNTES, 'marcas'] as const
@@ -105,6 +105,9 @@ export function conExistencia<F extends Registro>(contenido: F, existencia: Exis
 
 /** Orden entre dos textos, el mismo en todos los aparatos: no depende del idioma. */
 export const porTexto = (a: string, b: string): number => (a === b ? 0 : a > b ? 1 : -1)
+
+/** Cuándo dijo la versión 1 que esa definición era de ese término. Si no lo dijo, antes que cualquier fecha. */
+export const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
 
 /** ¿Dicen lo mismo? Un campo sin definir es como si no estuviera. No importa el orden de los campos. */
 export function iguales(a: unknown, b: unknown): boolean {

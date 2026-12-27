@@ -1,11 +1,8 @@
 /** Los apartados a) y e) de la vista (vista.ts): qué enlaces cuentan y una sola preferida. */
 import { clave } from '../../dominio/normalizar'
-import { idEnlace, idProvisional, porTexto } from './crudo'
+import { idEnlace, idProvisional, porTexto, segunV1 } from './crudo'
 import type { Enlace } from './tipos'
 import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista-comun'
-
-/** Los que no vienen de la versión 1, por debajo de todos los que sí. */
-const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
 
 /**
  * a) En la versión 1 una definición tenía un solo término. Si al juntar copias de esa versión tiene enlaces a dos, es que

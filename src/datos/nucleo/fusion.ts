@@ -7,7 +7,7 @@
  * viendo lo mismo.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
-import { claveDeApunte, claveDeFicha, conExistencia, contenidoDe, existenciaDe, iguales, porTexto, sinMarcasViejas, textoCanonico } from './crudo'
+import { claveDeApunte, claveDeFicha, conExistencia, contenidoDe, existenciaDe, iguales, porTexto, segunV1, sinMarcasViejas, textoCanonico } from './crudo'
 import type { Apunte, ClaveDeApunte, ClaveDeFicha, Crudo, Enlace, Marca, Modificable, Registro, TablaDeApuntes } from './tipos'
 
 /** De quién es la versión que se queda. */
@@ -30,7 +30,6 @@ type Comparacion<R> = (a: R, b: R) => number
 
 /** Entre dos versiones de la misma fecha, manda la borrada. */
 const porBorrado: Comparacion<{ borradoEn: number | null }> = (a, b) => Number(a.borradoEn !== null) - Number(b.borradoEn !== null)
-const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
 
 const compararContenido: Comparacion<Registro> = (a, b) =>
   a.actualizadoEn - b.actualizadoEn || porTexto(textoCanonico(contenidoDe(a)), textoCanonico(contenidoDe(b)))
