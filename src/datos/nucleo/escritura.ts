@@ -284,13 +284,19 @@ export function escribirEnlace(e: Escritura, crudo: Crudo, c: Calculo, id: strin
  * El enlace que se ve, si no es el guardado con esa clave: no hay ninguno, o está quitado y se ve el de un término unido. Lleva las
  * fechas con que se veía, porque el dueño no lo ha vuelto a poner; pero posteriores a lo que hubiera guardado con esa clave, o al
  * juntarlo con otra copia volvería a mandar eso.
+ *
+ * Lo que dijo la versión 1 (`segunV1`) no se copia: lo dijo del otro término. Con dos que lo dicen a la vez solo contaría uno, y el
+ * otro término, al restaurarlo, podría volver sin la definición.
  */
 function elQueLlega(crudo: Crudo, { visto, derivado }: Calculo, id: string): Enlace | undefined {
   const seVe = visto.enlaces.get(id)
   if (!seVe) return undefined
   const borradoEn = derivado.devueltos.has(id) ? seVe.actualizadoEn : seVe.borradoEn // uno devuelto está quitado, aunque se vea puesto
   const suyo = crudo.enlaces.get(id)
-  if (!suyo) return { ...seVe, borradoEn }
+  if (!suyo) {
+    const { segunV1: _, ...enlace } = seVe
+    return { ...enlace, borradoEn }
+  }
   if (suyo.borradoEn === null || (borradoEn !== null && seVe.actualizadoEn === suyo.actualizadoEn)) return undefined
   const { nombre, preferida } = seVe
   return {

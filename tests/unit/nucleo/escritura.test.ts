@@ -418,12 +418,12 @@ describe('Lo que arrastra cualquier gesto', () => {
     const unidos = (...enlaces: ReturnType<typeof enlace>[]) =>
       crudoCon({ terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')], definiciones: [definicion('d1'), definicion('d2')], enlaces: [enlace('d2', 'queda'), ...enlaces] })
 
-    it('se escribe entero en el que queda, tal como se ve; el del otro no se toca', () => {
+    it('se escribe entero en el que queda, tal como se ve, salvo lo que la versión 1 dijo del otro; el del otro no se toca', () => {
       const base = unidos(enlace('d1', 'otro', { preferida: true, preferidaEn: 20, segunV1: 5 }))
       const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
       expect(cambios).toEqual({
         'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', segunV1: 5, ...SIN_PREFERIDA }),
+        'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }),
       })
     })
 

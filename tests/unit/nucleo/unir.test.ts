@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { restaurar } from '../../../src/datos/nucleo/gestos'
+import { cambiarTerminosDe, fijarPreferida, restaurar } from '../../../src/datos/nucleo/gestos'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { unirAutores, unirObras, unirTerminos } from '../../../src/datos/nucleo/unir'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
@@ -377,6 +377,19 @@ describe('Unir obras', () => {
 })
 
 describe('Unir: después', () => {
+  it.each([
+    ['marcar allí otra preferida', fijarPreferida('d2', 't2', true)],
+    ['quitarla de allí', cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t2'] })],
+  ])('al restaurar un término recupera lo suyo, también si venía de la versión 1 y se tocó en el que queda: %s', (_, gesto) => {
+    const base = crudoCon({
+      terminos: [termino('t1'), termino('t2'), termino('t3')],
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d1', 't1', { preferida: true, segunV1: 20 }), enlace('d2', 't2', { segunV1: 20 })],
+    })
+    const tocada = hacer(hacer(base, unirTerminos('t2', ['t1'])).crudo, gesto, T + 1)
+    expect(seVeEn(hacer(tocada.crudo, restaurar('terminos', 't1'), T + 2).calculo, 'd1')).toContain('t1*')
+  })
+
   it('restaurar la que se fue la devuelve sola: lo que dio se queda en la otra', () => {
     const base = crudoCon({ autores: [autor('a1'), autor('a2')], obras: [obra('o1', { autorId: 'a2' })] })
     const x = hacer(hacer(base, unirAutores('a1', ['a2'])).crudo, restaurar('autores', 'a2'), T + 1)
