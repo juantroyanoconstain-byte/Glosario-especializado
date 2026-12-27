@@ -6,6 +6,7 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Calculo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import { vista } from '../../../../src/datos/nucleo/vista'
 import { cambiosDe, comoEsta, texto, type Cambio } from './guardado'
 import type { Paso } from './mundo'
 import type { Pedido } from './pedidos'
@@ -182,10 +183,13 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
   const guardado = antes.crudo.enlaces.get(x.id)
   /** Lo que se veía ahí venía de un término unido: al escribirlo, se escribe entero, con las fechas con que se veía o más uno. */
   const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
+  /** Y si lo que llega ahí cambia con el gesto (une términos, o separa uno), con las del que llega después. */
+  const losQueLlegan = [...antes.crudo.enlaces.values()].filter((l) => l.definicionId === definicion && ensayo.calculo.derivado.destino.get(l.terminoId) === termino)
+  if (llegaba) losQueLlegan.push(seVeia)
   const suya = 'id' in p && (p.op === 'crear' ? nuevas(paso, 'definiciones').includes(definicion) : p.id === definicion && (!('tabla' in p) || p.tabla === 'definiciones'))
 
   if (x.parte === 'existencia') {
-    if (d.actualizadoEn !== T) return llegaba && d.actualizadoEn === Math.max(seVeia.actualizadoEn, (guardado?.actualizadoEn ?? 0) + (guardado ? 1 : 0)) ? null : 'no lleva la fecha del gesto'
+    if (d.actualizadoEn !== T) return losQueLlegan.some((l) => d.actualizadoEn === Math.max(l.actualizadoEn, guardado ? guardado.actualizadoEn + 1 : 0)) ? null : 'no lleva la fecha del gesto'
     // Al cambiar un enlace de una definición, los que se le habían devuelto a la vista quedan puestos: también si solo pierde la marca.
     const pierdeLaMarca = cambiosDe(antes.crudo, ensayo.crudo).some((y) => y.tabla === 'enlaces' && y.parte === 'preferida' && partirEnlace(y.id)[0] === definicion)
     if (derivado.devueltos.has(x.id) && pierdeLaMarca) return null
@@ -201,20 +205,32 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
     return 'no le toca ese enlace'
   }
 
-  const laPidio = (p.op === 'preferida' && suya && termino === p.termino && p.si) || ((p.op === 'crear' || p.op === 'corregir') && suya && p.en?.[termino] === true)
-  if (d.preferida) {
-    if (laPidio) return d.preferidaEn === T ? null : 'no lleva la fecha del gesto'
-    if (llegaba && seVeia.preferida) return null
-    return p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino) && d.preferidaEn === T ? null : 'la marca sin que nadie lo pida'
+  if (d.preferidaEn !== T) {
+    const comoLlega = (l: Enlace): boolean => d.preferida === l.preferida && d.preferidaEn === Math.max(l.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== l.preferida) : 0)
+    return losQueLlegan.some(comoLlega) ? null : 'la marca no lleva la fecha del gesto'
   }
-  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) return null
+  const laPidio = (p.op === 'preferida' && suya && termino === p.termino && p.si) || ((p.op === 'crear' || p.op === 'corregir') && suya && p.en?.[termino] === true)
+  if (d.preferida) return laPidio || (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) ? null : 'la marca sin que nadie lo pida'
   if (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) return null
+  if (suya && (seVeia?.preferida || !(guardado || llegaba))) return null // la desmarca, o se le pone ahí por primera vez
+  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) return saldriaMarcada(paso, x.id, guardado ?? seVeia) ? null : 'le escribe que no es la preferida, y no hacía falta'
   // Le quita la marca la del gesto, si la deja marcada en ese mismo término y acepción: porque lo pide, o porque ya lo estaba y cambia de acepción.
   if (!('id' in p) || p.op === 'mandar') return 'le quita la marca sin que nadie lo pida'
   const laDelGesto = p.op === 'crear' ? nuevas(paso, 'definiciones')[0]! : p.id
   const { visto: queda } = ensayo.calculo
   const acepcionDe = (id: Id): string => clave(queda.definiciones.get(id)?.acepcion ?? '')
   return queda.enlaces.get(`${laDelGesto}~${termino}`)?.preferida && acepcionDe(laDelGesto) === acepcionDe(definicion) ? null : 'le quita la marca sin que nadie lo pida'
+}
+
+/** Si el gesto no dijera nada de su marca, ¿la tendría al quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos. */
+function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, era: Enlace | undefined): boolean {
+  const enlaces = new Map(ensayo.crudo.enlaces)
+  const ahora = enlaces.get(id)!
+  if (ahora.actualizadoEn === T && era) enlaces.set(id, { ...ahora, preferida: era.preferida, preferidaEn: era.preferidaEn })
+  else if (antes.crudo.enlaces.has(id)) enlaces.set(id, antes.crudo.enlaces.get(id)!)
+  else enlaces.delete(id)
+  const { visto, derivado } = vista({ ...ensayo.crudo, enlaces })
+  return Boolean(visto.enlaces.get(id)?.preferida) || derivado.apagadas.has(id)
 }
 
 // ---------------------------------------------------------------------------
