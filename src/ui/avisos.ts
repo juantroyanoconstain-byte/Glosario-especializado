@@ -416,13 +416,14 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
       dialogo.remove()
       resolver(valor)
     }
+    const titulo = h('h2', { id: idTitulo }, op.titulo)
     const aceptar = h('button', { type: 'button', class: op.peligro ? 'boton peligro' : 'boton primario', onclick: () => terminar(true) }, op.aceptar)
     const cancelar = h('button', { type: 'button', class: 'boton', onclick: () => terminar(false) }, op.cancelar ?? 'Cancelar')
     dialogo.append(
-      h('h2', { id: idTitulo }, op.titulo),
+      titulo,
       op.texto ? h('div', { class: 'dialogo-texto' }, op.texto) : '',
-      zonaAvisosDialogo(),
-      h('div', { class: 'acciones' }, aceptar, cancelar),
+      // Si no cabe entero, lo que se desplaza es lo de encima: los botones, y lo que se avise desde él, se quedan a la vista.
+      h('div', { class: 'acciones pie-dialogo' }, zonaAvisosDialogo(), aceptar, cancelar),
     )
     dialogo.addEventListener('cancel', (ev) => {
       ev.preventDefault()
@@ -430,8 +431,13 @@ export function confirmar(op: OpcionesConfirmar): Promise<boolean> {
     })
     document.body.appendChild(dialogo)
     dialogo.showModal()
-    // El foco empieza en «Cancelar» cuando la acción es peligrosa (aunque el texto lleve otros botones, como los de
-    // hacer una copia).
-    ;(op.peligro ? cancelar : aceptar).focus()
+    // Se abre por el principio, por lo que se pregunta: el foco en un botón que no cabe lo llevaría al final. Empieza en
+    // «Cancelar» si la acción es peligrosa (aunque el texto lleve otros botones, como los de hacer una copia); y en el
+    // título, si es tan baja la pantalla que los botones no se quedan a la vista (.pie-dialogo).
+    dialogo.scrollTop = 0
+    const boton = op.peligro ? cancelar : aceptar
+    const seVe = boton.getBoundingClientRect().bottom <= dialogo.getBoundingClientRect().bottom
+    if (!seVe) titulo.tabIndex = -1
+    ;(seVe ? boton : titulo).focus({ preventScroll: true })
   })
 }

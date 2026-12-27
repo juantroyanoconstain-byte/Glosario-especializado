@@ -1883,6 +1883,56 @@ details[open] > summary > .gira {
   margin-top: var(--e5);
 }
 
+/*
+ * Los botones de una pregunta, y lo que se avise desde ella, se quedan abajo, a la vista. Si no cabe entera (una pantalla
+ * pequeña, la letra muy grande), lo que se desplaza es lo de encima, que se difumina al llegar a ellos.
+ */
+.dialogo > .pie-dialogo {
+  position: sticky;
+  bottom: calc(-1 * var(--e5)); /* el borde del cuadro: se cuenta desde su relleno */
+  margin: var(--e3) calc(-1 * var(--e5)) calc(-1 * var(--e5));
+  padding: var(--e3) var(--e5) var(--e5);
+  background: var(--superficie);
+  box-shadow: 0 calc(-1 * var(--e2)) var(--e2) var(--superficie);
+}
+
+/* Al llegar con el teclado a algo de lo de encima, no queda debajo de ellos. */
+.dialogo:has(> .pie-dialogo) {
+  scroll-padding-bottom: 8.5rem;
+}
+
+/* El sitio de un mensaje, un renglón entero. Vacío no deja hueco, y no se oculta por lo que se dice más arriba. */
+.pie-dialogo > .avisos-dialogo {
+  flex: 1 0 100%;
+}
+
+.pie-dialogo > .avisos-dialogo:empty {
+  position: absolute;
+}
+
+/* Tan bajo (un teléfono tumbado con la página ampliada) que taparían lo que hay que leer: van al final. */
+@media (max-height: 20em) {
+  .dialogo > .pie-dialogo {
+    position: static;
+  }
+
+  .dialogo:has(> .pie-dialogo) {
+    scroll-padding-bottom: 0;
+  }
+}
+
+/* En el teléfono, a lo ancho: uno al lado de otro o, si no caben, uno debajo de otro */
+@media not all and (min-width: 64em) {
+  .pie-dialogo > .boton {
+    flex: 1 1 auto;
+  }
+}
+
+/* Lo que se explica, en párrafos separados (van juntos en un div: ver confirmar, en src/ui/avisos.ts) */
+:where(.dialogo-texto > div) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
 /* Lo que se va a copiar, tal como quedará, en su recuadro */
 .dialogo > .vista-previa {
   padding: var(--e3) var(--e4);
