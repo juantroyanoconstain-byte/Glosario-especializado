@@ -75,6 +75,17 @@ describe('Los términos de una definición', () => {
     expect(seVeEn(hacer(sinEl.crudo, cambiarTerminosDe('d1', { poner: ['queda'], quitar: [] }), T + 1).calculo, 'd1')).toEqual(['queda', 't1'])
   })
 
+  it('y si la marca que traía el unido ya no contaba, de eso tampoco se dice nada', () => {
+    const unidos = crudoCon({
+      terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda'), termino('t1')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'otro', { preferida: true, preferidaEn: 30 }), enlace('d1', 'queda', { ...quitado, preferidaEn: 40 }), enlace('d1', 't1')],
+    })
+    const x = hacer(unidos, cambiarTerminosDe('d1', { poner: ['queda'], quitar: [] }))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~queda': PUESTO_AHORA })
+    expect(seVeEn(x.calculo, 'd1')).toEqual(['queda', 't1'])
+  })
+
   it('quitar y poner a la vez: cambiarla de término', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t1'] }))
     expect(x.cambios).toMatchObject({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': QUITADO_AHORA, 'enlaces:d1~t3': PUESTO_AHORA })
@@ -90,8 +101,9 @@ describe('Los términos de una definición', () => {
     seNiega(conOtro, cambiarTerminosDe('d1', { poner: [], quitar: ['t1'] }), SIN_TERMINO)
   })
 
-  it('poner uno que ya está o quitar uno que no está, nada', () => {
+  it('poner uno que ya está o quitar uno que no está, nada; ni quitar uno y volver a ponerlo a la vez', () => {
     noHaceNada(base, cambiarTerminosDe('d1', { poner: ['t1'], quitar: ['t2', 't3', 't9'] }))
+    noHaceNada(base, cambiarTerminosDe('d1', { poner: ['t1'], quitar: ['t1'] }))
   })
 
   it('un término que se ve solo porque otra lo usa se puede poner; uno de la papelera, no', () => {

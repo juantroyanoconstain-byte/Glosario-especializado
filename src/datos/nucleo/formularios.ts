@@ -14,7 +14,7 @@ import { ErrorOperacion } from '../operaciones'
 import { claveDeFicha, existenciaDe, idEnlace, iguales, partirEnlace } from './crudo'
 import { camposDistintos, estaALaVista } from './efecto'
 import { escrituraVacia, type Contenido, type Escritura } from './escritura'
-import { dejarViva, exigirElegido, exigirSuya, ponerEnlace, SIN_TERMINO } from './gestos'
+import { dejarViva, exigirElegido, exigirSuya, SIN_TERMINO } from './gestos'
 import type { Calculo, Crudo, Definicion, Estado, Modificable, Registro } from './tipos'
 
 /** Lo que se ve, con sus propias tablas: para que lo cambie un formulario. */
@@ -108,7 +108,8 @@ function verEnlaces(e: Escritura, crudo: Crudo, c: Calculo, clon: Estado): void 
     if (estaba && !esta && estaALaVista(c, 'terminos', terminoId)) e.enlaces.set(id, { existe: { borrado: true, nombre: antes.nombre } })
     else if (ahora && esta && !estaba) {
       if (id !== idEnlace(ahora.definicionId, ahora.terminoId)) noEsDeUnFormulario(`crea un enlace que no es el que dice: ${id}`)
-      ponerEnlace(e, crudo, c, id, exigirElegido(clon.terminos.get(terminoId)).nombre, ahora.preferida)
+      const existe = { borrado: false, nombre: exigirElegido(clon.terminos.get(terminoId)).nombre }
+      e.enlaces.set(id, ahora.preferida ? { existe, preferida: true } : { existe })
     } else if (ahora && antes && esta && estaba && ahora.preferida !== antes.preferida) {
       e.enlaces.set(id, { existe: { borrado: false, nombre: antes.nombre }, preferida: ahora.preferida })
     } else continue

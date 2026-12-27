@@ -25,7 +25,6 @@ import {
   idFamilia,
   idVersiculo,
   marcaDe,
-  partirEnlace,
   porTexto,
 } from './crudo'
 import { estaALaVista, situacionDe } from './efecto'
@@ -152,15 +151,6 @@ export const vaciarPapelera = (): Gesto => (crudo, { derivado }) => {
 
 export const SIN_TERMINO = 'Una definición necesita al menos un término.'
 
-/** Pone un enlace que no se veía puesto. Si lo estuvo, ahí o en un término unido a ese, la marca de preferida que tuviera no vuelve con él. */
-export function ponerEnlace(e: Escritura, crudo: Crudo, { derivado }: Calculo, id: string, nombre: string, preferida: boolean): void {
-  const { definicionId, terminoId } = partirEnlace(id)
-  const esEl = (x: Id) => (derivado.destino.get(x) ?? x) === terminoId
-  const loFue = [...crudo.enlaces.values()].some((l) => l.preferida && l.definicionId === definicionId && esEl(l.terminoId))
-  const existe = { borrado: false, nombre }
-  e.enlaces.set(id, preferida || loFue ? { existe, preferida } : { existe })
-}
-
 export const cambiarTerminosDe =
   (definicionId: Id, { poner, quitar }: { poner: readonly Id[]; quitar: readonly Id[] }): Gesto =>
   (crudo, c) => {
@@ -170,7 +160,7 @@ export const cambiarTerminosDe =
     const quedan = new Set(suyos.keys())
     for (const t of quitar) {
       const l = suyos.get(t)
-      if (!l) continue
+      if (!l || poner.includes(t)) continue
       quedan.delete(t)
       e.enlaces.set(l.id, { existe: { borrado: true, nombre: l.nombre } })
     }
@@ -178,7 +168,7 @@ export const cambiarTerminosDe =
       const { nombre } = exigirElegido(c.visto.terminos.get(t))
       if (quedan.has(t)) continue
       quedan.add(t)
-      ponerEnlace(e, crudo, c, idEnlace(definicionId, t), nombre, false)
+      e.enlaces.set(idEnlace(definicionId, t), { existe: { borrado: false, nombre } })
     }
     if (quedan.size === 0) throw new ErrorOperacion(SIN_TERMINO)
     if (e.enlaces.size > 0) dejarViva(e, crudo, c, 'definiciones', definicionId)

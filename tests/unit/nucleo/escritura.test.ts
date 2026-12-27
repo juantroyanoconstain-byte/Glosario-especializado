@@ -227,6 +227,12 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
+    it('y si ahí se veía como la preferida, lo sigue siendo', () => {
+      const marcada = { ...base, enlaces: new Map(base.enlaces).set('d1~t1', enlace('d1', 't1', { ...quitado, preferida: true })) }
+      expect(seVeEn(ver(marcada), 'd1')).toEqual(['t1*'])
+      expect(seVeEn(hacer(marcada, escribe(poner)).calculo, 'd1')).toEqual(['t1*', 't2'])
+    })
+
     it.each([
       ['sin la marca que tuviera antes el que queda', { preferida: true, preferidaEn: 25 }, { preferida: false, preferidaEn: 26 }],
       ['si tampoco la tenía el que queda, no se decide nada de eso', { preferidaEn: 25 }, {}],

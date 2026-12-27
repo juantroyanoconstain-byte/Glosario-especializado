@@ -95,8 +95,8 @@ export function ensayar(crudo: Crudo, calculo: Calculo, gesto: Gesto, T: number,
 
   let nuevo = aplicar(crudo, escritura, T)
   let despues = vista(nuevo)
-  // Lo que solo se sabe mirando cómo queda (3 y 4 de `completar`). Casi nunca sobra ninguna, y entonces ya está hecho.
-  for (const lasQueSobran of [lasQueVuelvenDondeHayOtra, lasQueSaldrian]) {
+  // Lo que solo se sabe mirando cómo queda (3, 4 y 5 de `completar`). Casi nunca sobra ninguna, y entonces ya está hecho.
+  for (const lasQueSobran of [lasQueSePonenOtraVez, lasQueVuelvenDondeHayOtra, lasQueSaldrian]) {
     const sobran = lasQueSobran(calculo, despues, escritura)
     if (sobran.length === 0) continue
     for (const id of sobran) escribirEnlace(escritura, crudo, despues, id, { preferida: false })
@@ -202,9 +202,10 @@ const deUnaDefinicion = (e: Escritura, id: Id): Partial<Campos<'definiciones'>> 
  *
  * Y, sin adivinar, mirando cómo queda (`ensayar`):
  *
- * 3. Si una definición que deja viva vuelve a verse en otro término con la marca que tuviera allí, no le quita la preferida a la
+ * 3. Si pone una definición en un término en el que ya estuvo, la marca de preferida que tuviera entonces no vuelve con ella.
+ * 4. Si una definición que deja viva vuelve a verse en otro término con la marca que tuviera allí, no le quita la preferida a la
  *    que ya se ve: el gesto no iba con ese término.
- * 4. Si un término y una acepción pierden su preferida, las que la vista tenía apagadas se quedan sin marca: si no, saldría
+ * 5. Si un término y una acepción pierden su preferida, las que la vista tenía apagadas se quedan sin marca: si no, saldría
  *    otra que el dueño no ha elegido.
  *
  * Un enlace que llega de un término unido se escribe siempre entero (`escribirEnlace`).
@@ -249,6 +250,10 @@ const seVeia = (antes: Calculo, idDeEnlace: string): boolean => {
   const l = antes.visto.enlaces.get(idDeEnlace)
   return l !== undefined && enlaceALaVista(antes, l)
 }
+
+/** Las que el gesto pone donde no se veían y que, por la marca de entonces, serían las preferidas. */
+const lasQueSePonenOtraVez = (antes: Calculo, despues: Calculo, e: Escritura): string[] =>
+  [...e.enlaces.keys()].filter((id) => despues.visto.enlaces.get(id)?.preferida && !seVeia(antes, id) && !diceSiEsPreferida(e, id))
 
 /** De cada dos que coinciden marcadas en un término y una acepción, la que no se veía ahí. */
 const lasQueVuelvenDondeHayOtra = (antes: Calculo, despues: Calculo, e: Escritura): string[] =>
