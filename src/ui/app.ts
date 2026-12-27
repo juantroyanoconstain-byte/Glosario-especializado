@@ -2,9 +2,9 @@ import type { Repositorio } from '../datos/repositorio'
 import { avisarCambioDePantalla } from '../pwa/registro'
 import { avisar, cerrarAvisos, montarAvisos } from './avisos'
 import { montarAvisosFijos } from './componentes/avisos-fijos'
-import { cuentaPendientes, indice } from './consultas'
+import { montarNav } from './componentes/nav'
 import { h, vaciarYPoner } from './h'
-import { enlace, leerRuta, type Ruta } from './rutas'
+import { leerRuta, type Ruta } from './rutas'
 import { vistaAjustes } from './vistas/ajustes'
 import { vistaAutor } from './vistas/autor'
 import { vistaBiblia } from './vistas/biblia'
@@ -63,25 +63,13 @@ export interface App {
   formularioAMedias(): boolean
 }
 
-/** Monta la app: cabecera, avisos, navegación y la pantalla que indique la ruta (#/…). */
+/** Monta la app: la navegación, los avisos y la pantalla que indique la ruta (#/…). */
 export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
   const ctx: Contexto = { repo }
-  const contenido = h('main', { id: 'contenido', tabindex: '-1' })
-  const cuentaBorradores = h('span', { class: 'cuenta-nav' })
-  const enlaces: [Ruta['vista'], HTMLAnchorElement][] = [
-    ['inicio', h('a', { href: enlace({ vista: 'inicio' }) }, 'Inicio')],
-    ['nueva', h('a', { href: enlace({ vista: 'nueva' }) }, 'Añadir')],
-    ['borradores', h('a', { href: enlace({ vista: 'borradores' }) }, 'Borradores', cuentaBorradores)],
-    ['ajustes', h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes')],
-  ]
-  const cabecera = h(
-    'header',
-    { class: 'cabecera' },
-    h('a', { class: 'marca', href: enlace({ vista: 'inicio' }) }, 'Glosario espiritual'),
-    h('nav', { class: 'nav-principal', 'aria-label': 'Principal' }, enlaces.map(([, a]) => a)),
-  )
+  const contenido = h('main', { id: 'contenido', class: 'contenido', tabindex: '-1' })
+  const nav = montarNav(repo)
   const avisosFijos = h('div', { class: 'avisos-fijos' })
-  raiz.replaceChildren(cabecera, avisosFijos, contenido)
+  raiz.replaceChildren(nav.el, avisosFijos, contenido)
   montarAvisos(document.body)
   const avisos = montarAvisosFijos(avisosFijos, repo)
 
@@ -90,12 +78,6 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
     ev.preventDefault()
     contenido.focus()
   })
-
-  const actualizarCuentas = () => {
-    const ind = indice(repo)
-    const n = cuentaPendientes(ind)
-    cuentaBorradores.textContent = n ? `(${n})` : ''
-  }
 
   let vista: Vista | null = null
   const pintar = (enfocar: boolean) => {
@@ -106,12 +88,8 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
     vaciarYPoner(contenido, vista.el)
     // Los avisos de la pantalla anterior no deben tapar los botones del formulario.
     if (vista.esFormulario) cerrarAvisos()
-    for (const [nombre, a] of enlaces) {
-      const activa = nombre === ruta.vista || (nombre === 'nueva' && ruta.vista === 'definicion')
-      if (activa) a.setAttribute('aria-current', 'page')
-      else a.removeAttribute('aria-current')
-    }
-    actualizarCuentas()
+    nav.marcar(ruta)
+    nav.refrescar()
     avisos.refrescar()
     if (enfocar) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
@@ -123,7 +101,7 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
 
   window.addEventListener('hashchange', () => pintar(true))
   repo.suscribir((origen) => {
-    actualizarCuentas()
+    nav.refrescar()
     if (!vista) return
     if (vista.alCambiarDatos) vista.alCambiarDatos()
     else if (!vista.esFormulario) {

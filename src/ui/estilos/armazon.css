@@ -228,6 +228,11 @@
   padding: 0;
 }
 
+/* Y si hay alguno, la barra de la pantalla no se le pega: deja el mismo aire que tiene el aviso por encima. */
+.avisos-fijos:has(> :not(:empty)) + .contenido > section > :is(.barra, .cabeza):first-child {
+  margin-top: calc(var(--e3) - var(--arriba, 0rem));
+}
+
 /* --- La navegación ---------------------------------------------------------- */
 
 .nav {
@@ -434,6 +439,11 @@
     margin-top: var(--e4);
   }
 
+  /* Detrás de una barra que aquí no está, el título queda a la altura de los demás. */
+  :where(section, .hoja) > .barra.solo-telefono + * {
+    margin-top: 0;
+  }
+
   :where(#contenido, .contenido):has(> .dos) {
     padding-bottom: 0;
   }
@@ -495,94 +505,5 @@
 
   .barra {
     min-height: 3.375rem;
-  }
-}
-
-/* --- Provisional: la cabecera de la versión 1 ------------------------------- */
-
-/*
- * Mientras no esté el armazón nuevo (la navegación de arriba), la app sigue con su cabecera de siempre: aquí solo se
- * viste. Este bloque se quita entero con ella.
- */
-.cabecera {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--e4);
-  padding: calc(var(--e1) + env(safe-area-inset-top)) var(--margen-der) var(--e1) var(--margen-izq);
-  border-bottom: 1px solid var(--linea);
-  background: var(--superficie);
-}
-
-.cabecera .marca {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--toque);
-  color: var(--tinta);
-  font: 600 1.25rem/1.2 var(--lectura);
-  text-decoration: none;
-}
-
-.nav-principal {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--e1);
-  margin-inline: max(-1 * var(--margen), -1 * var(--e2));
-}
-
-.nav-principal a {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.25em;
-  min-width: 0;
-  min-height: var(--toque);
-  padding: 0 var(--e2);
-  border-radius: var(--r2);
-  color: var(--tinta-2);
-  font-size: var(--t-dato);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .nav-principal a:hover {
-    background: var(--fondo);
-  }
-}
-
-/* Con la letra al doble, la cabecera empieza en el borde: el aro va por dentro, para que no se corte. */
-.nav-principal a:focus-visible {
-  outline-offset: -3px;
-}
-
-.nav-principal a[aria-current='page'] {
-  background: var(--acento-suave);
-  color: var(--acento);
-  font-weight: 700;
-}
-
-.cuenta-nav {
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 40em) {
-  .cabecera {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    padding-inline: max(var(--margen-izq), (100% - 44rem) / 2) max(var(--margen-der), (100% - 44rem) / 2);
-  }
-
-  /* Con la cabecera fija, lo que recibe el foco o la app enseña queda por debajo de ella, no tapado. */
-  :root:has(.cabecera) {
-    --alto-cabecera: 6.25rem;
-  }
-}
-
-/* Con el mismo margen que la pantalla de debajo */
-@media (min-width: 64em) {
-  .cabecera {
-    padding-inline: var(--e6);
   }
 }

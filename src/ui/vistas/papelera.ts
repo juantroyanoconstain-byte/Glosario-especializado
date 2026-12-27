@@ -4,6 +4,7 @@ import type { Registro, Tabla } from '../../dominio/tipos'
 import { avisar, confirmar } from '../avisos'
 import { barraDeMas } from '../componentes/barra'
 import { h } from '../h'
+import { fechaDia } from '../texto'
 import type { Contexto, Vista } from './tipos'
 
 const TITULOS: Record<Tabla, string> = {
@@ -12,11 +13,6 @@ const TITULOS: Record<Tabla, string> = {
   obras: 'Obras',
   ediciones: 'Ediciones',
   autores: 'Autores y organizaciones',
-}
-
-function fecha(ms: number): string {
-  const d = new Date(ms)
-  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
 }
 
 export function vistaPapelera(ctx: Contexto): Vista {
@@ -90,7 +86,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
                       'li',
                       null,
                       h('span', null, descripcion(g.tabla, r)),
-                      h('span', { class: 'ayuda' }, ` — borrado el ${fecha(r.borradoEn ?? 0)} `),
+                      h('span', { class: 'ayuda' }, ` — borrado el ${fechaDia(r.borradoEn ?? 0)} `),
                       h('button', { type: 'button', class: 'boton', onclick: () => void restaurar(g.tabla, r.id) }, 'Restaurar'),
                     ),
                   ),
