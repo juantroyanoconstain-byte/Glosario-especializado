@@ -132,9 +132,10 @@ export const seVe = (tabla: TablaVista<Registro>, id: Id): boolean => tabla.fila
 export function agrupar<T, C>(cosas: Iterable<T>, claveDe: (x: T) => C): Map<C, T[]> {
   const grupos = new Map<C, T[]>()
   for (const x of cosas) {
-    const grupo = grupos.get(claveDe(x))
+    const clave = claveDe(x)
+    const grupo = grupos.get(clave)
     if (grupo) grupo.push(x)
-    else grupos.set(claveDe(x), [x])
+    else grupos.set(clave, [x])
   }
   return grupos
 }

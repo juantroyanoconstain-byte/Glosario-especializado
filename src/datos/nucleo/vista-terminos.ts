@@ -155,8 +155,8 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
     tabla.poner({ ...a, borradoEn: a.actualizadoEn })
     for (const termino of terminos) ocultos.push({ termino, apunte: claveDeApunte(nombre, a.id) })
   }
-  /** Los términos que se ven en parte y en los que ese apunte es de antes. */
-  const deAntes = (a: Apunte, terminos: Id[]) => terminos.filter((t) => pedidos.has(t) && !esPosterior(v, a, t))
+  /** ¿Se ve ese término en parte, y el apunte es de antes de borrarlo? */
+  const esDeAntes = (a: Apunte, termino: Id) => pedidos.has(termino) && !esPosterior(v, a, termino)
 
   // Primero se decide y después se quita: que haya prueba en un enlace depende de los demás de su definición.
   const sobran = [...v.enlaces.filas.values()].filter((l) => {
@@ -166,10 +166,11 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   })
   for (const l of sobran) ocultar('enlaces', v.enlaces, l, [l.terminoId])
   for (const a of v.versiculos.filas.values()) {
-    if (a.borradoEn === null && deAntes(a, [a.terminoId]).length > 0) ocultar('versiculos', v.versiculos, a, [a.terminoId])
+    if (a.borradoEn === null && esDeAntes(a, a.terminoId)) ocultar('versiculos', v.versiculos, a, [a.terminoId])
   }
   for (const a of v.expresiones.filas.values()) {
-    const terminos = a.borradoEn === null ? deAntes(a, [a.expresionId, a.palabraId]) : []
+    if (a.borradoEn !== null) continue
+    const terminos = [a.expresionId, a.palabraId].filter((t) => esDeAntes(a, t))
     if (terminos.length > 0) ocultar('expresiones', v.expresiones, a, terminos)
   }
   for (const [t, suyos] of agrupar(ocultos, (o) => o.termino)) v.derivado.ocultos.set(t, suyos.map((o) => o.apunte).sort())

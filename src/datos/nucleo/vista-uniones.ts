@@ -134,12 +134,6 @@ function llegaApunte<A extends Apunte>(propio: A, llega: A, desde: number): A {
   return propio.actualizadoEn >= desde && propio.actualizadoEn >= llega.actualizadoEn ? propio : llega
 }
 
-/** Los términos de los que habla un apunte: uno, o los dos que une. */
-function terminosDe(a: { terminoId: Id } | EnlaceFamilia | EnlaceExpresion): readonly Id[] {
-  if ('terminoId' in a) return [a.terminoId]
-  return 'a' in a ? [a.a, a.b] : [a.expresionId, a.palabraId]
-}
-
 /**
  * Prepara el paso de los apuntes de una tabla: busca una sola vez los de los términos unidos y devuelve la función que
  * los pasa de `x` a `n` y dice cuáles eran.
@@ -152,13 +146,11 @@ function traslado<A extends Apunte & ({ terminoId: Id } | EnlaceFamilia | Enlace
   llega: (propio: A, llega: A, desde: number) => A,
 ): (x: Id, n: Id, desde: number) => ClaveDeApunte[] {
   const deCadaUno = new Map<Id, string[]>()
+  for (const x of v.derivado.destino.keys()) deCadaUno.set(x, [])
+  /** Un apunte habla de un término, o de los dos que une. */
   const apuntar = (a: A) => {
-    for (const t of terminosDe(a)) {
-      if (!v.derivado.destino.has(t)) continue
-      const suyos = deCadaUno.get(t)
-      if (suyos) suyos.push(a.id)
-      else deCadaUno.set(t, [a.id])
-    }
+    if ('terminoId' in a) deCadaUno.get(a.terminoId)?.push(a.id)
+    else for (const t of 'a' in a ? [a.a, a.b] : [a.expresionId, a.palabraId]) deCadaUno.get(t)?.push(a.id)
   }
   for (const a of tabla.filas.values()) apuntar(a)
 
