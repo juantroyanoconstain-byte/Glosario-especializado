@@ -6,6 +6,7 @@ import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Calculo } from '../../../../src/datos/nucleo/tipos'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
+import { unaVez } from './guardado'
 import type { Aparato } from './mundo'
 import { VACIAS } from './pedidos'
 
@@ -23,15 +24,8 @@ const contenido = (tabla: Tabla, ficha: object): string => {
   return JSON.stringify(CAMPOS[tabla].map((k) => suya[k]))
 }
 
-const hechos = new WeakMap<object, Retrato>()
-/** El de una vista o el de un estado de la versión 1. Cada uno se hace una sola vez. */
-const unaVez = <T extends object>(de: T, hacer: (de: T) => Retrato): Retrato => {
-  const r = hechos.get(de) ?? hacer(de)
-  hechos.set(de, r)
-  return r
-}
-export const retrato = (c: Calculo): Retrato => unaVez(c, hacerRetrato)
-export const retratoV1 = (e: EstadoV1): Retrato => unaVez(e, hacerRetratoV1)
+export const retrato = unaVez(hacerRetrato)
+export const retratoV1 = unaVez(hacerRetratoV1)
 export const retratoDe = (a: Aparato): Retrato => (a.version === 1 ? retratoV1(a.datos) : retrato(a.calculo))
 
 function hacerRetrato({ visto, derivado }: Calculo): Retrato {

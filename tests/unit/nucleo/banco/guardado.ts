@@ -1,6 +1,6 @@
 /** Lo guardado, mirado registro a registro y sin usar nada de fusion.ts ni de escritura.ts: qué cambia, y si algo se ha perdido. */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import { APUNTES, type Crudo, type Enlace, type Marca, type Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Crudo, Enlace, Marca, Registro } from '../../../../src/datos/nucleo/tipos'
 import { TODAS_LAS_TABLAS, type TablaGuardada } from './mundo'
 
 /** Una ficha son dos registros, y un enlace también; un apunte de los otros o una marca, uno. */
@@ -13,25 +13,40 @@ export interface Cambio {
   despues: object | undefined
 }
 
-/** Un texto que es el mismo si el valor es el mismo, tenga las claves en el orden que las tenga. */
-export const texto = (x: unknown): string =>
-  JSON.stringify(x, (_k, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v))
-
-const EXISTENCIA = ['existeEn', 'borradoEn', 'unidoA']
-const DE_LA_PREFERIDA = ['preferida', 'preferidaEn', 'segunV1']
-const separar = (registro: object, suyos: readonly string[]): [object, object] => {
-  const [suyo, resto]: [string, unknown][][] = [[], []]
-  for (const x of Object.entries(registro)) (suyos.includes(x[0]) ? suyo! : resto!).push(x)
-  return [Object.fromEntries(suyo!), Object.fromEntries(resto!)]
+/** Lo que se calcula de un objeto, una sola vez: los registros no cambian nunca, y de un paso a otro casi todos son los mismos. */
+export function unaVez<T extends object, V>(calcular: (x: T) => V): (x: T) => V {
+  const hechos = new WeakMap<T, V>()
+  return (x) => {
+    const hecho = hechos.get(x) ?? calcular(x)
+    hechos.set(x, hecho)
+    return hecho
+  }
 }
+
+/** Un texto que es el mismo si el valor es el mismo, tenga las claves en el orden que las tenga. */
+export const texto = (x: unknown): string => (x !== null && typeof x === 'object' ? delObjeto(x) : String(JSON.stringify(x)))
+const delObjeto = unaVez((x: object) => {
+  if (Array.isArray(x)) return `[${x.map(texto).join()}]`
+  const campos = Object.entries(x).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))
+  return `{${campos.map(([k, v]) => `${k}:${texto(v)}`).join()}}`
+})
+
+const separar = (suyos: readonly string[]): ((registro: object) => [object, object]) =>
+  unaVez((registro: object) => {
+    const [suyo, resto]: [string, unknown][][] = [[], []]
+    for (const x of Object.entries(registro)) (suyos.includes(x[0]) ? suyo! : resto!).push(x)
+    return [Object.fromEntries(suyo!), Object.fromEntries(resto!)]
+  })
+const deLaFicha = separar(['existeEn', 'borradoEn', 'unidoA'])
+const delEnlace = separar(['preferida', 'preferidaEn', 'segunV1'])
 /** Las partes de una fila, cada una con sus campos. */
 export function partesDe(tabla: TablaGuardada, fila: object): Partial<Record<Parte, object>> {
   if ((TABLAS as readonly string[]).includes(tabla)) {
-    const [existencia, contenido] = separar(fila, EXISTENCIA)
+    const [existencia, contenido] = deLaFicha(fila)
     return { contenido, existencia }
   }
   if (tabla !== 'enlaces') return tabla === 'marcas' ? { marca: fila } : { apunte: fila }
-  const [preferida, existencia] = separar(fila, DE_LA_PREFERIDA)
+  const [preferida, existencia] = delEnlace(fila)
   return { existencia, preferida }
 }
 
@@ -67,15 +82,12 @@ export function comoEsta(c: Crudo, tabla: Tabla, id: Id): 'viva' | 'papelera' | 
   return ficha.borradoEn === null ? 'viva' : 'papelera'
 }
 
-/** La mayor fecha de todo lo guardado. */
-export function fechaMayor(c: Crudo): number {
-  let mayor = 0
-  const mirar = (x: unknown): void => void (typeof x === 'number' && x > mayor && (mayor = x))
-  for (const tabla of TABLAS) for (const f of (c[tabla] as ReadonlyMap<Id, Registro>).values()) [f.actualizadoEn, f.existeEn, f.borradoEn].forEach(mirar)
-  for (const tabla of APUNTES) for (const a of c[tabla].values()) [a.actualizadoEn, a.borradoEn].forEach(mirar)
-  for (const l of c.enlaces.values()) [l.preferidaEn, l.segunV1].forEach(mirar)
-  for (const m of c.marcas.values()) [m.actualizadoEn, m.borradoEn].forEach(mirar)
-  return mayor
+/** La mayor fecha de todo lo guardado, esté donde esté. El año de una obra o de una cita (`fecha`) y un capítulo no lo son. */
+export function fechaMayor(x: unknown): number {
+  if (typeof x === 'number') return x
+  if (x === null || typeof x !== 'object') return 0
+  const suyos = x instanceof Map ? [...x.values()] : Object.entries(x).map(([k, v]) => (k === 'fecha' || k === 'capitulo' ? 0 : v))
+  return suyos.reduce<number>((mayor, v) => Math.max(mayor, fechaMayor(v)), 0)
 }
 
 /** PM. De lo que había guardado, lo que ha desaparecido o es más viejo que antes. */

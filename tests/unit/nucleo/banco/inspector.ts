@@ -23,6 +23,8 @@ import { crudoDe, crudoDeCopia, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Pas
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueNoLeToca, loQueNoQuedo } from './reglas'
 import { comparados, distintas, invariantes, loVivo, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
+import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
 
 export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'PM', 'PV', 'PO'] as const
@@ -66,19 +68,22 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const vaciados = new Set<number>()
   let n: number | null = null
 
-  const toca = (p: Propiedad): boolean => {
-    const si = solo ? solo === p : az.prob((FRECUENCIA[p] ?? 1) * (p in FRECUENCIA ? cuanto : 1))
+  const toca = (p: Propiedad, parte = FRECUENCIA[p]): boolean => {
+    const si = solo ? solo === p : az.prob(parte === undefined ? 1 : parte * cuanto)
     if (si) contarVez(veces, p)
     return si
   }
   const mal = (propiedad: Propiedad, clase: string, detalle: string, admitida = false): void => void fallos.push({ propiedad, clase, detalle, n, admitida })
-  const comprobar = (p: Propiedad, clase: string, malos: () => readonly string[]): void => {
-    if (toca(p)) for (const detalle of malos()) mal(p, clase, detalle)
+  const comprobar = (p: Propiedad, clase: string, malos: () => readonly string[], parte = FRECUENCIA[p]): void => {
+    if (toca(p, parte)) for (const detalle of malos()) mal(p, clase, detalle)
   }
 
   /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
     comprobar('P6', 'invariante de la vista', () => invariantes(m.calculo))
+    comprobar('P6', 'no se ve lo que dicen las reglas', () => loQueNoSigueLasReglas(m))
+    comprobar('P6', 'las consultas no contestan lo que se ve', () => loQueContestanMal(m.calculo), 0.25)
+    comprobar('P12', 'los avisos no dicen lo que pasa', () => loQueNoSeAvisa(m), 0.5)
     comprobar('P7', 'en el limbo', () => enElLimbo(m))
     if (toca('P7b')) for (const h of escondidasSinVaciar(diario, m.crudo, m.calculo)) mal(h.propiedad, h.clase, h.detalle)
     const lasDelDiario = [toca('P16'), toca('P17')]
@@ -101,11 +106,13 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     const clase = 'tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op
     comprobar('P4', clase, () => loQueNoLeToca(paso))
     comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
+    comprobar('P5', 'su fecha no es la más alta', () => (T > fechaMayor(antes.crudo) ? [] : [`lleva la ${T} y ya hay una de ${fechaMayor(antes.crudo)}`]))
     comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
     comprobar('P15', clase, () => {
       const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
       return [...(igual ? [] : ['lo que se guarda no es lo ensayado']), ...loQueElEfectoDiceMal(antes, ensayo, ensayo.efecto)]
     })
+    comprobar('P15', 'el informe de la unión', () => loQueElInformeDiceMal(paso))
     comprobar('P12', clase, () => sinExplicacion(antes, ensayo))
     comprobar('PM', clase, () => loQueRetrocede(antes.crudo, ensayo.crudo))
     comprobar('P3', clase, () => mundo.aparatos.flatMap((otro, i) => (i === aparato ? [] : loQueCambiaDeMas(antes.crudo, ensayo.crudo, crudoDe(otro)))))
@@ -158,7 +165,10 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     // Quien se actualizó antes e importa ahora la copia de quien sigue en la 1 ve lo mismo que él. Con dos versiones de una ficha del
     // mismo milisegundo, cada una se queda con la que le toca: el diseño lo admite.
     const otra = retrato(vista(fusionarCrudo(era, es).crudo))
-    const empatadas = distintas(laSuya, otra).every((k) => TABLAS.some((t) => k.startsWith(`${t}:`) && empatan(paso, t, k.slice(t.length + 1))))
+    const empatadas = distintas(laSuya, otra).every((k) => {
+      const [clase, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)]
+      return clase === 'en' ? empatan(paso, 'definiciones', id.slice(0, id.lastIndexOf('~'))) : empatan(paso, clase as Tabla, id)
+    })
     for (const x of comparar(laSuya, otra)) mal('P8', `la copia de quien sigue en la 1 se ve de otra manera${empatadas ? ', por un empate exacto de fechas' : ''}`, x, empatadas)
   }
   const empatan = ({ antes, despues }: Extract<PasoV1, { que: 'gestoV1' | 'importarEnV1' }>, tabla: Tabla, id: Id): boolean => {
