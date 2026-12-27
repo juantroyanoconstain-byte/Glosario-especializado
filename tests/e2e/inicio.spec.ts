@@ -2,7 +2,7 @@
  * Inicio, con algo ya en el glosario: el buscador, lo que queda pendiente y los avisos. (Con el glosario vacío, los
  * «Primeros pasos», se prueba en consulta.spec.ts.) Y la página de un autor, a la que se llega desde el buscador.
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { crearDocumentada, descargarCopia, direccionDe, editarCitaDe, importarFusionando, irA, SLUG } from './ayudas'
 import { copiaConTerminos, copiaSintetica } from './sinteticos'
 
@@ -62,6 +62,17 @@ test.describe('La última copia', () => {
     await avisos(page).getByRole('link').click()
     await expect(titulo(page)).toHaveText('Copias')
   })
+})
+
+test('en una tableta empieza en la misma línea que el aviso de arriba, como las demás pantallas', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await importarFusionando(page, copiaConTerminos(['abrigo ficticio']))
+  const orilla = async (algo: Locator) => (await algo.boundingBox())!.x
+  for (const pantalla of ['inicio', 'glosario'] as const) {
+    await irA(page, pantalla)
+    await expect(titulo(page)).toHaveText(pantalla === 'inicio' ? 'Inicio' : 'Glosario')
+    expect(await orilla(page.locator('.entrada:visible')), pantalla).toBe(await orilla(page.locator('.aviso-instalar')))
+  }
 })
 
 test('mientras se busca, los resultados ocupan el sitio de lo demás, que vuelve al borrar', async ({ page }) => {

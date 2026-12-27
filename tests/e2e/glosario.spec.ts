@@ -103,6 +103,23 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     expect(await bajadaDe(columna(page))).toBe(y)
   })
 
+  test('en una tableta tumbada la columna es más estrecha, y el buscador sigue diciendo entero dónde busca', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await importarFusionando(page, copiaConTerminos(nombres('ab', 2)))
+    await irA(page, 'glosario')
+    await expect(terminos(page)).toHaveCount(4)
+    /** Lo que le sobra al campo con lo que dice puesto. */
+    const sobra = await columna(page)
+      .getByLabel('Buscar en mi glosario')
+      .evaluate((entrada: HTMLInputElement) => {
+        const { fontWeight, fontSize, fontFamily, paddingLeft, paddingRight } = getComputedStyle(entrada)
+        const medida = document.createElement('canvas').getContext('2d')!
+        medida.font = `${fontWeight} ${fontSize} ${fontFamily}`
+        return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
+      })
+    expect(sobra).toBeGreaterThanOrEqual(0)
+  })
+
   test('un término que aún no tiene definiciones sale en la lista mientras se ve su ficha', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'escoba ficticia'], [], ['cántaro ficticio']))
     await irA(page, { termino: 'cantaro-ficticio' })
