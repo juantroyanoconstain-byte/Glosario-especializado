@@ -184,6 +184,29 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     await expect(page.getByRole('link', { name: 'Añadir definición' })).toBeFocused()
   })
 
+  test('«Saltar al contenido», con una ficha abierta, lleva a la ficha: no hay que pasar por toda la lista', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(nombres('abc', 9)))
+    await irA(page, { termino: 'bente-ficticio-03' })
+    // Tras recargar se empieza por el principio de la página, como al abrirla desde un marcador.
+    await page.reload()
+    await expect(titulo(page)).toHaveText('bente ficticio 03')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(titulo(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Añadir definición' })).toBeFocused()
+
+    // Sin ninguna abierta, el contenido es la lista.
+    await irA(page, 'glosario')
+    await page.reload()
+    await expect(terminos(page)).toHaveCount(27)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Buscar en mi glosario')).toBeFocused()
+  })
+
   test('en una tableta tumbada la columna es más estrecha, y el buscador sigue diciendo entero dónde busca', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     // Con uno que no empieza por una letra: su grupo se llama «Otros», que ocupa más que una letra en el desplegable.

@@ -77,7 +77,9 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
   // El enlace «Saltar al contenido» no debe cambiar la ruta.
   document.querySelector('a.saltar')?.addEventListener('click', (ev) => {
     ev.preventDefault()
-    contenido.focus()
+    // Con la ficha de un término al lado de la lista, el contenido es la ficha: por la lista habría que pasar término a término.
+    const alLado = (contenido.querySelector('.con-ficha > .panel')?.getClientRects().length ?? 0) > 0
+    ;((alLado && contenido.querySelector<HTMLElement>('.con-ficha > .principal-col h1')) || contenido).focus()
   })
 
   const navegacion = montarNavegacion({
