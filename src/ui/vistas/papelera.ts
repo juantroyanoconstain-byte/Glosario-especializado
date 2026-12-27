@@ -79,7 +79,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
       h(
         'div',
         { class: 'acciones' },
-        h('button', { type: 'button', class: 'boton', 'aria-label': `Restaurar ${nombre}`, onclick: () => void restaurar(repo, b.tabla, b.registro.id) }, 'Restaurar'),
+        h('button', { type: 'button', class: 'boton suave', 'aria-label': `Restaurar ${nombre}`, onclick: () => void restaurar(repo, b.tabla, b.registro.id) }, 'Restaurar'),
       ),
     )
   }

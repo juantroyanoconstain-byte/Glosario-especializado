@@ -82,6 +82,21 @@ test('en las dos, la cita y su lugar se leen como en la ficha: lo que se saltó,
   await comoEnLaFicha(page.locator('.lista-papelera li'))
 })
 
+test('lo que se hace con cada fila es un botón igual en las dos: «Completar» y «Restaurar»', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos([], PALABRAS))
+  const aspecto = (boton: Locator) =>
+    boton.evaluate((b) => {
+      const { color, backgroundColor, borderTopColor, fontWeight } = getComputedStyle(b)
+      return { color, backgroundColor, borderTopColor, fontWeight }
+    })
+  await irA(page, 'borradores')
+  const completar = await aspecto(page.getByRole('link', { name: /^Completar la definición de / }).first())
+  await borrarBorrador(page, PALABRAS[0]!)
+  await irA(page, 'papelera')
+  await page.mouse.move(0, 0)
+  expect(await aspecto(page.getByRole('button', { name: /^Restaurar la definición de / }))).toEqual(completar)
+})
+
 test('sin nada que enseñar, las dos dicen qué las llenaría', async ({ page }) => {
   await irA(page, 'borradores')
   await expect(page.getByRole('heading', { name: 'No hay definiciones a medias' })).toBeVisible()
