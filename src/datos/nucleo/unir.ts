@@ -89,7 +89,8 @@ export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, 
  *
  * Las demás pierden la marca: si no, se vería la más reciente, y no la suya. Y como una misma definición podía estar en dos de
  * los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira cómo quedaría: si falta alguna de las que
- * tienen que verse, se vuelve a marcar; y si sale una donde no había ninguna, deja de serlo.
+ * tienen que verse, se vuelve a marcar; y si vuelve a contar la marca de una que no se veía con ella, se le quita. Si no, saldría
+ * una preferida donde no había ninguna, o el aviso de que hay dos.
  */
 function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: readonly Id[]): void {
   const queda = terminos[0] ?? ''
@@ -102,8 +103,8 @@ function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: r
   }
 
   // También las que la vista ya tenía apagadas en su término: allí ganaba otra, pero en el que queda podrían ganar ellas.
-  const apagadas = [...c.derivado.apagadas.keys()].flatMap((id) => c.visto.enlaces.get(id) ?? []).filter(seUne)
-  for (const l of [...preferidas, ...apagadas]) {
+  const marcadas = [...preferidas, ...apagadasDe(c).filter(seUne)]
+  for (const l of marcadas) {
     const suya = tienenQueVerse.get(clave(acepcionDe(c, l)))
     if (suya && suya.terminoId !== l.terminoId && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
   }
@@ -113,10 +114,14 @@ function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: r
   for (const [acepcion, l] of tienenQueVerse) {
     if (unidas.get(grupoDe(queda, acepcion))?.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: true })
   }
-  for (const l of unidas.values()) {
-    if (l.terminoId === queda && !tienenQueVerse.has(clave(acepcionDe(c, l)))) escribirEnlace(e, crudo, despues, l.id, { preferida: false })
+  const laTenian = new Set(marcadas.map((l) => l.definicionId))
+  for (const l of [...unidas.values(), ...apagadasDe(despues)]) {
+    if (l.terminoId === queda && !laTenian.has(l.definicionId)) escribirEnlace(e, crudo, despues, l.id, { preferida: false })
   }
 }
+
+/** Las que tienen la marca, pero la vista las apaga porque en su término y acepción gana otra. */
+const apagadasDe = ({ visto, derivado }: Calculo): Enlace[] => [...derivado.apagadas.keys()].flatMap((id) => visto.enlaces.get(id) ?? [])
 
 // ---------------------------------------------------------------------------
 // Autores

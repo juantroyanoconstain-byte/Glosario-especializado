@@ -157,6 +157,16 @@ describe('Unir términos', () => {
       expect(x).toEqual({ preferidas: [], cambios: { 'enlaces:d1~queda': SIN_PREFERIDA } })
     })
 
+    it('ni ninguna de dos que saldrían a la vez', () => {
+      const x = unidos(['d1', 'd2'].flatMap((d, i) => [enlace(d, 'queda', { ...SI(30 + i), segunV1: 15 }), enlace(d, 'otro', { segunV1: 20 })]))
+      expect(x).toEqual({ preferidas: [], cambios: { 'enlaces:d1~queda': SIN_PREFERIDA, 'enlaces:d2~queda': SIN_PREFERIDA } })
+    })
+
+    it('ni queda escondida debajo de la que se trae: saldría el aviso de que hay dos', () => {
+      const x = unidos([enlace('d1', 'queda', { ...SI(30), segunV1: 15 }), enlace('d1', 'otro', { segunV1: 20 }), enlace('d2', 'otro', SI(35))])
+      expect(x).toEqual({ preferidas: ['d2'], cambios: { 'enlaces:d1~queda': SIN_PREFERIDA } })
+    })
+
     it('ni una quitada de los dos que se van, y que se ve solo para no quedarse sin término', () => {
       const quitado = { actualizadoEn: 40, borradoEn: 40 }
       const base = crudoCon({
