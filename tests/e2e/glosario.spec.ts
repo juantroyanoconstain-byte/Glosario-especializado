@@ -182,6 +182,32 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     await seVeElFinal('plegado')
   })
 
+  test('la primera letra, o el primer grupo de resultados, va pegada al buscador, con una sola línea entre los dos', async ({ page }) => {
+    const cabeza = page.locator('.cabeza-lista')
+    const primero = columna(page).getByRole('heading', { level: 2 }).first()
+    const entreLosDos = async () => {
+      const [arriba, abajo] = [(await cabeza.boundingBox())!, (await primero.boundingBox())!]
+      return { hueco: Math.round(abajo.y - arriba.y - arriba.height), linea: await primero.evaluate((e) => getComputedStyle(e).borderTopWidth) }
+    }
+    await importarFusionando(page, copiaConTerminos(['ancla ficticia', 'barca ficticia']))
+    await irA(page, 'glosario')
+    await expect(primero).toHaveText('A')
+    expect(await entreLosDos()).toEqual({ hueco: 0, linea: '0px' })
+    const buscador = columna(page).getByRole('searchbox')
+    await buscador.fill('ficticia')
+    await expect(primero).toHaveText('Términos (2)')
+    expect(await entreLosDos()).toEqual({ hueco: 0, linea: '0px' })
+    await buscador.fill('')
+    await expect(primero).toHaveText('A')
+
+    // Si falta alguno por definir, entre los dos va la casilla para verlos: la letra lleva entonces su línea.
+    await importarFusionando(page, copiaConTerminos([], [], ['cesta sin definir']))
+    await irA(page, 'glosario')
+    await expect(interruptor(page)).toBeVisible()
+    await expect(primero).toHaveText('A')
+    expect((await entreLosDos()).linea).toBe('1px')
+  })
+
   test('un término que aún no tiene definiciones sale en la lista mientras se ve su ficha', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos(['abrigo ficticio', 'escoba ficticia'], [], ['cántaro ficticio']))
     await irA(page, { termino: 'cantaro-ficticio' })

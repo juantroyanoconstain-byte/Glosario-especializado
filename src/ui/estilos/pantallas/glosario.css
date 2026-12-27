@@ -280,8 +280,12 @@
     font: 600 var(--t-dato) / 1.4 var(--lectura);
   }
 
-  /* La primera, pegada al buscador, que ya lleva su línea */
-  .lista-lado :is(.zona-indice > .zona-lista:first-child, .resultados-busqueda) :is(.grupo-letra, .grupo-resultados):first-child > h2 {
+  /* La primera, si no hay nada entre medias (la casilla no sale si no falta ninguno por definir), pegada al buscador, que ya lleva su línea */
+  .lista-lado .interruptor[hidden] ~ .zona-lista {
+    margin-top: 0;
+  }
+
+  .lista-lado :is(.interruptor[hidden] ~ .zona-lista .grupo-letra, .grupo-resultados):first-child > h2 {
     border-top: 0;
   }
 
