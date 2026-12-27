@@ -142,7 +142,6 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
   const fecha = fechaCorta(fechaEfectiva(d, f))
   const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
   const masDatos: Hijo[][] = [[autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
-  const oculto = (texto: string) => h('span', { class: 'visualmente-oculto' }, texto)
 
   const opciones = (): OpcionMenu[] => [
     { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
@@ -178,23 +177,35 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
     d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota'), h('span', null, d.miNota)) : '',
-    h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', null, 'Ver fuente completa', oculto(` de ${cual}`)), fuenteCompleta(d, repo)),
+    h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', { 'aria-label': `Ver fuente completa de ${cual}` }, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(
       'footer',
       null,
       h(
         'button',
-        { type: 'button', class: 'boton llano', 'data-accion': 'copiar', onclick: () => abrirCompartir(d, repo, 'copiar') },
+        {
+          type: 'button',
+          class: 'boton llano',
+          'data-accion': 'copiar',
+          'aria-label': `Copiar la cita de ${cual}`,
+          onclick: () => abrirCompartir(d, repo, 'copiar'),
+        },
         icono('copiar', true),
-        h('span', null, 'Copiar', oculto(` la cita de ${cual}`)),
+        'Copiar',
       ),
       // Solo donde el navegador sabe compartir (los teléfonos, casi siempre): si no, sería un botón que no hace nada.
       typeof navigator.share === 'function'
         ? h(
             'button',
-            { type: 'button', class: 'boton llano', 'data-accion': 'compartir', onclick: () => abrirCompartir(d, repo, 'compartir') },
+            {
+              type: 'button',
+              class: 'boton llano',
+              'data-accion': 'compartir',
+              'aria-label': `Compartir la cita de ${cual}`,
+              onclick: () => abrirCompartir(d, repo, 'compartir'),
+            },
             icono('compartir', true),
-            h('span', null, 'Compartir', oculto(` la cita de ${cual}`)),
+            'Compartir',
           )
         : '',
       h(
