@@ -332,11 +332,14 @@ function dirigida(mesa: Mesa): Pedido | null {
       enUnaDefinicion((d) => ({ op: 'corregir', tabla: 'definiciones', id: d, campos: { obraId: id, edicionId: null } })),
     ]
   }
+  /** Unirlo a otro que se vea: si está «en uso», no se deja, y el error dice qué hacer. */
+  const unirA = (tabla: Tabla, id: Id): Pedido | null =>
+    tabla === 'ediciones' || tabla === 'definiciones' ? null : algo(az, m.aLaVista[tabla].filter((x) => x !== id), (otro) => ({ op: 'unir', tabla, queda: otro, otros: [id] }))
   const conEdiciones = m.sinUsar('obras').filter((o) => m.edicionesDe(o).length > 0)
   const grupos: [(Pedido | null)[], number][] = [
     [[...memoria.idos.values()].filter((x) => x.aparato !== aparato).flatMap((x) => usar(x.tabla, x.id)), 6],
     [m.enLaPapelera.definiciones.map((id) => ({ op: 'restaurar', tabla: 'definiciones', id })), 2],
-    [m.enUso.flatMap(({ tabla, id }): (Pedido | null)[] => [...usar(tabla, id), { op: 'restaurar', tabla, id }]), 2],
+    [m.enUso.flatMap(({ tabla, id }): (Pedido | null)[] => [...usar(tabla, id), { op: 'restaurar', tabla, id }, { op: 'mandar', tabla, id }, unirA(tabla, id)]), 2],
     [
       m.sinReferencia.flatMap((id): (Pedido | null)[] => [
         { op: 'corregir', tabla: 'definiciones', id, campos: { cita: cita(az) } },

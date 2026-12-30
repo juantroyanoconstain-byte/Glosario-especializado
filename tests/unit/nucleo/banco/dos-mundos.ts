@@ -91,14 +91,14 @@ export function peorQueLaV1(historia: Historia, comparado = nadaComparado()): Fa
 
 /**
  * Con lo que haría el dueño: si un aparato con la 1 recibe una copia de la 2, que no sabe leer, lo actualiza; y lo que se ve «en uso» lo
- * restaura antes de cambiarlo, mandarlo a la papelera o unirlo.
+ * restaura antes de cambiarlo o unirlo, y antes de mandarlo a la papelera si no es un término (un término «en uso» se puede mandar otra vez).
  */
 function hacerEnLa2(mundo: Mundo, suceso: Suceso, n: number, diario: Diario): Paso | null {
   const a = mundo.aparatos[suceso.aparato]!
   if (suceso.que === 'importar' && a.version === 1 && mundo.copias.get(suceso.copia)?.version === 2) suceder(mundo, { que: 'actualizar', aparato: suceso.aparato, hora: suceso.hora }, n)
   if (suceso.que === 'gesto' && a.version === 2) {
     const { pedido: p } = suceso
-    const suyas = p.op === 'unir' ? [p.queda, ...p.otros] : p.op === 'corregir' || p.op === 'mandar' ? [p.id] : []
+    const suyas = p.op === 'unir' ? [p.queda, ...p.otros] : p.op === 'corregir' || (p.op === 'mandar' && p.tabla !== 'terminos') ? [p.id] : []
     for (const id of suyas) {
       if (!('tabla' in p) || !a.calculo.derivado.porNecesidad.has(`${p.tabla}:${id}`)) continue
       const paso = suceder(mundo, { ...suceso, pedido: { op: 'restaurar', tabla: p.tabla, id } }, n)

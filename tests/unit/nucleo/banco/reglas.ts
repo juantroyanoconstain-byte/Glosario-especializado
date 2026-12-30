@@ -6,12 +6,13 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Contenido } from '../../../../src/datos/nucleo/escritura'
-import type { Calculo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { TablaUnible } from '../../../../src/datos/nucleo/unir'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import { cambiosDe, comoEsta, texto, type Cambio } from './guardado'
 import type { Paso } from './mundo'
 import type { Pedido } from './pedidos'
-import { comparados, definicionesDe, distintas, loVivo, retrato, situacion, terminosDe, type Retrato } from './retrato'
+import { comparados, definicionesDe, distintas, loVivo, retrato, seVe, situacion, terminosDe, type Retrato } from './retrato'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
@@ -90,9 +91,9 @@ function porQueNo(paso: Gesto, x: Cambio): string | null {
 
   const ficha = `${x.tabla}:${x.id}`
   if (x.parte === 'existencia') return !existenciasDe(paso).has(ficha) ? 'no le toca la existencia' : d.existeEn === T ? null : 'no lleva la fecha del gesto'
-  // Un término sin ficha, al restaurarlo o al añadirlo, se guarda con lo que se recordaba de él.
+  // Un término sin ficha, al restaurarlo, al añadirlo o al mandarlo otra vez a la papelera, se guarda con lo que se recordaba de él.
   const recreado = x.tabla === 'terminos' && !antes.crudo.terminos.has(x.id) && antes.calculo.visto.terminos.has(x.id)
-  if (recreado && (p.op === 'restaurar' || p.op === 'crearTerminos')) return null
+  if (recreado && (p.op === 'restaurar' || p.op === 'crearTerminos' || p.op === 'mandar')) return null
   const campos = Object.keys(d).filter((k) => !['id', 'creadoEn', 'actualizadoEn', 'contenidoEn'].includes(k) && texto((x.antes as Record<string, unknown> | undefined)?.[k]) !== texto((d as Record<string, unknown>)[k]))
   const suyos = camposDe(paso, x.tabla as Tabla, x.id)
   if (!suyos) return 'no le toca el contenido'
@@ -397,6 +398,8 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
 function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir' }>, a: Retrato, d: Retrato): string[] {
   const malos: string[] = []
   const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  // Lo que está en la papelera y se ve porque algo lo usa no se une: el error dice que se restaure antes (`loQueSeNiegaMal`).
+  for (const id of [p.queda, ...p.otros]) exigir(situacion(a, `${p.tabla}:${id}`) !== 'en uso', `une ${id}, que estaba «en uso», sin pedir que se restaure antes`)
   exigir(situacion(d, `${p.tabla}:${p.queda}`) === 'viva', `el que queda está ${situacion(d, `${p.tabla}:${p.queda}`)}`)
   for (const id of p.otros) exigir(situacion(d, `${p.tabla}:${id}`) === 'papelera', `${id} queda ${situacion(d, `${p.tabla}:${id}`)}`)
   const { visto } = ensayo.calculo
@@ -459,6 +462,45 @@ function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string 
   const f = visto.definiciones.get(id)!
   const [edicion, obra] = [visto.ediciones.get(f.edicionId ?? ''), visto.obras.get(f.obraId ?? '')]
   return { url: f.url || edicion?.url || obra?.url || '', fecha: texto(f.fecha ?? obra?.fecha ?? null) }
+}
+
+// ---------------------------------------------------------------------------
+// P5. Lo que no se deja hacer
+// ---------------------------------------------------------------------------
+
+const AL_UNIR: Record<TablaUnible, readonly [el: string, o: 'o' | 'a']> = { terminos: ['El término', 'o'], autores: ['El autor', 'o'], obras: ['La obra', 'a'] }
+
+/**
+ * Una negativa que no toca, o que no dice qué hacer (apartado 3). Lo que se ve se puede mandar a la papelera: un término, también si está
+ * «en uso»; un autor, un documento o una edición, si no los usa nada visible. Y a quien une algo «en uso» se le dice que lo restaure antes.
+ */
+export function loQueSeNiegaMal(p: Pedido, motivo: string, { crudo, calculo }: { crudo: Crudo; calculo: Calculo }): string[] {
+  const r = retrato(calculo)
+  const { visto } = calculo
+  if (p.op === 'mandar') {
+    const se = situacion(r, `${p.tabla}:${p.id}`)
+    const definiciones = [...visto.definiciones.values()].filter((x) => x.borradoEn === null)
+    const laUsan =
+      p.tabla === 'autores' ? [...visto.obras.values()].some((o) => o.borradoEn === null && [o.autorId, o.promulgadoPorId].includes(p.id))
+      : p.tabla === 'obras' ? definiciones.some((x) => x.obraId === p.id)
+      : p.tabla === 'ediciones' && definiciones.some((x) => x.edicionId === p.id)
+    const sePuede = p.tabla === 'terminos' || p.tabla === 'definiciones' ? seVe(r, `${p.tabla}:${p.id}`) : se === 'viva' && !laUsan
+    return sePuede ? [`${p.tabla}:${p.id} se ve ${se} y no deja mandarla a la papelera: «${motivo}»`] : []
+  }
+  if (p.op !== 'unir') return []
+  const todos = [p.queda, ...p.otros]
+  const enUso = todos.filter((id) => situacion(r, `${p.tabla}:${id}`) === 'en uso')
+  // Si además falta alguno, o está repetido, el error puede ser de eso.
+  if (enUso.length === 0 || new Set(todos).size < todos.length || !todos.every((id) => seVe(r, `${p.tabla}:${id}`))) return []
+  const [el, o] = AL_UNIR[p.tabla]
+  const loDice = enUso.some((id) => {
+    const { nombre, titulo } = visto[p.tabla].get(id) as { nombre?: string; titulo?: string }
+    const [principio, final] = [`${el} «${nombre ?? titulo}» `, `Restáural${o} antes de unirl${o}.`]
+    // De lo que se vació, o no consta, el diseño no da otro texto: ahí vale lo que diga en medio.
+    if (comoEsta(crudo, p.tabla, id) !== 'papelera') return motivo.startsWith(principio) && motivo.endsWith(final)
+    return motivo === `${principio}está en la papelera, y se ve porque algo l${o} usa. ${final}`
+  })
+  return loDice ? [] : [`une ${enUso.join(' y ')}, que se ve «en uso», y el error no dice que se restaure antes: «${motivo}»`]
 }
 
 /** P14. Vaciar no cambia nada de lo que se ve vivo. */

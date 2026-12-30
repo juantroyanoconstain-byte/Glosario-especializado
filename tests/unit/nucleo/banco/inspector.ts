@@ -21,7 +21,7 @@ import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escond
 import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
-import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo } from './reglas'
+import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
 import { circulosMalCortados, comparados, distintas, invariantes, loVivo, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
@@ -108,7 +108,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
 
   function trasGesto(paso: PasoGesto, mundo: Mundo): void {
     const { pedido, antes, ensayo, T, aparato } = paso
-    const clase = 'tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op
+    const clase = claseDe(pedido)
     comprobar('P4', clase, () => [...loQueNoLeToca(paso), ...loQueLeFalta(paso)])
     comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
     comprobar('P5', 'su fecha no es la más alta', () => (T > fechaMayor(antes.crudo) ? [] : [`lleva la ${T} y ya hay una de ${fechaMayor(antes.crudo)}`]))
@@ -192,6 +192,9 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       n = paso.n
       apuntarPaso(diario, paso)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
+      // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
+      const suyo = mundo.aparatos[paso.aparato]!
+      if (paso.que === 'negado' && suyo.version === 2) comprobar('P5', `se niega: ${claseDe(paso.pedido)}`, () => loQueSeNiegaMal(paso.pedido, paso.motivo, suyo))
       if (paso.que === 'importar') trasImportar(paso, mundo)
       if (paso.que === 'gestoV1' || paso.que === 'importarEnV1' || paso.que === 'actualizar') trasLaV1(paso)
       if (paso.que === 'vaciarGlosario') {
@@ -275,6 +278,8 @@ function loQueLeCambia(a: Momento, recienActualizado: Crudo, suya: Crudo): (read
   return [...con(loDemas).map((x) => ['', x] as const), ...(motivos.size > 0 ? con(suya) : []).map((x) => [[...motivos].sort().join(' y '), x] as const)]
 }
 
+/** La clase de un fallo en un gesto: lo que se pide y, si es de una tabla, de cuál. */
+const claseDe = (pedido: Pedido): string => ('tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op)
 const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })
 const comparar = (a: Retrato, b: Retrato): string[] => (distintas(a, b).length > 0 ? [comparados(a, b)] : [])
 const nadieCrea = (): Id => {
