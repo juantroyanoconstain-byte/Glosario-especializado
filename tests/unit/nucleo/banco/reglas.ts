@@ -66,6 +66,8 @@ export function loQueLeFalta(paso: Gesto): string[] {
       for (const t of p.quitar) if (seVeia.has(`en:${p.id}~${t}`)) enlace(p.id, t, true)
       break
     case 'preferida':
+      // Si ya se veía así, lo que escribe es de otras: las que estaban marcadas a la vez, que dejan de estarlo.
+      if (seVeia.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí')) break
       ficha('definiciones', p.id)
       enlace(p.id, p.termino)
       if (ensayo.crudo.enlaces.get(`${p.id}~${p.termino}`)?.preferidaEn !== T) malos.push('la marca de preferida no lleva la fecha del gesto')
@@ -327,6 +329,8 @@ export function loQueNoQuedo(paso: Gesto): string[] {
       break
     case 'preferida':
       exigir(d.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí'), `en ${p.termino} queda ${d.get(`en:${p.id}~${p.termino}`) ?? 'fuera'}`)
+      // Marcarla, también si ya era la que se veía, deja sin marca a las que lo estaban a la vez: así se quita el aviso de que hay dos.
+      for (const [otra, gana] of ensayo.calculo.derivado.apagadas) exigir(!p.si || gana !== `${p.id}~${p.termino}`, `${otra} sigue marcada a la vez que ella`)
       quedaEn(p.id, terminosDe(a, p.id), [p.termino])
       break
     case 'versiculo':

@@ -109,6 +109,8 @@ interface Mirada {
   sinReferencia: Id[]
   /** Las que se habían quedado sin ningún término y se ven en uno de los que tenían. */
   devueltas: Enlazado[]
+  /** Las que se ven como preferidas donde hay otra marcada a la vez: sale el aviso de que hay dos. */
+  conOtraMarcada: Enlazado[]
   acepcionDe(definicionId: Id): string
   /** «termino~resto» de los versículos, y las dos puntas de las expresiones. */
   versiculos: [Id, string][]
@@ -142,6 +144,7 @@ function mirar(a: Aparato): Mirada {
     autorDe: (obraId) => tablas.obras.get(obraId)?.autorId ?? null,
     sinReferencia: a.version === 1 ? [] : aLaVista.definiciones.filter((id) => a.calculo.derivado.referenciasVacias.has(`definiciones:${id}`)),
     devueltas: a.version === 1 ? [] : enlaces.filter((l) => a.calculo.derivado.devueltos.has(`${l.definicion}~${l.termino}`)),
+    conOtraMarcada: a.version === 1 ? [] : enlaces.filter((l) => [...a.calculo.derivado.apagadas.values()].includes(`${l.definicion}~${l.termino}`)),
     acepcionDe: (id) => tablas.definiciones.get(id)?.acepcion ?? '',
     versiculos: suyos('versiculo:').map(([k]) => punta(k)),
     expresiones: suyos('expresion:').map(([k]) => punta(k)),
@@ -355,6 +358,8 @@ function dirigida(mesa: Mesa): Pedido | null {
       ]),
       2,
     ],
+    // Marcar la que ya se ve como preferida quita el aviso de que hay dos.
+    [m.conOtraMarcada.map(({ definicion: id, termino }): Pedido => ({ op: 'preferida', id, termino, si: true })), 3],
     [[...conEdiciones.map((id): Pedido => ({ op: 'mandar', tabla: 'obras', id })), ...DOCUMENTOS.flatMap((tabla) => m.enLaPapelera[tabla].map((id): Pedido => ({ op: 'restaurar', tabla, id })))], 1.5],
     [
       memoria.uniones.flatMap(({ queda, otro }): (Pedido | null)[] => {
@@ -450,14 +455,14 @@ function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => I
       }
       return { uno: [quitar(dos[0])], otro: [quitar(dos[1])], luego }
     },
-    // Marcan dos preferidas del mismo término; y después la que gana la pierde, deja de estar ahí o cambia de acepción.
+    // Marcan dos preferidas del mismo término; y después la que gana se marca otra vez, pierde la marca, deja de estar ahí o cambia de acepción.
     () => {
       const dos = dosDe((a, b) => a.termino === b.termino && uno.acepcionDe(a.definicion) === uno.acepcionDe(b.definicion))
       if (!dos) return null
       const luego = (m: Mirada): Pedido | null => {
         const l = enlaceDe(m, (e) => e.termino === dos[0].termino && e.preferida)
         if (!l) return null
-        return az.elige<Pedido>([marcar(l, false), quitar(l), { op: 'mandar', tabla: 'definiciones', id: l.definicion }, { op: 'corregir', tabla: 'definiciones', id: l.definicion, campos: { acepcion: 'otra' } }])
+        return az.elige<Pedido>([marcar(l), marcar(l, false), quitar(l), { op: 'mandar', tabla: 'definiciones', id: l.definicion }, { op: 'corregir', tabla: 'definiciones', id: l.definicion, campos: { acepcion: 'otra' } }])
       }
       return { uno: [marcar(dos[0])], otro: [marcar(dos[1])], luego }
     },
