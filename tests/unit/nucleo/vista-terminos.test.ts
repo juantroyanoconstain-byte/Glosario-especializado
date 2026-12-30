@@ -128,7 +128,7 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
         tabla: 'terminos',
         id: 't1',
         con: ['definiciones:d1'],
-        frase: 'Una definición se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+        frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
       },
     ])
   })
@@ -201,7 +201,7 @@ describe('c 4) Con todos sus términos vaciados', () => {
           tabla: 'definiciones',
           id: 'd1',
           con: ['terminos:t1'],
-          frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra, «palabra ficticia t1», que se vació en otro aparato: está en la papelera.',
+          frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra, «palabra ficticia t1», que se vació de la papelera: está en la papelera.',
         },
       ])
     }
@@ -215,7 +215,7 @@ describe('c 4) Con todos sus términos vaciados', () => {
       marcas: [VACIADO, marca('terminos', 't2', 60)],
     }))
     expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
-      'La definición «sin cita» se ha quedado sin sus palabras, «palabra corregida» y «palabra ficticia t2», que se vaciaron en otro aparato: está en la papelera.',
+      'La definición «sin cita» se ha quedado sin sus palabras, «palabra corregida» y «palabra ficticia t2», que se vaciaron de la papelera: está en la papelera.',
     ])
   })
 
@@ -307,6 +307,17 @@ describe('El enlace supuesto: una definición sin ningún enlace, ni quitado (un
     expect([seVeEn(c, 'd1'), seVeEn(c, 'd2')]).toEqual([['p-d1'], ['p-d1']])
     expect(c.derivado.porNecesidad.get('terminos:p-d1')).toMatchObject({ desde: 'recreada', por: { definiciones: ['d1', 'd2'] } })
     expect(c.derivado.avisos.map((a) => [a.clase, a.con])).toEqual([['sin-palabra', ['definiciones:d1', 'definiciones:d2']]])
+    expect(c.derivado.avisos[0]?.frase).toBe(
+      'Las definiciones «Cita ficticia d1.» y «Cita ficticia d2.» se han quedado sin su palabra: se enseñan en «Término sin nombre (recuperado)». Ponles la que les corresponda.',
+    )
+  })
+
+  it('cada una se nombra por el principio de su cita: con varias así, no se repite la misma frase', () => {
+    const c = ver(crudoCon({ definiciones: [SIN_ENLACES, definicion('d2', { cita: 'Otra cita ficticia, bastante más larga que las demás, que no cabe entera en el aviso.' })] }))
+    expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
+      'La definición «Cita ficticia d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+      'La definición «Otra cita ficticia, bastante más larga que las demás, que…» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+    ])
   })
 
   it('si restauró ese término y le puso nombre, se ve en él, como en cualquiera', () => {

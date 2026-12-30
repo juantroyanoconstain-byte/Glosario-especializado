@@ -194,7 +194,12 @@ export const cambiarTerminosDe =
     return e
   }
 
-/** Marca o desmarca la preferida. Escribe también que el enlace está puesto, por si otro aparato lo había quitado antes. */
+/**
+ * Marca o desmarca la preferida. Escribe también que el enlace está puesto, por si otro aparato lo había quitado antes.
+ *
+ * Marcar la que ya se ve solo escribe algo si en su sitio hay otras marcadas, que la vista tiene apagadas: a esas se les quita la
+ * marca, y así el dueño quita el aviso de que hay más de una sin tener que cambiar de preferida.
+ */
 export const fijarPreferida =
   (definicionId: Id, terminoId: Id, si: boolean): Gesto =>
   (crudo, c) => {
@@ -202,8 +207,10 @@ export const fijarPreferida =
     exigirSuya(c, 'definiciones', definicionId)
     const l = crearConsultas(c).enlacesDeDefinicion(definicionId).find((x) => x.terminoId === terminoId)
     if (!l) throw new ErrorOperacion(YA_NO_ESTA)
-    if (l.preferida === si) return e
+    const apagadas = si ? [...c.derivado.apagadas].filter(([, gana]) => gana === l.id).map(([id]) => id) : []
+    if (l.preferida === si && apagadas.length === 0) return e
     e.enlaces.set(l.id, { existe: { borrado: false, nombre: l.nombre }, preferida: si })
+    for (const id of apagadas) e.enlaces.set(id, { preferida: false })
     dejarViva(e, crudo, c, 'definiciones', definicionId)
     return e
   }

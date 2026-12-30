@@ -74,8 +74,25 @@ describe('e) Una sola preferida por término y acepción', () => {
         tabla: 'terminos',
         id: 't1',
         con: ['definiciones:d1', 'definiciones:d2', 'definiciones:d3'],
-        frase: 'Había dos definiciones preferidas para el mismo término y acepción: queda solo la marcada más recientemente.',
+        frase: 'En «palabra ficticia t1» hay más de una definición marcada como preferida: se enseña «Cita ficticia d1.». También: «Cita ficticia d2.» y «Cita ficticia d3.».',
       },
+    ])
+  })
+
+  it('el aviso dice la acepción, si la tiene, y de las otras nombra hasta tres y cuenta las demás', () => {
+    const ids = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']
+    const c = ver(crudoCon({
+      terminos: T,
+      definiciones: ids.map((id) => definicion(id, { acepcion: 'Acepción Ficticia' })),
+      enlaces: ids.map((id, i) => enlace(id, 't1', { preferida: true, preferidaEn: 20 + i })),
+    }))
+    expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
+      'En «palabra ficticia t1» (acepción «Acepción Ficticia») hay más de una definición marcada como preferida: se enseña «Cita ficticia d6.». ' +
+        'También: «Cita ficticia d1.», «Cita ficticia d2.», «Cita ficticia d3.» y 2 más.',
+    ])
+    const dos = ver(con([enlace('d1', 't1', { preferida: true, preferidaEn: 30 }), enlace('d2', 't1', { preferida: true, preferidaEn: 20 }), enlace('d3', 't1')]))
+    expect(dos.derivado.avisos.map((a) => a.frase)).toEqual([
+      'En «palabra ficticia t1» hay más de una definición marcada como preferida: se enseña «Cita ficticia d1.». También: «Cita ficticia d2.».',
     ])
   })
 

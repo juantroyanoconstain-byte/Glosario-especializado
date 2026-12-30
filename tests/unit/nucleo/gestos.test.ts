@@ -167,6 +167,19 @@ describe('La preferida', () => {
     noHaceNada(base, fijarPreferida('d2', 't1', false))
   })
 
+  it('marcar la que ya se ve, si hay otras marcadas en su sitio, les quita la marca a esas: así se quita el aviso', () => {
+    const dos = crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1'), definicion('d2'), definicion('d3')],
+      enlaces: [enlace('d1', 't1', { preferida: true, preferidaEn: 30 }), enlace('d2', 't1', { preferida: true, preferidaEn: 20 }), enlace('d3', 't1')],
+    })
+    expect(ver(dos).derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+    const x = hacer(dos, fijarPreferida('d1', 't1', true))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': { ...DE_AHORA, preferidaEn: T }, 'enlaces:d2~t1': SIN_PREFERIDA })
+    expect([seVeEn(x.calculo, 'd1'), x.calculo.derivado.avisos, x.efecto.preferidas]).toEqual([['t1*'], [], []])
+    noHaceNada(x.crudo, fijarPreferida('d1', 't1', true))
+  })
+
   it('en un término que solo se ve porque ella lo usa, se puede', () => {
     expect(seVeEn(hacer(conLoDeLaPapelera, fijarPreferida('d9', 't2', true)).calculo, 'd9')).toEqual(['t2*'])
   })
