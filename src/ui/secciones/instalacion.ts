@@ -7,7 +7,7 @@ import type { Seccion } from './tipos'
 /** Instalar y usar sin conexión: cómo está ahora la app. No depende de los datos: se pinta y se pone al día sola. */
 export function seccionInstalacion(): Seccion {
   const indicador = indicadorSinConexion()
-  const zonaInstalacion = h('div')
+  const zonaInstalacion = h('div', { class: 'zona-bloque' })
   const pintarInstalacion = () =>
     vaciarYPoner(
       zonaInstalacion,

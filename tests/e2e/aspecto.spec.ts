@@ -367,6 +367,23 @@ test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) 
   }
 })
 
+/** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
+async function vestidos(page: Page, cambio: () => void): Promise<number> {
+  const cdp = await page.context().newCDPSession(page)
+  const sucesos: { name: string; args: { elementCount?: number } }[] = []
+  cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
+  await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
+  await page.evaluate(cambio)
+  const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
+  await cdp.send('Tracing.end')
+  await fin
+  await cdp.detach()
+  const veces = sucesos.filter((s) => s.name === 'UpdateLayoutTree')
+  expect(veces.length).toBeGreaterThan(0)
+  return veces.reduce((n, s) => n + s.args.elementCount!, 0)
+}
+
 test('con el glosario entero a la vista, un mensaje breve o una fila nueva no obligan a repasar toda la página', async ({ page }) => {
   await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
   await irA(page, 'glosario')
@@ -374,25 +391,9 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
   await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
   await page.evaluate(() => document.querySelector('.avisos')!.replaceChildren())
 
-  /** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
-  const vestidos = async (cambio: () => void): Promise<number> => {
-    const cdp = await page.context().newCDPSession(page)
-    const sucesos: { name: string; args: { elementCount?: number } }[] = []
-    cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
-    await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
-    await page.evaluate(cambio)
-    const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
-    await cdp.send('Tracing.end')
-    await fin
-    await cdp.detach()
-    const veces = sucesos.filter((s) => s.name === 'UpdateLayoutTree')
-    expect(veces.length).toBeGreaterThan(0)
-    return veces.reduce((n, s) => n + s.args.elementCount!, 0)
-  }
   // Con reglas del tipo «…:has(x) > span», el navegador tiene que mirar otra vez todos los «span» de la página.
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const aviso = document.createElement('div')
       aviso.className = 'aviso'
       document.querySelector('.avisos')!.append(aviso)
@@ -401,12 +402,37 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
     'al sacar un mensaje',
   ).toBeLessThan(50)
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const lista = document.querySelector('.lista-terminos')!
       lista.append(lista.lastElementChild!.cloneNode(true))
       void document.body.offsetHeight
     }),
     'al añadir una fila',
+  ).toBeLessThan(50)
+})
+
+test('con el glosario entero a la vista, que la pantalla cambie de clase tampoco obliga a repasar lo que tiene dentro', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
+  await irA(page, 'glosario')
+  await listaEntera(page)
+  await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
+
+  // Es lo que pasa al abrir una ficha al lado de la lista, y al cerrarla: la pantalla lleva una clase más, o una menos. Con
+  // una regla que pregunte por el atributo «class» entero («div:not([class]) > *»), cualquier clase que cambie, la que sea,
+  // hace que el navegador vuelva a vestir todo lo de dentro: aquí, los 400 renglones.
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.add('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al poner la ficha al lado',
+  ).toBeLessThan(50)
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.remove('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al quitarla',
   ).toBeLessThan(50)
 })
 

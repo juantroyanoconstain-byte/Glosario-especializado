@@ -348,6 +348,15 @@ describe('lo que le cuesta al navegador', () => {
     expect(caros).toEqual([])
   })
 
+  it('ninguna regla pregunta por el atributo «class» entero: cada clase que cambiara obligaría a repasar todo lo de dentro', () => {
+    // Con «div:not([class]) > *», al poner o quitar cualquier clase (abrir una ficha al lado de la lista) el navegador
+    // vuelve a vestir todo lo que hay dentro de ese elemento: con el glosario entero pintado, miles de renglones. Lo que
+    // no tiene clase y hace falta señalar, que la lleve. Lo mide tests/e2e/aspecto.spec.ts.
+    const selectores = [...new Set(TODAS.flatMap((d) => d.dentro).filter((s) => !s.startsWith('@')))]
+    expect(selectores.length).toBeGreaterThan(500)
+    expect(selectores.filter((s) => /\[\s*class\b/.test(s))).toEqual([])
+  })
+
   it('lo que cambia con cada mensaje breve no lo hereda nadie: si no, habría que repasar la página entera', () => {
     const queCambian = new Set(VARIABLES.filter((d) => d.dentro.at(-1)!.includes('.aviso)') || d.dentro.at(-1)!.includes('.aviso +')).map((d) => d.propiedad))
     expect([...queCambian]).toEqual(['--mensajes'])
