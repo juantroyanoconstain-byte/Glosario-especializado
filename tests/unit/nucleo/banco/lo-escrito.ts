@@ -98,7 +98,10 @@ function enUnMundo(paso: Paso): EnUnMundo | null {
     const laPone = !seVeiaEn(d, t) && loPide(paso.pedido, claveDeMarca(d, t))
     if (si !== eraPreferida(d, t) || laPone) pone.set(claveDeMarca(d, t), { valor: String(si), fecha })
   }
-  if (paso.que === 'gesto') for (const l of paso.ensayo.crudo.enlaces.values()) if (l.preferidaEn === paso.T) marcar(l.definicionId, l.terminoId, l.preferida, paso.T)
+  // El enlace que nace sin marcar no lleva fecha en la marca («no se ha dicho nada»): si lo pone un formulario, se apunta igual que en la 1.
+  if (paso.que === 'gesto') {
+    for (const l of paso.ensayo.crudo.enlaces.values()) if (l.preferidaEn === paso.T || !paso.antes.crudo.enlaces.has(l.id)) marcar(l.definicionId, l.terminoId, l.preferida, paso.T)
+  }
   if (paso.que === 'gestoV1') {
     // Al unir, la 1 pasa la definición al que queda; lo que se dice es de la que estaba en el otro.
     for (const d of paso.despues.definiciones.values()) marcar(d.id, (alQueSeUnen(paso) && paso.antes.definiciones.get(d.id)?.terminoId) || d.terminoId, d.preferida, d.actualizadoEn)

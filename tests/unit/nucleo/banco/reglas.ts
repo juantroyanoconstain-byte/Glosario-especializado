@@ -223,15 +223,23 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
     return 'no le toca ese enlace'
   }
 
+  // Mandar un término a la papelera no dice nada de ninguna preferida: sus grupos se van enteros y vuelven igual.
+  if (p.op === 'mandar' && p.tabla === 'terminos') return 'mandar un término a la papelera no escribe ninguna marca de preferida'
   if (d.preferidaEn !== T) {
+    // Un enlace nuevo que el dueño no marca nace sin fecha en la marca: de eso no se ha dicho nada.
+    if (!guardado && !llegaba && !d.preferida && d.preferidaEn === 0) return null
     const comoLlega = (l: Enlace): boolean => d.preferida === l.preferida && d.preferidaEn === Math.max(l.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== l.preferida) : 0)
     return losQueLlegan.some(comoLlega) ? null : 'la marca no lleva la fecha del gesto'
   }
   const laPidio = (p.op === 'preferida' && suya && termino === p.termino && p.si) || ((p.op === 'crear' || p.op === 'corregir') && suya && p.en?.[termino] === true)
   if (d.preferida) return laPidio || (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) ? null : 'la marca sin que nadie lo pida'
   if (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) return null
-  if (suya && (seVeia?.preferida || !(guardado || llegaba))) return null // la desmarca, o se le pone ahí por primera vez
-  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) return saldriaMarcada(paso, x.id, guardado ?? seVeia) ? null : 'le escribe que no es la preferida, y no hacía falta'
+  if (suya && seVeia?.preferida) return null // la desmarca
+  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone por primera vez, o vuelve, solo si al quedar como queda la tendría.
+  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) {
+    if (saldriaMarcada(paso, x.id, guardado ?? seVeia)) return null
+    return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
+  }
   // Le quita la marca la del gesto, si la deja marcada en ese mismo término y acepción: porque lo pide, o porque ya lo estaba y cambia de acepción.
   if (!('id' in p) || p.op === 'mandar') return 'le quita la marca sin que nadie lo pida'
   const laDelGesto = p.op === 'crear' ? nuevas(paso, 'definiciones')[0]! : p.id
