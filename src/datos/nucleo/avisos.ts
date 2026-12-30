@@ -106,7 +106,8 @@ function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, { desde
   return { clase: 'por-necesidad', frase }
 }
 
-const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
+/** Cómo se dice cada clase de ficha, y su género. */
+export const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
   terminos: { que: 'El término', o: 'o' },
   autores: { que: 'El autor', o: 'o' },
   obras: { que: 'La obra', o: 'a' },

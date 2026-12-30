@@ -79,9 +79,49 @@ describe('Mandar a la papelera', () => {
     noHaceNada(crudoCon({ terminos: [borrada(termino('t1'), 50)], definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1')] }), mandarAPapelera('definiciones', 'd1'))
   })
 
-  it('lo que solo se ve porque algo lo usa ya está en la papelera', () => {
-    const base = crudoCon({ terminos: [borrada(termino('t1'), 50)], definiciones: [definicion('d1', { existeEn: 60 })], enlaces: [enlace('d1', 't1')] })
-    seNiega(base, mandarAPapelera('terminos', 't1'), EN_LA_PAPELERA)
+  describe('un término que se sigue viendo porque algo lo usa se puede volver a mandar', () => {
+    const usado = { definiciones: [definicion('d1', { existeEn: 60 })], enlaces: [enlace('d1', 't1', { nombre: 'recordada ficticia' })] }
+    const SE_VAN = ['t1: en uso → papelera', 'd1: viva → papelera']
+
+    it('lo que lo usaba se va con él, y con él vuelve', () => {
+      const x = hacer(crudoCon({ ...usado, terminos: [borrada(termino('t1'), 50)] }), mandarAPapelera('terminos', 't1'))
+      expect([x.cambios, movimientos(x)]).toEqual([{ 'terminos:t1': A_LA_PAPELERA }, SE_VAN])
+      expect(movimientos(hacer(x.crudo, restaurar('terminos', 't1'), 200))).toEqual(['t1: papelera → viva', 'd1: papelera → viva'])
+    })
+
+    it('también el que se vació: vuelve a estar en la papelera', () => {
+      const x = hacer(crudoCon({ ...usado, terminos: [borrada(termino('t1'), 50)], marcas: [marca('terminos', 't1', 50)] }), mandarAPapelera('terminos', 't1'))
+      expect([x.cambios, movimientos(x)]).toEqual([{ 'terminos:t1': A_LA_PAPELERA, 'marcas:t1': 'quitado' }, SE_VAN])
+    })
+
+    it('y el que no tiene ficha, que se guarda con el nombre que se recordaba', () => {
+      const x = hacer(crudoCon(usado), mandarAPapelera('terminos', 't1'))
+      expect(x.cambios).toEqual({
+        'terminos:t1': { id: 't1', nombre: 'recordada ficticia', variantes: [], creadoEn: 0, actualizadoEn: 0, existeEn: T, borradoEn: T },
+      })
+      expect(movimientos(x)).toEqual(SE_VAN)
+    })
+
+    it('el que se ve por un versículo que se le puso después', () => {
+      const base = crudoCon({ terminos: [borrada(termino('t1'), 50)], versiculos: [versiculo('t1', '2', { actualizadoEn: 60 })] })
+      const x = hacer(base, mandarAPapelera('terminos', 't1'))
+      expect([x.cambios, movimientos(x)]).toEqual([{ 'terminos:t1': A_LA_PAPELERA }, ['t1: en uso → papelera']])
+    })
+  })
+
+  it('un documento, una edición o un autor que se ven porque algo los usa, no: como siempre', () => {
+    const base = crudoCon({
+      terminos: [termino('t1')],
+      autores: [borrada(autor('a1'), 50)],
+      obras: [borrada(obra('o1', { autorId: 'a1' }), 50)],
+      ediciones: [borrada(edicion('e1', 'o1'), 50)],
+      definiciones: [definicion('d1', { obraId: 'o1', edicionId: 'e1' })],
+      enlaces: [enlace('d1', 't1')],
+    })
+    for (const [tabla, id] of [['autores', 'a1'], ['obras', 'o1'], ['ediciones', 'e1']] as const) {
+      expect(situacion(ver(base), tabla, id)).toBe('en uso')
+      seNiega(base, mandarAPapelera(tabla, id), EN_LA_PAPELERA)
+    }
   })
 
   it('lo que ya no está', () => {

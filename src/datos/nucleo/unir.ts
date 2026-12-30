@@ -16,6 +16,7 @@
 import { clave } from '../../dominio/normalizar'
 import type { Id } from '../../dominio/tipos'
 import { ErrorOperacion } from '../operaciones'
+import { nombreDe, QUE } from './avisos'
 import { claveDeFicha, iguales } from './crudo'
 import { acepcionDe, grupoDe, preferidasDe, situacionDe } from './efecto'
 import { comoSeVeria, escribirEnlace, escrituraVacia, type Campos, type Escritura, type Gesto } from './escritura'
@@ -23,26 +24,27 @@ import type { Calculo, Crudo, Definicion, Enlace, Obra, Registro } from './tipos
 
 export type TablaUnible = 'terminos' | 'autores' | 'obras'
 
-const UNO: Record<TablaUnible, { uno: string; restauralo: string }> = {
-  terminos: { uno: 'Un término', restauralo: 'restáuralo' },
-  autores: { uno: 'Un autor', restauralo: 'restáuralo' },
-  obras: { uno: 'Una obra', restauralo: 'restáurala' },
-}
+const UNO: Record<TablaUnible, string> = { terminos: 'Un término', autores: 'Un autor', obras: 'Una obra' }
 
 interface Grupo<F> {
   queda: F
   otros: F[]
 }
 
-/** El que queda y los demás, una vez cada uno. Todos tienen que estar vivos, y no solo a la vista porque algo los necesita. */
+/**
+ * El que queda y los demás, una vez cada uno. Todos tienen que estar vivos, y no solo a la vista porque algo los necesita: de ese
+ * se dice cuál es, porque el dueño lo ve en su glosario como a los demás y no sabría por qué no se deja unir.
+ */
 function exigirGrupo<F extends Registro>(c: Calculo, tabla: TablaUnible, fichas: ReadonlyMap<Id, F>, queda: Id, otros: readonly Id[]): Grupo<F> {
-  const { uno, restauralo } = UNO[tabla]
+  const [uno, { que, o }] = [UNO[tabla], QUE[tabla]]
   const [suya, ...demas] = [...new Set([queda, ...otros])].map((id) => {
     const ficha = fichas.get(id)
     if (!ficha) throw new ErrorOperacion(`${uno} de este grupo ya no existe: quizá se borró en otra pestaña.`)
-    if (situacionDe(c, tabla, id) !== 'viva') {
-      throw new ErrorOperacion(`${uno} de este grupo está en la papelera: ${restauralo} o vuelve a mirar los duplicados.`)
+    const situacion = situacionDe(c, tabla, id)
+    if (situacion === 'en uso') {
+      throw new ErrorOperacion(`${que} «${nombreDe(c.visto, tabla, id)}» está en la papelera, y se ve porque algo l${o} usa. Restáural${o} antes de unirl${o}.`)
     }
+    if (situacion !== 'viva') throw new ErrorOperacion(`${uno} de este grupo está en la papelera: restáural${o} o vuelve a mirar los duplicados.`)
     return ficha
   })
   if (!suya || demas.length === 0) throw new ErrorOperacion('Para unir hacen falta al menos dos.')

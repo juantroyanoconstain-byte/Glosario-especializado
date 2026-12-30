@@ -35,12 +35,30 @@ describe('Unir: qué se puede unir', () => {
     seNiega(base, unirObras('o1', ['o9']), frase('Una obra'))
   })
 
-  it('y no en la papelera, tampoco si se ven porque algo los usa', () => {
+  it('y no en la papelera', () => {
     const frase = (uno: string, restauralo: string) => `${uno} de este grupo está en la papelera: ${restauralo} o vuelve a mirar los duplicados.`
     seNiega(base, unirTerminos('t1', ['t2', 't3']), frase('Un término', 'restáuralo'))
-    seNiega(base, unirTerminos('t1', ['t4']), frase('Un término', 'restáuralo'))
     seNiega(base, unirAutores('a1', ['a2']), frase('Un autor', 'restáuralo'))
     seNiega(base, unirObras('o1', ['o2']), frase('Una obra', 'restáurala'))
+  })
+
+  it('si uno se ve porque algo lo usa, se dice cuál es y qué hacer; da igual que sea el que queda o uno de los otros', () => {
+    const enUso = crudoCon({
+      terminos: [termino('t1'), termino('t2'), borrada(termino('t4'), 50)],
+      autores: [autor('a1'), borrada(autor('a2'), 50)],
+      obras: [obra('o1'), borrada(obra('o2', { autorId: 'a2' }), 50)],
+      definiciones: [definicion('d1', { existeEn: 60, obraId: 'o2' })],
+      enlaces: [enlace('d1', 't4')],
+    })
+    const termino4 = 'El término «palabra ficticia t4» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
+    seNiega(enUso, unirTerminos('t1', ['t2', 't4']), termino4)
+    seNiega(enUso, unirTerminos('t4', ['t1']), termino4)
+    const autor2 = 'El autor «Autor Ficticio a2» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
+    seNiega(enUso, unirAutores('a1', ['a2']), autor2)
+    seNiega(enUso, unirAutores('a2', ['a1']), autor2)
+    const obra2 = 'La obra «Obra Ficticia o2» está en la papelera, y se ve porque algo la usa. Restáurala antes de unirla.'
+    seNiega(enUso, unirObras('o1', ['o2']), obra2)
+    seNiega(enUso, unirObras('o2', ['o1']), obra2)
   })
 })
 

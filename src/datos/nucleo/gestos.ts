@@ -4,7 +4,8 @@
  *
  * - Si no se puede hacer, lanzan un ErrorOperacion con la frase que lee el dueño. Si ya está como se pide, no escriben nada.
  * - Mandar a la papelera y restaurar escriben SOLO la existencia de esa ficha: lo que se va y vuelve con ella se calcula.
- * - Lo que se ve por necesidad («en uso» desde la papelera) se puede usar o restaurar. Cambiarlo, no: el dueño lo borró.
+ * - Lo que se ve por necesidad («en uso» desde la papelera) se puede usar o restaurar, y un término, volver a mandarlo a la
+ *   papelera. Cambiarlo, no: el dueño lo borró.
  *
  * «Unir» está en unir.ts, y los formularios, en formularios.ts.
  */
@@ -57,22 +58,32 @@ export function exigirElegido(termino: Termino | undefined): Termino {
   return termino
 }
 
-/** Deja viva una ficha. De un término del que no hay ficha, se guarda lo que se recuerda de él. */
-export function dejarViva(e: Escritura, crudo: Crudo, { visto }: Calculo, tabla: Tabla, id: Id): void {
+/** Escribe la existencia de una ficha. De un término del que no hay ficha, se guarda lo que se recuerda de él. */
+function escribirExistencia(e: Escritura, crudo: Crudo, { visto }: Calculo, tabla: Tabla, id: Id, borrada: boolean): void {
   const recreado = tabla === 'terminos' && !crudo.terminos.has(id) ? visto.terminos.get(id) : undefined
-  e.existencia.set(claveDeFicha(tabla, id), { borrada: false, ...(recreado && { recreado }) })
+  e.existencia.set(claveDeFicha(tabla, id), { borrada, ...(recreado && { recreado }) })
+}
+
+/** Deja viva una ficha. */
+export function dejarViva(e: Escritura, crudo: Crudo, c: Calculo, tabla: Tabla, id: Id): void {
+  escribirExistencia(e, crudo, c, tabla, id, false)
 }
 
 // ---------------------------------------------------------------------------
 // La papelera
 // ---------------------------------------------------------------------------
 
-export const mandarAPapelera = (tabla: Tabla, id: Id): Gesto => (_crudo, c) => {
+/**
+ * Un término que se sigue viendo porque algo lo usa también se puede mandar: el dueño lo ve en su glosario y lo quiere quitar. Lleva
+ * la fecha de ahora, y con ella lo que lo usaba deja de ser posterior a su borrado y se va con él.
+ */
+export const mandarAPapelera = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
   const e = escrituraVacia()
-  if (situacionDe(c, tabla, id) === 'papelera') return e
-  exigirSuya(c, tabla, id, 'No se encontró: quizá ya se borró en otra pestaña.')
+  const situacion = situacionDe(c, tabla, id)
+  if (situacion === 'papelera') return e
+  if (tabla !== 'terminos' || situacion !== 'en uso') exigirSuya(c, tabla, id, 'No se encontró: quizá ya se borró en otra pestaña.')
   exigirSinUso(c, tabla, id)
-  e.existencia.set(claveDeFicha(tabla, id), { borrada: true })
+  escribirExistencia(e, crudo, c, tabla, id, true)
   return e
 }
 
