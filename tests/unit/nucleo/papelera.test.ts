@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { Tabla } from '../../../src/dominio/tipos'
+import { TABLAS, type Tabla } from '../../../src/dominio/tipos'
 import { EN_LA_PAPELERA, mandarAPapelera, restaurar, vaciarPapelera } from '../../../src/datos/nucleo/gestos'
-import type { Crudo } from '../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo } from '../../../src/datos/nucleo/tipos'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
 import { A_LA_PAPELERA, contador, hacer, noHaceNada, seNiega, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
 import { seVeEn, situacion, ver } from './ayudas-vista'
 
 const quitado = (en: number) => ({ actualizadoEn: en, borradoEn: en })
+/** Lo que enseña la papelera, sin lo que está «en uso». */
+const enLaPapelera = (c: Calculo) => TABLAS.flatMap((tabla) => [...c.visto[tabla].keys()].filter((id) => situacion(c, tabla, id) === 'papelera'))
 /** Lo que cambia de sitio, en una línea por ficha. */
 const movimientos = ({ efecto }: Hecho) => efecto.fichas.map((f) => `${f.id}: ${f.antes} → ${f.despues}`)
 
@@ -302,16 +304,60 @@ describe('Vaciar la papelera', () => {
     expect(seVeEn(x.calculo, 'd3')).toEqual(['t1'])
   })
 
-  it('también lo que se ve porque algo lo usa, que se sigue viendo', () => {
-    const base = crudoCon({
-      terminos: [borrada(termino('t1'), 50)],
-      definiciones: [definicion('d1', { existeEn: 60 }), definicion('d2')],
-      enlaces: [enlace('d1', 't1'), enlace('d2', 't1')],
+  describe('lo que está «en uso» no se marca: sigue en uso, y se podrá vaciar cuando nada lo use', () => {
+    const enUso = crudoCon({
+      terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 55)],
+      obras: [borrada(obra('o1'), 52)],
+      ediciones: [edicion('e1', 'o1', { existeEn: 20 }), edicion('e2', 'o1')],
+      definiciones: [
+        definicion('d1', { existeEn: 60, obraId: 'o1', edicionId: 'e2' }), // se restauró sola: t1, o1 y e2 se ven por ella
+        definicion('d2', { existeEn: 12 }), // se fue con t1, y con él sigue
+        definicion('d3', { existeEn: 13 }), // se fue con t1 y con t2
+      ],
+      enlaces: [enlace('d1', 't1'), enlace('d2', 't1'), enlace('d3', 't1'), enlace('d3', 't2')],
     })
-    const x = hacer(base, vaciarPapelera())
-    expect(x.cambios).toEqual({ 'marcas:t1': marca('terminos', 't1', 50, { con: { d2: 10 } }) })
-    expect(movimientos(x)).toEqual(['d2: papelera → no se ve'])
-    expect(situacion(x.calculo, 'terminos', 't1')).toBe('en uso')
+    const vaciada = hacer(enUso, vaciarPapelera())
+
+    it('lo que la papelera enseñaba con ello recibe su propia marca, con la fecha de su existencia', () => {
+      expect(vaciada.cambios).toEqual({
+        'marcas:t2': marca('terminos', 't2', 55, { con: { d3: 13 } }),
+        'marcas:e1': marca('ediciones', 'e1', 20),
+        'marcas:d2': marca('definiciones', 'd2', 12),
+        'marcas:d3': marca('definiciones', 'd3', 13),
+      })
+      expect(movimientos(vaciada)).toEqual(['t2', 'e1', 'd2', 'd3'].map((id) => `${id}: papelera → no se ve`))
+      expect([situacion(vaciada.calculo, 'terminos', 't1'), situacion(vaciada.calculo, 'obras', 'o1')]).toEqual(['en uso', 'en uso'])
+    })
+
+    it('y no vuelve al restaurar el término o el documento: el dueño lo vació', () => {
+      expect(movimientos(hacer(vaciada.crudo, restaurar('terminos', 't1'), 200))).toEqual(['t1: en uso → viva'])
+      expect(movimientos(hacer(vaciada.crudo, restaurar('obras', 'o1'), 200))).toEqual(['o1: en uso → viva'])
+    })
+
+    it('cuando ya nada lo usa, se ve en la papelera y se vacía como lo demás', () => {
+      const sinUsar = hacer(vaciada.crudo, mandarAPapelera('definiciones', 'd1'), 200)
+      expect(movimientos(sinUsar)).toEqual(['t1: en uso → papelera', 'o1: en uso → papelera', 'e2: viva → papelera', 'd1: viva → papelera'])
+      const x = hacer(sinUsar.crudo, vaciarPapelera(), 300)
+      expect(x.cambios).toEqual({
+        'marcas:t1': marca('terminos', 't1', 50),
+        'marcas:o1': marca('obras', 'o1', 52, { con: { e2: 10 } }),
+        'marcas:d1': marca('definiciones', 'd1', 200),
+      })
+      expect(enLaPapelera(x.calculo)).toEqual([])
+    })
+
+    it('una edición que se quedó sin documento se apunta en su marca aunque él se vea porque algo lo usa', () => {
+      const base = crudoCon({
+        terminos: [termino('t1')],
+        obras: [borrada(obra('o1'), 50)],
+        ediciones: [edicion('e1', 'o1'), edicion('e2', 'o1')],
+        definiciones: [definicion('d1', { obraId: 'o1', edicionId: 'e2' })],
+        enlaces: [enlace('d1', 't1')],
+        marcas: [marca('obras', 'o1', 50)],
+      })
+      const x = hacer(base, vaciarPapelera())
+      expect([x.cambios, movimientos(x)]).toEqual([{ 'marcas:o1': { con: { e1: 10 } } }, ['e1: papelera → no se ve']])
+    })
   })
 
   describe('lo que se quedó sin término o sin documento porque se vació en otro aparato', () => {
@@ -365,8 +411,9 @@ describe('Vaciar la papelera', () => {
       definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 }), borrada(definicion('d3'), 50)],
       enlaces: [enlace('d1', 't1'), enlace('d2', 't2')],
     })
-    const { crudo, efecto } = hacer(base, vaciarPapelera())
+    const { crudo, calculo, efecto } = hacer(base, vaciarPapelera())
     expect(efecto.fichas).not.toEqual([])
+    expect([situacion(calculo, 'terminos', 't2'), enLaPapelera(calculo)]).toEqual(['en uso', []])
     noHaceNada(crudo, vaciarPapelera())
     noHaceNada(sueltas, vaciarPapelera())
   })

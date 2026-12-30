@@ -146,7 +146,7 @@ describe('Uno borra, y otro sigue usando lo mismo sin saberlo', () => {
 })
 
 describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () => {
-  it('da igual vaciar antes o después de juntar, y el término que hace falta conserva su nombre y sus variantes', () => {
+  it('se ve lo mismo vaciando antes o después de juntar, y el término que hace falta conserva su nombre y sus variantes', () => {
     const borrado = tras(BASE, [100, mandarAPapelera('terminos', 't1')])
     const otro = tras(BASE, [150, apuntar('d3', 't1')])
     const vaciarAntes = juntar(tras(borrado, [200, vaciarPapelera()]), otro)
@@ -155,7 +155,11 @@ describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () 
       expect([comoEsta(c, 'terminos', 't1'), donde(c, 'd3'), donde(c)]).toEqual(['en uso', 't1', 'no se ve'])
       expect(ver(c).visto.terminos.get('t1')).toMatchObject({ nombre: 'palabra ficticia t1', variantes: ['variante ficticia'] })
     }
-    expect(mismoCrudo(vaciarAntes, vaciarDespues)).toBe(true)
+    expect(ver(vaciarDespues).visto).toEqual(ver(vaciarAntes).visto)
+    // Lo guardado no es igual. Quien vació antes de juntar vació el término, con lo suyo. Quien vació después lo veía en uso: vació
+    // solo lo que la papelera enseñaba con él, y por eso a él no le vuelve al restaurar el término.
+    expect([[...vaciarAntes.marcas.keys()], [...vaciarDespues.marcas.keys()]]).toEqual([['t1'], ['d1']])
+    expect([donde(tras(vaciarAntes, [300, restaurar('terminos', 't1')])), donde(tras(vaciarDespues, [300, restaurar('terminos', 't1')]))]).toEqual(['t1', 'no se ve'])
   })
 
   it('también si otro le había puesto a una definición un término que sigue vivo: se ve en él', () => {

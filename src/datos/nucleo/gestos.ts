@@ -111,43 +111,45 @@ export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
 }
 
 /**
- * Una marca por cada ficha que está en la papelera en lo guardado, también si se sigue viendo porque algo la usa. Lleva la
- * fecha que tenía su existencia, y no una nueva: si otro aparato siguió usándola después, allí manda él. Ninguna ficha se quita.
+ * Quita lo que la papelera enseña, y nada más: una marca por cada ficha que está en la papelera en lo guardado y se ve en ella. Lleva
+ * la fecha que tenía su existencia, y no una nueva: si otro aparato siguió usándola después, allí manda él. Ninguna ficha se quita.
  *
- * La de un término o un documento dice además qué enseñaba la papelera CON él: eso el dueño también lo ha vaciado, y lo que
- * otro aparato le hubiera puesto sin que aquí se viera, no.
+ * Lo que se sigue viendo porque algo lo usa no se marca: cuando nada lo use, se verá en la papelera y se podrá vaciar. Marcado,
+ * desaparecería entonces sin pasar por ella, y restaurarlo traería de vuelta lo que el dueño vació con él.
+ *
+ * La marca de un término o un documento dice además qué enseñaba la papelera CON él: eso el dueño también lo ha vaciado, y lo que
+ * otro aparato le hubiera puesto sin que aquí se viera, no. Lo que enseñaba con uno que sigue en uso, o con un documento que no
+ * existe, recibe su propia marca: la de ellos no se escribe, o no la hay.
  */
-export const vaciarPapelera = (): Gesto => (crudo, { derivado }) => {
+export const vaciarPapelera = (): Gesto => (crudo, c) => {
   const e = escrituraVacia()
+  const marcar = (tabla: Tabla, ficha: Registro) => {
+    const { existeEn, unidoA } = existenciaDe(ficha)
+    const marca = { id: ficha.id, tabla, borradoEn: ficha.borradoEn ?? existeEn, actualizadoEn: existeEn }
+    e.marcas.set(ficha.id, unidoA === undefined ? marca : { ...marca, unidoA })
+  }
   for (const tabla of TABLAS) {
     const fichas: ReadonlyMap<Id, Registro> = crudo[tabla]
-    for (const [id, ficha] of fichas) {
-      if (estadoGuardado(crudo, tabla, id) !== 'papelera') continue
-      const { existeEn, unidoA } = existenciaDe(ficha)
-      const marca = { id, tabla, borradoEn: ficha.borradoEn ?? existeEn, actualizadoEn: existeEn }
-      e.marcas.set(id, unidoA === undefined ? marca : { ...marca, unidoA })
-    }
+    for (const [id, ficha] of fichas) if (estadoGuardado(crudo, tabla, id) === 'papelera' && situacionDe(c, tabla, id) === 'papelera') marcar(tabla, ficha)
   }
 
   /** La lista nueva de cada marca, una sola por marca: copiarla entera por cada ficha haría esperar segundos con miles de ellas. */
   const listas = new Map<Id, Record<Id, number>>()
-  const anotar = (tabla: 'terminos' | 'obras', dueno: Id, suya: Registro | undefined) => {
+  /** Apunta una ficha en la marca de aquello con lo que se veía en la papelera; si no la tiene ni la va a tener, le pone la suya. */
+  const anotar = (tabla: 'terminos' | 'obras', dueno: Id, suya: 'definiciones' | 'ediciones', ficha: Registro | undefined) => {
+    if (!ficha) return
     const marca = e.marcas.get(dueno) ?? marcaDe(crudo, tabla, dueno)
-    if (!marca || !suya) return
+    if (!marca) return marcar(suya, ficha)
     const con = listas.get(dueno) ?? { ...marca.con }
-    con[suya.id] = suya.existeEn
+    con[ficha.id] = ficha.existeEn
     if (!listas.has(dueno)) e.marcas.set(dueno, { ...marca, con })
     listas.set(dueno, con)
   }
+  const { derivado } = c
   for (const [id, terminos] of [...derivado.conSuTermino, ...derivado.conTerminoVaciado]) {
-    for (const t of terminos) anotar('terminos', t, crudo.definiciones.get(id))
+    for (const t of terminos) anotar('terminos', t, 'definiciones', crudo.definiciones.get(id))
   }
-  for (const [id, obraId] of [...derivado.conSuDocumento, ...derivado.conDocumentoVaciado]) {
-    const edicion = crudo.ediciones.get(id)
-    if (edicion && estadoGuardado(crudo, 'obras', obraId) === 'ausente') {
-      e.marcas.set(id, { id, tabla: 'ediciones', borradoEn: edicion.existeEn, actualizadoEn: edicion.existeEn })
-    } else anotar('obras', obraId, edicion)
-  }
+  for (const [id, obraId] of [...derivado.conSuDocumento, ...derivado.conDocumentoVaciado]) anotar('obras', obraId, 'ediciones', crudo.ediciones.get(id))
   return e
 }
 
