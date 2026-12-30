@@ -196,10 +196,11 @@ describe('Unir términos', () => {
       expect(seVeEn(hacer(base, unirTerminos('queda', ['otro', 'otro-2'])).calculo, 'd1')).toEqual(['queda'])
     })
 
-    it('aunque en el otro se viera solo para no quedarse sin término: ahora queda puesta allí, y sin marca', () => {
+    it('una que en el otro se veía solo para no quedarse sin término no tenía la marca a la vista: no hay nada que quitarle', () => {
       const sinNinguno = [enlace('d2', 'queda', { actualizadoEn: 15, borradoEn: 15 }), enlace('d2', 'otro', { ...SI(30), actualizadoEn: 40, borradoEn: 40 })]
-      const x = unidos([enlace('d1', 'queda', SI(20)), ...sinNinguno])
-      expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~otro': { ...SIN_PREFERIDA, actualizadoEn: T, borradoEn: null } } })
+      expect(unidos([enlace('d1', 'queda', SI(20)), ...sinNinguno])).toEqual({ preferidas: ['d1'], cambios: {} })
+      // Y donde no había ninguna, tampoco la trae: se quitó, y vuelve sin ella.
+      expect(unidos(sinNinguno)).toEqual({ preferidas: [], cambios: {} })
     })
 
     it('igual con lo que al otro le llegaba de uno que ya se le había unido', () => {

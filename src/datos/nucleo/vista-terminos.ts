@@ -81,7 +81,8 @@ function verDefiniciones(v: EnCurso, pedidos: Pedidos): void {
 
 /**
  * Los enlaces puestos de una definición. Si se le quitaron todos (cada aparato, uno distinto), se le devuelve uno: mejor el
- * de un término vivo; si no, el que se quitó más tarde.
+ * de un término vivo; si no, el que se quitó más tarde. Vuelve sin la marca de preferida, como cuando el dueño vuelve a poner
+ * un término: se había quitado, y con ella podría quitarle el sitio a la que se marcó después.
  */
 function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
   const puestos = v.enlaces.puestosDe(d.id)
@@ -90,7 +91,7 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
   const quitado = (l: Enlace) => l.borradoEn ?? 0
   const ultimo = elMayor(v.enlaces.de(d.id), (l, m) => vivo(l) - vivo(m) || quitado(l) - quitado(m) || porTexto(l.terminoId, m.terminoId))
   if (!ultimo) return [] // no pasa: todas tienen alguno, aunque sea supuesto
-  const devuelto: Enlace = { ...ultimo, borradoEn: null }
+  const devuelto: Enlace = { ...ultimo, borradoEn: null, preferida: false }
   v.enlaces.poner(devuelto)
   v.derivado.devueltos.add(devuelto.id)
   return [devuelto]

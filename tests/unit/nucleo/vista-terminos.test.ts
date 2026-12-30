@@ -259,6 +259,19 @@ describe('c 5) Sin ningún enlace, o con todos quitados', () => {
     ])
   })
 
+  it('vuelve sin la marca de preferida, aunque la tuviera cuando se quitó: ni lo es, ni le quita el sitio a la que lo sea', () => {
+    const marcado = enlace('d1', 't1', { actualizadoEn: 40, borradoEn: 40, preferida: true, preferidaEn: 35 })
+    const sola = con([termino('t1')], [marcado])
+    expect([seVeEn(sola, 'd1'), sola.visto.enlaces.get('d1~t1')]).toEqual([['t1'], { ...marcado, borradoEn: null, preferida: false }])
+    const conOtra = ver(crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [marcado, enlace('d2', 't1', { preferida: true, preferidaEn: 20 })],
+    }))
+    expect([seVeEn(conOtra, 'd1'), seVeEn(conOtra, 'd2'), conOtra.derivado.apagadas.size]).toEqual([['t1'], ['t1*'], 0])
+    expect(conOtra.derivado.avisos.map((a) => a.clase)).toEqual(['devuelta'])
+  })
+
   it('mejor uno de un término vivo, aunque se quitara antes', () => {
     expect(seVeEn(con([EN_PAPELERA, termino('t2')], [quitado('t1', 40), quitado('t2', 30)]), 'd1')).toEqual(['t2'])
   })

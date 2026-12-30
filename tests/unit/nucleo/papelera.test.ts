@@ -271,22 +271,25 @@ describe('Restaurar', () => {
       expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2')]).toEqual([['t1'], ['t1*', 't2']])
     })
 
-    it('también si la marca llega de un término unido, y el que queda tenía quitada la suya', () => {
+    // Un término que se le devuelve para que no se quede sin ninguno vuelve sin la marca: no hay nada que quitarle.
+    it('si su término se lo habían quitado y se ve en él para no quedarse sin ninguno, vuelve sin la marca y no se escribe nada de ella', () => {
+      const base = con([termino('t1')], {}, [enlace('d1', 't1', { ...PREFERIDA, ...quitado(30) }), enlace('d2', 't1', PREFERIDA)])
+      const x = hacer(base, restaurar('definiciones', 'd1'))
+      expect(x.cambios).toEqual({ 'definiciones:d1': VIVA })
+      expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2'), x.calculo.derivado.apagadas.size]).toEqual([['t1'], ['t1*'], 0])
+      const sola = hacer(con([termino('t1')], {}, [enlace('d1', 't1', { ...PREFERIDA, ...quitado(30) })]), restaurar('definiciones', 'd1'))
+      expect([sola.cambios, seVeEn(sola.calculo, 'd1')]).toEqual([{ 'definiciones:d1': VIVA }, ['t1']])
+    })
+
+    it('igual si la marca llega de un término unido, y el que queda tenía quitada la suya', () => {
       const base = con(
         [termino('t1'), borrada(termino('otro'), 50, 't1')],
         {},
         [enlace('d1', 'otro', { ...PREFERIDA, ...quitado(35) }), enlace('d1', 't1', { ...PREFERIDA, ...quitado(30) }), enlace('d2', 't1', PREFERIDA)],
       )
       const x = hacer(base, restaurar('definiciones', 'd1'))
-      expect(x.cambios).toEqual({ 'definiciones:d1': VIVA, 'enlaces:d1~t1': { nombre: 'palabra ficticia otro', ...quitado(35), ...SIN_PREFERIDA } })
-      expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2')]).toEqual([['t1'], ['t1*']])
-    })
-
-    it('también si su término se lo habían quitado y se ve en él para no quedarse sin ninguno', () => {
-      const base = con([termino('t1')], {}, [enlace('d1', 't1', { ...PREFERIDA, ...quitado(30) }), enlace('d2', 't1', PREFERIDA)])
-      const x = hacer(base, restaurar('definiciones', 'd1'))
-      expect(x.cambios).toEqual({ 'definiciones:d1': VIVA, 'enlaces:d1~t1': SIN_PREFERIDA })
-      expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2')]).toEqual([['t1'], ['t1*']])
+      expect(x.cambios).toEqual({ 'definiciones:d1': VIVA })
+      expect([seVeEn(x.calculo, 'd1'), seVeEn(x.calculo, 'd2'), x.calculo.derivado.apagadas.size]).toEqual([['t1'], ['t1*'], 0])
     })
   })
 })

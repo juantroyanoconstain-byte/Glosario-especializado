@@ -257,10 +257,12 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
-    it('y si ahí se veía como la preferida, lo sigue siendo', () => {
+    it('y si se quitó siendo la preferida, vuelve sin la marca: ni se ve con ella, ni la trae al quedar puesto', () => {
       const marcada = { ...base, enlaces: new Map(base.enlaces).set('d1~t1', enlace('d1', 't1', { ...quitado, preferida: true })) }
-      expect(seVeEn(ver(marcada), 'd1')).toEqual(['t1*'])
-      expect(seVeEn(hacer(marcada, escribe(poner)).calculo, 'd1')).toEqual(['t1*', 't2'])
+      expect(seVeEn(ver(marcada), 'd1')).toEqual(['t1'])
+      const { cambios, calculo } = hacer(marcada, escribe(poner))
+      expect(cambios['enlaces:d1~t1']).toEqual({ actualizadoEn: T, borradoEn: null, ...SIN_PREFERIDA })
+      expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
     it('ni pasa a serlo por una marca que traía un término unido, y que ahí ya no contaba', () => {
@@ -382,27 +384,31 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(cambios).toEqual({ 'terminos:t1': { ...A_LA_PAPELERA, unidoA: 't2' } })
     })
 
-    it('y solo se quita la marca: que el enlace esté puesto o quitado no es cosa del gesto', () => {
-      // d1 no tiene ningún término puesto, y se ve en t1 porque se le ha devuelto.
+    it('una que se ve porque se le ha devuelto el término no está apagada, aunque se quitara marcada: no sale, y de ella no se escribe nada', () => {
+      // d1 no tiene ningún término puesto, y se ve en t1 porque se le ha devuelto: sin la marca que tenía.
       const devuelto = crudoCon({
         terminos: [termino('t1')],
         definiciones: [definicion('d1'), definicion('d2')],
         enlaces: [enlace('d1', 't1', { ...quitado, preferida: true, preferidaEn: 20 }), enlace('d2', 't1', { preferida: true, preferidaEn: 30 })],
       })
-      expect(hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } })).cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(ver(devuelto).derivado.apagadas.size).toBe(0)
+      const { cambios, calculo } = hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA })
+      expect(seVeEn(calculo, 'd1')).toEqual(['t1'])
     })
 
     it.each([
-      ['sin más', [], { ...enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...quitado }), ...SIN_PREFERIDA }],
-      ['y el que queda también la tenía quitada', [enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 })], { nombre: 'palabra ficticia otro', ...quitado, preferidaEn: T }],
-    ])('ni aunque el que se ha devuelto llegue de un término unido: %s', (_, suyo, escrito) => {
+      ['sin más', []],
+      ['y el que queda también la tenía quitada', [enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 })]],
+    ])('ni aunque el que se ha devuelto llegue de un término unido: %s', (_, suyo) => {
       const llega = crudoCon({
         terminos: [termino('queda'), borrada(termino('otro'), 60, 'queda')],
         definiciones: [definicion('d1'), definicion('d2')],
         enlaces: [enlace('d1', 'otro', { ...quitado, preferida: true, preferidaEn: 20 }), enlace('d2', 'queda', { preferida: true, preferidaEn: 30 }), ...suyo],
       })
+      expect([seVeEn(ver(llega), 'd1'), ver(llega).derivado.apagadas.size]).toEqual([['queda'], 0])
       const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
-      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~queda': escrito })
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA })
       expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
     })
 
