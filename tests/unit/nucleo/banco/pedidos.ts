@@ -137,7 +137,9 @@ const formulario = ({ op, tabla, id: propuesto, campos, en }: Extract<Pedido, { 
   const id = op === 'crear' ? idParaCrear(crudo, propuesto, nuevoId) : propuesto
   const fichas: Map<Id, Registro> = clon[tabla]
   const previa = fichas.get(id)
-  if (op === 'corregir' && previa?.borradoEn !== null) throw new ErrorOperacion(NO_ESTA)
+  // Guardar otra vez un formulario nuevo que ya se guardó es corregir lo que creó: como al corregir, tiene que seguir a la vista.
+  const corrige = op === 'corregir' || crudo[tabla].has(id)
+  if (corrige && previa?.borradoEn !== null) throw new ErrorOperacion(NO_ESTA)
   if (!losTiene(c.visto, campos)) throw new ErrorOperacion(NO_ESTA)
   // El formulario de una edición no la pasa a otra obra si la usa alguna definición: se queda como en la versión 1.
   const cambiaDeObra = tabla === 'ediciones' && previa !== undefined && 'obraId' in campos && campos.obraId !== (previa as Edicion).obraId

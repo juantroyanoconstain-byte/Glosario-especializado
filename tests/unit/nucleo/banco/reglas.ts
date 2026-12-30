@@ -20,12 +20,20 @@ const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~'))
 /** Las fichas de una tabla que no estaban guardadas antes del gesto. */
 const nuevas = ({ antes, ensayo }: Gesto, tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
 
+/**
+ * Si el identificador que propone un formulario nuevo ya está guardado, y vivo, es que ese mismo formulario ya se guardó: se guarda sobre
+ * lo que creó, y es corregirlo. Si está en la papelera, tapado o vaciado, se crea otra ficha, con otro identificador.
+ */
+const yaSeGuardo = ({ pedido: p, antes }: Gesto): boolean => p.op === 'crear' && comoEsta(antes.crudo, p.tabla, p.id) === 'viva'
+const comoSeDice = (paso: Gesto): Gesto => (paso.pedido.op === 'crear' && yaSeGuardo(paso) ? { ...paso, pedido: { ...paso.pedido, op: 'corregir' } } : paso)
+
 // ---------------------------------------------------------------------------
 // P4. Solo se escribe lo declarado
 // ---------------------------------------------------------------------------
 
 /** Los registros que un gesto ha escrito sin que le toque, o con una fecha que no es la suya. */
-export function loQueNoLeToca(paso: Gesto): string[] {
+export function loQueNoLeToca(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   return cambiosDe(paso.antes.crudo, paso.ensayo.crudo).flatMap((x) => {
     const motivo = porQueNo(paso, x)
     return motivo === null ? [] : [`${x.tabla}:${x.id} (${x.parte}) ${motivo}: ${texto(x.antes)} → ${texto(x.despues)}`]
@@ -36,7 +44,8 @@ export function loQueNoLeToca(paso: Gesto): string[] {
  * Y lo declarado que falta: un gesto que cambia algo escribe lo suyo entero y con su fecha. Aquí se vería igual sin ello, pero al juntarlo
  * con otra copia mandaría lo que otro aparato hubiera hecho antes.
  */
-export function loQueLeFalta(paso: Gesto): string[] {
+export function loQueLeFalta(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   const { T, pedido: p, antes, ensayo } = paso
   if (ensayo.crudo === antes.crudo) return []
   const malos: string[] = []
@@ -266,11 +275,13 @@ function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, era: Enlace | u
 // ---------------------------------------------------------------------------
 
 /** Lo que tendría que verse después del gesto y no se ve. */
-export function loQueNoQuedo(paso: Gesto): string[] {
+export function loQueNoQuedo(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   const { pedido: p, antes, ensayo } = paso
   const [a, d] = [retrato(antes.calculo), retrato(ensayo.calculo)]
   const malos: string[] = []
   const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  if (p.op === 'corregir' && yaSeGuardo(elPaso)) exigir(nuevas(paso, p.tabla).length === 0, `${p.tabla}:${p.id} ya se había guardado con ese formulario y sigue viva, y crea otra: ${nuevas(paso, p.tabla).join(', ')}`)
   /**
    * En un término «en uso» se ven solo las definiciones con prueba, y tocarla puede dársela: ahí puede aparecer. Y si se veía por ella y
    * ahora tiene uno vivo, ese término ya no hace falta y vuelve a la papelera (apartado 2, c 1).

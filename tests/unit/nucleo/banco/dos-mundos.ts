@@ -42,12 +42,15 @@ export function conActualizaciones(historia: Historia, semilla: number): Histori
 }
 
 /**
- * Solo lo que sabe hacer la versión 1: sin crear dos veces lo mismo, que ella lo guardaría encima, ni copias a las que les falte algo que no
- * tiene, ni definiciones de más de un término.
+ * Solo lo que sabe hacer la versión 1: sin crear dos veces lo mismo (salvo el mismo formulario guardado dos veces seguidas, que las dos
+ * versiones guardan encima; más tarde, la 1 se niega si lo creado está en la papelera, y la 2 crea otra ficha), ni copias a las que les
+ * falte algo que no tiene, ni definiciones de más de un término.
  */
 export const laSabeHacerLaV1 = ({ sucesos }: Historia): boolean => {
   const pedidos = sucesos.flatMap((s) => (s.que === 'gesto' ? [s.pedido] : []))
-  const creadas = pedidos.flatMap((p) => (p.op === 'crear' ? [p.id] : []))
+  const creaLoMismo = (a: Suceso | undefined, b: Suceso): boolean =>
+    a?.que === 'gesto' && b.que === 'gesto' && a.aparato === b.aparato && a.pedido.op === 'crear' && b.pedido.op === 'crear' && a.pedido.tabla === b.pedido.tabla && a.pedido.id === b.pedido.id
+  const creadas = sucesos.flatMap((s, i) => (s.que === 'gesto' && s.pedido.op === 'crear' && !creaLoMismo(sucesos[i - 1], s) ? [s.pedido.id] : []))
   const leFalta = sucesos.flatMap((s) => (s.que === 'copiar' ? (s.sin ?? []) : []))
   if (leFalta.some(([tabla]) => tabla !== 'marcas' && !(TABLAS as readonly string[]).includes(tabla))) return false
   if (pedidos.some((p) => 'en' in p && p.en && Object.keys(p.en).length !== 1)) return false

@@ -506,6 +506,15 @@ const P_COPIAR = 0.12
 const P_IMPORTAR = 0.2
 const P_CHOCAR = 0.08
 const P_REPETIR = 0.05
+const P_DOS_VECES = 0.06
+/** Lo que cambia en un formulario entre guardarlo una vez y otra. */
+const OTRA_COSA: Record<Tabla, (az: Azar) => object> = {
+  terminos: (az) => ({ variantes: [`variante ${az.entero(3)}`] }),
+  autores: (az) => ({ nombre: `Autor Ficticio ${az.entero(4)}` }),
+  obras: (az) => ({ titulo: titulo(az) }),
+  ediciones: (az) => ({ titulo: `Edición Ficticia ${az.entero(4)}` }),
+  definiciones: (az) => ({ cita: cita(az) }),
+}
 
 /** Inventa la historia y la va haciendo; `mirar` ve cada paso y, al final, queda el mundo. */
 export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, mundo: Mundo) => void = () => {}): { historia: Historia; mundo: Mundo } {
@@ -551,7 +560,10 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
     for (let intento = 0; !pedido && intento < 6; intento++) pedido = JUGADAS[segunPeso(az, suyos)]!(mesa)
     // El borrador de un formulario que ya se guardó desde otra pestaña: propone un identificador que está usado, quizá en la papelera.
     if (a.version === 2 && pedido?.op === 'crear' && az.prob(P_REPETIR)) pedido = { ...pedido, id: algoDe(az, [...a.crudo[pedido.tabla].keys()]) ?? pedido.id }
-    emitir({ que: 'gesto', aparato, pedido: pedido ?? JUGADAS.crearTermino!(mesa)! })
+    const hecho = pedido ?? JUGADAS.crearTermino!(mesa)!
+    emitir({ que: 'gesto', aparato, pedido: hecho })
+    // Guarda otra vez el mismo formulario nuevo, tal cual o con algo cambiado: se guarda sobre lo que creó, como en la versión 1.
+    if (hecho.op === 'crear' && az.prob(P_DOS_VECES)) emitir({ que: 'gesto', aparato, pedido: az.prob(0.5) ? hecho : { ...hecho, campos: { ...hecho.campos, ...OTRA_COSA[hecho.tabla](az) } } })
     if (pedido?.op === 'vaciarGlosario' && mundo.copias.size > 0 && az.prob(0.75)) importar(aparato)
   }
   const importar = (aparato: number): void => emitir({ que: 'importar', aparato, copia: az.elige([...mundo.copias.keys()]) })

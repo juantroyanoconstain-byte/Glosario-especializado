@@ -378,9 +378,12 @@ function enElLimbo({ crudo, calculo }: Momento): string[] {
 
 /** P5. Pedir dos veces lo mismo: la segunda no escribe nada, o dice que ya no se puede. */
 function repetirloEscribe({ pedido, ensayo, T, n }: PasoGesto): string[] {
-  if (pedido.op === 'crear' || pedido.op === 'vaciarGlosario') return []
+  if (pedido.op === 'vaciarGlosario') return []
+  // Un formulario nuevo guardado otra vez se guarda sobre lo que creó; si su identificador ya estaba usado, cada vez crea otra ficha.
+  if (pedido.op === 'crear' && comoEsta(ensayo.crudo, pedido.tabla, pedido.id) !== 'viva') return []
   // Si al guardarla ha aparecido en un término «en uso», o ha dejado de verse en uno, el mismo formulario ya no dice lo mismo.
-  if (pedido.op === 'corregir' && pedido.en && texto(terminosDe(retrato(ensayo.calculo), pedido.id).sort()) !== texto(Object.keys(pedido.en).sort())) return []
+  const formulario = pedido.op === 'crear' || pedido.op === 'corregir' ? pedido : undefined
+  if (formulario?.en && texto(terminosDe(retrato(ensayo.calculo), formulario.id).sort()) !== texto(Object.keys(formulario.en).sort())) return []
   try {
     const otra = ensayar(ensayo.crudo, ensayo.calculo, gestoDe(pedido), T + 1, nuevosDe(pedido, n))
     return noEscribeNada(otra.escritura) ? [] : [`repetirlo vuelve a escribir: ${cambiosDe(ensayo.crudo, otra.crudo).map((x) => `${x.tabla}:${x.id} (${x.parte})`).join(', ')}`]
