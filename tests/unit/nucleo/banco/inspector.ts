@@ -19,6 +19,7 @@ import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
 import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
 import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
+import { loQueNoVaPorDelante } from './hora-real'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo } from './reglas'
@@ -111,7 +112,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     const clase = 'tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op
     comprobar('P4', clase, () => [...loQueNoLeToca(paso), ...loQueLeFalta(paso)])
     comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
-    comprobar('P5', 'su fecha no es la más alta', () => (T > fechaMayor(antes.crudo) ? [] : [`lleva la ${T} y ya hay una de ${fechaMayor(antes.crudo)}`]))
+    comprobar('P5', 'algo no queda por delante de lo que había', () => loQueNoVaPorDelante(antes.crudo, ensayo.crudo))
     comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
     comprobar('P15', clase, () => {
       const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
@@ -377,7 +378,8 @@ function repetirloEscribe({ pedido, ensayo, T, n }: PasoGesto): string[] {
   // Si al guardarla ha aparecido en un término «en uso», o ha dejado de verse en uno, el mismo formulario ya no dice lo mismo.
   if (pedido.op === 'corregir' && pedido.en && texto(terminosDe(retrato(ensayo.calculo), pedido.id).sort()) !== texto(Object.keys(pedido.en).sort())) return []
   try {
-    const otra = ensayar(ensayo.crudo, ensayo.calculo, gestoDe(pedido), T + 1, nuevosDe(pedido, n))
+    // Con una fecha por encima de todo: la del gesto puede no pasar de lo que no tocó.
+    const otra = ensayar(ensayo.crudo, ensayo.calculo, gestoDe(pedido), Math.max(T, fechaMayor(ensayo.crudo)) + 1, nuevosDe(pedido, n))
     return noEscribeNada(otra.escritura) ? [] : [`repetirlo vuelve a escribir: ${cambiosDe(ensayo.crudo, otra.crudo).map((x) => `${x.tabla}:${x.id} (${x.parte})`).join(', ')}`]
   } catch (error) {
     if (esNegativa(error)) return []

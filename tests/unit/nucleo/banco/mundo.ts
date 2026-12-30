@@ -4,9 +4,9 @@
  * alguno, lo que ya no se puede hacer no hace nada. Así se encogen las que fallan.
  */
 import { TABLAS, type Tabla } from '../../../../src/dominio/tipos'
-import { crudoVacio, clonar, fechaMasAlta } from '../../../../src/datos/nucleo/crudo'
+import { crudoVacio, clonar } from '../../../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
-import { ensayar, type Ensayo } from '../../../../src/datos/nucleo/escritura'
+import { ensayarAhora, type Ensayo } from '../../../../src/datos/nucleo/escritura'
 import { fusionarCrudo, type Gano } from '../../../../src/datos/nucleo/fusion'
 import { APUNTES, type Calculo, type Crudo, type TablaDeApuntes } from '../../../../src/datos/nucleo/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
@@ -158,8 +158,8 @@ function hacer(mundo: Mundo, a: Aparato, pedido: Pedido, base: { n: number; suce
       queda(despues, new Set())
       return { ...base, que: 'vaciarGlosario', antes: a, despues }
     }
-    const T = Math.max(mundo.hora + a.desfase, fechaMasAlta(a.crudo) + 1)
-    const ensayo = ensayar(a.crudo, a.calculo, gestoDe(pedido), T, nuevosDe(pedido, base.n))
+    // La fecha la decide el núcleo, con la hora que marca el reloj de este aparato.
+    const { T, ...ensayo } = ensayarAhora(a.crudo, a.calculo, gestoDe(pedido), mundo.hora + a.desfase, nuevosDe(pedido, base.n))
     queda({ version: 2, crudo: ensayo.crudo, calculo: ensayo.calculo }, sabe)
     return { ...base, que: 'gesto', pedido, T, antes: a, ensayo }
   } catch (error) {
