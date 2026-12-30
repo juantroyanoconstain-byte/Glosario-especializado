@@ -149,6 +149,9 @@ function ensenarTermino(v: EnCurso, id: Id, nombre: string | undefined, por: Par
 /**
  * En un término que se ve por necesidad se ve solo lo que lo hace necesario: las definiciones con prueba, y los versículos
  * y expresiones posteriores a su borrado. Lo demás se fue con él y sigue con él: aquí se ve quitado, y vuelve al restaurarlo.
+ *
+ * Una definición que ya se ve en un término vivo no pide ninguno, y en uno de estos se ve como un versículo: solo si se la pusieron
+ * después de borrarlo. Su propia fecha no cuenta: corregirla, o restaurarla, la haría aparecer donde el dueño no la puso.
  */
 function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   if (pedidos.size === 0) return
@@ -159,12 +162,16 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   }
   /** ¿Se ve ese término en parte, y el apunte es de antes de borrarlo? */
   const esDeAntes = (a: Apunte, termino: Id) => pedidos.has(termino) && !esPosterior(v, a, termino)
+  const seVeAhi = (d: Definicion, l: Enlace): boolean => {
+    const puestos = v.enlaces.puestosDe(d.id)
+    return puestos.some((x) => v.vivos.has(x.terminoId)) ? esPosterior(v, l, l.terminoId) : enlacesConPrueba(v, d, puestos).includes(l)
+  }
 
   // Primero se decide y después se quita: que haya prueba en un enlace depende de los demás de su definición.
   const sobran = [...v.enlaces.filas.values()].filter((l) => {
     if (l.borradoEn !== null || !pedidos.has(l.terminoId)) return false
     const d = v.definiciones.filas.get(l.definicionId)
-    return d?.borradoEn === null && !enlacesConPrueba(v, d, v.enlaces.puestosDe(d.id)).includes(l)
+    return d?.borradoEn === null && !seVeAhi(d, l)
   })
   for (const l of sobran) ocultar('enlaces', v.enlaces, l, [l.terminoId])
   for (const a of v.versiculos.filas.values()) {

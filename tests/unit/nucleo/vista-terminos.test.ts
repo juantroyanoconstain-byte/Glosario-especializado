@@ -466,6 +466,13 @@ describe('c) Qué se ve en un término que se ve por necesidad', () => {
     expect(c.derivado.porNecesidad.get('terminos:t1')?.por.definiciones).toEqual(['nueva']) // no es ella quien lo pide
   })
 
+  it('y no por haberla corregido o restaurado después: cuenta la fecha de su enlace, no la suya', () => {
+    const corregida = new Map(guardado.definiciones).set('de-los-dos', definicion('de-los-dos', { actualizadoEn: 70, existeEn: 70 }))
+    const c = ver({ ...guardado, definiciones: corregida })
+    expect([seVeEn(c, 'de-los-dos'), seVeEn(c, 'de-los-dos-nueva')]).toEqual([['t2'], ['t1', 't2']])
+    expect(c.derivado.ocultos.get('t1')).toContain('enlaces:de-los-dos~t1')
+  })
+
   it('y se dice qué es lo que no se ve', () => {
     const c = ver(guardado)
     expect(c.derivado.ocultos.get('t1')).toEqual(['enlaces:de-los-dos~t1', 'expresiones:t3~t1', 'versiculos:t1~lucas.1.1'])
@@ -499,20 +506,38 @@ describe('c) Qué se ve en un término que se ve por necesidad', () => {
     expect(Object.fromEntries(c.derivado.ocultos)).toEqual({ t1: ['enlaces:d1~t1'], t2: ['enlaces:d2~t2'] })
   })
 
-  it('lo que se oculta en uno no cambia lo que se ve en el otro: se decide todo y después se oculta', () => {
-    // d1 se ve en t3. Se la pusieron a t1 después de borrarlo, pero antes de borrar t2: eso no es prueba. Si se ocultara
-    // primero su enlace a t2, el último borrado pasaría a ser el de t1, y parecería que sí.
+  describe('una definición con dos términos que se ven en parte', () => {
     const necesarios = ['t1', 't2'].map((t) => versiculo(t, '1', { actualizadoEn: 90 }))
-    const c = ver(
-      crudoCon({
-        terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 60), termino('t3')],
-        definiciones: [definicion('d1')],
-        enlaces: [enlace('d1', 't2'), enlace('d1', 't1', { actualizadoEn: 55 }), enlace('d1', 't3')],
-        versiculos: necesarios,
-      }),
-    )
-    expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['en uso', 'en uso'])
-    expect(seVeEn(c, 'd1')).toEqual(['t3'])
+    // Se la pusieron a t1 después de borrarlo (el 50), pero antes de borrar t2 (el 60).
+    const enlaces = [enlace('d1', 't2'), enlace('d1', 't1', { actualizadoEn: 55 })]
+
+    it('si no tiene ninguno vivo, lo que se oculta en uno no cambia lo que se ve en el otro: se decide todo y después se oculta', () => {
+      // Se ve en t3, donde se la pusieron después de borrarlos todos. Lo de t1 no es prueba: es de antes de borrar t2. Si se
+      // ocultara primero su enlace a t2, el último borrado pasaría a ser el de t1, y parecería que sí.
+      const c = ver(
+        crudoCon({
+          terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 60), borrada(termino('t3'), 40)],
+          definiciones: [definicion('d1')],
+          enlaces: [...enlaces, enlace('d1', 't3', { actualizadoEn: 70 })],
+          versiculos: necesarios,
+        }),
+      )
+      expect(['t1', 't2', 't3'].map((t) => situacion(c, 'terminos', t))).toEqual(['en uso', 'en uso', 'en uso'])
+      expect(seVeEn(c, 'd1')).toEqual(['t3'])
+    })
+
+    it('si ya se ve en uno vivo, en cada uno cuenta su borrado: sigue donde se la pusieron después, aunque más tarde se borrara otro', () => {
+      const c = ver(
+        crudoCon({
+          terminos: [borrada(termino('t1'), 50), borrada(termino('t2'), 60), termino('t3')],
+          definiciones: [definicion('d1')],
+          enlaces: [...enlaces, enlace('d1', 't3')],
+          versiculos: necesarios,
+        }),
+      )
+      expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['en uso', 'en uso'])
+      expect(seVeEn(c, 'd1')).toEqual(['t1', 't3'])
+    })
   })
 })
 

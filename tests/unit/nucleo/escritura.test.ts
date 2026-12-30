@@ -495,7 +495,8 @@ describe('Lo que arrastra cualquier gesto', () => {
         enlace('d4', 't3', { preferida: true, preferidaEn: 30 }),
       )
       const enT3: Cosas = { ...laDeja, enlaces: { 'd1~t3': { existe: { borrado: false, nombre: 'palabra ficticia t3' }, preferida: true } } }
-      expect(seVeEn(hacer(base, escribe(enT3)).calculo, 'd1')).toEqual(['t2', 't3*'])
+      // Ya tiene un término vivo: en t2, que sigue «en uso» por d2, no vuelve a verse, porque estaba en él desde antes de borrarlo.
+      expect(seVeEn(hacer(base, escribe(enT3)).calculo, 'd1')).toEqual(['t3*'])
     })
   })
 

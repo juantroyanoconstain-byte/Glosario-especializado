@@ -447,6 +447,26 @@ describe('Con un aparato que sigue en la versión 1', () => {
   })
 })
 
+describe('Con un solo aparato, un gesto no cambia lo que no se dijo', () => {
+  // Se borra t1, y al restaurar solo d1 se sigue viendo, «en uso». d2, que también estaba en él, se ve en t2.
+  const enUso = tras(BASE, [100, mandarAPapelera('terminos', 't1')], [110, restaurar('definiciones', 'd1')])
+
+  it('corregir una definición que se ve en un término vivo no la hace aparecer en otro que está «en uso»', () => {
+    expect([comoEsta(enUso, 'terminos', 't1'), donde(enUso), donde(enUso, 'd2')]).toEqual(['en uso', 't1', 't2'])
+    const corregida = tras(enUso, [120, corregirCita('d2')])
+    expect(donde(corregida, 'd2')).toBe('t2')
+    expect(donde(tras(corregida, [130, restaurar('terminos', 't1')]), 'd2')).toBe('t1 y t2')
+  })
+
+  it('y la que se le pone a uno «en uso» sigue en él aunque después se borre otro de sus términos', () => {
+    const puesta = tras(enUso, [120, poner('d2', 't3')], [130, poner('d2', 't1')])
+    expect(donde(puesta, 'd2')).toBe('t1 y t2 y t3')
+    const sinT2 = hacer(puesta, mandarAPapelera('terminos', 't2'), 140)
+    expect(donde(sinT2.crudo, 'd2')).toBe('t1 y t3')
+    expect(sinT2.efecto.enlaces.map((l) => `${l.definicionId} en ${l.terminoId}`)).toEqual(['d2 en t2'])
+  })
+})
+
 describe('Un formulario abierto en dos pestañas', () => {
   it('guardar una ficha nueva que ya se guardó en la otra, y que allí se vació, crea otra: la vaciada no se toca', () => {
     const c = tras(BASE, [50, mandarAPapelera('definiciones', 'd1')], [60, vaciarPapelera()])
