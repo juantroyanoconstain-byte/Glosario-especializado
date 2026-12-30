@@ -295,6 +295,22 @@ describe('Cada uno marca una preferida distinta', () => {
     expect(donde(tras(borrada, [300, restaurar('definiciones', 'd1')]))).toBe('t1*')
   })
 
+  it('si se borra el término y se restaura, se ve la misma y sigue el aviso: borrarlo no decide entre las dos', () => {
+    const c = juntar(tras(BASE, [100, fijarPreferida('d2', 't1', true)]), tras(BASE, [150, fijarPreferida('d1', 't1', true)]))
+    const deVuelta = tras(c, [200, mandarAPapelera('terminos', 't1')], [300, restaurar('terminos', 't1')])
+    expect([donde(deVuelta), donde(deVuelta, 'd2')]).toEqual(['t1*', 't1 y t2'])
+    expect(ver(deVuelta).derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+    expect(ver(deVuelta).derivado.avisos).toEqual(ver(c).derivado.avisos)
+  })
+
+  it('si uno borra el término y otro, sin saberlo, marca después otra preferida en él, al restaurarlo se ve la del otro', () => {
+    const marcada = tras(BASE, [50, fijarPreferida('d1', 't1', true)])
+    const c = juntar(tras(marcada, [100, mandarAPapelera('terminos', 't1')]), tras(marcada, [150, fijarPreferida('d2', 't1', true)]))
+    expect([comoEsta(c, 'terminos', 't1'), donde(c, 'd2')]).toEqual(['papelera', 't2'])
+    const deVuelta = tras(c, [200, restaurar('terminos', 't1')])
+    expect([donde(deVuelta), donde(deVuelta, 'd2'), ver(deVuelta).derivado.avisos]).toEqual(['t1', 't1* y t2', []])
+  })
+
   it('una que se borró siendo la preferida no le quita el sitio a la otra al restaurarla, aunque su marca sea posterior', () => {
     const adelantado = tras(BASE, [300, fijarPreferida('d1', 't1', true)], [310, mandarAPapelera('definiciones', 'd1')])
     const c = juntar(adelantado, tras(BASE, [150, fijarPreferida('d2', 't1', true)]))

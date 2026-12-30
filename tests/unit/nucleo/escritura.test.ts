@@ -363,6 +363,12 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t1*', 't2']])
     })
 
+    it('si es el término el que se va a la papelera, tampoco: no se ven en ningún sitio, y con él vuelven como estaban', () => {
+      const { cambios, calculo } = hacer(base, escribe({ existencia: { 'terminos:t1': { borrada: true } } }))
+      expect(cambios).toEqual({ 'terminos:t1': A_LA_PAPELERA })
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t2'], ['t2']])
+    })
+
     it('si el término sigue enseñando la misma, no se escribe nada de más', () => {
       expect(hacer(base, escribe({ existencia: { 'terminos:t2': { borrada: true } } })).cambios).toEqual({ 'terminos:t2': A_LA_PAPELERA })
       expect(hacer(base, escribe({ existencia: { 'definiciones:d1': { borrada: true } } })).cambios).toEqual({ 'definiciones:d1': A_LA_PAPELERA })

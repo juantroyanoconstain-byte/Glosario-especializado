@@ -42,6 +42,41 @@ describe('Mandar a la papelera', () => {
     expect(seVeEn(x.calculo, 'd2')).toEqual(['t2'])
   })
 
+  describe('de las preferidas de un término no se escribe nada: su grupo se va entero, y vuelve igual', () => {
+    const SI = (preferidaEn: number) => ({ preferida: true, preferidaEn })
+    const con = (...marcadas: ReturnType<typeof enlace>[]) =>
+      crudoCon({
+        terminos: [termino('t1'), termino('t2')],
+        definiciones: [definicion('d1'), definicion('d2'), definicion('d3')],
+        enlaces: [enlace('d1', 't1'), enlace('d2', 't1'), enlace('d3', 't1'), enlace('d3', 't2'), ...marcadas],
+      })
+    const dondeEstan = (c: Calculo) => [['d1', 'd2', 'd3'].map((d) => seVeEn(c, d).join(' y ')), c.derivado.avisos.map((a) => a.clase)]
+    /** Lo manda a la papelera y lo restaura: qué escribe cada gesto, y cómo se ve al final. */
+    const idaYVuelta = (base: Crudo) => {
+      const ida = hacer(base, mandarAPapelera('terminos', 't1'))
+      const vuelta = hacer(ida.crudo, restaurar('terminos', 't1'), 200)
+      return { ida: ida.cambios, vuelta: vuelta.cambios, alFinal: dondeEstan(vuelta.calculo) }
+    }
+    const SOLO_EL_TERMINO = { ida: { 'terminos:t1': A_LA_PAPELERA }, vuelta: { 'terminos:t1': { existeEn: 200, borradoEn: null } } }
+
+    it('con una preferida', () => {
+      const base = con(enlace('d1', 't1', SI(20)))
+      expect(idaYVuelta(base)).toEqual({ ...SOLO_EL_TERMINO, alFinal: dondeEstan(ver(base)) })
+      expect(dondeEstan(ver(base))).toEqual([['t1*', 't1', 't1 y t2'], []])
+    })
+
+    it('con dos marcadas, cada una en un aparato: a la que la vista tenía apagada tampoco se le quita la marca', () => {
+      const base = con(enlace('d1', 't1', SI(20)), enlace('d2', 't1', SI(30)))
+      expect(idaYVuelta(base)).toEqual({ ...SOLO_EL_TERMINO, alFinal: dondeEstan(ver(base)) })
+      expect(dondeEstan(ver(base))).toEqual([['t1', 't1*', 't1 y t2'], ['preferidas']])
+    })
+
+    it('ni a la apagada que se sigue viendo en otro término', () => {
+      const base = con(enlace('d3', 't1', SI(20)), enlace('d2', 't1', SI(30)))
+      expect(idaYVuelta(base)).toEqual({ ...SOLO_EL_TERMINO, alFinal: dondeEstan(ver(base)) })
+    })
+  })
+
   it('un documento se lleva sus ediciones, sin tocarlas', () => {
     const x = hacer(sueltas, mandarAPapelera('obras', 'o1'))
     expect(x.cambios).toEqual({ 'obras:o1': A_LA_PAPELERA })
