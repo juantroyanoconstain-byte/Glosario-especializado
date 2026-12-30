@@ -28,16 +28,21 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
     return suyos.some(([tabla, id]) => borrada(tabla, id) > -Infinity && (crudo.marcas.get(id)?.con?.[ficha.id] ?? -1) >= ficha.existeEn) ? 'no se ve' : 'papelera'
   }
 
-  // Dónde está puesta cada definición (si no queda ninguno puesto, se le devuelve el último), y si alguien siguió con ella después de
-  // borrar el último de sus términos.
+  // Dónde está puesta cada definición. Si no le queda ninguno puesto, se le devuelve el último, y vuelve sin la marca de preferida: se
+  // había quitado con él.
   const sitios = [...crudo.definiciones.values()].filter((d) => comoEsta(crudo, 'definiciones', d.id) === 'viva').map((d) => {
     const suyos = uniones.enlacesDe(d).map(({ a, terminos, puesto }) => ({ l: a, t: terminos[0]!, puesto }))
     const quedan = suyos.filter((x) => x.puesto)
-    const puestos = quedan.length > 0 ? quedan : [elMayor(suyos, (x) => [Number(viva('terminos', x.t)), x.l.borradoEn ?? x.l.actualizadoEn, x.t])]
+    const devuelto = elMayor(suyos, (x) => [Number(viva('terminos', x.t)), x.l.borradoEn ?? x.l.actualizadoEn, x.t])
+    const puestos = quedan.length > 0 ? quedan : [{ ...devuelto, l: { ...devuelto.l, preferida: false } }]
     const sinVida = puestos.filter((x) => !viva('terminos', x.t))
+    const tieneUnoVivo = sinVida.length < puestos.length
     const ultima = Math.max(...sinVida.map((x) => borrada('terminos', x.t)))
-    const conPrueba = sinVida.filter((x) => Math.max(x.l.actualizadoEn, d.existeEn) > ultima)
-    const piden = sinVida.length === puestos.length ? conPrueba : []
+    // Sin ningún término vivo, hay prueba si alguien siguió con ella después de borrar el último de los suyos, y entonces los saca de la
+    // papelera. Con uno vivo no saca a ninguno, y en otro que esté «en uso» solo aparece si se le puso después de borrarlo: cuenta la fecha
+    // del enlace y no la suya, que cambia con solo corregirle una nota.
+    const conPrueba = sinVida.filter((x) => (tieneUnoVivo ? x.l.actualizadoEn > borrada('terminos', x.t) : Math.max(x.l.actualizadoEn, d.existeEn) > ultima))
+    const piden = tieneUnoVivo ? [] : conPrueba
     for (const x of piden) pedir('terminos', x.t)
     return { d, puestos, posibles: puestos.filter((x) => !sinVida.includes(x) || conPrueba.includes(x)), piden }
   })
@@ -71,6 +76,7 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
 
   // Las definiciones, en los términos que se ven; y lo que usan, que tiene que verse.
   const grupos = new Map<string, { l: Enlace; donde: string }[]>()
+  const usadas = new Set<Id>()
   for (const { d, puestos, posibles } of sitios) {
     const ven = posibles.filter((x) => seVe('terminos', x.t))
     if (ven.length === 0) {
@@ -85,16 +91,24 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
     }
     if (!consta('obras', d.obraId)) continue
     pedir('obras', d.obraId)
-    if (consta('ediciones', d.edicionId) && crudo.ediciones.get(d.edicionId)!.obraId === d.obraId) pedir('ediciones', d.edicionId)
+    if (!consta('ediciones', d.edicionId) || crudo.ediciones.get(d.edicionId)!.obraId !== d.obraId) continue
+    pedir('ediciones', d.edicionId)
+    usadas.add(d.edicionId)
   }
   // De las preferidas de un término y una acepción, la que se marcó más tarde.
   for (const marcadas of grupos.values()) se.set(elMayor(marcadas, ({ l }) => [l.preferidaEn, l.segunV1 ?? -1, l.definicionId]).donde, 'preferida')
 
   // Los documentos: también los pide una edición que se tocó después de borrar el suyo. Los autores, los documentos que se ven.
   const ediciones = [...crudo.ediciones.values()].filter((e) => viva('ediciones', e.id))
-  for (const e of ediciones) if (consta('obras', e.obraId) && e.existeEn > borrada('obras', e.obraId)) pedir('obras', e.obraId)
+  const tocadasDespues = new Set(ediciones.filter((e) => consta('obras', e.obraId) && e.existeEn > borrada('obras', e.obraId)).map((e) => e.id))
+  for (const e of ediciones) if (tocadasDespues.has(e.id)) pedir('obras', e.obraId)
   for (const o of crudo.obras.values()) if (seVe('obras', o.id)) for (const id of [o.autorId, o.promulgadoPorId]) if (consta('autores', id)) pedir('autores', id)
-  for (const e of ediciones) se.set(`ediciones:${e.id}`, seVe('obras', e.obraId) ? 'viva' : conLoSuyo(e, [['obras', e.obraId]]))
+  // Con un documento que no está vivo, aunque se vea «en uso», solo se ven las ediciones que usa una definición que se ve y las de después
+  // de borrarlo. Las demás siguen con él: en la papelera o, si el dueño las vació con él, en ningún sitio; y vuelven al restaurarlo.
+  for (const e of ediciones) {
+    const conEl = viva('obras', e.obraId) || usadas.has(e.id) || tocadasDespues.has(e.id)
+    se.set(`ediciones:${e.id}`, conEl ? 'viva' : conLoSuyo(e, [['obras', e.obraId]]))
+  }
 
   // La familia: todos los que se alcanzan de lazo en lazo. Uno que no está vivo une a los demás, pero no sale.
   const lazos = puestos(uniones.familias).map((x) => x.terminos)
