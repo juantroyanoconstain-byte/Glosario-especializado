@@ -225,7 +225,7 @@
   }
 
   :root:has(.nav) {
-    --pie: calc(var(--alto-barra) + env(safe-area-inset-bottom));
+    --pie: calc(var(--alto-barra) + 1px + env(safe-area-inset-bottom)); /* con su línea de arriba */
     --pie-seguro: 0rem;
   }
 }

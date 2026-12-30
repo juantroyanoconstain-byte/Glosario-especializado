@@ -1,5 +1,6 @@
 import { fechaLarga, NOMBRE_PRECISION, nombreMes, validarFecha } from '../../dominio/fechas'
 import type { Fecha, Precision } from '../../dominio/tipos'
+import { enfocarAviso } from '../avisos'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 
 /** Un campo de formulario con su etiqueta, su ayuda y su mensaje de error. */
@@ -7,6 +8,68 @@ export interface Campo<E extends HTMLElement = HTMLElement> {
   envoltorio: HTMLElement
   control: E
   mostrarError(mensaje: string | null): void
+}
+
+/**
+ * Lleva a un campo: despliega lo que lo esconda, le da el foco y lo deja en medio de la pantalla, con su etiqueta, su ayuda
+ * y su error a la vista (solo con el foco, el navegador se conforma con que se vea el cuadro).
+ */
+export function irAlCampo({ envoltorio }: Campo): void {
+  for (let d = envoltorio.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
+  const donde = envoltorio.querySelector<HTMLElement>('input[type="radio"]:checked') ?? envoltorio.querySelector<HTMLElement>('input, select, textarea')
+  donde?.focus({ preventScroll: true })
+  envoltorio.scrollIntoView({ block: 'center' })
+  // Si no cabe entero (los datos de una edición nueva, en un teléfono), lo que tiene que verse es dónde se escribe.
+  donde?.closest('.campo')?.scrollIntoView({ block: 'nearest' })
+}
+
+/**
+ * Un enlace a un campo de este mismo formulario; cuál es se pregunta al pulsarlo, porque puede depender de lo escrito. Su
+ * dirección es la de la pantalla (se puede abrir en otra pestaña): la que llevaría a un trozo de la página («#campo-3») es
+ * aquí la de otra pantalla.
+ */
+export const enlaceACampo = (texto: string, campo: () => Campo | undefined): HTMLElement =>
+  h(
+    'a',
+    {
+      href: location.hash,
+      onclick: (ev) => {
+        ev.preventDefault()
+        const suyo = campo()
+        if (suyo) irAlCampo(suyo)
+      },
+    },
+    texto,
+  )
+
+export interface ResumenErrores {
+  el: HTMLElement
+  /** Qué impide guardar, con un enlace al campo de cada cosa, y el foco en él: así se lee y se ve. */
+  mostrar(titulo: string, errores: { mensaje: string; campo?: Campo }[], consejo?: string): void
+  quitar(): void
+}
+
+/** Lo que impide guardar, todo junto y encima de los campos. Cada error va además junto al suyo (mostrarError). */
+export function resumenErrores(): ResumenErrores {
+  const el = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  return {
+    el,
+    mostrar(titulo, errores, consejo) {
+      vaciarYPoner(
+        el,
+        h('h2', null, titulo),
+        h('ul', null, errores.map(({ mensaje, campo }) => h('li', null, campo ? enlaceACampo(mensaje, () => campo) : mensaje))),
+        consejo ? h('p', null, consejo) : '',
+      )
+      el.hidden = false
+      // Con muchos errores no cabe en un teléfono pequeño: se abre por el principio, donde dice que no se guardó.
+      enfocarAviso(el)
+    },
+    quitar() {
+      el.hidden = true
+      el.replaceChildren()
+    },
+  }
 }
 
 /** Lo que se marca como no válido cuando hay un error, con su propia ayuda (si la tiene). */
@@ -48,6 +111,7 @@ export interface OpcionesTexto {
   etiqueta: string
   valor: string
   alCambiar: (valor: string) => void
+  /** Si lleva ejemplos, con \u00a0 entre cada abreviatura y lo suyo («p. ej.», «n. 144»): así no se quedan en dos renglones. */
   ayuda?: string
   tipo?: 'text' | 'url' | 'date'
   multilinea?: boolean
@@ -65,6 +129,9 @@ function partesEtiqueta(texto: string): Hijo[] {
   const m = /^(.*\S) (\([^()]+\))$/.exec(texto)
   return m ? [m[1] ?? texto, h('span', { class: 'obligatorio' }, ` ${m[2] ?? ''}`)] : [texto]
 }
+
+/** El nombre de un grupo de campos: se escribe como la etiqueta de uno solo. */
+export const leyenda = (texto: string): HTMLElement => h('legend', null, ...partesEtiqueta(texto))
 
 export function campoTexto(op: OpcionesTexto): Campo<HTMLInputElement | HTMLTextAreaElement> {
   const id = idUnico('campo')
@@ -136,23 +203,27 @@ export function grupoRadios<V extends string>(op: {
   const fieldset = h(
     'fieldset',
     { class: 'campo radios', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
-    h('legend', null, op.leyenda),
+    leyenda(op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
-    op.opciones.map((o) => {
-      const id = idUnico('op')
-      const idSuAyuda = o.ayuda ? `${id}-ayuda` : null
-      const radio = h('input', { type: 'radio', id, name: nombreGrupo, value: o.valor, checked: o.valor === op.valor })
-      radio.addEventListener('change', () => {
-        if (radio.checked) op.alCambiar(o.valor)
-      })
-      radios.push({ el: radio, idAyuda: idSuAyuda })
-      return h(
-        'div',
-        { class: 'opcion' },
-        h('label', { for: id }, radio, ' ', o.etiqueta),
-        idSuAyuda ? h('p', { class: 'ayuda', id: idSuAyuda }, o.ayuda) : '',
-      )
-    }),
+    h(
+      'div',
+      { class: 'opciones' },
+      op.opciones.map((o) => {
+        const id = idUnico('op')
+        const idSuAyuda = o.ayuda ? `${id}-ayuda` : null
+        const radio = h('input', { type: 'radio', id, name: nombreGrupo, value: o.valor, checked: o.valor === op.valor })
+        radio.addEventListener('change', () => {
+          if (radio.checked) op.alCambiar(o.valor)
+        })
+        radios.push({ el: radio, idAyuda: idSuAyuda })
+        return h(
+          'div',
+          { class: 'opcion' },
+          h('label', { for: id }, radio, ' ', o.etiqueta),
+          idSuAyuda ? h('p', { class: 'ayuda', id: idSuAyuda }, o.ayuda) : '',
+        )
+      }),
+    ),
   )
   return conError(fieldset, fieldset, radios)
 }
@@ -286,6 +357,8 @@ export function campoFecha(op: {
   alCambiar: (v: EstadoFecha) => void
   ayuda?: string
   permitirVacia?: boolean
+  /** Lo que se verá si no se pone ninguna, donde no se dice en otro sitio. */
+  siVacia?: string
   nombre?: string
 }): Campo<HTMLFieldSetElement> {
   const s: EstadoFecha = { ...op.valor }
@@ -376,7 +449,7 @@ export function campoFecha(op: {
 
   const mostrarVista = () => {
     if (!s.precision) {
-      vista.textContent = op.permitirVacia ? 'Sin fecha propia.' : ''
+      vista.textContent = op.siVacia ?? ''
       return
     }
     const { fecha, error } = fechaDeEstado(s)
@@ -435,7 +508,7 @@ export function campoFecha(op: {
   const fieldset = h(
     'fieldset',
     { class: 'campo fecha', 'data-campo': op.nombre, 'aria-describedby': idAyuda },
-    h('legend', null, op.leyenda),
+    leyenda(op.leyenda),
     idAyuda ? h('p', { class: 'ayuda', id: idAyuda }, op.ayuda) : '',
     h('div', { class: 'campo en-linea' }, h('label', { for: idSel }, 'Precisión'), selPrecision),
     detalles,

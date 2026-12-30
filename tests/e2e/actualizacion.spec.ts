@@ -4,7 +4,7 @@ import { borrarDefinicionDe, campo, cargarCuatroFuentes, crearDocumentada, impor
 import { copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, TERMINO_FUENTES } from './sinteticos'
 
 /**
- * Criterio 8: el aviso «Hay una versión nueva — Actualizar» nunca recarga con un formulario a medias.
+ * Criterio 8: el aviso «Hay una versión nueva.», con «Actualizar», nunca recarga con un formulario a medias.
  * Se usan dos builds reales (A y B) del servidor de tests/e2e/servidor-dos-versiones.mjs.
  * Al final, el interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXION): ver más abajo.
  */
@@ -23,7 +23,7 @@ async function publicar(page: Page, version: 'a' | 'b' | 'c'): Promise<void> {
 
 async function versionQueSeVe(page: Page): Promise<string> {
   await irA(page, 'ajustes')
-  const texto = await page.locator('.vista-ajustes').getByText(/Glosario espiritual, versión/).innerText()
+  const texto = await page.locator('.vista-ajustes').getByText(/Glosario bíblico, versión/).innerText()
   return texto.replace(/^.*versión\s+/, '').replace(/\.$/, '')
 }
 
@@ -42,7 +42,7 @@ async function publicarVersionB(page: Page): Promise<void> {
     const reg = await navigator.serviceWorker.getRegistration()
     await reg?.update()
   })
-  await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva —')
+  await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva.')
 }
 
 /** Marca en la página: si se recargara, desaparecería. */
@@ -96,7 +96,7 @@ const FORMULARIOS = [
   },
 ]
 
-test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
+test.describe('Criterio 8: «Hay una versión nueva.», con «Actualizar»', () => {
   test('sin formulario a medias, «Actualizar» recarga con la versión nueva', async ({ page }) => {
     await abrirVersionA(page)
     await irA(page, 'inicio')
@@ -165,7 +165,7 @@ test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
     await marcarSinRecargar(page)
 
     await publicarVersionB(otra)
-    await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva —')
+    await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva.')
     const recargaOtra = otra.waitForEvent('load')
     await otra.getByRole('button', { name: 'Actualizar' }).click()
     await recargaOtra
@@ -175,7 +175,7 @@ test.describe('Criterio 8: «Hay una versión nueva — Actualizar»', () => {
     await page.waitForTimeout(1500)
     expect(await sinRecargar(page)).toBe(true)
     await expect(variantes(page)).toHaveValue('variante a medias (ficticia)')
-    await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva —')
+    await expect(page.locator('.aviso-actualizacion')).toContainText('Hay una versión nueva.')
 
     // Al salir del formulario tampoco se recarga sola (no lo pidió aquí); al pulsar «Actualizar», sí.
     await page.getByRole('button', { name: 'Cancelar' }).click()

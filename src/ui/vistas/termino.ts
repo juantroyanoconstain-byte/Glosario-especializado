@@ -1,3 +1,8 @@
+/**
+ * La ficha de un término: su nombre, sus dos datos y sus definiciones. La pone la pantalla del Glosario (glosario.ts), que
+ * en un computador la enseña al lado de la lista.
+ */
+import { datosDeTermino } from '../../dominio/datos-termino'
 import { fechaCorta, nombreSiglo, sigloDe, valorOrden } from '../../dominio/fechas'
 import { comparar } from '../../dominio/normalizar'
 import {
@@ -9,29 +14,22 @@ import {
   type EstadoVerificacion,
   type Fecha,
   type Id,
+  type Termino,
 } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva, obraDe } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
-import { indice, ordenarDefiniciones, slugDe, terminoDeSlug } from '../consultas'
+import { cuentaDe, indice, ordenarDefiniciones, slugDe } from '../consultas'
+import { barra } from '../componentes/barra'
+import { estadoVacio } from '../componentes/estados'
+import { figuraDefiniciones } from '../componentes/lista-terminos'
+import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
-import { h, idUnico, vaciarYPoner } from '../h'
-import { enlace } from '../rutas'
+import { asomarElegida, enFila, plegarTira, type TiraPlegada } from '../componentes/tira'
+import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
+import { loQueFalta } from '../lo-que-falta'
+import { enlace, type Ruta } from '../rutas'
+import { figura, icono } from '../svg'
 import { plural } from '../texto'
-import type { Contexto, Vista } from './tipos'
-
-export function vistaNoEncontrada(texto = 'No se encontró lo que buscabas.', nota = ''): Vista {
-  return {
-    titulo: 'No encontrado',
-    el: h(
-      'section',
-      null,
-      h('h1', { tabindex: '-1' }, 'No encontrado'),
-      h('p', null, texto),
-      nota ? h('p', null, nota) : '',
-      h('p', null, h('a', { href: enlace({ vista: 'inicio' }) }, 'Volver al inicio')),
-    ),
-  }
-}
 
 export interface Filtros {
   tipoAutor: string
@@ -45,15 +43,34 @@ const SIN_FILTROS: Filtros = { tipoAutor: '', tipoDocumento: '', siglo: '', clas
 const CLASES: ClaseDefinicion[] = ['formal', 'ensenanza', 'sin']
 const ESTADOS: EstadoVerificacion[] = ['verificada', 'por-cotejar', 'sin-verificar']
 
+/** Cómo se dejó una ficha: de qué término es (por si entretanto cambia de nombre, y con él su dirección), sus filtros y el orden. */
+export interface EstadoFicha {
+  terminoId: Id
+  filtros: Filtros
+  inverso: boolean
+  /** Si los filtros estaban desplegados. */
+  abiertos: boolean
+  /** Si se habían pedido las etiquetas de todos los autores (cuando son muchos: ver plegarTira). */
+  todosLosAutores: boolean
+  /** Cuántas definiciones había pintadas, si son muchas. */
+  pintados: number
+}
+
 /** Los filtros y el orden se recuerdan mientras sigas en el mismo término (también al elegir otro autor). */
-let recordado: { terminoId: Id; filtros: Filtros; inverso: boolean } | null = null
+let recordado: EstadoFicha | null = null
+
+/** Lo que dio `estado()` al salir de la ficha, si se vuelve a ella (lo que se recibe se comprueba siempre: ver Contexto). */
+export function fichaGuardada(guardado: unknown): EstadoFicha | null {
+  const g = guardado as Partial<EstadoFicha> | null | undefined
+  return typeof g?.terminoId === 'string' && typeof g.filtros === 'object' && typeof g.inverso === 'boolean' ? (g as EstadoFicha) : null
+}
 
 function conocida(f: Fecha | null): f is Fecha {
   return f !== null && valorOrden(f) !== Number.POSITIVE_INFINITY
 }
 
 /**
- * Etiqueta del selector «Ver definición de:»: el nombre tal como está registrado y la fecha de su definición
+ * Etiqueta del selector «Ver definiciones de:»: el nombre tal como está registrado y la fecha de su definición
  * («San Benito de Nursia · s. VI»); con varias, el intervalo y el número («Autor · 1992–1996 (2)»).
  * Las fechas se muestran tal como se introdujeron: nunca se inventa un año.
  */
@@ -109,15 +126,39 @@ function opcionesDe(defs: Definicion[], repo: Repositorio): Opciones {
   }
 }
 
-export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: string): Vista {
-  const { repo } = ctx
-  const t = terminoDeSlug(slugParam, repo)
-  if (!t) return vistaNoEncontrada('Ese término no existe (o está en la papelera).')
+/** El primer renglón de la cita, y dos más: lo que tiene que quedar a la vista al elegir una etiqueta (en puntos). */
+const TRES_RENGLONES = 100
+
+export interface OpcionesFicha {
+  /** De quién se ven las definiciones. */
+  autor: Id | undefined
+  /** Cuál se vino a ver. */
+  definicion: Id | undefined
+  /** Cómo se dejó, si se vuelve a ella. */
+  guardada: EstadoFicha | null
+}
+
+export interface Ficha {
+  el: HTMLElement
+  /** De quién se ven las definiciones: de todos, si no se dice. */
+  readonly autor: Id | undefined
+  estado(): EstadoFicha
+  /** Enseña solo las de ese autor (o todas), sin tocar lo demás. */
+  elegir(autor: Id | undefined): void
+  /** Señala una de las definiciones y la devuelve, para ir a ella. Si no es de este término, null, y no señala ninguna. */
+  senalar(definicion: Id | undefined): HTMLElement | null
+  destruir(): void
+}
+
+/** La ficha de `t`, para poner en una columna. */
+export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): Ficha {
   const f = repo.fuentes
-  const ind = indice(repo)
+  const documentadas = indice(repo).documentadasPor.get(t.id) ?? []
+  const borradores = indice(repo).borradores.filter(({ definicion }) => definicion.terminoId === t.id)
+  const cuenta = cuentaDe(t, repo)
+  const datos = datosDeTermino(cuenta)
   const slug = slugDe(t, repo)
-  const documentadas = ind.documentadasPor.get(t.id) ?? []
-  const nBorradores = ind.borradores.filter((b) => b.definicion.terminoId === t.id).length
+  const rutaDe = (autor?: Id): Ruta => (autor ? { vista: 'termino', slug, autor } : { vista: 'termino', slug })
 
   // Definiciones de cada autor u organización, ordenados por la fecha de su primera definición.
   const porAutor = new Map<Id, { autor: Autor; defs: Definicion[] }>()
@@ -132,52 +173,131 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
   const autores = [...porAutor.values()].sort(
     (a, b) => primeraFecha(a.defs) - primeraFecha(b.defs) || comparar(a.autor.nombre, b.autor.nombre),
   )
-  const seleccion = autorParam && porAutor.has(autorParam) ? porAutor.get(autorParam) : undefined
+
+  let autorElegido = op.autor
+  let definicionElegida = documentadas.some((d) => d.id === op.definicion) ? op.definicion : undefined
+  const seleccion = () => (autorElegido ? porAutor.get(autorElegido) : undefined)
 
   const opciones = opcionesDe(documentadas, repo)
-  const previo = recordado && recordado.terminoId === t.id ? recordado : null
+  const guardada = op.guardada?.terminoId === t.id ? op.guardada : null
+  const previo = guardada ?? (recordado?.terminoId === t.id ? recordado : null)
   const filtros: Filtros = { ...SIN_FILTROS, ...(previo?.filtros ?? {}) }
   // Un filtro recordado que ya no tiene sentido (porque cambiaron los datos) se quita.
   for (const clave of Object.keys(filtros) as (keyof Filtros)[]) {
     if (filtros[clave] && !opciones[clave].some(([v]) => v === filtros[clave])) filtros[clave] = ''
   }
   let inverso = previo?.inverso ?? false
+  let abiertos = guardada?.abiertos ?? false
 
-  const zonaLista = h('div', { class: 'lista-definiciones' })
+  // --- La lista de definiciones ---
+
+  const zonaNota = h('div', { class: 'zona-nota' })
+  const zonaLista = h('div', { class: 'definiciones' })
+  const zonaAutor = h('div', { class: 'zona-nota' })
   const estadoLista = h('p', { class: 'estado-lista', role: 'status' })
-  const resumenFiltros = h('summary', null)
   const selects: HTMLSelectElement[] = []
+  let tramos: ListaPorTramos<Definicion> | null = null
   const activos = () => (Object.keys(filtros) as (keyof Filtros)[]).filter((k) => filtros[k] !== '').length
+  let plegada: TiraPlegada | null = null
+  const estado = (): EstadoFicha => ({
+    terminoId: t.id,
+    filtros: { ...filtros },
+    inverso,
+    abiertos,
+    todosLosAutores: plegada?.entera ?? false,
+    pintados: tramos?.pintados ?? 0,
+  })
+
+  const visibles = () =>
+    ordenarDefiniciones(
+      (seleccion()?.defs ?? documentadas).filter((d) => cumpleFiltros(d, filtros, repo)),
+      repo,
+      inverso,
+    )
 
   const quitarFiltros = () => {
     Object.assign(filtros, SIN_FILTROS)
     for (const s of selects) s.value = ''
     pintarLista()
+    botonFiltros.focus({ preventScroll: true })
+  }
+  const quitar = h('button', { type: 'button', class: 'boton llano', onclick: quitarFiltros }, 'Quitar filtros')
+
+  const botonFiltros = h(
+    'button',
+    {
+      type: 'button',
+      class: 'boton llano',
+      'data-accion': 'filtros',
+      onclick: () => {
+        abiertos = !abiertos
+        pintarBotonFiltros()
+        // En un teléfono pequeño no caben en lo que queda de pantalla: sin esto, parecería que no ha pasado nada.
+        if (abiertos) campos.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      },
+    },
+    icono('filtro', true),
+    h('span', null, 'Filtros'),
+  )
+  const idFiltros = idUnico('filtros')
+  botonFiltros.setAttribute('aria-controls', idFiltros)
+  /** El botón y, justo debajo, cuántas quedan: con los filtros abiertos, la lista puede no verse. */
+  const pintarBotonFiltros = (lista = visibles()) => {
+    const n = activos()
+    const deCuantas = plural((seleccion()?.defs ?? documentadas).length, 'definición', 'definiciones')
+    botonFiltros.lastElementChild!.textContent = n ? `Filtros (${n})` : 'Filtros'
+    botonFiltros.setAttribute('aria-expanded', String(abiertos))
+    campos.hidden = !abiertos
+    // Con ellos abiertos y ninguno puesto también dice algo: así, al poner el primero, nada se mueve de su sitio.
+    estadoLista.textContent = n ? `Se muestran ${lista.length} de ${deCuantas}.` : abiertos ? `Sin ningún filtro: ${deCuantas}.` : ''
+    quitar.hidden = n === 0 || lista.length === 0
   }
 
-  const pintarLista = () => {
-    const base = seleccion ? seleccion.defs : documentadas
-    const visibles = ordenarDefiniciones(
-      base.filter((d) => cumpleFiltros(d, filtros, repo)),
-      repo,
-      inverso,
-    )
-    const n = activos()
-    resumenFiltros.textContent = n ? `Filtros (${n} ${n === 1 ? 'activo' : 'activos'})` : 'Filtros'
-    estadoLista.textContent = n ? `Se muestran ${visibles.length} de ${plural(base.length, 'definición', 'definiciones')}.` : ''
+  const pintarLista = (hasta?: number) => {
+    const lista = visibles()
+    const elegido = seleccion()
+    pintarBotonFiltros(lista)
+    tramos?.destruir()
+    tramos = lista.length
+      ? porTramos({
+          datos: lista,
+          lista: h('ol', { class: 'lista-definiciones' }),
+          // Una tarjeta pesa como varios renglones de una lista.
+          tramo: 30,
+          ...(hasta === undefined ? {} : { hasta }),
+          pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { abierta: elegido !== undefined, elegida: d.id === definicionElegida })),
+        })
+      : null
     vaciarYPoner(
       zonaLista,
-      visibles.length
-        ? visibles.map((d) => tarjetaDefinicion(d, repo, { abierta: seleccion !== undefined }))
-        : h(
-            'div',
-            { class: 'vacio' },
-            h('p', null, 'Ninguna definición cumple estos filtros.'),
-            h('button', { type: 'button', class: 'boton', onclick: quitarFiltros }, 'Quitar filtros'),
-          ),
+      tramos?.el ??
+        h(
+          'div',
+          { class: 'caja vacio' },
+          h('p', null, 'Ninguna definición cumple estos filtros.'),
+          h('button', { type: 'button', class: 'boton', onclick: quitarFiltros }, 'Quitar filtros'),
+        ),
     )
-    recordado = { terminoId: t.id, filtros: { ...filtros }, inverso }
+    vaciarYPoner(
+      zonaNota,
+      autorElegido && !elegido
+        ? h(
+            'p',
+            { class: 'nota' },
+            `${repo.estado.autores.get(autorElegido)?.nombre ?? 'Ese autor u organización'} no tiene definiciones documentadas de «${t.nombre}». Se muestran todas.`,
+          )
+        : '',
+    )
+    vaciarYPoner(
+      zonaAutor,
+      elegido
+        ? h('p', { class: 'nota-linea' }, icono('info', true), h('span', null, h('a', { href: enlace({ vista: 'autor', id: elegido.autor.id }) }, `Ver la página de ${elegido.autor.nombre}`)))
+        : '',
+    )
+    recordado = estado()
   }
+
+  // --- De quién se ven, y los demás filtros ---
 
   const selector = (etiqueta: string, clave: keyof Filtros, todos: string) => {
     const id = idUnico('filtro')
@@ -209,109 +329,181 @@ export function vistaTermino(ctx: Contexto, slugParam: string, autorParam?: stri
         pintarLista()
       },
     },
-    h('option', { value: 'cronologico', selected: !inverso }, 'De la más antigua a la más reciente'),
-    h('option', { value: 'inverso', selected: inverso }, 'De la más reciente a la más antigua'),
+    h('option', { value: 'cronologico', selected: !inverso }, 'Antiguas primero'),
+    h('option', { value: 'inverso', selected: inverso }, 'Recientes primero'),
   )
-  const hayPreferida = documentadas.some((d) => d.preferida)
-
-  const idSelector = idUnico('ver-de')
-  const chip = (texto: string, autorId: string | undefined, actual: boolean) =>
+  const campos = h(
+    'div',
+    { class: 'filtros', id: idFiltros, hidden: true },
     h(
-      'li',
-      null,
+      'div',
+      { class: 'campos-filtro' },
+      h('div', { class: 'campo-filtro' }, h('label', { for: idOrden }, 'Orden'), selectOrden),
+      selector('Tipo de autor', 'tipoAutor', 'Todos'),
+      selector('Tipo de documento', 'tipoDocumento', 'Todos'),
+      selector('Siglo', 'siglo', 'Todos'),
+      selector('Clase', 'clase', 'Todas'),
+      selector('Estado', 'estado', 'Todos'),
+    ),
+    documentadas.some((d) => d.preferida) ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
+  )
+
+  const etiquetas = new Map<Id | undefined, HTMLElement>()
+  /** `texto`, con su cuenta aparte si la lleva al final («Todas (4)»): si no cabe todo, se parte el nombre, nunca el número. */
+  const etiqueta = (texto: string, autor: Id | undefined) => {
+    const cuantas = /^(.*) (\(\d+\))$/u.exec(texto)
+    const a = h(
+      'a',
+      {
+        class: 'chip',
+        href: enlace(rutaDe(autor)),
+        'data-autor': autor ?? null,
+        // Sigue siendo esta ficha: ni llena el historial ni mueve la página (ver navegacion.ts).
+        'data-filtra': '',
+      },
+      cuantas ? [`${cuantas[1]} `, h('span', { class: 'n' }, cuantas[2])] : texto,
+    )
+    etiquetas.set(autor, a)
+    return h('li', null, a)
+  }
+  const pintarEtiquetas = () => {
+    const elegida = seleccion()?.autor.id
+    for (const [autor, a] of etiquetas) {
+      if (autor === elegida) a.setAttribute('aria-current', 'true')
+      else a.removeAttribute('aria-current')
+    }
+    plegada?.ajustar()
+  }
+
+  /** Sin ninguna definición que enseñar: qué hacer. Si hay algo a medias, lo primero es terminarlo. */
+  const sinDefiniciones = (): HTMLElement => {
+    const nueva: Ruta = { vista: 'nueva', terminoId: t.id }
+    const [primero] = borradores
+    if (!primero) {
+      return estadoVacio({
+        icono: 'libro',
+        titulo: `«${t.nombre}» todavía no tiene definiciones`,
+        texto: 'Añade la primera: una cita literal, con el documento del que sale.',
+        acciones: [h('a', { class: 'boton primario', href: enlace(nueva) }, icono('suma', true), 'Añadir definición')],
+      })
+    }
+    const unoSolo = borradores.length === 1
+    return estadoVacio({
+      icono: 'lapiz',
+      titulo: `«${t.nombre}» solo tiene ${unoSolo ? 'un borrador' : 'borradores'}`,
+      texto: unoSolo
+        ? ['Saldrá aquí cuando esté completo. Le falta: ', loQueFalta(primero.faltan), '.']
+        : `Tiene ${borradores.length} definiciones a medias. Cada una saldrá aquí cuando esté completa.`,
+      acciones: [
+        unoSolo
+          ? h('a', { class: 'boton primario', href: enlace({ vista: 'definicion', id: primero.definicion.id }) }, icono('lapiz', true), 'Completar el borrador')
+          : h('a', { class: 'boton primario', href: enlace({ vista: 'borradores' }) }, 'Ver los borradores'),
+        h('a', { class: 'boton llano', href: enlace(nueva) }, icono('suma', true), 'Añadir otra definición'),
+      ],
+    })
+  }
+
+  const idVerDe = idUnico('ver-de')
+  const definiciones = (): Hijo[] => {
+    if (documentadas.length === 0) return [sinDefiniciones()]
+    pintarLista((pintadosDe(op.guardada) ?? 0) - 1)
+    const lista = [zonaNota, zonaLista, zonaAutor]
+    // Con una sola no hay nada que elegir ni que ordenar.
+    if (documentadas.length === 1) return lista
+    const cabecera = h('div', { class: 'ver-de' }, h('h2', { id: idVerDe }, 'Ver definiciones de:'), botonFiltros)
+    const tira = enFila(
       h(
-        'a',
-        {
-          class: 'chip',
-          href: enlace(autorId ? { vista: 'termino', slug, autor: autorId } : { vista: 'termino', slug }),
-          'aria-current': actual ? 'true' : null,
-          'data-autor': autorId ?? null,
-        },
-        texto,
+        'ul',
+        { class: 'tira selector-autor', 'aria-labelledby': idVerDe },
+        etiqueta(`Todas (${documentadas.length})`, undefined),
+        autores.map((g) => etiqueta(etiquetaAutor(g.autor, g.defs, repo), g.autor.id)),
       ),
     )
+    pintarEtiquetas()
+    plegada = plegarTira(tira, cabecera, guardada?.todosLosAutores ?? false)
+    // Los filtros se abren justo debajo de su botón, antes de las etiquetas: con el teclado son lo siguiente.
+    return [cabecera, h('div', { class: 'filtros-activos' }, estadoLista, quitar), campos, tira, ...lista]
+  }
 
-  const consulta =
-    documentadas.length === 0
-      ? h('p', { class: 'vacio' }, 'Este término aún no tiene definiciones documentadas.')
-      : [
-          h(
-            'nav',
-            { class: 'selector-autor', 'aria-labelledby': idSelector },
-            h('p', { id: idSelector, class: 'selector-titulo' }, 'Ver definición de:'),
-            h(
-              'ul',
-              { class: 'chips' },
-              chip(`Todas (${documentadas.length})`, undefined, seleccion === undefined),
-              autores.map((g) => chip(etiquetaAutor(g.autor, g.defs, repo), g.autor.id, seleccion?.autor.id === g.autor.id)),
-            ),
-          ),
-          autorParam && !seleccion
-            ? h(
-                'p',
-                { class: 'nota' },
-                `${repo.estado.autores.get(autorParam)?.nombre ?? 'Ese autor u organización'} no tiene definiciones documentadas de «${t.nombre}». Se muestran todas.`,
-              )
-            : '',
-          seleccion
-            ? h(
-                'p',
-                { class: 'nota seleccion-autor' },
-                `Definiciones de ${seleccion.autor.nombre}, con su fuente completa. `,
-                h('a', { href: enlace({ vista: 'autor', id: seleccion.autor.id }) }, `Ver la página de ${seleccion.autor.nombre}`),
-                '.',
-              )
-            : '',
-          h(
-            'div',
-            { class: 'controles-lista' },
-            h('div', { class: 'campo-filtro' }, h('label', { for: idOrden }, 'Orden'), selectOrden),
-            h(
-              'details',
-              { class: 'filtros', open: activos() > 0 },
-              resumenFiltros,
-              h(
-                'div',
-                { class: 'campos-filtro' },
-                selector('Tipo de autor', 'tipoAutor', 'Todos'),
-                selector('Tipo de documento', 'tipoDocumento', 'Todos'),
-                selector('Siglo', 'siglo', 'Todos'),
-                selector('Clase', 'clase', 'Todas'),
-                selector('Estado', 'estado', 'Todos'),
-              ),
-              h('button', { type: 'button', class: 'boton', onclick: quitarFiltros }, 'Quitar filtros'),
-            ),
-          ),
-          hayPreferida ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
-          estadoLista,
-          zonaLista,
-        ]
+  const autoresDistintos = porAutor.size
+  const el = h(
+    'div',
+    { class: 'hoja vista-termino' },
+    barra({
+      volver: { texto: 'Glosario', ruta: { vista: 'glosario' }, soloTelefono: true },
+      acciones: [h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'terminos', id: t.id }) }, icono('lapiz', true), 'Editar término')],
+    }),
+    h('h1', { tabindex: '-1' }, t.nombre),
+    t.variantes.length ? h('p', { class: 'variantes' }, 'También: ', t.variantes.join(', ')) : '',
+    h(
+      'ul',
+      { class: 'lista dos-datos' },
+      h(
+        'li',
+        null,
+        figura(figuraDefiniciones(cuenta)),
+        h('p', null, h('b', null, datos.definiciones), documentadas.length > 1 ? h('small', null, autoresDistintos > 1 ? `de ${autoresDistintos} autores` : 'del mismo autor') : ''),
+        // Sin ninguna, el botón va más abajo, con lo que explica qué hacer.
+        documentadas.length
+          ? h('a', { class: 'boton llano', href: enlace({ vista: 'nueva', terminoId: t.id }), 'aria-label': 'Añadir definición' }, icono('suma', true), 'Añadir')
+          : '',
+      ),
+      // Todavía no cuenta nada (la biblioteca llega en otra versión): se dice, sin que pese como el otro dato.
+      h('li', { class: 'apagado' }, figura('nada'), h('p', null, datos.lugares)),
+    ),
+    definiciones(),
+    borradores.length && documentadas.length
+      ? h(
+          'p',
+          { class: 'nota' },
+          `Hay ${plural(borradores.length, 'borrador', 'borradores')} de este término sin completar: `,
+          h('a', { href: enlace({ vista: 'borradores' }) }, 'ver Borradores'),
+          '.',
+        )
+      : '',
+  )
 
-  if (documentadas.length) pintarLista()
+  /** Si la primera cita quedó tapada o fuera de la pantalla, baja lo justo para que se vea su principio. */
+  const asomarLaPrimera = () => {
+    const cita = zonaLista.querySelector('.cita')
+    if (!cita) return
+    const fondo = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0)
+    const falta = cita.getBoundingClientRect().top + TRES_RENGLONES - fondo
+    if (falta > 0) window.scrollBy({ top: falta, behavior: 'instant' })
+  }
 
   return {
-    titulo: t.nombre,
-    el: h(
-      'section',
-      { class: 'vista-termino' },
-      h('h1', { tabindex: '-1' }, t.nombre),
-      t.variantes.length ? h('p', { class: 'variantes' }, 'También: ', t.variantes.join(', ')) : '',
-      h(
-        'div',
-        { class: 'acciones' },
-        h('a', { class: 'boton primario', href: enlace({ vista: 'nueva', terminoId: t.id }) }, 'Añadir definición'),
-        h('a', { class: 'boton', href: enlace({ vista: 'editar', tabla: 'terminos', id: t.id }) }, 'Editar término'),
-      ),
-      consulta,
-      nBorradores
-        ? h(
-            'p',
-            { class: 'nota' },
-            `Hay ${nBorradores} ${nBorradores === 1 ? 'borrador' : 'borradores'} de este término sin completar: `,
-            h('a', { href: enlace({ vista: 'borradores' }) }, 'ver Borradores'),
-            '.',
-          )
-        : '',
-    ),
+    el,
+    get autor() {
+      return autorElegido
+    },
+    estado,
+    elegir(autor) {
+      autorElegido = autor
+      definicionElegida = undefined
+      pintarEtiquetas()
+      const tira = etiquetas.get(autor)?.closest<HTMLElement>('.tira')
+      if (tira) asomarElegida(tira)
+      pintarLista()
+      asomarLaPrimera()
+    },
+    senalar(definicion) {
+      definicionElegida = documentadas.some((d) => d.id === definicion) ? definicion : undefined
+      zonaLista.querySelector('.tarjeta.elegida')?.classList.remove('elegida')
+      if (!definicionElegida) return null
+      // Si la escondía un filtro recordado, o la etiqueta de otro autor, se quitan: es la que se ha pedido ver.
+      if (!visibles().some((d) => d.id === definicionElegida)) {
+        autorElegido = undefined
+        Object.assign(filtros, SIN_FILTROS)
+        for (const s of selects) s.value = ''
+        pintarEtiquetas()
+        pintarLista()
+      }
+      const lugar = visibles().findIndex((d) => d.id === definicionElegida)
+      const tarjeta = tramos?.pintarHasta(lugar)?.querySelector<HTMLElement>('.tarjeta') ?? null
+      tarjeta?.classList.add('elegida')
+      return tarjeta
+    },
+    destruir: () => tramos?.destruir(),
   }
 }

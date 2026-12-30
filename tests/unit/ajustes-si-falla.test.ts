@@ -1,5 +1,5 @@
 /**
- * Lo que dice Ajustes si falla importar, «Deshacer la última importación», «Restaurar» o «Unir»: «No se importó
+ * Lo que dice Copias si falla importar, «Deshacer la última importación», «Restaurar» o «Unir»: «No se importó
  * nada» (o «deshizo», «restauró», «unió») solo cuando es seguro. Si se perdió la conexión al guardar, puede que sí
  * se guardara: se dice que no se sabe y qué hacer. Todos los datos son ficticios.
  */
@@ -144,7 +144,7 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
   })
 })
 
-describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito» (en Ajustes no se escribe nada)', () => {
+describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito» (en Copias no se escribe nada)', () => {
   it('si no queda espacio, no se importó nada', async () => {
     const nombre = nombreNuevo('si-falla-sin-espacio')
     const repo = await abrir(nombre)

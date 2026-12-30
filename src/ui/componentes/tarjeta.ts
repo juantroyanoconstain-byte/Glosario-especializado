@@ -1,14 +1,23 @@
-import { describirEdicion, entrecomillar, referenciaBreve } from '../../dominio/cita'
-import { fechaLarga, isoADma } from '../../dominio/fechas'
+import { describirEdicion } from '../../dominio/cita'
+import { fechaCorta, fechaLarga, isoADma } from '../../dominio/fechas'
 import { urlSegura } from '../../dominio/normalizar'
-import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion } from '../../dominio/tipos'
+import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion, type EstadoVerificacion } from '../../dominio/tipos'
 import { autorDe, edicionDe, fechaEfectiva, obraDe, urlEfectiva } from '../../dominio/validacion'
+import { guardarDefinicionEn, registroEditable } from '../../datos/operaciones'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
 import { indice, slugDe } from '../consultas'
+import { alQuitar } from '../foco'
 import { h, type Hijo } from '../h'
+import { ir } from '../navegacion'
+import { deshacerBorrado } from '../restaurar'
 import { enlace } from '../rutas'
+import { icono, type Icono } from '../svg'
+import { mensajeDe } from '../texto'
+import { citaVisible, conSuNumero } from './cita'
 import { abrirCompartir } from './compartir'
+import { marca, type TonoMarca } from './marca'
+import { abrirMenu, type OpcionMenu } from './menu'
 
 function fila(nombre: string, ...valor: Hijo[]): HTMLElement[] {
   const vacio = valor.every((v) => v === '' || v === null || v === undefined || v === false)
@@ -30,6 +39,7 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
   const promulgador = obra?.promulgadoPorId ? f.autor(obra.promulgadoPorId) : undefined
   const url = urlEfectiva(d, f)
   const fecha = fechaEfectiva(d, f)
+  const verificada = d.estado === 'verificada'
   return h(
     'dl',
     { class: 'fuente' },
@@ -46,7 +56,7 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
         : '',
     ),
     fila('Fecha', fechaLarga(fecha), d.fecha ? ' (propia de esta cita)' : obra?.notaFecha ? ` — ${obra.notaFecha}` : ''),
-    fila('Localización', d.localizacion),
+    fila('Localización', d.localizacion ? conSuNumero(d.localizacion) : ''),
     fila('Página', d.pagina),
     fila('Acepción', d.acepcion),
     fila('Edición o traducción', edicion ? describirEdicion(edicion) : ''),
@@ -57,17 +67,24 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
     fila(
       'Verificación',
       NOMBRE_ESTADO[d.estado],
-      d.estado === 'verificada' && d.fechaVerificacion ? ` el ${isoADma(d.fechaVerificacion)}` : '',
-      d.cotejadaCon ? `, cotejada con: ${d.cotejadaCon}` : '',
+      verificada && d.fechaVerificacion ? ` el ${isoADma(d.fechaVerificacion)}` : '',
+      // Con qué se cotejó solo vale para la verificada: si dejó de estarlo, ya no dice nada de la cita de ahora.
+      verificada && d.cotejadaCon ? `, cotejada con: ${d.cotejadaCon}` : '',
       d.notaVerificacion ? `. ${d.notaVerificacion}` : '',
     ),
     fila('Clase', NOMBRE_CLASE[d.clase]),
-    fila('Mi nota (no se copia con la cita)', d.miNota ? h('span', { class: 'mi-nota' }, d.miNota) : ''),
   )
 }
 
-export function etiquetaEstado(d: Definicion): HTMLElement {
-  return h('span', { class: `etiqueta estado-${d.estado}` }, NOMBRE_ESTADO[d.estado])
+const MARCA_ESTADO: Record<EstadoVerificacion, [dibujo: Icono, texto: string, tono: TonoMarca]> = {
+  verificada: ['hecho', 'verificada por mí', 'bien'],
+  'por-cotejar': ['reloj', 'por cotejar', 'ojo'],
+  'sin-verificar': ['abierto', 'sin verificar', ''],
+}
+
+/** De dónde es, en corto («Catecismo Inventado, n. 144»): para decir de cuál es cada botón, y el título de su menú. */
+function deDonde(d: Definicion, repo: Repositorio): string {
+  return [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
 }
 
 /** Manda una definición a la papelera, avisando si es la última documentada de su término. */
@@ -78,19 +95,31 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   const ok = await confirmar({
     titulo: '¿Mandar esta definición a la papelera?',
     texto: esUltima
-      ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término dejará de aparecer en el índice y pasará a Borradores. Podrás restaurarla desde la papelera.`
-      : 'Podrás restaurarla desde la papelera (en Ajustes).',
+      ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término quedará entre los que faltan por definir. Podrás restaurarla desde la papelera (en Más).`
+      : 'Podrás restaurarla desde la papelera (en Más).',
     aceptar: 'Mandar a la papelera',
     peligro: true,
   })
   if (!ok) return false
   try {
-    await repo.mandarAPapelera('definiciones', d.id)
-    avisar(esUltima ? `Definición en la papelera. «${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.` : 'Definición en la papelera.', 'exito')
+    await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
+    avisar(['Enviado a la papelera.', esUltima && `«${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.`].filter(Boolean).join(' '), 'exito', {
+      accion: deshacerBorrado(repo, 'definiciones', d.id),
+    })
     return true
   } catch (err) {
-    avisar(err instanceof Error ? err.message : String(err), 'error')
+    avisar(mensajeDe(err), 'error')
     return false
+  }
+}
+
+/** Marca una definición como la preferida de su término (y acepción), o deja de serlo. La que lo era, se desmarca sola. */
+async function cambiarPreferida(d: Definicion, repo: Repositorio, preferida: boolean): Promise<void> {
+  try {
+    await repo.modificar((e, reloj) => guardarDefinicionEn(e, d.id, { ...registroEditable(e, 'definiciones', d.id), preferida }, reloj))
+    avisar(preferida ? 'Es la preferida: sale la primera.' : 'Ya no es la preferida.', 'exito')
+  } catch (err) {
+    avisar(mensajeDe(err), 'error')
   }
 }
 
@@ -99,46 +128,101 @@ export interface OpcionesTarjeta {
   conTermino?: boolean
   /** Muestra la fuente completa desplegada (al elegir un autor). */
   abierta?: boolean
-  acciones?: Hijo[]
+  /** Es la que se vino a ver, desde un resultado del buscador: se señala. */
+  elegida?: boolean
 }
 
-/** Tarjeta de una definición: cita destacada, referencia breve, clase, estado y fuente completa. */
+/**
+ * La tarjeta de una definición. Manda la cita: es lo primero que se ve. Debajo, de dónde es y cómo está; plegada, la fuente
+ * completa; y al pie, lo que se puede hacer con ella.
+ *
+ * En una ficha hay varias iguales: cada botón dice también de cuál es, para quien los oye en vez de verlos. Y lleva
+ * `data-accion`, que no cambia aunque cambie lo que dice: así, al volver de editarla, el foco da con él (ver senas.ts).
+ */
 export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: OpcionesTarjeta = {}): HTMLElement {
   const f = repo.fuentes
   const termino = f.termino(d.terminoId)
+  const obra = obraDe(d, f)
+  const fecha = fechaCorta(fechaEfectiva(d, f))
+  const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
+  const masDatos: Hijo[][] = [[autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
+
+  const opciones = (): OpcionMenu[] => [
+    { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
+    {
+      icono: 'estrella',
+      texto: d.preferida ? 'Quitar como preferida' : 'Marcar como preferida',
+      hacer: () => void cambiarPreferida(d, repo, !d.preferida),
+    },
+    { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) },
+  ]
+
   return h(
     'article',
-    { class: `tarjeta${d.preferida ? ' preferida' : ''}`, 'data-definicion': d.id },
+    { class: `tarjeta${op.elegida ? ' elegida' : ''}`, 'data-definicion': d.id, tabindex: '-1', 'aria-label': `Definición: ${cual}` },
     op.conTermino && termino
       ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre))
       : '',
+    h('blockquote', { class: 'cita' }, citaVisible(d.cita)),
     h(
-      'div',
-      { class: 'etiquetas' },
-      d.preferida ? h('span', { class: 'etiqueta preferida' }, '★ Preferida') : '',
-      d.acepcion ? h('span', { class: 'etiqueta' }, d.acepcion) : '',
-      h('span', { class: 'etiqueta' }, NOMBRE_CLASE[d.clase]),
-      etiquetaEstado(d),
+      'p',
+      { class: 'referencia' },
+      h('b', null, obra?.titulo ?? '', d.localizacion ? ',' : ''),
+      ' ',
+      d.localizacion ? h('span', { class: 'num' }, conSuNumero(d.localizacion)) : '',
+      ' ',
+      h('span', { class: 'mas-datos' }, masDatos.filter((x) => x.some(Boolean)).map((x, i) => [i ? ' · ' : '', x])),
     ),
-    h('blockquote', { class: 'cita' }, entrecomillar(d.cita)),
-    h('p', { class: 'referencia' }, '— ', referenciaBreve(d, f)),
-    h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', null, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(
-      'div',
-      { class: 'acciones' },
-      op.acciones ?? '',
-      h('button', { type: 'button', class: 'boton compartir', onclick: () => abrirCompartir(d, repo) }, 'Copiar o compartir'),
-      h('a', { class: 'boton', href: enlace({ vista: 'definicion', id: d.id }) }, 'Editar'),
+      'ul',
+      { class: 'marcas' },
+      h('li', null, marca(...MARCA_ESTADO[d.estado])),
+      d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
+      d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
+    ),
+    d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota'), h('span', null, d.miNota)) : '',
+    h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', { 'aria-label': `Ver fuente completa de ${cual}` }, 'Ver fuente completa'), fuenteCompleta(d, repo)),
+    h(
+      'footer',
+      null,
       h(
         'button',
         {
           type: 'button',
-          class: 'boton',
-          onclick: () => {
-            void borrarDefinicion(d, repo)
-          },
+          class: 'boton llano',
+          'data-accion': 'copiar',
+          'aria-label': `Copiar la cita de ${cual}`,
+          onclick: (ev: Event) => abrirCompartir(d, repo, 'copiar', ev.currentTarget as HTMLElement),
         },
-        'Borrar',
+        icono('copiar', true),
+        'Copiar',
+      ),
+      // Solo donde el navegador sabe compartir (los teléfonos, casi siempre): si no, sería un botón que no hace nada.
+      typeof navigator.share === 'function'
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: 'boton llano',
+              'data-accion': 'compartir',
+              'aria-label': `Compartir la cita de ${cual}`,
+              onclick: (ev: Event) => abrirCompartir(d, repo, 'compartir', ev.currentTarget as HTMLElement),
+            },
+            icono('compartir', true),
+            'Compartir',
+          )
+        : '',
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'solo-icono',
+          'data-accion': 'mas',
+          'aria-haspopup': 'dialog',
+          'aria-label': `Más acciones de ${cual}`,
+          onclick: (ev: Event) => abrirMenu(ev.currentTarget as HTMLElement, cual, opciones()),
+        },
+        icono('mas'),
       ),
     ),
   )

@@ -9,7 +9,7 @@ import type { Listas } from '../../dominio/tipos'
 import { vivos } from '../../datos/estado'
 import type { Repositorio } from '../../datos/repositorio'
 import { campoTexto, type Campo } from '../componentes/campos'
-import { h, idUnico } from '../h'
+import { h, idUnico, type Hijo } from '../h'
 import type { EstadoFormulario } from './estado'
 
 export interface Formulario {
@@ -33,6 +33,16 @@ export interface Formulario {
   idListaAutores: string
   idListaTipos: string
 }
+
+/**
+ * Un tramo con lo que hace falta: su título (que es también el nombre del grupo, para un lector de pantalla) y sus campos,
+ * siempre a la vista. Lo opcional va en un `apartado` (componentes/apartado.ts), que se despliega.
+ */
+export const tramo = (clave: string, titulo: string, ...dentro: Hijo[]): HTMLElement =>
+  h('fieldset', { class: 'seccion', 'data-seccion': clave }, h('legend', null, h('h2', null, titulo)), h('div', { class: 'dentro' }, dentro))
+
+/** Un tramo sin título: lo principal de una pantalla que ya se llama como él («Editar término»). */
+export const tramoSinTitulo = (...dentro: Hijo[]): HTMLElement => h('div', { class: 'seccion' }, h('div', { class: 'dentro' }, dentro))
 
 export function crearFormulario(repo: Repositorio, s: EstadoFormulario, cambio: () => void): Formulario {
   const campos = new Map<string, Campo>()

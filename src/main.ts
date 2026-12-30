@@ -5,9 +5,14 @@ import { AJUSTE, Repositorio } from './datos/repositorio'
 import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'
 import { escucharInstalacion } from './pwa/instalacion'
 import { registrarServiceWorker } from './pwa/registro'
+import { prepararApariencia } from './ui/apariencia'
 import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
+import { estadoCarga } from './ui/componentes/estados'
 import { h } from './ui/h'
+
+// Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
+prepararApariencia()
 
 // Un error que la app no esperaba puede llegar en cualquier momento (quizá mientras se escribe): no se lleva el foco.
 window.addEventListener('error', (ev) => {
@@ -23,7 +28,7 @@ escucharInstalacion()
 
 /**
  * Tras el primer guardado de datos (en cada sesión), pide al navegador que no los borre por su cuenta.
- * Si ya lo aceptó, no se vuelve a pedir. Ajustes muestra lo que contestó.
+ * Si ya lo aceptó, no se vuelve a pedir. Copias muestra lo que contestó.
  */
 function pedirProteccionTrasGuardar(repo: Repositorio): void {
   const inicial = repo.ajuste<number>(AJUSTE.ultimoCambio)
@@ -61,6 +66,8 @@ function pantallaInicio(raiz: HTMLElement, titulo: string, ...parrafos: (HTMLEle
 async function iniciar(): Promise<void> {
   const raiz = document.getElementById('app')
   if (!raiz) return
+  // En un aparato lento, o con el glosario muy lleno, abrirlo puede llevar un rato. Si es un momento, no llega a verse.
+  raiz.replaceChildren(estadoCarga('Abriendo tu glosario…'))
   let terminado = false
   // Si la actualización de la estructura espera a otra pestaña o ventana y no sigue enseguida, se explica qué hacer.
   const alBloquear = () => {

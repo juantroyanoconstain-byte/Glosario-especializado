@@ -399,7 +399,7 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     expect(urlAlRestaurar(nuevo)).toBe('https://e.invalid/edicion')
   })
 
-  it('si aun así una definición fuera a mostrar otra URL, no se une; el mensaje no repite «No se unió nada» (Ajustes ya lo antepone)', () => {
+  it('si aun así una definición fuera a mostrar otra URL, no se une; el mensaje no repite «No se unió nada» (Copias ya lo antepone)', () => {
     // Un estado que la app no deja crear (una definición viva cuya edición está en la papelera): lo para la comprobación final.
     const { e, reloj, a, b, deB } = definicionYEdicionEnLaPapelera()
     e.definiciones.set(deB.id, { ...e.definiciones.get(deB.id)!, borradoEn: null })
@@ -443,7 +443,7 @@ describe('unir obras: si la fuente de las definiciones que llegan va a mostrar o
       )
       if (i < enPapelera) e = mandarAPapelera(e, 'definiciones', d.id, reloj).nuevo
     }
-    // Lo que se ve en el ensayo (lo que Ajustes enseña en el diálogo antes de unir).
+    // Lo que se ve en el ensayo (lo que Copias enseña en el diálogo antes de unir).
     return unir(e, 'obras', a.id, [b.id], reloj).informe.avisos
   }
 

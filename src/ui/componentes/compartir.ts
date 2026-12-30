@@ -4,8 +4,10 @@
 import { citaBreve, citaCompleta } from '../../dominio/cita'
 import type { Definicion } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
-import { avisar, zonaAvisosDialogo } from '../avisos'
+import { abrirPorElPrincipio, avisar, zonaAvisosDialogo } from '../avisos'
+import { sitioDelFoco, volverAlFoco } from '../foco'
 import { h, idUnico } from '../h'
+import { grupoRadios } from './campos'
 
 type Formato = 'breve' | 'completa'
 
@@ -41,7 +43,11 @@ function seleccionar(el: HTMLElement): void {
   sel.addRange(rango)
 }
 
-export function abrirCompartir(d: Definicion, repo: Repositorio): void {
+/**
+ * `accion`: lo que se pidió en la tarjeta. Es el botón que va primero, y con el que basta pulsar «Intro». `boton`: el de la
+ * tarjeta, al que vuelve el foco al cerrar (ver abrirMenu).
+ */
+export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar' | 'compartir', boton: HTMLElement): void {
   const f = repo.fuentes
   const textos: Record<Formato, string> = { breve: citaBreve(d, f), completa: citaCompleta(d, f) }
   let formato: Formato = 'breve'
@@ -53,40 +59,38 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
     return
   }
   const idTitulo = idUnico('compartir')
+  const suSitio = sitioDelFoco(boton)
   dialogo.className = 'dialogo dialogo-compartir'
   dialogo.setAttribute('aria-labelledby', idTitulo)
 
+  const titulo = h('h2', { id: idTitulo }, 'Copiar o compartir la cita')
   const vistaPrevia = h('pre', { class: 'vista-previa', tabindex: '0', 'aria-label': 'Texto que se copiará' }, textos.breve)
   const mensaje = h('p', { class: 'mensaje-compartir', role: 'status' })
-  const nombreGrupo = idUnico('formato')
-  const opcion = (valor: Formato, texto: string, ayuda: string) =>
-    h(
-      'label',
-      { class: 'opcion' },
-      h('input', {
-        type: 'radio',
-        name: nombreGrupo,
-        value: valor,
-        checked: valor === formato,
-        onchange: () => {
-          formato = valor
-          vistaPrevia.textContent = textos[valor]
-          mensaje.textContent = ''
-        },
-      }),
-      h('span', null, h('strong', null, texto), h('span', { class: 'ayuda' }, ayuda)),
-    )
+  const elegirFormato = grupoRadios<Formato>({
+    leyenda: 'Formato',
+    opciones: [
+      { valor: 'breve', etiqueta: 'Breve', ayuda: '«cita» — Autor, Obra, localización (fecha).' },
+      { valor: 'completa', etiqueta: 'Completa', ayuda: 'Con edición, página, enlace y fecha de consulta.' },
+    ],
+    valor: formato,
+    alCambiar: (v) => {
+      formato = v
+      vistaPrevia.textContent = textos[v]
+      mensaje.textContent = ''
+    },
+  })
 
   const cerrar = () => {
     dialogo.close()
     dialogo.remove()
+    volverAlFoco(suSitio)
   }
 
   const botonCopiar = h(
     'button',
     {
       type: 'button',
-      class: 'boton primario',
+      class: accion === 'copiar' ? 'boton primario' : 'boton',
       onclick: async () => {
         const ok = await copiarTexto(textos[formato])
         if (ok) {
@@ -107,7 +111,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
         'button',
         {
           type: 'button',
-          class: 'boton',
+          class: accion === 'compartir' ? 'boton primario' : 'boton',
           onclick: async () => {
             try {
               await navigator.share({ text: textos[formato] })
@@ -121,26 +125,22 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
         },
         'Compartir',
       )
-    : ''
+    : null
+  const principal = accion === 'compartir' && botonCompartir ? botonCompartir : botonCopiar
 
   dialogo.append(
-    h('h2', { id: idTitulo }, 'Copiar o compartir la cita'),
-    h(
-      'fieldset',
-      { class: 'formato-cita' },
-      h('legend', null, 'Formato'),
-      opcion('breve', 'Breve', '«cita» — Autor, Obra, localización (fecha).'),
-      opcion('completa', 'Completa', 'Con edición, página, enlace y fecha de consulta.'),
-    ),
+    titulo,
+    elegirFormato.envoltorio,
     vistaPrevia,
     h('p', { class: 'ayuda' }, '«Mi nota» nunca se copia con la cita.'),
-    mensaje,
-    zonaAvisosDialogo(),
+    // Abajo y siempre a la vista, también lo que se avise: en un teléfono bajo, lo que se desplaza es lo de encima.
     h(
       'div',
-      { class: 'acciones' },
-      botonCopiar,
-      botonCompartir,
+      { class: 'acciones pie-dialogo' },
+      zonaAvisosDialogo(),
+      mensaje,
+      principal,
+      principal === botonCopiar ? botonCompartir : botonCopiar,
       h('button', { type: 'button', class: 'boton', onclick: cerrar }, 'Cerrar'),
     ),
   )
@@ -148,7 +148,5 @@ export function abrirCompartir(d: Definicion, repo: Repositorio): void {
     ev.preventDefault()
     cerrar()
   })
-  document.body.appendChild(dialogo)
-  dialogo.showModal()
-  botonCopiar.focus()
+  abrirPorElPrincipio(dialogo, titulo, principal)
 }

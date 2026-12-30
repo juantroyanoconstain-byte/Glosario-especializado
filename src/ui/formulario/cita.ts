@@ -1,25 +1,23 @@
 /** La cita literal, dónde está en la obra (localización y página) y de qué clase es. */
 import { NOMBRE_CLASE, type ClaseDefinicion } from '../../dominio/tipos'
 import { grupoRadios } from '../componentes/campos'
-import { h } from '../h'
-import type { Formulario } from './comun'
+import { tramo, type Formulario } from './comun'
 
 export function seccionCita({ s, cambio, registrar, texto }: Formulario): HTMLElement {
-  return h(
-    'fieldset',
-    { class: 'seccion' },
-    h('legend', null, 'Cita'),
+  return tramo(
+    'cita',
+    'Cita',
     texto('cita', 'Cita literal', {
       multilinea: true,
       filas: 5,
       obligatorio: true,
-      ayuda: 'Copiada palabra por palabra, sin comillas. Marca los cortes con […] y los añadidos entre corchetes.',
+      ayuda: 'Palabra por palabra y sin comillas. Lo que cortes, con […]; lo que añadas, entre corchetes.',
     }),
     texto('localizacion', 'Localización exacta', {
       obligatorio: true,
-      ayuda: 'Número, capítulo y versículos, cuestión y artículo, canon… p. ej. «n. 144» o «II-II, q. 104, a. 2».',
+      ayuda: 'El número, el capítulo, el canon… p.\u00a0ej. «n.\u00a0144» o «II-II, q.\u00a0104, a.\u00a02».',
     }),
-    texto('pagina', 'Página', { ayuda: 'En la edición usada. Si no hay páginas fijas: capítulo, sección o posición; en audio o video, el minuto.' }),
+    texto('pagina', 'Página', { ayuda: 'La de la edición que usaste. Si no tiene páginas fijas: capítulo, sección o posición; en audio o video, el minuto.' }),
     registrar(
       'clase',
       grupoRadios<ClaseDefinicion>({

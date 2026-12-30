@@ -9,13 +9,6 @@
   margin-top: 0.625rem;
 }
 
-/* Sus definiciones ya son tarjetas: el bloque no pone otra caja alrededor. */
-.definiciones-autor {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
 .documento-promulgado {
   padding-block: var(--e1);
 }

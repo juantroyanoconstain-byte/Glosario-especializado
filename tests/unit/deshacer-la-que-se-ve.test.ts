@@ -20,7 +20,7 @@ async function errorDe(operacion: Promise<unknown>): Promise<unknown> {
   throw new Error('La operación tenía que fallar y no falló.')
 }
 
-/** Lo que enseña el diálogo al abrirlo, como en Ajustes: la última importación y el «último cambio» de ese momento. */
+/** Lo que enseña el diálogo al abrirlo, como en Copias: la última importación y el «último cambio» de ese momento. */
 async function loQueSeVe(repo: Repositorio): Promise<ImportacionEsperada & { archivo: string; cambiosDespues: boolean }> {
   const ultima = (await repo.ultimaImportacion())!
   return { instantanea: ultima.instantanea, ultimoCambio: repo.ultimoCambio, archivo: ultima.archivo, cambiosDespues: repo.cambiosDespuesDe(ultima) }

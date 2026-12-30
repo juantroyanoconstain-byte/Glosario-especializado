@@ -5,10 +5,12 @@
 import { fechaCorta } from '../../dominio/fechas'
 import { limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
-import { campoFecha, campoTexto, casilla, grupoRadios } from '../componentes/campos'
+import { campoFecha, campoTexto, casilla, grupoRadios, leyenda } from '../componentes/campos'
+import { conSuNumero } from '../componentes/cita'
 import { h, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
-import type { Formulario } from './comun'
+import { icono } from '../svg'
+import { tramo, type Formulario } from './comun'
 import { autorPorNombre, resolverObra, yaGuardadoDe } from './guardar'
 
 /** El autor de la obra nueva, al final de `contenedor`: uno ya registrado o uno nuevo, con sus datos. */
@@ -55,7 +57,7 @@ function pintarAutorNuevo({ repo, s, cambio, registrar, listas, idListaAutores }
         h(
           'fieldset',
           { class: 'campo tipos' },
-          h('legend', null, 'Tipos (puedes marcar varios)'),
+          leyenda('Tipos (puedes marcar varios)'),
           h(
             'div',
             { class: 'opciones-tipos' },
@@ -78,7 +80,7 @@ function pintarAutorNuevo({ repo, s, cambio, registrar, listas, idListaAutores }
     etiqueta: 'Autor (persona u organización)',
     valor: s.autor,
     lista: idListaAutores,
-    ayuda: 'El nombre tal como quieres verlo, p. ej. «San Juan Pablo II» o «Iglesia Católica».',
+    ayuda: 'El nombre tal como quieres verlo, p.\u00a0ej. «San Juan Pablo II» o «Iglesia Católica».',
     nombre: 'autor',
     alCambiar: (v) => {
       s.autor = v
@@ -206,7 +208,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     if (firma === firmaObra) return
     firmaObra = firma
     if (r.tipo === 'vacia') {
-      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Escribe el título de la obra de donde sale la cita. Si ya está registrada, no tendrás que repetir sus datos.'))
+      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Si ya la tienes, no hará falta repetir su autor ni su fecha.'))
     } else if (r.tipo === 'existente') {
       const o = r.obra
       const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
@@ -215,23 +217,18 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
         h(
           'div',
           { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
+          icono('hecho'),
           h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
-          h(
-            'p',
-            null,
-            [autor?.nombre ?? 'sin autor', o.tipoDocumento || 'sin tipo de documento', o.fecha ? fechaCorta(o.fecha) : 'sin fecha']
-              .filter(Boolean)
-              .join(' · '),
-          ),
+          h('p', null, `${autor?.nombre ?? 'sin autor'} · ${o.tipoDocumento || 'sin tipo de documento'} · `, conSuNumero(fechaCorta(o.fecha) || 'sin fecha')),
           h(
             'p',
             { class: 'acciones' },
-            h('a', { href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
+            h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
             h(
               'button',
               {
                 type: 'button',
-                class: 'boton-enlace',
+                class: 'boton llano',
                 onclick: () => {
                   s.obraElegida = 'nueva'
                   s.edicion = ''
@@ -303,7 +300,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     etiqueta: 'Obra',
     valor: s.obra,
     lista: idListaObras,
-    ayuda: 'Título del documento o libro, p. ej. «Regla» o «Catecismo».',
+    ayuda: 'El título del documento o del libro, p.\u00a0ej. «Regla» o «Catecismo».',
     nombre: 'obra',
     alCambiar: (v) => {
       s.obra = v
@@ -314,7 +311,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
   })
 
   return {
-    seccion: () => h('fieldset', { class: 'seccion' }, h('legend', null, 'Obra y autor'), registrar('obra', campoObra), zonaObra),
+    seccion: () => tramo('obra', 'Obra y autor', registrar('obra', campoObra), zonaObra),
     pintar: pintarObra,
   }
 }

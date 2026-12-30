@@ -1,13 +1,15 @@
 /**
- * Avisos que se ven en todas las pantallas, entre la cabecera y el contenido:
+ * Avisos que se ven en todas las pantallas, encima del contenido:
  * - «Versión de prueba: aún no guardes datos reales» (mientras dure la prueba);
  * - un problema con el almacenamiento que obliga a recargar («Recargar», sin perder lo escrito); si los datos
- *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Descargar copia» y,
+ *   del navegador desaparecieron, antes los botones para hacer una copia de lo que aún se ve («Hacer una copia» y,
  *   si el navegador lo permite, «Enviar o guardar en Archivos»), y «Recargar» pregunta si aún no se ha hecho. Lo
  *   que falle mientras tanto se dice dentro de él (ver avisar()), y también cómo fue la copia;
- * - «Hay una versión nueva — Actualizar»;
- * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días);
- * - el aviso de instalación, mientras la app no esté instalada.
+ * - «Hay una versión nueva.», con «Actualizar»;
+ * - el recordatorio de copia (si hubo cambios desde la última copia y pasaron 7 días), menos en Copias, que empieza
+ *   diciendo eso mismo y con ese mismo botón, y menos con los datos desaparecidos: ya lo pide, y con más prisa, su aviso;
+ * - el aviso de instalación, mientras la app no esté instalada: en un renglón si a la vez hay que pedir una copia, que va
+ *   antes. Los dos enteros no dejaban ver la pantalla en un teléfono pequeño.
  */
 import { TEXTO_VERSION_DE_PRUEBA, VERSION_DE_PRUEBA } from '../../configuracion'
 import { MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../datos/errores'
@@ -17,23 +19,24 @@ import { avisoDesplegado, guardarPlegado, leerPlegado } from '../../pwa/aviso-in
 import { estadoPwa, suscribirPwa, type EstadoPwa } from '../../pwa/estado'
 import { instalar } from '../../pwa/instalacion'
 import { pedirActualizacion } from '../../pwa/registro'
-import { avisar, confirmar, zonaAvisosIncidencia } from '../avisos'
+import { avisar, confirmar, enfocarAviso, zonaAvisosIncidencia } from '../avisos'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { fechaHora } from '../texto'
 import { botonesCopia, hayCopiaDeLoQueSeVe, type BotonesCopia } from './exportar'
+import { sinPartir } from './sin-partir'
 
 export const AVISO_INSTALAR_TITULO = 'Instálala antes de guardar datos reales.'
 
 /** Lo que se dice si los datos guardados en el navegador desaparecen con la app abierta. */
 export const AVISO_DATOS_DESAPARECIDOS =
-  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga e importa esa copia en Ajustes › «Importar una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
+  'Los datos guardados en este navegador se han borrado o sustituido fuera de esta ventana (por ejemplo, al borrar los datos del sitio). Lo que ves aún está en esta ventana: haz una copia ahora y guárdala. Después recarga y tráela en Copias › «Traer una copia»: con «Reemplazar» si la app sale vacía, o con «Fusionar» si ya tiene algo.'
 export const AVISO_INSTALAR_TEXTO =
   'Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
 
 /** Otras cosas que pueden borrar los datos (se repiten en «Cómo instalar»). */
 export const RIESGOS_DATOS = [
-  'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: descarga antes una copia.',
+  'En iPhone, iPad y Mac, si quitas la app y la vuelves a instalar, puede empezar vacía: haz antes una copia.',
   'En Android, borrar los datos de Chrome borra también el glosario.',
   'En una ventana privada o de incógnito, los datos se pierden al cerrarla.',
 ]
@@ -104,7 +107,8 @@ function vaciarSinPerderFoco(zona: HTMLElement): void {
   if (teniaFoco) document.querySelector<HTMLElement>('#contenido h1')?.focus()
 }
 
-export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): AvisosFijos {
+/** `alCambiarRecordatorio`: el de copia ha salido o se ha quitado sin que cambien ni la pantalla ni los datos. */
+export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio, alCambiarRecordatorio: () => void): AvisosFijos {
   const zonaIncidencia = h('div', { class: 'zona-incidencia' })
   const zonaActualizacion = h('div', { class: 'zona-actualizacion', 'aria-live': 'polite' })
   const zonaRecordatorio = h('div', { class: 'zona-recordatorio' })
@@ -138,7 +142,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
               'div',
               { ...atributos, class: `${atributos.class} datos-desaparecidos` },
               h('p', null, AVISO_DATOS_DESAPARECIDOS),
-              // Como en Ajustes: «Descargar copia» (el principal) y, si el navegador permite enviar el archivo,
+              // Como en Copias: «Hacer una copia» (el principal) y, si el navegador permite enviar el archivo,
               // «Enviar o guardar en Archivos» con su ayuda. Todo antes de «Recargar».
               botonesCopia(repo, { ayuda: true }).el,
               // Cómo fue la copia («Copia descargada…»): aquí, antes de «Recargar», y no abajo tapando estos botones.
@@ -149,7 +153,14 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       ),
     )
   }
-  repo.suscribirIncidencias(pintarIncidencia)
+  repo.suscribirIncidencias((i) => {
+    pintarIncidencia(i)
+    // Si lo ha descubierto un botón del recordatorio, el foco sigue en lo mismo: en el aviso que lo sustituye.
+    const aviso = i === 'datos-desaparecidos' && zonaRecordatorio.contains(document.activeElement) ? zonaIncidencia.querySelector<HTMLElement>('.aviso-incidencia') : null
+    if (aviso) enfocarAviso(aviso)
+    pintarRecordatorio()
+    pintarInstalar()
+  })
   pintarIncidencia(repo.incidencia)
 
   // --- Recordatorio de copia ---
@@ -157,14 +168,19 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
   let ultimaCopiaPintada: number | null | undefined
   const pintarRecordatorio = () => {
     const ultimaCopia = repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null
-    const toca = tocaRecordarCopia({
-      ultimaCopia,
-      ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
-      ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
-      primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
-      pospuestoHasta: leerPospuesto(),
-      ahora: Date.now(),
-    })
+    const toca =
+      !document.querySelector('.vista-copias') &&
+      // Su aviso pide esa misma copia, con esos mismos botones. Y ya no se puede anotar cuándo se hizo: el recordatorio
+      // seguiría pidiéndola después.
+      repo.incidencia !== 'datos-desaparecidos' &&
+      tocaRecordarCopia({
+        ultimaCopia,
+        ultimoCambio: repo.ajuste<number>(AJUSTE.ultimoCambio) ?? null,
+        ultimoCambioCopiado: repo.ajuste<number>(AJUSTE.ultimoCambioCopiado) ?? null,
+        primerCambio: repo.ajuste<number>(AJUSTE.primerCambio) ?? null,
+        pospuestoHasta: leerPospuesto(),
+        ahora: Date.now(),
+      })
     if (!toca) {
       if (botonesRecordatorio) vaciarSinPerderFoco(zonaRecordatorio)
       botonesRecordatorio = null
@@ -191,9 +207,9 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
             h('strong', { id: idTitulo }, 'Haz una copia de tus datos.'),
             ' ',
             ultimaCopia
-              ? `Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`
+              ? sinPartir(`Tu última copia es del ${fechaHora(ultimaCopia)} y desde entonces hay cambios.`)
               : 'Todavía no has hecho ninguna copia de lo que has guardado.',
-            ' Guárdala fuera de este dispositivo.',
+            ' Guárdala fuera de este aparato.',
           ),
           botonesRecordatorio!.el,
           h(
@@ -206,7 +222,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
                 class: 'boton boton-pequeno',
                 onclick: () => {
                   guardarPospuesto(Date.now() + POSPONER)
-                  pintarRecordatorio()
+                  repasar()
                 },
               },
               'Ahora no',
@@ -215,6 +231,14 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
         ),
       ),
     )
+  }
+
+  /** Al dejarlo para luego, o al volver a la app días después. La pantalla lo sabe: Inicio dice de la última copia lo que él no diga. */
+  const repasar = () => {
+    const estaba = botonesRecordatorio !== null
+    pintarRecordatorio()
+    pintarInstalar()
+    if (estaba !== (botonesRecordatorio !== null)) alCambiarRecordatorio()
   }
 
   // --- Versión nueva ---
@@ -232,7 +256,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
           h(
             'div',
             { class: 'aviso-fijo aviso-actualizacion' },
-            h('p', null, 'Hay una versión nueva — '),
+            h('p', null, 'Hay una versión nueva.'),
             h('button', { type: 'button', class: 'boton primario', onclick: () => pedirActualizacion() }, 'Actualizar'),
           ),
         )
@@ -253,8 +277,10 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     }
   }
 
-  // --- Instalación ---
+  // --- Instalación (se pinta siempre después del recordatorio, del que depende) ---
   let ultimaInstalar = ''
+  /** Con el recordatorio delante, si se ha pedido ver también este entero. */
+  let pedido = false
   const pintarInstalar = (forzar = false) => {
     const e = estadoPwa()
     if (e.instalada) {
@@ -262,19 +288,25 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       ultimaInstalar = 'instalada'
       return
     }
-    const desplegado = avisoDesplegado({
-      permiteInstalar: e.permiteInstalar,
-      plegadoEn: leerPlegado(),
-      ultimaCopia: repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null,
-      ahora: Date.now(),
-    })
-    const clave = `${desplegado ? 'desplegado' : 'plegado'}|${e.instalable}|${e.permiteInstalar}|${e.recienInstalada}`
+    const cede = botonesRecordatorio !== null
+    if (!cede) pedido = false
+    const desplegado = cede
+      ? pedido
+      : avisoDesplegado({
+          permiteInstalar: e.permiteInstalar,
+          plegadoEn: leerPlegado(),
+          ultimaCopia: repo.ajuste<number>(AJUSTE.ultimaCopia) ?? null,
+          ahora: Date.now(),
+        })
+    // Solo se puede plegar si el navegador no permite instalarla desde aquí, o si ya estaba plegado por el recordatorio.
+    const plegable = !e.permiteInstalar || cede
+    const clave = `${desplegado ? 'desplegado' : 'plegado'}|${e.instalable}|${plegable}|${e.recienInstalada}`
     if (clave === ultimaInstalar && !forzar) return
     ultimaInstalar = clave
-    pintarSinPerderFoco(zonaInstalar, () => pintarAvisoInstalar(e, desplegado))
+    pintarSinPerderFoco(zonaInstalar, () => pintarAvisoInstalar(e, desplegado, plegable))
   }
 
-  const pintarAvisoInstalar = (e: EstadoPwa, desplegado: boolean) => {
+  const pintarAvisoInstalar = (e: EstadoPwa, desplegado: boolean, plegable: boolean) => {
     const idTitulo = idUnico('aviso-instalar')
 
     if (!desplegado) {
@@ -289,16 +321,17 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
             // Lo que se dice aquí es cierto aunque la app esté instalada en el dispositivo: habla de esta pestaña.
             e.recienInstalada
               ? [h('strong', null, 'App instalada.'), ' Ábrela desde su icono para usarla.']
-              : [h('strong', null, 'Aquí la usas en el navegador, sin instalar:'), ' tus datos pueden borrarse.'],
+              : [h('strong', null, 'Aquí, sin instalar,'), ' tus datos pueden borrarse.'],
           ),
           h(
             'button',
             {
               type: 'button',
-              class: 'boton boton-pequeno',
+              class: 'boton llano',
               onclick: () => {
+                pedido = true
                 guardarPlegado(null)
-                // El foco pasa al texto del aviso, que es lo primero que hay que leer.
+                // El foco pasa a la primera frase del aviso, que es lo primero que hay que leer.
                 pintarInstalar()
               },
             },
@@ -314,37 +347,40 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
       h(
         'section',
         { class: 'aviso-fijo aviso-instalar', 'aria-labelledby': idTitulo },
-        h('p', { tabindex: '-1', 'data-foco': '' }, h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO), ' ', AVISO_INSTALAR_TEXTO),
+        // En un teléfono sale en todas las pantallas y se llevaba media: solo se ve la primera frase, con un botón, y lo
+        // demás se lee al tocarla.
         h(
           'details',
           { class: 'riesgos' },
-          h('summary', null, 'Más cosas que pueden borrar tus datos'),
+          h('summary', { 'data-foco': '' }, h('span', null, h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO), h('span', { class: 'solo-computador' }, ` ${AVISO_INSTALAR_TEXTO}`))),
+          h('p', { class: 'solo-telefono' }, AVISO_INSTALAR_TEXTO),
+          h('p', null, 'Más cosas que pueden borrar tus datos:'),
           h('ul', null, RIESGOS_DATOS.map((r) => h('li', null, r))),
-          h('p', null, 'Descarga copias a menudo desde ', h('a', { href: enlace({ vista: 'ajustes' }) }, 'Ajustes'), '.'),
+          h('p', null, 'Haz copias a menudo desde ', h('a', { href: enlace({ vista: 'copias' }) }, 'Copias'), '.'),
+          h('p', { class: 'ayuda' }, '¿Ya la instalaste? Ábrela desde su icono: allí este aviso no sale.'),
         ),
         h(
           'div',
           { class: 'acciones' },
           e.instalable ? botonInstalar() : null,
           h('a', { class: 'boton', href: enlace({ vista: 'instalar' }) }, 'Cómo instalar'),
-          // Solo se puede plegar si el navegador no permite instalarla desde aquí.
-          e.permiteInstalar
-            ? null
-            : h(
+          plegable
+            ? h(
                 'button',
                 {
                   type: 'button',
-                  class: 'boton boton-plegar',
+                  class: 'boton llano boton-plegar',
                   onclick: () => {
+                    pedido = false
                     guardarPlegado(Date.now())
                     pintarInstalar()
                     zonaInstalar.querySelector<HTMLElement>('button')?.focus()
                   },
                 },
                 'Plegar aviso',
-              ),
+              )
+            : null,
         ),
-        h('p', { class: 'ayuda' }, '¿Ya la instalaste? Ábrela desde su icono: allí este aviso no sale.'),
       ),
     )
   }
@@ -365,9 +401,7 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio): A
     pintarInstalar()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return
-    pintarRecordatorio()
-    pintarInstalar()
+    if (document.visibilityState === 'visible') repasar()
   })
   pintarActualizacion(estadoPwa())
   pintarRecordatorio()

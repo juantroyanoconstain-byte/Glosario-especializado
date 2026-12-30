@@ -5,7 +5,9 @@ import { enPapelera as enPapeleraDe, vivos } from '../../datos/estado'
 import { crearReloj } from '../../datos/reloj'
 import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '../../datos/unir'
 import { avisar, confirmar } from '../avisos'
+import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
+import { sinPartir } from '../componentes/sin-partir'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
 import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
@@ -32,7 +34,8 @@ const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'aut
 /** Posibles duplicados, con «Unir». */
 export function seccionDuplicados({ repo }: Contexto): Seccion {
   const zonaDuplicados = h('div', { class: 'zona-duplicados' })
-  const tituloDuplicados = h('h2', { tabindex: '-1' }, 'Posibles duplicados')
+  const duplicados = apartado('duplicados', 'Posibles duplicados', [zonaDuplicados])
+  let habia = 0
   /** El que eligió quedarse en cada grupo (si cambió la propuesta), para no perderlo al repintar. */
   const elegidos = new Map<string, Id>()
   let firmaDuplicados = ''
@@ -140,7 +143,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       texto: h(
         'div',
         null,
-        h('p', null, `Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`),
+        h('p', null, sinPartir(`Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`)),
         h('p', null, textoRecibe(g.tabla, nombre, otros.length)),
         completados ? h('p', null, completados) : '',
         tipos ? h('p', null, tipos) : '',
@@ -155,7 +158,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       const inf = await repo.unir(g.tabla, elegido, otros)
       elegidos.delete(claveGrupo)
       avisar(textoUnion(g.tabla, nombre, inf), 'exito')
-      tituloDuplicados.focus()
+      duplicados.enfocar()
     } catch (err) {
       avisar(textoSiFalla('unir', err), 'error')
     }
@@ -199,7 +202,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
           h(
             'div',
             { class: 'ayuda', id: idDetalle },
-            h('p', null, detalleCandidato(g.tabla, id)),
+            h('p', null, sinPartir(detalleCandidato(g.tabla, id))),
             contenido.length ? h('ul', { class: 'contenido-candidato' }, contenido.map((c) => h('li', null, c))) : null,
           ),
         )
@@ -225,11 +228,17 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     )
     if (firma === firmaDuplicados) return
     firmaDuplicados = firma
+    duplicados.decir(grupos.length ? `${plural(grupos.length, 'grupo', 'grupos')} por revisar` : 'No se ha encontrado ninguno', grupos.length ? 'ojo' : undefined)
+    // Si aparecen (al abrir la pantalla o al juntar una copia), a la vista; si ya estaban, como se dejara. La navegación
+    // deja lo desplegado como estaba (senas.ts): con cuántos hay entre sus señas, sabe que esto ya no es lo mismo.
+    duplicados.el.dataset.grupos = String(grupos.length)
+    if (grupos.length > habia) duplicados.el.open = true
+    habia = grupos.length
     pintarSinPerderFoco(zonaDuplicados, () =>
       vaciarYPoner(
         zonaDuplicados,
         grupos.length === 0
-          ? h('p', { tabindex: '-1', 'data-foco': '' }, 'No se encontraron posibles duplicados.')
+          ? h('p', { class: 'ayuda', tabindex: '-1', 'data-foco': '' }, 'Aquí salen los términos, los autores y las obras que parecen repetidos, para unirlos si quieres.')
           : [
               h(
                 'p',
@@ -242,8 +251,5 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     )
   }
 
-  return {
-    el: h('section', { class: 'bloque' }, tituloDuplicados, zonaDuplicados),
-    refrescar: pintarDuplicados,
-  }
+  return { el: duplicados.el, refrescar: pintarDuplicados }
 }

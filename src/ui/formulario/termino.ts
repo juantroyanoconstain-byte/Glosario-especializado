@@ -3,7 +3,8 @@ import { limpiar } from '../../dominio/normalizar'
 import { campoTexto } from '../componentes/campos'
 import { indice } from '../consultas'
 import { h } from '../h'
-import type { Formulario } from './comun'
+import { cuentaDefiniciones } from '../texto'
+import { tramo, type Formulario } from './comun'
 import { terminoPorNombre } from './guardar'
 
 export function parteTermino({ repo, s, cambio, registrar, texto, idListaTerminos }: Formulario): { seccion: () => HTMLElement } {
@@ -13,7 +14,7 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
     if (!limpiar(s.termino)) pistaTermino.textContent = ''
     else if (t) {
       const n = indice(repo).documentadasPor.get(t.id)?.length ?? 0
-      pistaTermino.textContent = `Término registrado: «${t.nombre}» (${n} ${n === 1 ? 'definición documentada' : 'definiciones documentadas'}).`
+      pistaTermino.textContent = `Ya lo tienes: «${t.nombre}», ${n ? `con ${cuentaDefiniciones(n)}` : 'todavía sin definiciones en su ficha'}.`
     } else pistaTermino.textContent = `Se creará el término nuevo «${limpiar(s.termino)}».`
   }
   const campoTermino = campoTexto({
@@ -21,7 +22,7 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
     valor: s.termino,
     obligatorio: true,
     lista: idListaTerminos,
-    ayuda: 'Por ejemplo: testigo. Si ya existe, se usa el registrado.',
+    ayuda: 'La palabra que defines, p.\u00a0ej. «testigo».',
     nombre: 'termino',
     alCambiar: (v) => {
       s.termino = v
@@ -34,12 +35,11 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
 
   return {
     seccion: () =>
-      h(
-        'fieldset',
-        { class: 'seccion' },
-        h('legend', null, 'Término'),
+      tramo(
+        'termino',
+        'Término',
         registrar('termino', campoTermino),
-        texto('acepcion', 'Acepción (opcional)', { ayuda: 'Si la definición se refiere a un sentido concreto, p. ej. «testigo en un juicio».' }),
+        texto('acepcion', 'Acepción (opcional)', { ayuda: 'Solo si es de un sentido concreto, p.\u00a0ej. «testigo en un juicio».' }),
       ),
   }
 }
