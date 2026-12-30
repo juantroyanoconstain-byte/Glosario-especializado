@@ -12,6 +12,7 @@ import {
   guardar,
   importarFusionando,
   irA,
+  listaEntera,
   nombresEnLaLista,
   rellenarDefinicion,
   terminosDeLaLista as terminos,
@@ -794,4 +795,46 @@ test('con 5 000 términos, la pantalla sale en menos de un segundo, se pinta por
   expect(await terminos(page).count()).toBeGreaterThan(pintados)
   // Un tirón de medio segundo ya se nota.
   expect(peor).toBeLessThan(500)
+})
+
+test('con toda la lista pintada, al abrir una ficha no se repasan los renglones uno a uno', async ({ page }) => {
+  await page.setViewportSize(TELEFONO)
+  await importarFusionando(page, copiaConTerminos(nombres('abcdefghijlmnoprstuv', 20)))
+  await irA(page, 'glosario')
+  await listaEntera(page)
+  await expect(terminos(page)).toHaveCount(400)
+  const casiElUltimo = renglon(page, 'vente ficticio 12')
+  await casiElUltimo.scrollIntoViewIfNeeded()
+
+  // Es una cuenta, no un tiempo (no depende de la máquina): a cuántos elementos pregunta la app dónde están, y cuántos pide
+  // al navegador para mirarlos ella. Para apuntar por dónde iba la página bastan los que se ven; con 5 000 términos, ir
+  // uno por uno era medio segundo en un teléfono lento.
+  await page.evaluate(() => {
+    const cuenta = { mirados: 0 }
+    Object.assign(window, { cuenta })
+    const { getBoundingClientRect } = Element.prototype
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      cuenta.mirados++
+      return getBoundingClientRect.call(this)
+    }
+    for (const de of [Element.prototype, Document.prototype]) {
+      const pedir = de.querySelectorAll as (selector: string) => NodeListOf<Element>
+      de.querySelectorAll = function (this: Element | Document, selector: string) {
+        const pedidos = pedir.call(this, selector)
+        cuenta.mirados += pedidos.length
+        return pedidos
+      }
+    }
+  })
+  await casiElUltimo.click()
+  await expect(titulo(page)).toHaveText('vente ficticio 12')
+  const mirados = await page.evaluate(() => (window as unknown as { cuenta: { mirados: number } }).cuenta.mirados)
+  // Menos que renglones hay: no se pasa por todos ni una vez. (Antes, cinco veces: 2 092.)
+  expect(mirados).toBeLessThan(400)
+
+  // Y al volver, la lista sigue donde estaba, con el foco en ese término.
+  await page.goBack()
+  await expect(titulo(page)).toHaveText('Glosario')
+  await expect(casiElUltimo).toBeFocused()
+  await expect(casiElUltimo).toBeInViewport({ ratio: 1 })
 })

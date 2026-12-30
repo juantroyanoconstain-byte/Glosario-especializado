@@ -6,8 +6,11 @@
  * iguales), no por su identificador: los de idUnico (h.ts) cambian cada vez que se pinta.
  */
 export interface Senas {
-  /** A, BUTTON… */
-  etiqueta: string
+  /**
+   * Por dónde se empieza a buscar: qué es (A, BUTTON…), con los atributos que dicen cuál. Así es el navegador quien da con
+   * él entre miles de renglones, sin leerlos aquí uno a uno: con un glosario grande, abrir una ficha se notaba.
+   */
+  selector: string
   /** Adónde lleva, su nombre y sus datos (data-…). Con esto basta para saber cuál es, aunque ahora diga otra cosa. */
   propias: string
   texto: string
@@ -23,13 +26,21 @@ export interface Senas {
 const LARGO = 100
 
 /** Los atributos que dicen cuál es. Los nombres que pone idUnico («radio-12») no: son de cada pintado. */
+const queDicenCual = (el: Element, soloDatos: boolean): Attr[] =>
+  [...el.attributes].filter(
+    ({ name, value }) => value !== '' && (name.startsWith('data-') || (!soloDatos && (name === 'href' || (name === 'name' && !/-\d+$/.test(value))))),
+  )
+
 function propias(el: Element, soloDatos = false): string {
-  return [...el.attributes]
-    .filter(({ name, value }) => value !== '' && (name.startsWith('data-') || (!soloDatos && (name === 'href' || (name === 'name' && !/-\d+$/.test(value))))))
+  return queDicenCual(el, soloDatos)
     .map(({ name, value }) => `${name}=${value}`)
     .sort()
     .join('\n')
 }
+
+/** Lo mismo, como se lo pregunta al navegador: `A[href="#/termino/palabra"]`. */
+const selectorDe = (el: Element): string =>
+  el.tagName + queDicenCual(el, false).map(({ name, value }) => `[${CSS.escape(name)}="${CSS.escape(value)}"]`).join('')
 
 function texto(el: Element): string {
   const esCampo = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
@@ -49,8 +60,8 @@ const coincide = (el: Element, s: Senas, raiz: Element, conTexto = true): boolea
   propias(el) === s.propias && (!conTexto || texto(el) === s.texto) && dentro(el, raiz) === s.dentro
 
 export function senasDe(el: HTMLElement, raiz: HTMLElement): Senas {
-  const s: Senas = { etiqueta: el.tagName, propias: propias(el), texto: texto(el), dentro: dentro(el, raiz), orden: 0 }
-  for (const otro of raiz.querySelectorAll(s.etiqueta)) {
+  const s: Senas = { selector: selectorDe(el), propias: propias(el), texto: texto(el), dentro: dentro(el, raiz), orden: 0 }
+  for (const otro of raiz.querySelectorAll(s.selector)) {
     if (otro === el) break
     if (coincide(otro, s, raiz)) s.orden++
   }
@@ -59,7 +70,7 @@ export function senasDe(el: HTMLElement, raiz: HTMLElement): Senas {
 
 /** El elemento de `raiz` con esas señas o, si ya no hay ninguno, null: nunca uno que solo se le parezca. */
 export function buscarPorSenas(s: Senas, raiz: HTMLElement): HTMLElement | null {
-  const todos = [...raiz.querySelectorAll<HTMLElement>(s.etiqueta)]
+  const todos = [...raiz.querySelectorAll<HTMLElement>(s.selector)]
   let iguales = todos.filter((el) => coincide(el, s, raiz))
   if (iguales.length === 0 && s.propias) iguales = todos.filter((el) => coincide(el, s, raiz, false))
   return iguales[Math.min(s.orden, iguales.length - 1)] ?? null
