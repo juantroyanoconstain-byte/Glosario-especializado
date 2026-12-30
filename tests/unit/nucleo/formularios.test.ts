@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Tabla } from '../../../src/dominio/tipos'
 import { noEscribeNada, type Gesto } from '../../../src/datos/nucleo/escritura'
 import { clonarVisto, escrituraDeFormulario, idParaCrear } from '../../../src/datos/nucleo/formularios'
-import { EN_LA_PAPELERA } from '../../../src/datos/nucleo/gestos'
+import { EN_LA_PAPELERA, mandarAPapelera, vaciarPapelera } from '../../../src/datos/nucleo/gestos'
 import type { Enlace, Estado, Modificable, Registro } from '../../../src/datos/nucleo/tipos'
 import { autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { contador, hacer, noHaceNada, PREFERIDA, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T } from './ayudas-gestos'
-import { seVeEn, ver } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 type Clon = Modificable<Estado>
 
@@ -226,15 +226,95 @@ describe('Lo que un formulario no hace', () => {
 })
 
 describe('El identificador de una ficha nueva', () => {
-  const usados = crudoCon({
-    terminos: [termino('viva'), borrada(termino('en-la-papelera'), 50), borrada(termino('vaciada'), 50)],
-    autores: [autor('de-otra-tabla')],
-    marcas: [marca('terminos', 'vaciada', 50), marca('obras', 'solo-la-marca', 50)],
+  const guardado = crudoCon({
+    terminos: [termino('viva'), borrada(termino('en-la-papelera'), 50), borrada(termino('tapada'), 50), borrada(termino('t-vaciado'), 50)],
+    autores: [autor('viva-en-otra-tabla')],
+    obras: [borrada(obra('o-vaciada'), 50)],
+    ediciones: [edicion('vaciada-con-su-documento', 'o-vaciada'), edicion('usada-despues', 'o-vaciada', { existeEn: 60 })],
+    definiciones: [definicion('vaciada-con-su-termino')],
+    enlaces: [enlace('vaciada-con-su-termino', 't-vaciado')],
+    marcas: [
+      marca('terminos', 'tapada', 50),
+      marca('terminos', 't-vaciado', 50, { con: { 'vaciada-con-su-termino': 10 } }),
+      marca('obras', 'o-vaciada', 50, { con: { 'vaciada-con-su-documento': 10, 'usada-despues': 10 } }),
+      marca('obras', 'solo-la-marca', 50),
+    ],
   })
   it('el propuesto, si nadie lo ha usado', () => {
-    expect(idParaCrear(usados, 'libre', contador())).toBe('libre')
+    expect(idParaCrear(guardado, 'libre', contador())).toBe('libre')
   })
-  it.each([null, 'viva', 'en-la-papelera', 'vaciada', 'solo-la-marca', 'de-otra-tabla'])('%s: uno nuevo', (propuesto) => {
-    expect(idParaCrear(usados, propuesto, contador())).toBe('nuevo-1')
+  // Los identificadores son al azar: nadie más pudo usarlo. La segunda vez no se crea otra ficha igual.
+  it.each(['viva', 'viva-en-otra-tabla', 'usada-despues'])('el propuesto también si ya hay una ficha viva con él (%s): es el mismo formulario, que ya se guardó', (propuesto) => {
+    expect(idParaCrear(guardado, propuesto, contador())).toBe(propuesto)
+  })
+  // Lo que no está vivo no se resucita desde un formulario, que quizá ni lo ve.
+  it.each([null, 'en-la-papelera', 'tapada', 'solo-la-marca', 'vaciada-con-su-termino', 'vaciada-con-su-documento'])('%s: uno nuevo', (propuesto) => {
+    expect(idParaCrear(guardado, propuesto, contador())).toBe('nuevo-1')
+  })
+  it('lo que da por vivo está a la vista, y lo que da por vaciado no', () => {
+    const { visto } = ver(guardado)
+    expect(['usada-despues', 'vaciada-con-su-documento'].map((id) => visto.ediciones.has(id))).toEqual([true, false])
+    expect(visto.definiciones.has('vaciada-con-su-termino')).toBe(false)
+  })
+})
+
+describe('Guardar dos veces el mismo formulario nuevo', () => {
+  /** Lo que hace la pantalla de una definición nueva: pide los identificadores y pone lo escrito sobre lo que se vea con ellos. */
+  const definicionNueva = (cita: string, en: 't1' | 't2' | 'nuevo'): Gesto => (crudo, c, nuevoId) => {
+    const d = idParaCrear(crudo, 'd9', nuevoId)
+    const t = en === 'nuevo' ? idParaCrear(crudo, 't9', nuevoId) : en
+    const clon = clonarVisto(c.visto)
+    if (en === 'nuevo') clon.terminos.set(t, { ...(clon.terminos.get(t) ?? termino(t)), nombre: 'palabra nueva ficticia' })
+    clon.definiciones.set(d, { ...(clon.definiciones.get(d) ?? definicion(d)), cita })
+    const l = enlace(d, t)
+    if (clon.enlaces.get(l.id)?.borradoEn !== null) clon.enlaces.set(l.id, l)
+    return escrituraDeFormulario(crudo, c, clon)
+  }
+  const guardada = hacer(base, definicionNueva('Cita nueva ficticia.', 'nuevo')).crudo
+  const fichas = (crudo: typeof base) => [[...crudo.terminos.keys()], [...crudo.definiciones.keys()]]
+
+  it('la primera vez crea las fichas con los identificadores del formulario', () => {
+    expect(fichas(guardada)).toEqual([['t1', 't2', 't3', 't9'], ['d1', 'd2', 'd9']])
+    expect(seVeEn(ver(guardada), 'd9')).toEqual(['t9'])
+  })
+
+  it('la segunda, sin haber cambiado nada, no escribe nada', () => {
+    noHaceNada(guardada, definicionNueva('Cita nueva ficticia.', 'nuevo'))
+  })
+
+  it('y con algo cambiado, escribe solo eso sobre la misma ficha: no crea otra', () => {
+    const x = hacer(guardada, definicionNueva('Cita nueva ficticia, corregida.', 'nuevo'), 200)
+    expect(x.cambios).toEqual({ 'definiciones:d9': { cita: 'Cita nueva ficticia, corregida.', actualizadoEn: 200, contenidoEn: 200, existeEn: 200 } })
+    expect(fichas(x.crudo)).toEqual(fichas(guardada))
+  })
+
+  it('si entretanto se mandó a la papelera, no se resucita ni se toca: se crea otra', () => {
+    const borrada = hacer(guardada, mandarAPapelera('definiciones', 'd9'), 150).crudo
+    const x = hacer(borrada, definicionNueva('Cita nueva ficticia.', 'nuevo'), 200)
+    expect(Object.keys(x.cambios)).toEqual(['definiciones:nuevo-1', 'enlaces:nuevo-1~t9'])
+    expect([seVeEn(x.calculo, 'nuevo-1'), situacion(x.calculo, 'definiciones', 'd9')]).toEqual([['t9'], 'papelera'])
+  })
+
+  it('si se fue a la papelera con su término, sigue siendo la misma: sin cambios no se escribe nada, y con ellos se dice dónde está', () => {
+    const conT1 = hacer(base, definicionNueva('Cita nueva ficticia.', 't1')).crudo
+    const sinT1 = hacer(conT1, mandarAPapelera('terminos', 't1'), 150).crudo
+    expect(situacion(ver(sinT1), 'definiciones', 'd9')).toBe('papelera')
+    noHaceNada(sinT1, definicionNueva('Cita nueva ficticia.', 't1'))
+    seNiega(sinT1, definicionNueva('Cita nueva ficticia, corregida.', 't1'), EN_LA_PAPELERA)
+    seNiega(sinT1, definicionNueva('Cita nueva ficticia.', 't2'), EN_LA_PAPELERA)
+  })
+
+  it('si se vació con su término, ya no está: se crea otra, y de la vaciada no se toca nada', () => {
+    const conT1 = hacer(base, definicionNueva('Cita nueva ficticia.', 't1')).crudo
+    const vaciada = [mandarAPapelera('terminos', 't1'), vaciarPapelera()].reduce((c, gesto, i) => hacer(c, gesto, 150 + i).crudo, conT1)
+    expect(situacion(ver(vaciada), 'definiciones', 'd9')).toBe('no se ve')
+    const x = hacer(vaciada, definicionNueva('Cita nueva ficticia.', 't2'), 200)
+    expect(Object.keys(x.cambios)).toEqual(['definiciones:nuevo-1', 'enlaces:nuevo-1~t2'])
+    expect([seVeEn(x.calculo, 'nuevo-1'), situacion(x.calculo, 'definiciones', 'd9')]).toEqual([['t2'], 'no se ve'])
+  })
+
+  it('una ficha nueva sobre un identificador que ya está guardado y no se ve no es cosa de un formulario', () => {
+    const vaciada = crudoCon({ terminos: [borrada(termino('t1'), 50)], marcas: [marca('terminos', 't1', 50)] })
+    expect(() => hacer(vaciada, formulario((clon) => clon.terminos.set('t1', termino('t1'))))).toThrow('Esto no lo hace un formulario: crea terminos:t1.')
   })
 })

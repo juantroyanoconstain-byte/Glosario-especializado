@@ -181,6 +181,19 @@ export function marcaDe(c: Crudo, tabla: Tabla, id: Id): Marca | undefined {
   return marca?.tabla === tabla ? marca : undefined
 }
 
+/**
+ * ¿Se vació con otra ficha (una definición con su término, una edición con su documento) y nadie la ha usado después? No tiene
+ * marca propia: va en la lista de la de la otra, con la fecha de existencia que tenía.
+ */
+export function vaciadaConOtra(c: Crudo, id: Id): boolean {
+  for (const m of c.marcas.values()) {
+    const vaciada = m.con?.[id]
+    const ficha: Registro | undefined = c[m.tabla === 'obras' ? 'ediciones' : 'definiciones'].get(id)
+    if (vaciada !== undefined && ficha && vaciada >= ficha.existeEn) return true
+  }
+  return false
+}
+
 /** Desde cuándo no está viva una ficha: la fecha de su marca o, en la papelera, la de su existencia. Si es ausente, desde siempre. */
 export function borradaDesde(c: Crudo, tabla: Tabla, id: Id): number {
   const ficha: Registro | undefined = c[tabla].get(id)

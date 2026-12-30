@@ -11,7 +11,7 @@
  */
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
 import { ErrorOperacion } from '../operaciones'
-import { claveDeFicha, existenciaDe, idEnlace, iguales, partirEnlace } from './crudo'
+import { claveDeFicha, estadoGuardado, existenciaDe, idEnlace, iguales, partirEnlace, vaciadaConOtra } from './crudo'
 import { camposDistintos, estaALaVista } from './efecto'
 import { escrituraVacia, type Contenido, type Escritura } from './escritura'
 import { dejarViva, exigirElegido, exigirSuya, SIN_TERMINO } from './gestos'
@@ -36,13 +36,19 @@ export function clonarVisto(visto: Estado): Modificable<Estado> {
 }
 
 /**
- * El identificador de una ficha nueva. Vale el propuesto (el del borrador de un formulario) si no lo ha usado nadie: puede
- * que ya se guardara desde otra pestaña y que esté en la papelera o vaciada, donde quien escribe no la ve.
+ * El identificador de una ficha nueva, mirando lo guardado. Vale el propuesto (el del borrador de un formulario) si no lo ha usado
+ * nadie. Y también si ya hay una ficha viva con él: son al azar, así que es ese mismo formulario, que ya se guardó sin enterarse
+ * (o se ha pulsado «Guardar» otra vez), y se guarda sobre ella en vez de crear otra igual. Si está en la papelera, tapada o
+ * vaciada, quien escribe quizá no la ve, y desde un formulario no se resucita: se crea con uno nuevo.
  */
 export function idParaCrear(crudo: Crudo, propuesto: Id | null, nuevoId: () => Id): Id {
-  return propuesto === null || estaUsado(crudo, propuesto) ? nuevoId() : propuesto
+  if (propuesto === null) return nuevoId()
+  return !estaUsado(crudo, propuesto) || hayUnaViva(crudo, propuesto) ? propuesto : nuevoId()
 }
 const estaUsado = (crudo: Crudo, id: Id): boolean => crudo.marcas.has(id) || TABLAS.some((t) => crudo[t].has(id))
+
+/** La que se vació con su término o su documento tampoco está viva, aunque la marca no sea suya: no se ve, como las tapadas. */
+const hayUnaViva = (crudo: Crudo, id: Id): boolean => TABLAS.some((t) => estadoGuardado(crudo, t, id) === 'viva') && !vaciadaConOtra(crudo, id)
 
 export function escrituraDeFormulario(crudo: Crudo, c: Calculo, clon: Estado): Escritura {
   const e = escrituraVacia()
