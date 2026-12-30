@@ -69,7 +69,7 @@ describe('Lo que escribe un formulario', () => {
       'obras:o9': obra('o9', nueva),
       'definiciones:d9': definicion('d9', { obraId: 'o9', ...nueva }),
       'enlaces:d9~t9': enlace('d9', 't9', { actualizadoEn: T, ...PREFERIDA }),
-      'enlaces:d9~t3': enlace('d9', 't3', { actualizadoEn: T, preferidaEn: T }),
+      'enlaces:d9~t3': enlace('d9', 't3', { actualizadoEn: T, preferidaEn: 0 }), // de si es la preferida no se ha dicho nada
     })
   })
 

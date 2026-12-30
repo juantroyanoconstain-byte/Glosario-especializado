@@ -255,6 +255,15 @@ describe('Uno une dos términos, y otro sigue usando los dos sin saberlo', () =>
     expect(donde(juntar(unidos, tras(base, [50, fijarPreferida('d1', 't1', true)])))).toBe('t3*')
   })
 
+  it('la preferida del que queda lo sigue siendo aunque el otro la ponga después, sin marcar, en el que se fue: nadie dijo que no', () => {
+    const marcada = tras(base, [40, poner('d1', 't3')], [50, fijarPreferida('d1', 't3', true)])
+    const c = juntar(tras(marcada, [100, unirTerminos('t3', ['t2'])]), tras(marcada, [150, poner('d1', 't2')]))
+    expect([donde(c), comoEsta(c, 'terminos', 't2')]).toEqual(['t1 y t3*', 'papelera'])
+    // Y si quien la pone es el mismo que después los une, tampoco hace falta escribir nada de la preferida.
+    const x = hacer(tras(marcada, [150, poner('d1', 't2')]), unirTerminos('t3', ['t2']), 200)
+    expect([Object.keys(x.cambios).filter((k) => k.startsWith('enlaces:')), seVeEn(x.calculo, 'd1')]).toEqual([[], ['t1', 't3*']])
+  })
+
   it('un versículo que se quita del que queda no vuelve con las copias de los demás ni al unirlo a otro más; al restaurar el que se fue, a él sí', () => {
     const quitado = tras(juntar(unidos, tras(base, [120, ponerEn('t1', '2')])), [150, quitarVersiculo('t3', lucas('1'))], [160, quitarVersiculo('t3', lucas('2'))])
     expect(versiculosDe(quitado, 't3')).toEqual([])

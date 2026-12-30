@@ -48,9 +48,13 @@ describe('Poner una escritura en lo guardado', () => {
     expect(aplicar(base, escritura({ existencia: { 'terminos:t3': { borrada: false, recreado } } }), T).terminos.get('t3')).toEqual({ ...recreado, existeEn: T })
   })
 
-  it('un enlace nuevo; en uno que ya está, solo lo que se dice', () => {
+  it('un enlace nuevo, sin fecha de preferida si no se dice si lo es; en uno que ya está, solo lo que se dice', () => {
+    // De la preferida no se ha dicho nada: un «no» con la fecha de hoy le ganaría a un «sí» anterior si los dos términos se unen.
     expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' } } } })).toEqual({
-      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: T }),
+      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: 0 }),
+    })
+    expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' }, preferida: false } } })).toEqual({
+      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, ...SIN_PREFERIDA }),
     })
     expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' }, preferida: true } } })).toEqual({
       'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, ...PREFERIDA }),
@@ -249,7 +253,7 @@ describe('Lo que arrastra cualquier gesto', () => {
     it('queda puesto si el gesto cambia otro enlace de su definición: donde se veía, se sigue viendo', () => {
       expect(seVeEn(ver(base), 'd1')).toEqual(['t1'])
       const { cambios, calculo } = hacer(base, escribe(poner))
-      expect(cambios).toEqual({ 'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: T }), 'enlaces:d1~t1': { actualizadoEn: T, borradoEn: null } })
+      expect(cambios).toEqual({ 'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: 0 }), 'enlaces:d1~t1': { actualizadoEn: T, borradoEn: null } })
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 

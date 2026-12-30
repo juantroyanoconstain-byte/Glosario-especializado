@@ -154,8 +154,10 @@ export function aplicar(crudo: Crudo, e: Escritura, T: number): Crudo {
     const { definicionId, terminoId } = partirEnlace(id)
     const previo = llega ?? crudo.enlaces.get(id)
     if (!nuevo.definiciones.has(definicionId) || (!previo && !existe)) imposible(`el enlace ${id} no existe`)
+    // Uno nuevo nace sin fecha de preferida: de eso no se ha dicho nada. Con la de hoy sería un «no» que nadie dijo, y le ganaría al
+    // «sí» de otro enlace de la misma definición cuando sus dos términos se unen.
     nuevo.enlaces.set(id, {
-      ...(previo ?? { id, definicionId, terminoId, nombre: '', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: T }),
+      ...(previo ?? { id, definicionId, terminoId, nombre: '', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: 0 }),
       ...(existe && { nombre: existe.nombre, actualizadoEn: T, borradoEn: existe.borrado ? T : null }),
       ...(preferida !== undefined && { preferida, preferidaEn: T }),
     })

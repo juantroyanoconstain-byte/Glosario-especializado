@@ -48,7 +48,7 @@ describe('Los términos de una definición', () => {
 
   it('poner uno: su enlace, y la definición queda viva', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] }))
-    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': enlace('d1', 't3', { actualizadoEn: T, preferidaEn: T }) })
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': enlace('d1', 't3', { actualizadoEn: T, preferidaEn: 0 }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1*', 't3'])
   })
 
@@ -129,7 +129,7 @@ describe('Los términos de una definición', () => {
     expect(x.cambios).toEqual({
       'definiciones:d1': SIGUE_VIVA,
       'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'nombre de entonces', ...QUITADO_AHORA }),
-      'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: T }),
+      'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }),
     })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
@@ -138,7 +138,7 @@ describe('Los términos de una definición', () => {
     const sinNinguno = crudoCon({ terminos: [termino('t1')], definiciones: [definicion('d1')] })
     expect(seVeEn(ver(sinNinguno), 'd1')).toEqual(['p-d1'])
     const x = hacer(sinNinguno, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }))
-    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: T }) })
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
 })
