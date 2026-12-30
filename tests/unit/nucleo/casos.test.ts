@@ -316,14 +316,20 @@ describe('Documentos y ediciones', () => {
     expect([donde(c), ver(c).visto.definiciones.get('d1')?.obraId, comoEsta(c, 'obras', 'o2')]).toEqual(['t1', 'o1', 'papelera'])
   })
 
-  it('una edición apuntada después de que otro borrara el documento lo pone en uso, y entonces se ven también las demás', () => {
-    // La historia 224: con una sola pasada, la vieja se quedaba en la papelera si se miraba antes que la nueva.
+  it('una edición apuntada después de que otro borrara el documento lo pone en uso, y no saca de la papelera a las demás', () => {
     const sinUsar = juntar(CON_OBRAS, crudoCon({ obras: [obra('o3')], ediciones: [edicion('e3', 'o3')] }))
-    const c = juntar(
-      tras(sinUsar, [100, mandarAPapelera('obras', 'o3')]),
-      tras(sinUsar, [150, gestoDe(crear('ediciones', 'e4', { obraId: 'o3', titulo: 'Edición Ficticia nueva' }))]),
-    )
-    expect([comoEsta(c, 'obras', 'o3'), comoEsta(c, 'ediciones', 'e3'), comoEsta(c, 'ediciones', 'e4')]).toEqual(['en uso', 'viva', 'viva'])
+    const borrada = tras(sinUsar, [100, mandarAPapelera('obras', 'o3')])
+    const otro = tras(sinUsar, [150, gestoDe(crear('ediciones', 'e4', { obraId: 'o3', titulo: 'Edición Ficticia nueva' }))])
+    const como = (c: Crudo) => [comoEsta(c, 'obras', 'o3'), comoEsta(c, 'ediciones', 'e3'), comoEsta(c, 'ediciones', 'e4')]
+    expect(como(juntar(borrada, otro))).toEqual(['en uso', 'papelera', 'viva'])
+    expect(como(juntar(tras(borrada, [110, vaciarPapelera()]), otro))).toEqual(['en uso', 'no se ve', 'viva'])
+  })
+
+  it('las ediciones de un documento que se vació no vuelven porque otro lo cite después', () => {
+    // La situación 40 de un revisor: la edición vaciada volvía viva, y nadie la usaba.
+    const vaciada = tras(CON_OBRAS, [100, mandarAPapelera('definiciones', 'd2')], [110, mandarAPapelera('obras', 'o1')], [120, vaciarPapelera()])
+    const c = juntar(vaciada, tras(CON_OBRAS, [150, gestoDe(crear('definiciones', 'd9', { cita: 'Cita ficticia nueve.', obraId: 'o1' }, { t1: false }))]))
+    expect([comoEsta(c, 'obras', 'o1'), comoEsta(c, 'ediciones', 'e1'), donde(c, 'd2'), donde(c, 'd9')]).toEqual(['en uso', 'no se ve', 'no se ve', 't1'])
   })
 
   it('una definición que se restaura cuando su edición ya es de otro documento se ve sin ella, y la conserva guardada', () => {
