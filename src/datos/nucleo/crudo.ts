@@ -203,13 +203,18 @@ export function sinMarcasViejas(c: Crudo): Crudo {
 }
 
 /**
- * La fecha más alta de todo lo guardado. Es el suelo del reloj: lo que escribe un gesto del dueño lleva una fecha mayor
- * que esta, y así manda sobre todo lo que ese aparato conoce aunque su hora vaya atrasada.
+ * La fecha más alta de todo lo guardado. Es el suelo del reloj: lo normal es que lo que escribe un gesto del dueño lleve una
+ * fecha mayor que esta, y así manda sobre todo lo que ese aparato conoce aunque su hora vaya atrasada (`ensayarAhora`).
  */
 export function fechaMasAlta(c: Crudo): number {
+  return fechaMasAltaHasta(c, Infinity)
+}
+
+/** Lo mismo, sin contar las que pasan de `tope`: las que puso un aparato con la hora adelantada. */
+export function fechaMasAltaHasta(c: Crudo, tope: number): number {
   let alta = 0
   const mirar = (...fechas: (number | null | undefined)[]) => {
-    for (const f of fechas) if (typeof f === 'number' && f > alta) alta = f
+    for (const f of fechas) if (typeof f === 'number' && f > alta && f <= tope) alta = f
   }
   const fichas: ReadonlyMap<Id, Registro>[] = [c.terminos, c.autores, c.obras, c.ediciones, c.definiciones]
   for (const tabla of fichas) for (const r of tabla.values()) mirar(r.creadoEn, r.actualizadoEn, r.existeEn, r.borradoEn)

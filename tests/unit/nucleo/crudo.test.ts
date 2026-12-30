@@ -8,6 +8,7 @@ import {
   estadoGuardado,
   existenciaDe,
   fechaMasAlta,
+  fechaMasAltaHasta,
   idCapitulo,
   idEnlace,
   idExpresion,
@@ -221,11 +222,18 @@ describe('La fecha más alta de lo guardado, de la que parte el reloj', () => {
     ['cuándo se vació', { marcas: [marca('terminos', 't1', 5, { borradoEn: 99 })] }],
     ['la lista de una marca', { marcas: [marca('terminos', 't1', 5, { con: { d1: 7, d2: 99 } })] }],
   ])('%s', (_, cosas) => {
-    expect(fechaMasAlta(crudoCon({ terminos: [termino('t0')], ...cosas }))).toBe(99)
+    const c = crudoCon({ terminos: [termino('t0')], ...cosas })
+    expect(fechaMasAlta(c)).toBe(99)
+    // Hasta un tope: la que pasa de él no cuenta, esté donde esté, y queda la siguiente.
+    expect([fechaMasAltaHasta(c, 99), fechaMasAltaHasta(c, 98)]).toEqual([99, 10])
   })
 
   it('sin datos, cero', () => {
     expect(fechaMasAlta(crudoVacio())).toBe(0)
+  })
+
+  it('si todas pasan del tope, cero también', () => {
+    expect(fechaMasAltaHasta(crudoCon({ terminos: [termino('t0')] }), 9)).toBe(0)
   })
 
   it('por larga que sea la lista de una marca', () => {

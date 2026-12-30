@@ -9,7 +9,7 @@
  * Nada de esto guarda, ni mira el reloj, ni inventa identificadores: la fecha y los identificadores los da quien llama.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
-import { claveDeFicha, clonar, conExistencia, fechaMasAlta, marcaDe, partirClave, partirEnlace } from './crudo'
+import { claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, marcaDe, partirClave, partirEnlace } from './crudo'
 import { efectoDe, enlaceALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import type {
   Apunte,
@@ -88,9 +88,18 @@ export const noEscribeNada = (e: Escritura): boolean => Object.values(e).every((
 
 /** Hace un gesto sin guardar nada. `T` es la fecha que llevará todo. Si no hay nada que escribir, devuelve lo mismo que recibe. */
 export function ensayar(crudo: Crudo, calculo: Calculo, gesto: Gesto, T: number, nuevoId: () => Id): Ensayo {
-  const escritura = completar(crudo, calculo, gesto(crudo, calculo, nuevoId))
-  if (noEscribeNada(escritura)) return { escritura, crudo, calculo, efecto: efectoDe(calculo, calculo) }
+  return ensayarCon(crudo, calculo, completar(crudo, calculo, gesto(crudo, calculo, nuevoId)), T) ?? fechaAtrasada(T)
+}
 
+/**
+ * El ensayo de lo que escribe un gesto, con esa fecha. Si con ella algo no quedara por delante de lo que sustituye, no lo hay.
+ * Lo que dice el gesto no depende de la fecha; lo que se añade aquí, sí: por eso cada ensayo lo añade a su copia.
+ */
+function ensayarCon(crudo: Crudo, calculo: Calculo, delGesto: Escritura, T: number): Ensayo | undefined {
+  if (noEscribeNada(delGesto)) return { escritura: delGesto, crudo, calculo, efecto: efectoDe(calculo, calculo) }
+  if (!vaPorDelante(crudo, delGesto, T)) return undefined
+
+  const escritura: Escritura = { ...delGesto, enlaces: new Map(delGesto.enlaces) }
   let nuevo = aplicar(crudo, escritura, T)
   let despues = vista(nuevo)
   // Lo que solo se sabe mirando cómo queda (3, 4 y 5 de `completar`). Casi nunca sobra ninguna, y entonces ya está hecho.
@@ -98,19 +107,63 @@ export function ensayar(crudo: Crudo, calculo: Calculo, gesto: Gesto, T: number,
     const sobran = lasQueSobran(calculo, despues, escritura)
     if (sobran.length === 0) continue
     for (const id of sobran) escribirEnlace(escritura, crudo, despues, id, { preferida: false })
+    if (!vaPorDelante(crudo, escritura, T)) return undefined
     nuevo = aplicar(crudo, escritura, T)
     despues = vista(nuevo)
   }
   return { escritura, crudo: nuevo, calculo: despues, efecto: efectoDe(calculo, despues) }
 }
 
+/** Cuánto puede pasar una fecha guardada de la hora de este aparato sin que se tome por la de un aparato con la hora adelantada. */
+export const MARGEN_DEL_RELOJ = 10 * 60_000
+
 /**
  * Hace un gesto con la hora que es en este aparato. Es lo único que decide qué fecha lleva un gesto: quien guarda pasa por aquí.
- * Hoy, la hora o, si hay algo guardado con una fecha posterior, justo por encima de todo lo guardado.
+ *
+ * Lo normal: la hora o, si hay algo guardado con una fecha igual o posterior, justo por encima de todo lo guardado. Así, lo que se
+ * hace aquí gana a todo lo que aquí se veía.
+ *
+ * Si hay fechas del futuro, las puso un aparato con la hora adelantada, y subir por encima de ellas contagiaría a este: desde
+ * entonces ganaría quien más gestos hiciera, y no lo último que hizo el dueño. Entonces vale la hora de aquí (o justo por encima
+ * de lo que no es del futuro) siempre que todo lo que se escribe quede por delante de lo que sustituye y se vea exactamente lo
+ * mismo que con la fecha de siempre. El gesto se hace una sola vez: los identificadores nuevos son los mismos con las dos.
  */
 export function ensayarAhora(crudo: Crudo, calculo: Calculo, gesto: Gesto, hora: number, nuevoId: () => Id): Ensayo & { T: number } {
-  const T = Math.max(hora, fechaMasAlta(crudo) + 1)
-  return { ...ensayar(crudo, calculo, gesto, T, nuevoId), T }
+  const delGesto = completar(crudo, calculo, gesto(crudo, calculo, nuevoId))
+  const masAlta = fechaMasAlta(crudo)
+  const deSiempre = Math.max(hora, masAlta + 1)
+  const conLaDeSiempre = { ...(ensayarCon(crudo, calculo, delGesto, deSiempre) ?? fechaAtrasada(deSiempre)), T: deSiempre }
+  if (!(masAlta > hora + MARGEN_DEL_RELOJ)) return conLaDeSiempre
+
+  const deAqui = Math.max(hora, fechaMasAltaHasta(crudo, hora + MARGEN_DEL_RELOJ) + 1)
+  const conLaDeAqui = ensayarCon(crudo, calculo, delGesto, deAqui)
+  return conLaDeAqui && seVeIgual(conLaDeAqui.calculo, conLaDeSiempre.calculo) ? { ...conLaDeAqui, T: deAqui } : conLaDeSiempre
+}
+
+/** Las fechas internas: de un ensayo a otro cambian sin que cambie nada de lo que se ve. */
+const FECHAS_INTERNAS: ReadonlySet<string> = new Set(['creadoEn', 'actualizadoEn', 'existeEn', 'contenidoEn', 'preferidaEn'])
+
+/** ¿Se ve exactamente lo mismo? Todo lo que se enseña y por qué, con sus avisos, sin mirar las fechas internas: de un borrado, solo si lo hay. */
+function seVeIgual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false
+    for (const [k, x] of a) if (!b.has(k) || !seVeIgual(x, b.get(k))) return false
+    return true
+  }
+  if (a instanceof Set || b instanceof Set) {
+    if (!(a instanceof Set && b instanceof Set) || a.size !== b.size) return false
+    for (const x of a) if (!b.has(x)) return false
+    return true
+  }
+  const x = a as Record<string, unknown> // un registro, una lista o un aviso: aquí son objetos cualesquiera
+  const y = b as Record<string, unknown>
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    if (FECHAS_INTERNAS.has(k)) continue
+    if (k === 'borradoEn' ? (x[k] === null) !== (y[k] === null) : !seVeIgual(x[k], y[k])) return false
+  }
+  return true
 }
 
 /** Lo que se vería si solo se escribiera eso. Lo usa un gesto que necesita saber cómo quedaría para decidir qué más escribe. */
@@ -127,7 +180,7 @@ export const comoSeVeria = (crudo: Crudo, e: Escritura): Calculo => vista(aplica
  * Lo que no puede ser es un fallo del programa, no del dueño: por eso los errores no llevan una frase para él.
  */
 export function aplicar(crudo: Crudo, e: Escritura, T: number): Crudo {
-  if (!(T > fechaMasAlta(crudo))) imposible(`la fecha ${T} no es posterior a todo lo guardado`)
+  if (!vaPorDelante(crudo, e, T)) fechaAtrasada(T)
   const nuevo = clonar(crudo)
 
   for (const [clave, campos] of e.contenido) {
@@ -176,6 +229,41 @@ export function aplicar(crudo: Crudo, e: Escritura, T: number): Crudo {
 
 function imposible(que: string): never {
   throw new Error(`Escritura imposible: ${que}.`)
+}
+
+function fechaAtrasada(T: number): never {
+  return imposible(`la fecha ${T} no es posterior a lo que sustituye`)
+}
+
+/**
+ * ¿Quedaría cada registro que se escribe por delante del que había? Si no, al juntarlo con otra copia volvería a mandar el de antes.
+ * No hace falta pasar de lo que no se toca. Las marcas de «Vaciar» llevan sus propias fechas, y no entran.
+ */
+function vaPorDelante(crudo: Crudo, e: Escritura, T: number): boolean {
+  const deLaFicha = (clave: ClaveDeFicha) => {
+    const { tabla, id } = partirClave(clave)
+    const ficha: Registro | undefined = crudo[tabla].get(id)
+    return { ficha, suMarca: marcaDe(crudo, tabla, id) }
+  }
+  const loQueHabia: (number | undefined)[] = []
+  for (const clave of e.contenido.keys()) loQueHabia.push(deLaFicha(clave).ficha?.actualizadoEn)
+  for (const clave of e.existencia.keys()) {
+    // Escribir la existencia quita la marca: si la marca no fuera más vieja, volvería a taparla.
+    const { ficha, suMarca } = deLaFicha(clave)
+    loQueHabia.push(ficha?.existeEn, suMarca?.actualizadoEn)
+  }
+  for (const [id, { existe, preferida }] of e.enlaces) {
+    // El guardado con esa clave. El que llega de un término unido ya trae fechas posteriores (`elQueLlega`).
+    const guardado = crudo.enlaces.get(id)
+    if (existe) loQueHabia.push(guardado?.actualizadoEn)
+    if (preferida !== undefined) loQueHabia.push(guardado?.preferidaEn)
+  }
+  for (const clave of e.apuntes.keys()) {
+    const { tabla, id } = partirClave(clave)
+    const apunte: Apunte | undefined = crudo[tabla].get(id)
+    loQueHabia.push(apunte?.actualizadoEn)
+  }
+  return loQueHabia.every((fecha) => T > (fecha ?? 0))
 }
 
 /** Lo que se compara con el documento al cotejar una definición. */
