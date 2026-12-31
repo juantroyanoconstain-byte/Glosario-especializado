@@ -45,6 +45,33 @@ test.describe('La barra de guardar', () => {
     expect(await loDeDebajo(page)).toBe(0)
   })
 
+  test('al editar solo lleva «Guardar» y «Cancelar»; «Mandar a la papelera» va al final de los campos, donde se llega a él', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    const pantallas = [
+      { editar: 'terminos', id: ID_FUENTES.termino },
+      { editar: 'autores', id: ID_FUENTES.papa },
+      { editar: 'obras', id: ID_FUENTES.regla },
+      { editar: 'ediciones', id: ID_FUENTES.edicionRegla },
+    ] satisfies Destino[]
+    const barra = page.locator('.acciones-formulario')
+    const papelera = page.getByRole('button', { name: 'Mandar a la papelera' })
+    for (const ancho of [320, 1280]) {
+      await page.setViewportSize({ width: ancho, height: 568 })
+      for (const destino of pantallas) {
+        await irA(page, destino)
+        const cual = `${rutaDe(destino)}, a ${ancho} px`
+        await expect(barra.getByRole('button'), cual).toHaveText(['Guardar', 'Cancelar'])
+        await papelera.scrollIntoViewIfNeeded()
+        await papelera.click({ trial: true })
+        // Debajo del último campo, y encima de la barra: nunca debajo de ella ni al lado de «Guardar».
+        const [suya, deLaBarra] = [(await papelera.boundingBox())!, (await barra.boundingBox())!]
+        const ultimo = await page.locator('.formulario').evaluate((f) => Math.max(...[...f.querySelectorAll('input, select, textarea, a')].map((e) => e.getBoundingClientRect().bottom)))
+        expect(suya.y, cual).toBeGreaterThanOrEqual(ultimo)
+        expect(suya.y + suya.height, cual).toBeLessThanOrEqual(deLaBarra.y)
+      }
+    }
+  })
+
   test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     await irA(page, 'nueva')

@@ -1671,8 +1671,8 @@ details[open] > summary > .gira {
   margin-top: var(--e5);
 }
 
-/* Lo último que se ve antes de la barra: lo de detrás puede estar escondido (las ediciones de una obra que no tiene). */
-.formulario > :is(:has(+ .acciones-formulario), :has(+ [hidden] + .acciones-formulario)) {
+/* Lo último antes de la barra */
+.formulario > :has(+ .acciones-formulario) {
   margin-bottom: var(--e5);
 }
 
@@ -1790,10 +1790,6 @@ details[open] > summary > .gira {
   .acciones-formulario > .boton {
     flex: 0 1 auto;
     padding-inline: var(--e4);
-  }
-
-  .acciones-formulario > .peligro {
-    margin-left: auto;
   }
 }
 
