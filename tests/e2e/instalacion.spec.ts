@@ -3,7 +3,7 @@ import { cargarCuatroFuentes, descargarCopia, direccionDe, irA } from './ayudas'
 import { SLUG_FUENTES } from './sinteticos'
 
 const TEXTO_AVISO =
-  'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
+  'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada. Más motivos'
 const CLAVE_PLEGADO = 'glosario-espiritual:aviso-instalar-plegado'
 const DIA = 24 * 60 * 60 * 1000
 
