@@ -17,27 +17,12 @@ import {
   erroresTermino,
   type Problema,
 } from '../dominio/validacion'
+import { ErrorOperacion, ErrorValidacion } from './error-operacion'
 import { clonarEstado, mapa, vivos, type Estado } from './estado'
 import { nombreRegistro, repararIntegridad } from './integridad'
 import type { Reloj } from './reloj'
 
-/** Errores de los campos de un formulario: se muestran junto a cada campo. */
-export class ErrorValidacion extends Error {
-  readonly problemas: Problema[]
-  constructor(problemas: Problema[]) {
-    super(problemas.map((p) => p.mensaje).join(' '))
-    this.name = 'ErrorValidacion'
-    this.problemas = problemas
-  }
-}
-
-/** Error con un mensaje pensado para mostrarlo tal cual. */
-export class ErrorOperacion extends Error {
-  constructor(mensaje: string) {
-    super(mensaje)
-    this.name = 'ErrorOperacion'
-  }
-}
+export { ErrorOperacion, ErrorValidacion }
 
 export type Campos<T extends Tabla> = Omit<RegistroPorTabla[T], keyof Registro>
 export type EntradaTermino = Campos<'terminos'>

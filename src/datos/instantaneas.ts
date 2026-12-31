@@ -18,8 +18,9 @@
  */
 import Dexie, { type EntityTable } from 'dexie'
 import { TABLAS } from '../dominio/tipos'
+import { ErrorOperacion } from './error-operacion'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
-import { ErrorOperacion, igual } from './operaciones'
+import { igual } from './operaciones'
 
 export const MAXIMO_INSTANTANEAS = 3
 

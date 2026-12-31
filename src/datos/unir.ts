@@ -6,9 +6,10 @@ import { fechaLarga } from '../dominio/fechas'
 import { clave } from '../dominio/normalizar'
 import type { Definicion, Fecha, Id, RegistroPorTabla } from '../dominio/tipos'
 import { estaDocumentada, urlEfectiva } from '../dominio/validacion'
+import { ErrorOperacion } from './error-operacion'
 import { clonarEstado, fuentesDe, mapa, vivos, type Estado } from './estado'
 import type { GrupoDuplicados } from './duplicados'
-import { ErrorOperacion, igual, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
+import { igual, limpiarAutor, limpiarTermino, mandarAPapelera } from './operaciones'
 import type { Reloj } from './reloj'
 
 export type TablaUnible = GrupoDuplicados['tabla']

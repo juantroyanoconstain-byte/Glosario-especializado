@@ -6,8 +6,8 @@ import Dexie from 'dexie'
 import type { Datos, Listas } from '../dominio/tipos'
 import { crearBaseDatos, FORMATO_DE_VERSION_BD, NOMBRE_BD, VERSIONES_BD, type BaseDatos, type VersionBD } from './bd'
 import { FORMATO, recuentosDe } from './copias'
+import { ErrorOperacion } from './error-operacion'
 import type { AlmacenInstantaneas, Instantanea } from './instantaneas'
-import { ErrorOperacion } from './operaciones'
 
 /** Abre la base tal como esté en el navegador (sin declarar versión: Dexie la lee de la base). */
 function abrirSinVersion(nombre: string): Dexie {

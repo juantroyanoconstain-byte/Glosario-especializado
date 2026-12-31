@@ -5,6 +5,7 @@ import { abrirBaseDatos } from './apertura'
 import { NOMBRE_BD, type BaseDatos } from './bd'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, type Copia } from './copias'
 import { posiblesDuplicados } from './duplicados'
+import { ErrorOperacion } from './error-operacion'
 import {
   conReintentos,
   ErrorCambioAjeno,
@@ -31,7 +32,6 @@ import { fusionar, type InformeFusion } from './fusion'
 import { AlmacenInstantaneas, ErrorInstantanea, nombreBaseInstantaneas, type Instantanea } from './instantaneas'
 import { repararIntegridad } from './integridad'
 import {
-  ErrorOperacion,
   guardar,
   igual,
   mandarAPapelera,

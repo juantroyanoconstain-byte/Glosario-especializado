@@ -3,7 +3,7 @@
  * la conexión con la base de datos.
  */
 import type Dexie from 'dexie'
-import { ErrorOperacion } from './operaciones'
+import { ErrorOperacion } from './error-operacion'
 
 /** Nombres y mensajes del error y de los que envuelve (Dexie guarda el original en `inner`). */
 function cadena(err: unknown): { nombres: string[]; textos: string[] } {
