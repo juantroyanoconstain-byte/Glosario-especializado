@@ -31,6 +31,7 @@ import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-t
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { asomarElegida, enFila, plegarTira, type TiraPlegada } from '../componentes/tira'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
+import { loNoPedido } from '../lo-no-pedido'
 import { loQueFalta } from '../lo-que-falta'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
@@ -136,10 +137,11 @@ const TRES_RENGLONES = 100
 
 /** Dos preferidas en la misma acepción, cada una marcada en un aparato: solo se enseña una. Se queda la que se marque, también la que ya se ve. */
 function dosPreferidas(repo: Repositorio, { id: terminoId, con: [laQueSeVe], frase }: Aviso): HTMLElement {
+  const definicionId = partirClave(laQueSeVe as ClaveDeFicha).id
   const dejar = async () => {
     try {
-      await repo.hacer(fijarPreferida(partirClave(laQueSeVe as ClaveDeFicha).id, terminoId, true))
-      avisar('Queda solo esa como preferida.', 'exito')
+      const hecho = await repo.hacer(fijarPreferida(definicionId, terminoId, true))
+      avisar(['Queda solo esa como preferida.', ...loNoPedido(hecho, { definicionId, terminos: [terminoId] })].join(' '), 'exito')
     } catch (err) {
       avisar(mensajeDe(err), 'error')
     }
