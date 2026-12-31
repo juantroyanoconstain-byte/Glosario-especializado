@@ -92,6 +92,11 @@ describe('Cuántas cosas cambian al fusionar', () => {
     expect(alFusionar(vaciada, base)).toEqual({ ...NADA, conservados: TODAS })
   })
 
+  it('de lo que se vació con la versión 1 solo queda la marca: si aquí ya estaba, también se queda como estaba', () => {
+    const conMarca = crudoCon({ marcas: [marca('terminos', 't9', 50)] })
+    expect(alFusionar(conMarca, structuredClone(conMarca))).toEqual({ ...NADA, conservados: 1 })
+  })
+
   it('cada ficha cuenta una sola vez, aunque le cambien varias cosas', () => {
     const copia = clonar(enElOtro(cambiarTerminosDe('d1', { poner: ['t2'], quitar: ['t1'] }), fijarPreferida('d1', 't2', true)))
     copia.definiciones.set('d1', { ...copia.definiciones.get('d1')!, cita: 'Cita ficticia corregida.', actualizadoEn: 300 })

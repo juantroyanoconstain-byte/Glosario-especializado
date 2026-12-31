@@ -93,6 +93,16 @@ describe('almacén de instantáneas', () => {
     expect(lista[0]!.resumen).toMatchObject({ terminos: 1, papelera: 0 })
   })
 
+  it('su resumen dice cuánto se ve y, aparte, cuánto hay en la papelera; de lo que se vació, nada', () => {
+    const a = new Aparato()
+    const [uno, dos] = ['uno', 'dos', 'tres'].map((n) => a.guardar('terminos', null, { nombre: `término ${n} ficticio`, variantes: [] }))
+    a.guardar('autores', null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' })
+    a.hacer(mandarAPapelera('terminos', uno!.id))
+    a.hacer(vaciarPapelera())
+    a.hacer(mandarAPapelera('terminos', dos!.id))
+    expect(resumenDe(a.e)).toEqual({ terminos: 1, definiciones: 0, autores: 1, obras: 0, ediciones: 0, papelera: 1 })
+  })
+
   it('si el reloj retrocede, la nueva sigue contando como la más reciente', async () => {
     const a = almacen()
     await a.guardar('importar', 'primera', {}, SIN_NADA, 5000)
