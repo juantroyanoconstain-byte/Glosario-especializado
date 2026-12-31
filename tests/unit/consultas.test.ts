@@ -3,9 +3,10 @@
 // lleva cada enlace y si una pantalla sigue teniendo algo que enseñar. Todos los datos son ficticios («Autor Ficticio…», «Obra Inventada…», enlaces .invalid y citas que dicen no
 // serlo).
 import { afterEach, describe, expect, it } from 'vitest'
-import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn, registroEditable } from '../../src/datos/guardar-en'
+import { mandarAPapelera } from '../../src/datos/nucleo/gestos'
 import type { Repositorio } from '../../src/datos/repositorio'
-import type { Autor, Definicion, Fecha, Id, Termino } from '../../src/dominio/tipos'
+import type { Definicion, Fecha, Id, Tabla, Termino } from '../../src/dominio/tipos'
 import { estaDocumentada } from '../../src/dominio/validacion'
 import {
   cuentaDe,
@@ -40,54 +41,59 @@ const enMemoria = (repo: Repositorio): Definicion[] => [...repo.estado.definicio
 
 interface Creadas {
   repo: Repositorio
+  /** El término de todas ellas. */
+  terminoId: Id
   /** Las etiquetas de esas definiciones, en el mismo orden. */
   etiquetas: (defs: Definicion[]) => string[]
   /** La definición (tal como está ahora) con esa etiqueta. */
   definicion: (etiqueta: string) => Definicion
 }
 
+/** A la papelera. */
+const borrar = (repo: Repositorio, tabla: Tabla, id: Id) => repo.hacer(mandarAPapelera(tabla, id))
+
 /**
  * Abre un repositorio nuevo y crea en él esas definiciones, documentadas y del mismo término, en el orden dado (que
- * no es el esperado). Sus identificadores, los nombres de sus autores, los títulos de sus obras y sus citas llevan un
- * número que va al revés del orden de creación (01 es la última creada): así, ordenarlas por identificador (el orden en
- * que llegan de la base al recargar), por autor, por título o por cita las deja al revés de como se crearon. Si el título
- * o la cita empezaran por la etiqueta, ordenarlas por ellos daría el orden alfabético de las etiquetas, que en alguna
- * prueba es el esperado.
+ * no es el esperado) y cada una en un gesto, para que se sepa cuál se creó antes. Sus identificadores, los nombres de
+ * sus autores, los títulos de sus obras y sus citas llevan un número que va al revés del orden de creación (01 es la
+ * última creada): así, ordenarlas por identificador (el orden en que llegan de la base al recargar), por autor, por
+ * título o por cita las deja al revés de como se crearon. Si el título o la cita empezaran por la etiqueta, ordenarlas
+ * por ellos daría el orden alfabético de las etiquetas, que en alguna prueba es el esperado.
  */
 async function crear(lista: DePrueba[]): Promise<Creadas> {
   const repo = await abrir()
   const etiquetaDe = new Map<Id, string>()
-  await repo.modificar((e, reloj) => {
-    const termino = guardarTerminoEn(e, null, { nombre: 'término ficticio para ordenar', variantes: [] }, reloj)
-    const autores = new Map<string, Autor>()
-    lista.forEach((p, i) => {
-      const n = String(lista.length - i).padStart(2, '0')
+  const { id: terminoId } = await repo.guardar('terminos', null, { nombre: 'término ficticio para ordenar', variantes: [] })
+  const autores = new Map<string, Id>()
+  for (const [i, p] of lista.entries()) {
+    const n = String(lista.length - i).padStart(2, '0')
+    const id = `prueba-orden-${n}`
+    etiquetaDe.set(id, p.etiqueta)
+    await repo.modificar((e) => {
       const nombre = p.autor ?? `Autor Ficticio ${n}`
-      const autor = autores.get(nombre) ?? guardarAutorEn(e, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-      autores.set(nombre, autor)
-      const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Obra Inventada ${n} (${p.etiqueta})`, fecha: p.obra }), reloj)
-      const id = `prueba-orden-${n}`
-      etiquetaDe.set(id, p.etiqueta)
+      const autorId = autores.get(nombre) ?? guardarAutorEn(e, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' })
+      autores.set(nombre, autorId)
+      const obraId = guardarObraEn(e, null, obraFicticia(autorId, { titulo: `Obra Inventada ${n} (${p.etiqueta})`, fecha: p.obra }))
       guardarDefinicionEn(
         e,
         { nuevo: id },
         {
-          ...definicionVacia(termino.id),
-          obraId: obra.id,
+          ...definicionVacia(terminoId),
+          terminos: [{ id: terminoId, preferida: p.preferida ?? false }],
+          obraId,
           cita: `Texto de prueba, no es una cita real (${n}: ${p.etiqueta}).`,
           localizacion: 'cap. 1',
           fecha: p.propia ?? null,
           fechaConsulta: '2026-01-01',
-          preferida: p.preferida ?? false,
         },
-        reloj,
       )
     })
-  })
+  }
   // Todas saldrían en la ficha del término.
   expect(enMemoria(repo).every((d) => estaDocumentada(d, repo.fuentes))).toBe(true)
   return {
     repo,
+    terminoId,
     etiquetas: (defs) => defs.map((d) => etiquetaDe.get(d.id) ?? d.id),
     definicion: (etiqueta) => {
       const d = enMemoria(repo).find((x) => etiquetaDe.get(x.id) === etiqueta)
@@ -133,81 +139,82 @@ const CRONOLOGICO = [
 
 describe('Orden de las definiciones de un término (criterio 2)', () => {
   it('de la más antigua a la más reciente, aunque se crearan en desorden: años a. C., siglos, intervalos, meses y días', async () => {
-    const { repo, etiquetas } = await crear(FECHAS)
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(CRONOLOGICO)
+    const { repo, terminoId, etiquetas } = await crear(FECHAS)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(CRONOLOGICO)
     // Da igual el orden en que lleguen.
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo).reverse(), repo))).toEqual(CRONOLOGICO)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo).reverse(), terminoId, repo))).toEqual(CRONOLOGICO)
   })
 
   it('en orden inverso, de la más reciente a la más antigua', async () => {
-    const { repo, etiquetas } = await crear(FECHAS)
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual([...CRONOLOGICO].reverse())
+    const { repo, terminoId, etiquetas } = await crear(FECHAS)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual([...CRONOLOGICO].reverse())
   })
 
   it('la preferida va primero, en los dos órdenes', async () => {
-    const { repo, etiquetas } = await crear([
+    const { repo, terminoId, etiquetas } = await crear([
       { etiqueta: '1300', obra: { precision: 'anio', anio: 1300 } },
       { etiqueta: 's. VI, la preferida', obra: { precision: 'siglo', siglo: 6 }, preferida: true },
       { etiqueta: '1950', obra: { precision: 'anio', anio: 1950 } },
       { etiqueta: '100', obra: { precision: 'anio', anio: 100 } },
     ])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(['s. VI, la preferida', '100', '1300', '1950'])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual(['s. VI, la preferida', '1950', '1300', '100'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(['s. VI, la preferida', '100', '1300', '1950'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual(['s. VI, la preferida', '1950', '1300', '100'])
   })
 
   it('las de fecha desconocida van al final, en los dos órdenes', async () => {
-    const { repo, etiquetas } = await crear([
+    const { repo, terminoId, etiquetas } = await crear([
       { etiqueta: 'desconocida', obra: { precision: 'desconocida' } },
       { etiqueta: '1600', obra: { precision: 'anio', anio: 1600 } },
       { etiqueta: '1500', obra: { precision: 'anio', anio: 1500 } },
     ])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(['1500', '1600', 'desconocida'])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual(['1600', '1500', 'desconocida'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(['1500', '1600', 'desconocida'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual(['1600', '1500', 'desconocida'])
   })
 
   it('la preferida va primero aunque su fecha sea desconocida, en los dos órdenes', async () => {
-    const { repo, etiquetas } = await crear([
+    const { repo, terminoId, etiquetas } = await crear([
       { etiqueta: '1300', obra: { precision: 'anio', anio: 1300 } },
       { etiqueta: 'desconocida, la preferida', obra: { precision: 'desconocida' }, preferida: true },
       { etiqueta: '100', obra: { precision: 'anio', anio: 100 } },
     ])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(['desconocida, la preferida', '100', '1300'])
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual(['desconocida, la preferida', '1300', '100'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(['desconocida, la preferida', '100', '1300'])
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual(['desconocida, la preferida', '1300', '100'])
   })
 
   it('manda la fecha propia de la definición, si la tiene, sobre la de su obra', async () => {
-    const { repo, etiquetas } = await crear([
+    const { repo, terminoId, etiquetas } = await crear([
       { etiqueta: 'propia de 1800 (obra de 1600)', obra: { precision: 'anio', anio: 1600 }, propia: { precision: 'anio', anio: 1800 } },
       { etiqueta: 'obra de 1700, sin fecha propia', obra: { precision: 'anio', anio: 1700 } },
       { etiqueta: 'propia de 1500 (obra de 1900)', obra: { precision: 'anio', anio: 1900 }, propia: { precision: 'anio', anio: 1500 } },
     ])
     const esperado = ['propia de 1500 (obra de 1900)', 'obra de 1700, sin fecha propia', 'propia de 1800 (obra de 1600)']
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual([...esperado].reverse())
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(esperado)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual([...esperado].reverse())
   })
 
   it('a igual fecha, por autor como en un diccionario español (la ñ después de la n) y después por cuándo se creó', async () => {
     const mismaFecha: Fecha = { precision: 'anio', anio: 1900 }
-    const { repo, etiquetas, definicion } = await crear([
+    const { repo, terminoId, etiquetas, definicion } = await crear([
       { etiqueta: 'Ocaso', autor: 'Autor Ficticio Ocaso', obra: mismaFecha },
       { etiqueta: 'Nube, creada antes', autor: 'Autor Ficticio Nube', obra: mismaFecha },
       { etiqueta: 'Ñandú', autor: 'Autor Ficticio Ñandú', obra: mismaFecha },
       { etiqueta: 'Nube, creada después', autor: 'Autor Ficticio Nube', obra: mismaFecha },
     ])
     // La creada antes se edita al final: cuenta cuándo se creó, no cuándo cambió por última vez.
-    const { id, creadoEn: _c, actualizadoEn: _a, borradoEn: _b, ...campos } = definicion('Nube, creada antes')
-    await repo.guardar('definiciones', id, { ...campos, miNota: 'Nota inventada: se editó después de crear las demás.' })
+    const { id } = definicion('Nube, creada antes')
+    const miNota = 'Nota inventada: se editó después de crear las demás.'
+    await repo.modificar((e) => guardarDefinicionEn(e, id, { ...registroEditable(e, 'definiciones', id), terminos: [{ id: terminoId, preferida: false }], miNota }))
     expect(definicion('Nube, creada antes').actualizadoEn).toBeGreaterThan(definicion('Nube, creada después').actualizadoEn)
 
     // Ni los títulos de las obras ni las citas siguen este orden (ver crear): solo lo explican el autor y cuándo se creó.
     const esperado = ['Nube, creada antes', 'Nube, creada después', 'Ñandú', 'Ocaso']
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(esperado)
     // Da igual el orden en que lleguen (aquí, al revés de como se crearon).
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo).reverse(), repo))).toEqual(esperado)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo).reverse(), terminoId, repo))).toEqual(esperado)
   })
 
   it('«antes de» y «después de» van por su año: antes y después de ese mismo año, en los dos órdenes', async () => {
-    const { repo, etiquetas } = await crear([
+    const { repo, terminoId, etiquetas } = await crear([
       { etiqueta: 'después de 1000', obra: { precision: 'despues', anio: 1000 } },
       { etiqueta: '1500', obra: { precision: 'anio', anio: 1500 } },
       { etiqueta: 'antes de 1000', obra: { precision: 'antes', anio: 1000 } },
@@ -216,24 +223,26 @@ describe('Orden de las definiciones de un término (criterio 2)', () => {
     ])
     // Ni van al final, como las desconocidas, ni al principio de todo: junto al año que se escribió.
     const esperado = ['500', 'antes de 1000', '1000', 'después de 1000', '1500']
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
-    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual([...esperado].reverse())
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo))).toEqual(esperado)
+    expect(etiquetas(ordenarDefiniciones(enMemoria(repo), terminoId, repo, true))).toEqual([...esperado].reverse())
   })
 })
 
 describe('qué términos hay y cuáles faltan por definir', () => {
   /** Un término con esas definiciones: «d», documentada; «b», en borrador. */
-  const conDefiniciones = async (repo: Repositorio, nombre: string, cuales: string): Promise<Termino> =>
-    repo.modificar((e, reloj) => {
-      const t = guardarTerminoEn(e, null, { nombre, variantes: [] }, reloj)
-      const autor = [...e.autores.values()][0] ?? guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-      const obra = [...e.obras.values()][0] ?? guardarObraEn(e, null, obraFicticia(autor.id), reloj)
+  const conDefiniciones = async (repo: Repositorio, nombre: string, cuales: string): Promise<Termino> => {
+    const { resultado } = await repo.modificar((e) => {
+      const t = guardarTerminoEn(e, null, { nombre, variantes: [] })
+      const autorId = [...e.autores.keys()][0] ?? guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' })
+      const obraId = [...e.obras.keys()][0] ?? guardarObraEn(e, null, obraFicticia(autorId))
       for (const cual of cuales) {
-        const d = { ...definicionVacia(t.id), cita: 'Texto de prueba, no es una cita real.' }
-        guardarDefinicionEn(e, null, cual === 'd' ? { ...d, obraId: obra.id, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' } : d, reloj)
+        const d = { ...definicionVacia(t), cita: 'Texto de prueba, no es una cita real.' }
+        guardarDefinicionEn(e, null, cual === 'd' ? { ...d, obraId, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' } : d)
       }
       return t
     })
+    return repo.estado.terminos.get(resultado)!
+  }
   const nombres = (ts: readonly Termino[]) => ts.map((t) => t.nombre)
 
   it('faltan los que no tienen ninguna definición documentada, en orden alfabético; con ellos o sin ellos, la lista va en orden', async () => {
@@ -255,9 +264,9 @@ describe('qué términos hay y cuáles faltan por definir', () => {
     expect(nombres(indice(repo).terminosIndice)).toEqual(['ánfora inventada', 'cesta inventada'])
 
     // Lo que está en la papelera no falta, y al cambiar los datos se vuelve a mirar.
-    for (const d of indice(repo).documentadasPor.get(definido.id) ?? []) await repo.mandarAPapelera('definiciones', d.id)
+    for (const d of indice(repo).documentadasPor.get(definido.id) ?? []) await borrar(repo, 'definiciones', d.id)
     expect(nombres(terminosQueFaltan(repo))).toEqual(['ancla inventada', 'ánfora inventada', 'barca inventada'])
-    await repo.mandarAPapelera('terminos', definido.id)
+    await borrar(repo, 'terminos', definido.id)
     expect(nombres(terminosQueFaltan(repo))).toEqual(['ancla inventada', 'barca inventada'])
   })
 
@@ -271,7 +280,7 @@ describe('qué términos hay y cuáles faltan por definir', () => {
     expect(nombres(terminosDeSlug('sauce-inventado', repo))).toEqual(['Sauce Inventado', 'saucé inventado'])
     expect([slugDe(uno, repo), slugDe(otro, repo)]).toEqual([uno.id, otro.id])
     expect(nombres(terminosDeSlug(otro.id, repo))).toEqual(['saucé inventado'])
-    await repo.mandarAPapelera('terminos', uno.id)
+    await borrar(repo, 'terminos', uno.id)
     expect(nombres(terminosDeSlug('sauce-inventado', repo))).toEqual(['saucé inventado'])
     expect(terminosDeSlug(uno.id, repo)).toEqual([])
     expect(terminosDeSlug('no-existe', repo)).toEqual([])
@@ -280,9 +289,9 @@ describe('qué términos hay y cuáles faltan por definir', () => {
 
 describe('si una pantalla sigue teniendo algo que enseñar (para no volver a la de algo borrado)', () => {
   it('la de algo que está en la papelera, o que no existe, no; las demás, sí', async () => {
-    const { repo, definicion } = await crear([{ etiqueta: 'la que se borra', obra: { precision: 'anio', anio: 1225 } }])
+    const { repo, terminoId, definicion } = await crear([{ etiqueta: 'la que se borra', obra: { precision: 'anio', anio: 1225 } }])
     const def = definicion('la que se borra')
-    const termino = repo.estado.terminos.get(def.terminoId)
+    const termino = repo.estado.terminos.get(terminoId)
     const obra = repo.estado.obras.get(def.obraId ?? '')
     if (!termino || !obra?.autorId) throw new Error('Faltan los datos de la prueba.')
     const autorId = obra.autorId
@@ -305,14 +314,14 @@ describe('si una pantalla sigue teniendo algo que enseñar (para no volver a la 
 
     for (const rutas of [deLaDefinicion, delTermino, delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
     // De lo que depende de otra cosa a lo que no: cada una se lleva sus pantallas y ninguna más.
-    await repo.mandarAPapelera('definiciones', def.id)
+    await borrar(repo, 'definiciones', def.id)
     expect(cuales(deLaDefinicion)).not.toContain(true)
     for (const rutas of [delTermino, delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
-    await repo.mandarAPapelera('terminos', termino.id)
+    await borrar(repo, 'terminos', termino.id)
     expect(cuales(delTermino)).not.toContain(true)
     for (const rutas of [delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
-    await repo.mandarAPapelera('obras', obra.id)
-    await repo.mandarAPapelera('autores', autorId)
+    await borrar(repo, 'obras', obra.id)
+    await borrar(repo, 'autores', autorId)
     expect(cuales([...delAutor, ...deLaObra])).not.toContain(true)
     expect(cuales(siempre)).not.toContain(false)
     expect(cuales([{ vista: 'autor', id: 'no-existe' }, { vista: 'termino', slug: 'no-existe' }, { vista: 'no-encontrada' }])).not.toContain(true)
