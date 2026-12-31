@@ -13,6 +13,8 @@ import { crearAzar } from './banco/azar'
 import { loQueNoSigueLasReglas } from './banco/segun-las-reglas'
 
 const CUANTOS = 12_000
+/** Son pocos segundos, pero con la máquina muy cargada pasaban de los 20 que da vitest.config.ts por si algo se queda colgado. */
+const LIMITE = 60_000
 
 /** Solo lo que un aparato puede tener guardado: lo que está en la papelera se borró cuando dice su existencia, y nada vivo está unido. */
 function alAzar(semilla: number): Crudo {
@@ -87,5 +89,5 @@ describe('En estados al azar, muy pequeños y muy enredados', () => {
     expect(malos).toEqual([])
     // Que de verdad pasan por todo eso.
     expect(Math.min(...Object.values(vistos))).toBeGreaterThan(500)
-  })
+  }, LIMITE)
 })
