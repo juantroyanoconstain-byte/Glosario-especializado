@@ -51,12 +51,12 @@ export interface BorradorLocal {
 export function llevarBorradorLocal(clave: string, contenido: () => unknown, modificado = false): BorradorLocal {
   let pendiente = modificado
   let temporizador = 0
-  /** Cuándo empezó lo que aún no se ha anotado; 0 si está todo anotado. */
-  let desde = 0
+  /** Cuándo empezó lo que aún no se ha anotado; null si está todo anotado. No es la hora: esa puede cambiarse o ir hacia atrás. */
+  let desde: number | null = null
   let fuera = false
   const anotarYa = () => {
     window.clearTimeout(temporizador)
-    desde = 0
+    desde = null
     void formularios.anotar(clave, JSON.stringify(contenido()))
   }
   // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar), en el acto.
@@ -73,15 +73,15 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
     cambio: () => {
       if (fuera) return
       pendiente = true
-      const ahora = Date.now()
-      if (desde === 0) desde = ahora
+      const ahora = performance.now()
+      desde ??= ahora
       window.clearTimeout(temporizador)
       temporizador = window.setTimeout(anotarYa, Math.max(0, Math.min(ESPERA, desde + ESPERA_SIN_PARAR - ahora)))
     },
     anotarYa,
     borrar: () => {
       window.clearTimeout(temporizador)
-      desde = 0
+      desde = null
       pendiente = false
       borrarBorradorLocal(clave)
     },
