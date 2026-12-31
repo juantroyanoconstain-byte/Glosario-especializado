@@ -19,7 +19,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { ErrorOperacion } from './error-operacion'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
-import { recuentos, type Estado } from './estado'
+import { recuentos, recuentosDeApuntes, type Estado, type RecuentosDeApuntes } from './estado'
 import { iguales } from './nucleo/crudo'
 
 export const MAXIMO_INSTANTANEAS = 3
@@ -32,8 +32,11 @@ export const PLAZO_PENDIENTE = 60 * 60 * 1000
 
 export type MotivoInstantanea = 'importar' | 'migrar' | 'restaurar' | 'vaciar'
 
-/** Cuánto se veía con lo que hay en una instantánea (solo para mostrarlo). Las que guardó la versión 1 llevan el que contó ella. */
-export interface ResumenInstantanea {
+/**
+ * Cuánto se veía con lo que hay en una instantánea (solo para mostrarlo). Las que guardó la versión 1 llevan el que contó ella, sin versículos,
+ * familias, expresiones ni capítulos: si faltan, no se dice nada de ellos.
+ */
+export interface ResumenInstantanea extends Partial<RecuentosDeApuntes> {
   terminos: number
   definiciones: number
   autores: number
@@ -88,7 +91,7 @@ function crearBase(nombre: string): BaseInstantaneas {
 
 export function resumenDe(visto: Estado): ResumenInstantanea {
   const { enPapelera: papelera, ...cuantos } = recuentos(visto)
-  return { ...cuantos, papelera }
+  return { ...cuantos, papelera, ...recuentosDeApuntes(visto) }
 }
 
 /** Error al guardar una instantánea: la operación que iba a hacerse no se hace. */

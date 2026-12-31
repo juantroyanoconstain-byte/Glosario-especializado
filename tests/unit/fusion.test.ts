@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { posiblesDuplicados } from '../../src/datos/duplicados'
 import { avisosNuevos, balanceDeFusion } from '../../src/datos/importacion'
+import { informeDeImportar } from '../../src/datos/informe'
 import { crudoVacio, mismoCrudo, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
 import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
 import { mandarAPapelera, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
@@ -41,6 +42,7 @@ function fusionar(aqui: Aparato, llega: Crudo): { nuevo: Aparato; informe: Infor
       cambios: !mismoCrudo(aqui.crudo, crudo),
       ...fotos,
       gano,
+      informe: informeDeImportar(fotos.antes, fotos.despues, { gano, copia: llega }),
     },
   }
 }

@@ -11,7 +11,7 @@ import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } 
 import type { CopiaLeida } from '../../src/datos/importacion'
 import { AlmacenInstantaneas, MAXIMO_INSTANTANEAS, nombreBaseInstantaneas, resumenDe } from '../../src/datos/instantaneas'
 import { mismoCrudo } from '../../src/datos/nucleo/crudo'
-import { mandarAPapelera, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { mandarAPapelera, ponerExpresion, ponerVersiculo, reabrirCapitulo, terminarCapitulo, unirFamilia, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { AJUSTE, Repositorio } from '../../src/datos/repositorio'
 import { LISTAS_POR_DEFECTO } from '../../src/dominio/tipos'
 import { Aparato, conBasicos, definicionVacia, obraFicticia } from './ayudas'
@@ -100,7 +100,27 @@ describe('almacén de instantáneas', () => {
     a.hacer(mandarAPapelera('terminos', uno!.id))
     a.hacer(vaciarPapelera())
     a.hacer(mandarAPapelera('terminos', dos!.id))
-    expect(resumenDe(a.e)).toEqual({ terminos: 1, definiciones: 0, autores: 1, obras: 0, ediciones: 0, papelera: 1 })
+    const sinApuntes = { versiculos: 0, familias: 0, expresiones: 0, capitulos: 0 }
+    expect(resumenDe(a.e)).toEqual({ terminos: 1, definiciones: 0, autores: 1, obras: 0, ediciones: 0, papelera: 1, ...sinApuntes })
+  })
+
+  it('y cuánto de lo que el dueño ha apuntado sin que sea una ficha: solo lo de los términos que se ven', () => {
+    const a = new Aparato()
+    const termino = (nombre: string) => a.guardar('terminos', null, { nombre, variantes: [] }).id
+    const [lago, lagos, laguna, vida, deVida, borrado] = ['lago', 'lagos', 'laguna', 'vida', 'de vida', 'borrado'].map(termino) as [string, string, string, string, string, string]
+    const en = (versiculo: string) => ({ libro: 'lucas', capitulo: 1, versiculo })
+    // El mismo versículo tal cual y en otra forma es uno; y una palabra que se ha borrado sigue uniendo a las otras dos.
+    for (const forma of [false, true]) a.hacer(ponerVersiculo(lago, en('2'), forma))
+    a.hacer(ponerVersiculo(lagos, en('2'), false))
+    a.hacer(ponerVersiculo(borrado, en('3'), false))
+    a.hacer(unirFamilia(lago, borrado))
+    a.hacer(unirFamilia(borrado, lagos))
+    a.hacer(ponerExpresion(deVida, vida))
+    a.hacer(ponerExpresion(deVida, laguna))
+    for (const capitulo of [1, 2, 3]) a.hacer(terminarCapitulo('lucas', capitulo))
+    a.hacer(reabrirCapitulo('lucas', 3))
+    a.hacer(mandarAPapelera('terminos', borrado))
+    expect(resumenDe(a.e)).toMatchObject({ terminos: 5, papelera: 1, versiculos: 2, familias: 1, expresiones: 1, capitulos: 2 })
   })
 
   it('si el reloj retrocede, la nueva sigue contando como la más reciente', async () => {

@@ -86,8 +86,8 @@ const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la pa
 /** Los números de un informe, sin los que son 0; si lo son todos, vacío. */
 const contados = (partes: [cuantos: number, texto: string][]): string => enumerar(partes.filter(([n]) => n).map(([, texto]) => texto))
 
-/** Lo que se cuenta de una importación, sin los datos de los que sale. */
-export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano'>
+/** Lo que se cuenta de una importación, sin los datos de los que sale ni lo que se dice de cada cosa por su nombre. */
+export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano' | 'informe'>
 
 /**
  * Las líneas del informe de una importación. La primera dice lo que ha pasado; con los avisos, los posibles duplicados y
