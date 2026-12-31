@@ -11,6 +11,7 @@ export function esPalabraPartida(a: string, b: string): boolean {
     noEsPalabra(primera) ||
     noEsPalabra(segunda) ||
     (/^\p{Ll}/u.test(b) && primera !== segunda && ACABA_PALABRA.test(segunda)) || // «cha-cha» no
+    (segunda === 'mente' && ADJETIVO.test(primera)) ||
     (/\p{Ll}m$/u.test(a) && /^[bp]/.test(segunda) && !ACABAN_EN_EME.has(primera)) // «tiem-po»
   )
 }
@@ -50,17 +51,25 @@ function noEsPalabra(mitad: string): boolean {
   return TILDE_IMPOSIBLE.test(mitad) && !CON_TILDE_PROPIA.has(mitad) && !HIATO.test(mitad) && !VERBO_CON_PRONOMBRE.test(mitad)
 }
 
-/** Lo que solo puede ser el final de una palabra: no hay ninguna entera que sea así o, en las tres últimas, que empiece así. */
+/**
+ * Lo que detrás de un guion solo puede ser el final de una palabra: no hay ninguna entera que sea así (o, en las tres últimas, que empiece así) o la que
+ * hay no forma palabras con guion ni sigue a las rayas de un inciso: «do», «ce», «cía», «tos», «res», «ras», «ron».
+ */
 const ACABA_PALABRA = new RegExp(
   `^(?:${[
-    '[bcgmnrstz]a|[bcgjmprtvz]o|cha|cho|lla|llo|ne|gue', // «bíbli-ca», «mis-mo», «na-cho»…
-    '[bcjnst]as|[bcgjmz]os|chas|chos|llas|llos|[nst]es',
-    '[bcdgmnprst]ias?|[cgmnst]ios?|[prv]ios|[gn]ías?|[cst]ial(?:es)?|[lnrst]ari[oa]s?|[st]ori[oa]s?', // «concor-dia», «teolo-gía», «santua-rios»…
-    'bles?|blos?|br[eoa]s?|dres?|tr[oa]|tros|gr[oa]s?|[gp]los?',
-    '(?:[gjmtz]|bl|ch|ll|tr)ad[oa]s?|[cr]ados?|cadas|(?:[bcdgjlt]|qu)id[oa]s?', // «jura-dos», «parti-das»…
+    '[bcgmnrstz]a|[bcdgjmprtvz]o|cha|cho|lla|llo|ce|ne|gue', // «bíbli-ca», «peca-do», «na-cho»…
+    '[bcjnrst]as|[bcgjmtz]os|chas|chos|llas|llos|[cnrst]es',
+    '[bcdgmnprst]ias?|[cgmnpst]ios?|[rv]ios|[bcgns]ías?|[bcdgnstv]ían', // «concor-dia», «princi-pio», «teolo-gía»…
+    '(?:[cst]i|n|r)al(?:es)?|[lnrst]ari[oa]s?|[st]ori[oa]s?|(?:te)?rior(?:es)?', // «perso-nal», «santua-rios», «inte-rior»…
+    '[bcn]en|guen|[bgjrz]an|ron|tad|sión|gun[oa]s?|crit[oa]s?|tulos?', // «habla-ban», «liber-tad», «mi-sión», «al-guna»…
+    '[^aeiou]+ibles?|bles?|blos?|br[eoa]s?|dres?|tr[oa]|tros|gr[oa]s?|[gp]los?',
+    '(?:[gjmtz]|bl|ch|ll|tr)ad[oa]s?|[cr]ados?|cadas|(?:[bcdgjlt]|qu)id[oa]s?', // «cuida-dos», «parti-das»…
     '(?:[cgjnrstv]|bl|br|ch|tr)ar|(?:[bcgmnr]|ll)er|(?:[cdgntv]|br|gu|qu)ir',
     '[dt]or(?:es)?|b?lic[oa]s?|[st]iv[oa]s?|mentos?|mientos|turas?|tual(?:es)?|logías?',
-    '[^aeiou]+idad(?:es)?|bilidad(?:es)?|dades|(?!ci|r|fr)[^aeiou]+[iu]?[ae]ncias?', // «ciencia» y «rancia» sí son palabras
+    '(?![dnr])[^aeiou]+aci(?:ón|ones)|(?!l)[^aeiou]+i?amente|(?:[bp]l|t)emente', // «nación», «ración» y «lamente» sí son palabras
+    '[^aeiou]+idad(?:es)?|bilidad(?:es)?|dades|(?!ci|r|fr)[^aeiou]+[iu]?[ae]ncias?', // «ciencia» y «rancia», también
   ].join('|')})$|^[cgnstx]ion[ae]|^rr|^ñ(?!andú|ame|oñ|oqui|us?$)`,
 )
+/** «Espiritual-mente», «plena-mente»; no «cuerpo-mente». */
+const ADJETIVO = /..(?:al|[bp]le|[aio]sa|iva|ica|era|ena|[ai]da|nte)$/
 const ACABAN_EN_EME = new Set('islam imam harem ítem item álbum album quórum quorum film módem tándem tótem réquiem requiem currículum referéndum ultimátum memorándum'.split(' '))

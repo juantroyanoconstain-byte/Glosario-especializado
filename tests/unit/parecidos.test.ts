@@ -272,6 +272,10 @@ describe('lo que ya hay parecido a lo que se escribe', () => {
     expect(buscar('testigo').map((p) => p.nombre)).toEqual(['Testigo', 'téstigo', 'testi-go', '¿testigo?', 'tesitgo', 'tesstigo'])
   })
 
+  it('también con palabras cortas, si solo cambian los signos', () => {
+    expect(crearParecidos(fichas('«Lago» azul'))('lago azul')).toMatchObject([{ id: '«Lago» azul', cambia: ['mayusculas', 'signos'], seguro: false }])
+  })
+
   it('no se compara consigo misma, ni dice dos veces la que se encuentra por dos nombres', () => {
     const buscar = crearParecidos([{ id: 't1', nombre: 'testigo' }, { id: 't1', nombre: 'tesitgo' }, { id: 't2', nombre: 'testiggo' }])
     expect(buscar('testigo').map((p) => [p.id, p.nombre])).toEqual([['t1', 'testigo'], ['t2', 'testiggo']])
@@ -315,7 +319,7 @@ describe('lo que ya hay parecido a lo que se escribe', () => {
   })
 
   it('encuentra una errata en cualquier sitio, también en una palabra corta y sola', () => {
-    for (const nombre of ['zorro', 'testigo', 'zorro azul', 'el zorro']) {
+    for (const nombre of ['barca', 'testigo', 'barca azul', 'la barca']) {
       const buscar = crearParecidos(fichas(nombre))
       let erratas = 0
       for (let i = 0; i < nombre.length; i++) {

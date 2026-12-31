@@ -49,7 +49,8 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     expect(antes).not.toContain('\u2029')
     expect(texto.slice(0, inicio).replace(INVISIBLES, '').trimEnd()).not.toMatch(/[.;:!?…]["»”’)\]]*$/)
   }
-  // Las dudas están donde dicen.
+  // Las dudas van por orden y están donde dicen.
+  expect(dudas.map((d) => d.inicio)).toEqual(dudas.map((d) => d.inicio).sort((a, b) => a - b))
   const enElSitio = { guion: /^[-\u2010\u2011\ufffe]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
   for (const { inicio, fin, clase, frase } of dudas) {
     expect(limpio.slice(inicio, fin)).toMatch(enElSitio[clase])
@@ -93,6 +94,11 @@ const CASOS: readonly Caso[] = [
   // De un PDF
   ['una frase en dos renglones', 'El testigo ficticio vio la\nlámpara encendida.', 'El testigo ficticio vio la lámpara encendida.', 'salto'],
   ['una frase corta en dos, que puede ser de unos versos', 'El testigo ficticio vio\nla lámpara encendida.', 'El testigo ficticio vio\nla lámpara encendida.', '', ['\n']],
+  ['una frase corta en dos, si el primero acaba en «que»', 'El testigo ficticio dijo que\nla lámpara alumbra.', 'El testigo ficticio dijo que la lámpara alumbra.', 'salto'],
+  ['una frase corta con una palabra partida', 'El testigo vio la lám-\npara encendida\nen la orilla ficticia.', 'El testigo vio la lámpara encendida en la orilla ficticia.', 'corte salto'],
+  ['un punto con su nota al final de un renglón', `${LARGO}\nmentira recogen las redes y cuentan los peces de colores que nadie ha visto.12\nel lago sigue ahí.`, `${LARGO} mentira recogen las redes y cuentan los peces de colores que nadie ha visto.12\nel lago sigue ahí.`, 'salto', ['12', '\n']],
+  ['palabras partidas en renglones de 50 letras: el ancho es el que traían', 'La lámpara inventada alumbra la orilla del lago\nficticio y los pescadores de mentira recogen el cora-\nzón de las ranas imaginarias que nadie ha visto en su habi-\ntación, según escribe el autor ficticio de esas líneas\ninventadas donde nunca pasa nada, porque nadie las lee\nhasta el final.',
+    'La lámpara inventada alumbra la orilla del lago ficticio y los pescadores de mentira recogen el corazón de las ranas imaginarias que nadie ha visto en su habitación, según escribe el autor ficticio de esas líneas inventadas donde nunca pasa nada, porque nadie las lee hasta el final.', 'salto corte corte salto salto'],
   ['dos renglones largos', 'Los pescadores de mentira recogen las redes y cuentan peces\nde colores que nadie ha visto.', 'Los pescadores de mentira recogen las redes y cuentan peces de colores que nadie ha visto.', 'salto'],
   ['un punto y seguido en medio', 'La rana salta. El lago espera\ny nadie mira.', 'La rana salta. El lago espera y nadie mira.', 'salto'],
   ['un párrafo en tres', `${LARGO}\n${LARGO_2}\n${LARGO_3}`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto'],
@@ -124,6 +130,11 @@ const CASOS: readonly Caso[] = [
   ['ni en unas siglas', 'La IBM-\npública y la CIA-\nlacustre.', 'La IBM-\npública y la CIA-\nlacustre.', '', ['-\n', '-\n']],
   ['escrita de las dos maneras no se sabe', 'Lo autolunar, lo auto-lunar y lo auto-\nlunar.', 'Lo autolunar, lo auto-lunar y lo auto-\nlunar.', '', ['-\n']],
   ['un guion entre dos nombres o dos números', 'Ana-\nLucía vivió en 1802-\n1865.', 'Ana-\nLucía vivió en 1802-\n1865.', '', ['\n', '\n']],
+  ['partida en tres trozos: «quí» no es una palabra, pero el primer guion es suyo', 'Un cuaderno físico-\nquí-\nmico.', 'Un cuaderno físico-\nquí-\nmico.', '', ['-\n', '-\n']],
+  ['el guion que deja un PDF, si en otro sitio la palabra lo lleva', 'Lo auto-lunar y lo auto\ufffe\nlunar.', 'Lo auto-lunar y lo auto\ufffe\nlunar.', '', ['\ufffe\n']],
+  ['en otra lengua no valen las reglas del español', 'The team-\nbuilding of the frog and the lake was an invention.', 'The team-\nbuilding of the frog and the lake was an invention.', '', ['-\n']],
+  ['partida, con una línea en blanco en medio', 'Se le encogió el cora-\n\nzón a la rana.', 'Se le encogió el cora-\n\nzón a la rana.', '', ['-\n\n']],
+  ['un guion delante de un número, detrás de otro o delante de unas comillas', 'El lago-\n19, el cuaderno 12-\nlunar y el pleito rana-\n«pez» de prueba.', 'El lago-\n19, el cuaderno 12-\nlunar y el pleito rana-\n«pez» de prueba.', '', ['\n', '\n', '\n']],
   ['un guion que se queda abierto', 'Lo pre-\ny lo poslunar son inventos.\nTambién lo pre-\ny poslacustre.', 'Lo pre- y lo poslunar son inventos.\nTambién lo pre- y poslacustre.', 'salto salto', ['\n']],
   ['un guion opcional al final del renglón', 'La linter\u00ad\nna y la lámpa\u00ad\u200b \nra.', 'La linterna y la lámpara.', 'corte corte'],
   ['los saltos ya perdidos: queda el guion y un espacio', 'El cora- zón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'El corazón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'corte', ['- ']],
@@ -150,15 +161,20 @@ const CASOS: readonly Caso[] = [
   ['unos versos con comas y mayúsculas', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', '', ['\n', '\n', '\n']],
   ['unos versos largos', 'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.',
     'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.', '', ['\n', '\n', '\n']],
+  ['unos versos larguísimos y de medidas distintas', 'Lámpara que en la orilla del lago inventado alumbras siempre\ncuando los pescadores de mentira recogen las redes y los remos vacíos\nsin que nadie te vea guías la noche más larga y negra\ny cantan a lo lejos todas las ranas inventadas de la otra orilla azul\nhasta que vuelve la barca del que nunca ha pescado nada\ny se apaga despacio la última luz del puerto ficticio.',
+    'Lámpara que en la orilla del lago inventado alumbras siempre\ncuando los pescadores de mentira recogen las redes y los remos vacíos\nsin que nadie te vea guías la noche más larga y negra\ny cantan a lo lejos todas las ranas inventadas de la otra orilla azul\nhasta que vuelve la barca del que nunca ha pescado nada\ny se apaga despacio la última luz del puerto ficticio.', '', ['\n', '\n', '\n', '\n', '\n']],
   ['unos versos de medidas distintas', 'Salta la rana\npor la orilla del lago inventado\nsin mirar\ncómo se apaga la lámpara\ndel pescador', 'Salta la rana\npor la orilla del lago inventado\nsin mirar\ncómo se apaga la lámpara\ndel pescador', '', ['\n', '\n', '\n', '\n']],
   ['unos versos en medio de un párrafo', `${LARGO}\n${LARGO_2} una canción:\nLámpara pequeña\nque alumbras la orilla\ncomo una pestaña.\nY así, según cuentan los que nunca han pasado por allí, acaba la canción de los\npescadores.`,
     `${LARGO} ${LARGO_2} una canción:\nLámpara pequeña\nque alumbras la orilla\ncomo una pestaña.\nY así, según cuentan los que nunca han pasado por allí, acaba la canción de los pescadores.`, 'salto salto', ['\n', '\n', '\n']],
   ['números de nota pegados', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', '', ['12', '3', '7', '45', '[8]', '9', '²³']],
   ['el número con que empieza una nota o un versículo', '12Cuentan que la rana salta. 13También el lago.', '12Cuentan que la rana salta. 13También el lago.', '', ['12', '13']],
-  ['números que no son de nota', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; siglo XX, 2ª ed., A4 y 3D.', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; siglo XX, 2ª ed., A4 y 3D.', ''],
+  ['números que no son de nota', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; Lucas1,3; siglo XX, 2ª ed., A4 y 3D.', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; Lucas1,3; siglo XX, 2ª ed., A4 y 3D.', ''],
   ['unos versos en una columna estrecha, tras un renglón que acaba en «de»', 'La rana de prueba salta de\nuna orilla a la otra, y su can-\nción inventada dice así:\nLámpara pequeña que alumbras\nla orilla del lago azul\nsin que nadie te haya visto.\nY después se calla.',
     'La rana de prueba salta de una orilla a la otra, y su canción inventada dice así:\nLámpara pequeña que alumbras\nla orilla del lago azul\nsin que nadie te haya visto.\nY después se calla.', 'salto corte', ['\n', '\n', '\n', '\n']],
+  ['otro guion, que se ve igual', 'El cora\u2010\nzón de la rana.', 'El corazón de la rana.', 'corte'],
   // De un procesador de textos o de un teléfono
+  ['ya limpio, con saltos de Windows', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', ''],
+  ['tras una letra que ocupa dos sitios', 'La \u{1d4c1}ám\u00adpara salta.', 'La \u{1d4c1}ámpara salta.', 'invisible'],
   ['dos espacios tras el punto y un tabulador', 'La rana salta.  El lago espera.\n\tNadie mira.', 'La rana salta. El lago espera.\nNadie mira.', 'espacio espacio'],
   ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'espacio espacio espacio'],
   ['solo sobra algo al principio y al final: lo quita la app al guardar', '\n  La rana salta. \n', '\n  La rana salta. \n', ''],
@@ -272,6 +288,12 @@ describe('resolver una duda', () => {
     )
     expect(deshacerLimpieza(todas)).toBe(PEGADO)
     expect(limpieza.limpio).toContain('físico-\nquímico') // la de antes no cambia
+  })
+
+  it('al quitar un salto queda un espacio; detrás de un guion, nada', () => {
+    let limpieza = limpiarTexto('El lago-\n19, el pleito rana-\n«pez» y dos\nCartas\ninventadas.')
+    for (let duda = limpieza.dudas[0]; duda; duda = limpieza.dudas[0]) limpieza = resolverDuda(limpieza, duda, duda.opciones[0]!)
+    expect(limpieza.limpio).toBe('El lago-19, el pleito rana-«pez» y dos Cartas inventadas.')
   })
 })
 

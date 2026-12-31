@@ -7,11 +7,13 @@ const PARTIDAS = `
   públi-cos teolo-gía concor-dia ofi-cio inicia-tivos ini-cial escena-rios orato-rios tiem-po com-prender cam-bio no-ble no-bles pue-blo hom-bres
   cen-tro cua-tro lo-gros ejem-plo pin-tado sepa-rados par-tidas per-dida procu-rar lle-var ha-cer mante-ner se-guir doc-tor lec-tores cató-lico
   nega-tivos funda-mentos naci-mientos escri-turas actua-lidad ver-dades vera-cidad posi-bilidad frecuen-cia presen-cias impor-tancia
-  pru-dencia elo-cuencia habi-tual filo-logías
+  pru-dencia elo-cuencia habi-tual filo-logías peca-do ha-ce ve-ces mayo-res san-tos mane-ras fue-ron ha-cía sa-bían princi-pio here-sía perso-nal
+  gene-rales inte-rior ante-riores habla-ban vie-nen si-guen liber-tad mi-sión al-guna nin-guno es-critas capí-tulo temi-ble inconce-bibles
+  habi-tación reve-laciones consa-gración verdade-ramente necesa-riamente proba-blemente constan-temente espiritual-mente plena-mente simple-mente
 `.trim().split(/\s+/)
 
 /** Partidas también, pero su segunda mitad es una palabra: se pregunta. */
-const EN_DUDA = 'jura-dos bendi-tos canta-do separa-das orato-rio lecto-res tole-rancia histó-rica sacerdo-tal pa-ciencia capí-tulo a-prender ver-dad cora-les her-mano sol-dado mi-sión'.split(' ')
+const EN_DUDA = 'jura-dos separa-das orato-rio tole-rancia histó-rica sacerdo-tal pa-ciencia a-prender ver-dad cora-les her-mano sol-dado sabidu-ría encar-nación rec-lamente cuerpo-mente'.split(' ')
 
 const COMPUESTAS = `
   físico-químico teórico-práctico socio-cultural greco-latino político-social judeo-cristiano hombre-rana anti-inflamatorio ex-presidente
@@ -19,31 +21,44 @@ const COMPUESTAS = `
   neo-platónico micro-relato cha-cha co-co sofá-cama él-ella más-menos ciencia-ficción madre-hijo fe-razón cielo-tierra bíblico-teológico
   histórico-crítico lectura-oración así-así islam-política álbum-póster buque-escuela franco-español arte-vida causa-efecto mar-tierra autor-lector
   kilómetro-hora obispo-prior porte-clés déjà-vu garçon-ne vis-à dar-lo di-me rana-sol día-noche león-pez baúl-mundo país-isla CIA-soviética
-  ONU-pública IBM-papel el-ciencias la-rancia mi-tías no-sé qué-más pan-té
+  ONU-pública IBM-papel ONU-CIA BOE-TO el-ciencias la-rancia mi-tías no-sé qué-más pan-té rana-ñandú sopa-ñoquis
 `.trim().split(/\s+/)
 
 const mitades = (con: string): [string, string] => [con.split('-')[0]!, con.split('-')[1]!]
 
 describe('las dos mitades', () => {
   it.each(COMPUESTAS)('%s: puede ser así', (con) => expect(esPalabraPartida(...mitades(con))).toBe(false))
+  it('si tampoco unidas pueden ser una palabra, son otra cosa', () => {
+    for (const con of ['lám-pa', 'pú-bli', 'bíb-lio']) expect(esPalabraPartida(...mitades(con)), con).toBe(false)
+  })
   it.each(PARTIDAS)('%s: es una partida', (con) => expect(esPalabraPartida(...mitades(con))).toBe(true))
   it.each(EN_DUDA)('%s: no es seguro', (con) => expect(esPalabraPartida(...mitades(con))).toBe(false))
 })
 
 /** Enteras, y muchas con forma de media palabra: cortas, con una tilde que las reglas no piden, o acabadas como las terminaciones. */
 const ENTERAS = `
-  a á al algún allá añadir aquél así aun aún ay bar bien cable cada cal can casa cía ciencia ciencias cien cinco cual cuál cuales cuan cuatro cubre da
-  dad dar dé decid del día días dio dió do don dos drama e edad él el eras es ese ésa eso ésto está éste fe fé feria fin fiel flor fue fué gas gen
+  a á acercóse al algún allá añadir aquél así aun aún ay bar bien cable cada cal can casa ciencia ciencias cien cinco cual cuál cuales cuan cuatro cubre da
+  dad dar dé decid del día días dio dió don dos drama déjale e edad él el eras es ese ésa eso ésto está éste fe fé feria fin fiel flor fue fué gas gen
   gloria gran gris grito hombre hoy ir irá iré la lago lar las le les león libre lid lió lo los luz mal mar más me menos mes mi mí mía mías miento
   mil mis muy nada nido no nos noble o obra oír once oro os padre pan par país para pez pía pie pié píos por qué que quid quien quién raíz rana
-  rancia real red ría ríe rey río rió roca saber sal se sé ser si sí sido sin sol son su sur tal tan té te tener tía tías tío todo tomo tos tras tres
+  rancia real red ría ríe rey río rió roca saber sal se sé ser si sí sido sin sol son su sur tal tan té te tener tía tías tío todo tomo tras tres
   tí tu tú un una unidad uno va van vé ven ver vez vía vías vida vio vió voz y ya yo zar
 `.trim().split(/\s+/)
+
+/** También existen, pero ni forman palabras con guion ni irían detrás de las rayas de un inciso. */
+const COMO_FINALES = ['do', 'ce', 'cía', 'tos', 'res', 'ras', 'ron']
 
 describe('dos palabras enteras', () => {
   it('no se toman nunca por las dos mitades de una', () => {
     const mal = ENTERAS.flatMap((a) => ENTERAS.filter((b) => esPalabraPartida(a, b)).map((b) => `${a}-${b}`))
     expect(mal).toEqual([])
+  })
+
+  it('menos con unas pocas, que detrás de un guion solo pueden ser un final', () => {
+    for (const final of COMO_FINALES) {
+      expect(esPalabraPartida('lago', final), final).toBe(true)
+      expect(esPalabraPartida(final, 'lago'), final).toBe(false)
+    }
   })
 })
 

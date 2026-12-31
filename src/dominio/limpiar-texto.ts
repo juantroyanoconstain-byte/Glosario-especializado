@@ -123,9 +123,9 @@ type DudaSinSitio = Omit<DudaDeTexto, 'inicio' | 'fin'>
 function componer(texto: string, cambios: readonly CambioDeTexto[], dudas: readonly DudaSinSitio[]): Limpieza {
   const limpio = aplicar(texto, cambios)
   const enElLimpio = (sitio: number) => cambios.reduce((s, c) => (c.inicio + c.antes.length <= sitio ? s + c.despues.length - c.antes.length : s), sitio)
-  const conSitio = dudas.flatMap((duda) => {
-    const { cambio } = duda.opciones[0]!
-    return [{ ...duda, inicio: enElLimpio(cambio.inicio), fin: enElLimpio(cambio.inicio + cambio.antes.length) }]
+  const conSitio = dudas.map((duda): DudaDeTexto => {
+    const { inicio, antes } = duda.opciones[0]!.cambio
+    return { ...duda, inicio: enElLimpio(inicio), fin: enElLimpio(inicio + antes.length) }
   })
   const notas = numerosDeNota(limpio).map((nota): DudaDeTexto => ({ clase: 'nota', ...nota, opciones: [] }))
   return { limpio, cambios, dudas: [...conSitio, ...notas].sort(porSitio) }
@@ -261,7 +261,7 @@ interface Corte {
   puedeCerrar: boolean
 }
 
-/** Dos palabras, o dos números, con un guion en medio y un salto o un espacio detrás de él. */
+/** Dos palabras o números con un guion en medio y un salto o un espacio detrás de él. */
 function losCortes(piezas: readonly Pieza[]): Corte[] {
   let inciso = false
   return piezas.flatMap((a, i): Corte[] => {
@@ -272,7 +272,7 @@ function losCortes(piezas: readonly Pieza[]): Corte[] {
     if (siguiente.clase === 'palabra' && a.clase === 'palabra' && a.detras.despues !== '' && GUION_QUE_NO_SE_VE.test(a.detras.antes)) {
       return [{ a, b: siguiente, hueco: a.detras, puedeCerrar: false }]
     }
-    if (!otra || otra.clase !== a.clase || a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
+    if (!otra || otra.clase === 'signo' || a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
     if (siguiente.detras.despues === '' && siguiente.texto !== DE_UN_PDF) return [] // «físico-químico», en el mismo renglón
     if (SUELTAS.has(claveDeTermino(otra.texto))) return []
     const puedeCerrar = inciso && siguiente.detras.saltos === 0
@@ -339,7 +339,8 @@ type Decision = 'partida' | 'con guion' | 'no se sabe' | 'otra cosa'
 function queEs({ a, guion, b, hueco, puedeCerrar }: Corte, conocidas: ReadonlySet<string>, enEspañol: boolean): Decision {
   if (!guion) return 'partida'
   if (guion.texto === NO_SE_PARTE && hueco.saltos < 2) return 'con guion'
-  if (!/^\p{Ll}/u.test(b.texto) && !/^\p{Lu}{2,} \p{Lu}{2,}$/u.test(`${a.texto} ${b.texto}`)) return 'otra cosa' // «Ana-María», «1545-1563»: el guion es suyo
+  const puedeSerDeUna = /^\p{Ll}/u.test(b.texto) || /^\p{Lu}{2,} \p{Lu}{2,}$/u.test(`${a.texto} ${b.texto}`)
+  if (a.clase === 'numero' || !puedeSerDeUna) return 'otra cosa' // «Ana-María», «1545-1563»: el guion es suyo
   const [claveA, claveB] = [claveDeTermino(a.texto), claveDeTermino(b.texto)]
   const [entera, conGuion] = [conocidas.has(claveA + claveB), conocidas.has(`${claveA}-${claveB}`)]
   if (hueco.saltos === 2 || (entera && conGuion)) return 'no se sabe'
@@ -408,7 +409,7 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
         cuantos((r) => loCortaElAncho(r.antes)) >= sueltos.length / 5 ||
         (ancho >= ANCHO_DE_PROSA && cuantos((r) => r.antes.endsWith(',')) <= Math.max(1, sueltos.length / 3) && cuantos((r) => cabia(r, 0.85)) <= sueltos.length / 5)
       for (const r of sueltos) {
-        if (!vieneDeUnaPagina || esCorto(r)) continue
+        if (!vieneDeUnaPagina || esCorto(r) || (ACABA_EN_GUION.test(r.antes) && !/^\p{L}/u.test(r.despues))) continue // «lago-» y unas comillas: ¿con espacio?
         Object.assign(r.hueco, { despues: ' ', clase: 'salto' })
         seUnen = hayRenglones = true
       }
