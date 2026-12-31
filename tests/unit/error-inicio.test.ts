@@ -6,9 +6,9 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos, MENSAJE_DATOS_MAS_NUEVOS, versionAbierta } from '../../src/datos/apertura'
 import { VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
+import { ErrorOperacion } from '../../src/datos/error-operacion'
 import { ErrorConexion, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
 import { AlmacenInstantaneas, ErrorInstantanea, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
-import { ErrorOperacion } from '../../src/datos/operaciones'
 import { textoErrorApertura } from '../../src/ui/error-inicio'
 import { abrir, anotarAbierto, corte, limpiarTrasPrueba, nombreNuevo, sinEspacio } from './ayudas-repositorio'
 
@@ -17,7 +17,7 @@ afterEach(limpiarTrasPrueba)
 const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 const PRIVADA = /ventana privada/
 
-/** Una base con un término, guardada por la versión actual (la 1). */
+/** Una base con un término, guardada por la versión actual. */
 async function baseConUnTermino(nombre: string): Promise<void> {
   const repo = await abrir(nombre)
   await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
@@ -81,7 +81,7 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     vi.spyOn(console, 'warn').mockImplementation(() => undefined) // Dexie también lo dice en la consola
     // La pestaña suspendida (versión anterior de la app): tiene la base abierta y no atiende el aviso de cerrarla.
     const suspendida = await new Promise<IDBDatabase>((ok, mal) => {
-      const r = indexedDB.open(nombre, 10)
+      const r = indexedDB.open(nombre)
       r.onsuccess = () => ok(r.result)
       r.onerror = () => mal(r.error)
     })
@@ -98,7 +98,7 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     expect(abierta).toBe(false)
     suspendida.close()
     const bd = await apertura
-    expect(versionAbierta(bd)).toBe(2)
+    expect(versionAbierta(bd)).toBe(3)
     expect(await bd.table('terminos').count()).toBe(1)
   })
 

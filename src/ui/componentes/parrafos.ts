@@ -1,5 +1,6 @@
 import { HA_CAMBIADO } from '../anunciar'
 import { h } from '../h'
+import { sinPartir } from './sin-partir'
 
 /** Una frase, una lista de nombres que va debajo de la anterior, o algo ya hecho. Una frase vacía no se pone. */
 export type Parrafo = string | string[] | HTMLElement
@@ -14,7 +15,7 @@ export function parrafos(dichos: readonly Parrafo[], haCambiado = false): HTMLEl
     null,
     haCambiado ? h('p', { class: 'nota' }, HA_CAMBIADO) : '',
     dichos.map((dicho) => {
-      if (typeof dicho === 'string') return dicho && h('p', null, dicho)
+      if (typeof dicho === 'string') return dicho && h('p', null, sinPartir(dicho))
       if (!Array.isArray(dicho)) return dicho
       return h(
         'ul',
