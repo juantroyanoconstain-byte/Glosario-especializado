@@ -29,8 +29,10 @@ const claveDe = ({ tabla, id }: { tabla: Tabla; id: Id }): string => `${tabla}:$
 const nombradasEn = (l: Linea): string[] => [claveDe(l), ...l.con.map(claveDe)]
 const puesto = (r: Retrato, clave: string): number => PUESTO[situacion(r, clave)] ?? 0
 
+const momentos = (antes: Foto, ahora: Foto): Momentos => ({ antes, ahora, a: retrato(antes.calculo), d: retrato(ahora.calculo) })
+
 export function loQueElInformeDiceMal(informe: Informe, antes: Foto, ahora: Foto): string[] {
-  const m: Momentos = { antes, ahora, a: retrato(antes.calculo), d: retrato(ahora.calculo) }
+  const m = momentos(antes, ahora)
   return [
     ...loQueSeRepite(informe),
     ...loPerdidoQueCalla(informe, m),
@@ -40,7 +42,34 @@ export function loQueElInformeDiceMal(informe: Informe, antes: Foto, ahora: Foto
     ...lasPalabrasQueCalla(informe, m),
     ...lasPreferidasQueCalla(informe, m),
     ...losAvisosQueCalla(informe, m),
-    ...informe.lineas.flatMap((l) => [...loQueNoEsVerdad(l, m), ...loQueNoVuelve(l, m)].map((mal) => `${l.clase} «${l.frase}»: ${mal}`)),
+    ...lasLineasQueNoSonVerdad(informe, m),
+  ]
+}
+
+const lasLineasQueNoSonVerdad = ({ lineas }: Informe, m: Momentos): string[] =>
+  lineas.flatMap((l) => [...loQueNoEsVerdad(l, m), ...loQueNoVuelve(l, m)].map((mal) => `${l.clase} «${l.frase}»: ${mal}`))
+
+/**
+ * El mismo informe, repetido cuando ya se ha hecho algo más. No tiene que hablar de lo que ha pasado después, pero lo que dice tiene que seguir
+ * siendo verdad, no echarle la culpa a la copia y ser de algo de lo que ya habló; y lo que se perdió al importar, si nunca ha vuelto, sigue en él.
+ */
+export function loQueRepiteMal(repetido: Informe, primero: Informe, { antes, alImportar, ahora, haVuelto }: { antes: Foto; alImportar: Foto; ahora: Foto; haVuelto: (clave: string) => boolean }): string[] {
+  const m = momentos(antes, ahora)
+  const entonces = retrato(alImportar.calculo)
+  const seNombro = new Set(primero.lineas.flatMap(nombradasEn))
+  const nombradas = new Set(repetido.lineas.filter((l) => l.clase === 'unida' || DE_LO_PERDIDO.has(l.clase)).flatMap(nombradasEn))
+  const seFue = (k: string, r: Retrato): boolean => (puesto(m.a, k) >= 2 ? puesto(r, k) < 2 : puesto(r, k) < puesto(m.a, k))
+  const reabiertos = (r: Retrato): string[] => [...m.a.keys()].filter((k) => k.startsWith('capitulo:') && !r.has(k))
+  const debe = reabiertos(entonces).filter((k) => !m.d.has(k)).sort()
+  const dice = (repetido.reabiertos?.capitulos ?? []).map((x) => `capitulo:${x.libro}.${x.capitulo}`).sort()
+  return [
+    ...loQueSeRepite(repetido),
+    ...lasLineasQueNoSonVerdad(repetido, m),
+    ...repetido.lineas.filter((l) => /\bcopia\b/.test(l.frase)).map((l) => `le echa la culpa a la copia: ${l.frase}`),
+    ...repetido.lineas.filter((l) => !nombradasEn(l).some((k) => seNombro.has(k))).map((l) => `no se habló de eso al importar: ${l.frase}`),
+    ...fichasDe(m.a).filter((k) => seFue(k, entonces) && seFue(k, m.d) && !haVuelto(k) && !nombradas.has(k)).map((k) => `${k} se fue al importar y no ha vuelto, y ya no lo dice`),
+    ...(debe.join() === dice.join() ? [] : [`dice que ya no están terminados ${dice.join(' ')}, y son ${debe.join(' ')}`]),
+    ...(repetido.contado.map((x) => x.frase).join() === primero.contado.map((x) => x.frase).join() ? [] : ['no cuenta lo mismo que contó']),
   ]
 }
 

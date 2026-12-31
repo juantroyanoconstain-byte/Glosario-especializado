@@ -7,7 +7,7 @@ import type { Id } from '../dominio/tipos'
 import { conLoQueTenian, losApuntes, losReabiertos } from './informe-apuntes'
 import { lasQuePasanABorradores } from './informe-borradores'
 import { fichasDe, lasUnidas, loQueVuelve, losAvisos, losSeparados } from './informe-cambios'
-import { delCapitulo, deLaFicha, deQueHabla, type LoDicho } from './informe-dicho'
+import { delCapitulo, deLaFicha, yaSeDijo, type LoDicho } from './informe-dicho'
 import {
   CLASES_DE_LINEA,
   comparar,
@@ -86,7 +86,7 @@ function informe(c: Comparacion, { noHanEntrado, comoVolver, soloDe }: Opciones)
   todas.push(...losAvisos(c, todas))
 
   const puesto = (l: Linea) => CLASES_DE_LINEA.indexOf(l.clase)
-  const lineas = todas.filter((l) => deQueHabla(l).some(seDijo)).sort((a, b) => puesto(a) - puesto(b) || porNombre(a.nombre, b.nombre))
+  const lineas = (soloDe ? todas.filter(yaSeDijo(soloDe, c.ahora.crudo)) : todas).sort((a, b) => puesto(a) - puesto(b) || porNombre(a.nombre, b.nombre))
   const reabiertos = losReabiertos(c, (x) => seDijo(delCapitulo(x)))
   return {
     lineas,

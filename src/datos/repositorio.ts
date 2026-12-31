@@ -877,7 +877,7 @@ export class Repositorio {
       const { despues, cambios } = this.#conTodoLoGuardado(crudo, listas)
       const contado = siSePuede(() => {
         const informe = informeDeImportar(antes, despues, gano && { gano, copia: copia.crudo })
-        return { informe, dicho: loDicho(informe) }
+        return { informe, dicho: loDicho(informe, crudo) }
       })
       if (cambios) {
         const nombre = archivo ? `«${archivo}»` : 'una copia'
