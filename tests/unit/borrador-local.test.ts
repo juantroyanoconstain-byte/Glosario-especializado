@@ -6,8 +6,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Estado } from '../../src/datos/estado'
 import { crudoVacio } from '../../src/datos/nucleo/crudo'
+import { mandarAPapelera, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { vista } from '../../src/datos/nucleo/vista'
 import { combinar, llevarBorradorLocal, notaDeLoAnotado, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
+import { Aparato, conBasicos } from './ayudas'
 
 /** El almacenamiento del navegador (Node no lo tiene): lo justo, en memoria. */
 function almacenEnMemoria(): Storage {
@@ -185,7 +187,7 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
     const termino = { id: ID, nombre: 'término ficticio', variantes: [], creadoEn: T, actualizadoEn: T, existeEn: T + 1, borradoEn: T + 1 }
     return vista({ ...crudoVacio(), terminos: new Map([[ID, termino]]) }).visto
   }
-  /** Unos datos en los que el término se borró definitivamente (al vaciar la papelera): solo queda su marca. */
+  /** Unos datos en los que el término se vació de la papelera en un aparato con la 1.0.0: solo queda su marca. */
   function conSuMarca(tabla: 'terminos' | 'obras' = 'terminos'): Estado {
     return vista({ ...crudoVacio(), marcas: new Map([[ID, { id: ID, tabla, borradoEn: T + 1, actualizadoEn: T + 1 }]]) }).visto
   }
@@ -203,20 +205,38 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
     expect(anotado()).not.toBeNull()
   })
 
-  it('si se borró definitivamente y no hay importación que deshacer, ya no puede volver: se dice y se descarta', () => {
+  it('si se vació de la papelera, se dice, y lo escrito se conserva', () => {
     anotar({ nombre: 'escrito ficticio' })
-    expect(nota(conSuMarca())).toBe('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')
-    expect(anotado()).toBeNull()
+    expect(nota(conSuMarca())).toBe(
+      'Se vació de la papelera. Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos, lo recuperarás al volver a «Editar».',
+    )
+    expect(anotado()).toBe(JSON.stringify({ nombre: 'escrito ficticio' }))
   })
 
-  it('si se borró definitivamente y hay una importación que deshacer, se conserva por si llegó así al importar', () => {
+  it('si se vació y hay una importación que deshacer, se dice también que es una manera de que vuelva', () => {
     anotar({ nombre: 'escrito ficticio' })
-    const texto = nota(conSuMarca(), true)
-    expect(texto).toBe(
-      'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».',
+    expect(nota(conSuMarca(), true)).toBe(
+      'Se vació de la papelera. Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación), lo recuperarás al volver a «Editar».',
     )
-    expect(texto).not.toContain('ya no se puede recuperar')
-    expect(anotado()).not.toBeNull()
+    expect(anotado()).toBe(JSON.stringify({ nombre: 'escrito ficticio' }))
+  })
+
+  it('una definición que se vació con su término: lo mismo, y al volver a estar se recupera lo escrito', () => {
+    const { a, b } = conBasicos()
+    const antes = a.crudo
+    const clave = b.definicion.id
+    const notaDe = () => notaDeLoAnotado(a.e, 'definiciones', clave, clave, false)
+    localStorage.setItem(PREFIJO + clave, JSON.stringify({ v: 1, base: GUARDADO, escrito: { ...GUARDADO, variantes: 'a medias' } }))
+    a.avanzar()
+    a.hacer(mandarAPapelera('terminos', b.termino.id))
+    expect(notaDe()).toContain('Si lo restauras desde la papelera')
+    a.avanzar()
+    a.hacer(vaciarPapelera())
+    expect(a.e.definiciones.has(clave)).toBe(false)
+    expect(notaDe()).toMatch(/^Se vació de la papelera\. /)
+    // Se deshace, o se restaura una instantánea de antes.
+    expect(new Aparato(antes).e.definiciones.has(clave)).toBe(true)
+    expect(recuperarEdicion(clave, GUARDADO).escrito.variantes).toBe('a medias')
   })
 
   it('si no está entre los datos por otra cosa (la marca es de otra tabla o no hay), se conserva por si vuelve', () => {
