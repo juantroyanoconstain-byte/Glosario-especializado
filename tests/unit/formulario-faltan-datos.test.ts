@@ -105,7 +105,7 @@ describe('«Guardar»: lo que falta para que esté documentada, aparte de lo que
 
   it('con «Hay varios documentos con ese título», es un error que impide guardar: no es FaltanParaDocumentada, y como borrador tampoco se guarda', async () => {
     const repo = await abrir()
-    // Dos obras distintas con el mismo título («Ninguno: es otro documento»), cada una con su autor (todo ficticio).
+    // Dos obras distintas con el mismo título («Ninguno: es otro más»), cada una con su autor (todo ficticio).
     for (const autor of ['Autor Ficticio Uno', 'Autor Ficticio Dos']) {
       expect(await rechazo(repo, escrito({ termino: 'término auxiliar ficticio', autor, obraElegida: 'nueva' }), 'borrador')).toBeNull()
     }

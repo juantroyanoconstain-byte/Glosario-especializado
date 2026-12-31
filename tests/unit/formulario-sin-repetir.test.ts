@@ -359,11 +359,11 @@ describe('lo nuevo que ya se guardó sigue siendo lo nuevo de este formulario: l
     // En otra pestaña, otra definición con otra obra del mismo título («Es otro con el mismo título»).
     const otra = await guardarFormulario(tras, { ...escrito(), obraElegida: 'nueva', autor: 'Otro Autor Ficticio', cita: 'Otra cita inventada.', edicion: '' })
     expect(otra.obraId).not.toBe(s.ids.obra)
-    // La de este formulario no sale entre las registradas: es «Ninguno: es otro documento».
+    // La de este formulario no sale entre las registradas: es «Ninguno: es otro más».
     expect(resolverObra(tras.estado, r)).toEqual({ tipo: 'varias', obras: [tras.estado.obras.get(otra.obraId!)] })
     expect(yaGuardado(tras.estado, r, null)).toBeNull()
     await expect(guardarFormulario(tras, r)).rejects.toThrow('Hay varios documentos con ese título')
-    // Con «Ninguno: es otro documento», sigue en la suya; con la otra, pasa a esa.
+    // Con «Ninguno: es otro más», sigue en la suya; con la otra, pasa a esa.
     expect(resolverObra(tras.estado, { ...r, obraElegida: 'nueva' })).toEqual({ tipo: 'nueva', hayParecidas: true })
     expect(yaGuardado(tras.estado, { ...r, obraElegida: 'nueva' }, null)?.id).toBe(s.ids.definicion)
     const def = await guardarFormulario(tras, { ...r, obraElegida: otra.obraId!, edicion: '' })
