@@ -12,7 +12,7 @@ import { crearAzar } from './nucleo/banco/azar'
 // Lo que nunca puede pasar
 // ---------------------------------------------------------------------------
 
-const INVISIBLES = /[\u0002\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff\u{e0000}-\u{e0fff}]/gu
+const INVISIBLES = /[\u0002\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff\u{e0000}-\u{e0fff}]/gu
 const separarLetras = (texto: string) => texto.replace(/[\ufb00-\ufb06]/g, (letras) => letras.normalize('NFKC'))
 /** El texto como se lee: sin lo que no se ve y con un espacio donde haya cualquier cosa en blanco. */
 const comoSeLee = (texto: string) => separarLetras(texto.replace(INVISIBLES, '')).replace(/[\s\u0085]+/g, ' ').trim()
@@ -41,7 +41,7 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     if (clase === 'corte') {
       expect(antes).toMatch(/^[-\u2010\u2011\ufffe]?[\s\u0002\u0085\u00ad\u200b-\u200f\u2060\ufeff]*$/)
       expect(['', '-', '\u2010', '\u2011']).toContain(despues)
-      expect(limpio.replace(HACE_FALTA, '')).toContain(palabra)
+      if (palabra !== undefined) expect(limpio.replace(HACE_FALTA, '')).toContain(palabra)
     }
     if (clase !== 'salto' || elegido) continue
     // Un párrafo no se une: ni tras una línea en blanco, ni tras un signo que cierra frase.
@@ -49,6 +49,11 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     expect(antes).not.toContain('\u2029')
     expect(texto.slice(0, inicio).replace(INVISIBLES, '').trimEnd()).not.toMatch(/[.;:!?…]["»”’)\]]*$/)
   }
+  // Cada palabra que se une se dice una vez, entera: la lleva el primero de sus cortes.
+  const cortes = cambios.filter((c) => c.clase === 'corte')
+  const unidas = cortes.flatMap((c) => c.palabra ?? [])
+  expect(unidas.length > 0).toBe(cortes.length > 0)
+  if (cortes.length > 0) expect(cortes[0]!.palabra).toBeDefined()
   // Las dudas van por orden y están donde dicen.
   expect(dudas.map((d) => d.inicio)).toEqual(dudas.map((d) => d.inicio).sort((a, b) => a - b))
   const enElSitio = { guion: /^[-\u2010\u2011\ufffe]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
@@ -70,7 +75,7 @@ function comprobarOpciones(texto: string, limpieza: Limpieza): void {
     for (const opcion of duda.opciones) {
       const resuelta = resolverDuda(limpieza, duda, opcion)
       expect(resuelta.dudas.filter((d) => d.clase !== 'nota')).toHaveLength(dudas.filter((d) => d.clase !== 'nota').length - 1)
-      expect(resuelta.cambios).toContain(opcion.cambio)
+      expect(resuelta.cambios).toContainEqual(expect.objectContaining(opcion.cambio))
       comprobar(texto, resuelta, true)
     }
   }
@@ -102,7 +107,7 @@ const CASOS: readonly Caso[] = [
   ['dos renglones largos', 'Los pescadores de mentira recogen las redes y cuentan peces\nde colores que nadie ha visto.', 'Los pescadores de mentira recogen las redes y cuentan peces de colores que nadie ha visto.', 'salto'],
   ['un punto y seguido en medio', 'La rana salta. El lago espera\ny nadie mira.', 'La rana salta. El lago espera y nadie mira.', 'salto'],
   ['un párrafo en tres', `${LARGO}\n${LARGO_2}\n${LARGO_3}`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto'],
-  ['con saltos de Windows y espacios al final', `${LARGO} \r\n${LARGO_2}  \r\n${LARGO_3}\r\n`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto espacio'],
+  ['con saltos de Windows y espacios al final', `${LARGO} \r\n${LARGO_2}  \r\n${LARGO_3}\r\n`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto borde'],
   ['dos párrafos: el primero acaba en un renglón corto', `${LARGO}\n${LARGO_2}\nningún lago.\nOtro párrafo empieza aquí, en mitad de la página ficticia, y sigue después en\nel renglón de abajo.`,
     `${LARGO} ${LARGO_2} ningún lago.\nOtro párrafo empieza aquí, en mitad de la página ficticia, y sigue después en el renglón de abajo.`, 'salto salto salto'],
   ['un renglón entero que acaba en punto: no se sabe', `${LARGO}\n${LARGO_3}\nEl resto de la historia inventada no lo ha leído nadie, porque se perdió con el\ncuaderno.`,
@@ -154,7 +159,7 @@ const CASOS: readonly Caso[] = [
   ['ni tras una barra, unas comillas que se abren o la raya de unos años', 'La rana y/\no el pez de la\norilla «\nficticia», de 1802–\n1865.', 'La rana y/\no el pez de la orilla «\nficticia», de 1802–\n1865.', 'salto', ['\n', '\n', '\n']],
   ['espacios raros', 'La\u00a0rana\u2009de  prueba\t—\u202fdice\u3000—\u00a0 salta.', 'La rana de prueba — dice — salta.', 'espacio espacio espacio espacio espacio espacio espacio'],
   ['lo que no se ve', '\ufeffLa ra\u00adna de prue\u200bba\u2060, salta\u200e.', 'La rana de prueba, salta.', 'invisible invisible invisible invisible invisible'],
-  ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'espacio'],
+  ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'lineas'],
   ['una lista con sus marcas', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', ''],
   ['una lista sin marcas', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', ''],
   ['una lista sin marcas detrás de un punto y seguido', 'Se hace así. Primero:\nponer la lámpara\nllenar el lago\nesperar a la rana', 'Se hace así. Primero:\nponer la lámpara\nllenar el lago\nesperar a la rana', '', ['\n', '\n']],
@@ -180,12 +185,14 @@ const CASOS: readonly Caso[] = [
   // De un procesador de textos o de un teléfono
   ['ya limpio, con saltos de Windows', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', ''],
   ['uno que no se ve y ocupa dos sitios, y otro detrás', 'La l\u{e0041}ám\u00adpara salta.', 'La lámpara salta.', 'invisible invisible'],
-  ['dos espacios tras el punto y un tabulador', 'La rana salta.  El lago espera.\n\tNadie mira.', 'La rana salta. El lago espera.\nNadie mira.', 'espacio espacio'],
-  ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'espacio espacio espacio'],
+  ['dos espacios tras el punto y un tabulador', 'La rana salta.  El lago espera.\n\tNadie mira.', 'La rana salta. El lago espera.\nNadie mira.', 'espacio renglon'],
+  ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'renglon renglon renglon'],
   ['solo sobra algo al principio y al final: lo quita la app al guardar', '\n  La rana salta. \n', '\n  La rana salta. \n', ''],
-  ['al principio y al final, si hay algo más', '\n  La rana  salta. \n', 'La rana salta.', 'espacio espacio espacio'],
+  ['al principio y al final, si hay algo más', '\n  La rana  salta. \n', 'La rana salta.', 'borde espacio borde'],
   ['otros alfabetos', 'La palabra שָׁלוֹם y la\npalabra λύχνος.', 'La palabra שָׁלוֹם y la palabra λύχνος.', 'salto'],
   ['lo que no se ve, pero hace falta', 'La rana ❤\ufe0f  salta con 👩\u200d🌾 y \u200fשלום\u200f\u00a0al\u00adto.', 'La rana ❤\ufe0f salta con 👩\u200d🌾 y \u200fשלום\u200f alto.', 'espacio espacio invisible'],
+  ['el espacio de la escritura china no es una letra: lo que no se ve sigue sobrando', 'La\u3000rana\u200e salta.', 'La rana salta.', 'espacio invisible'],
+  ['ni hace falta lo que no se ve de una lengua que no está', 'La rana\u061c salta.', 'La rana salta.', 'invisible'],
   ['nada', '', '', ''],
   ['solo espacios', ' \n ', ' \n ', ''],
 ]
@@ -345,10 +352,34 @@ describe('resolver una duda', () => {
     expect(todas.limpio).toBe('Un cuaderno físicoquímico de la CIA-lacustre, sin tapas.12')
     expect(todas.dudas.map((d) => d.clase)).toEqual(['nota'])
     expect(resumenDeLimpieza(todas.cambios)).toBe(
-      'Une 2 palabras partidas («físicoquímico» y «CIA-lacustre»); quita un salto a mitad de frase; y deja un solo espacio donde había varios o uno raro. Ninguna palabra cambia.',
+      'Une 2 palabras partidas («físicoquímico» y «CIA-lacustre»); quita un salto de línea a mitad de frase; y deja un solo espacio donde había varios o uno raro. Ninguna palabra cambia.',
     )
     expect(deshacerLimpieza(todas)).toBe(PEGADO)
     expect(limpieza.limpio).toContain('físico-\nquímico') // la de antes no cambia
+  })
+
+  it('al resolver una, las otras hablan de lo que ha quedado', () => {
+    const limpieza = limpiarTexto('La mise-\nri-\ncordia de la rana.')
+    const botones = (l: Limpieza) => l.dudas.map((d) => d.opciones.map((o) => o.boton))
+    expect(botones(limpieza)).toEqual([['Es «miseri»', 'Es «mise-ri»'], ['Es «ricordia»', 'Es «ri-cordia»']])
+
+    const una = resolverDuda(limpieza, limpieza.dudas[0]!, limpieza.dudas[0]!.opciones[0]!)
+    expect(botones(una)).toEqual([['Es «misericordia»', 'Es «miseri-cordia»']])
+    expect(una.dudas[0]!.frase).toBe('No se sabe si «miseri-cordia» lleva guion o es una palabra partida al final de un renglón. No se ha tocado.')
+
+    const otra = resolverDuda(limpieza, limpieza.dudas[1]!, limpieza.dudas[1]!.opciones[0]!)
+    expect(botones(otra)).toEqual([['Es «misericordia»', 'Es «mise-ricordia»']])
+    for (const [l, duda] of [[una, una.dudas[0]!], [otra, otra.dudas[0]!]] as const) {
+      const { limpio, cambios } = resolverDuda(l, duda, duda.opciones[0]!)
+      expect(limpio).toBe('La misericordia de la rana.')
+      expect(resumenDeLimpieza(cambios)).toBe('Une una palabra partida («misericordia»). Ninguna palabra cambia.')
+    }
+
+    // Y las de los saltos, también.
+    const dos = limpiarTexto('La rana canta, lunar-\nlacustre\nde la orilla')
+    const salto = (l: Limpieza) => l.dudas.find((d) => d.clase === 'salto')!.frase
+    expect(salto(dos)).toMatch('entre «lacustre» y «de»')
+    expect(salto(resolverDuda(dos, dos.dudas[0]!, dos.dudas[0]!.opciones[0]!))).toMatch('entre «lunarlacustre» y «de»')
   })
 
   it('vale la duda tal como salió la primera vez, y se puede elegir otra cosa después', () => {
@@ -387,11 +418,25 @@ describe('lo que se dice', () => {
     expect(resumen('La rana salta.')).toBe('')
     expect(resumen('El cora-\nzón')).toBe('Une una palabra partida («corazón»). Ninguna palabra cambia.')
     expect(resumen('\ufeffLa  can-\nción del cora-\nzón de la\nrana y de la\nﬂor')).toBe(
-      'Une 2 palabras partidas («canción» y «corazón»); quita 2 saltos a mitad de frase; quita algo que no se ve en un sitio; deja un solo espacio donde había varios o uno raro; y separa dos letras que venían pegadas en una. Ninguna palabra cambia.',
+      'Une 2 palabras partidas («canción» y «corazón»); quita 2 saltos de línea a mitad de frase; quita algo que no se ve en un sitio; deja un solo espacio donde había varios o uno raro; y separa dos letras que venían pegadas en una. Ninguna palabra cambia.',
     )
     expect(resumen('La\u200b  rana\u00a0de  la\u200b ﬂor\u200b ﬁna')).toBe(
       'Quita algo que no se ve en 3 sitios; deja un solo espacio en 2 sitios donde había varios o uno raro; y separa letras que venían pegadas en una en 2 sitios. Ninguna palabra cambia.',
     )
+  })
+
+  it.each([
+    ['las líneas en blanco no son espacios', 'La rana salta.\n\n\n\nEl lago espera.', 'Quita líneas en blanco de más.'],
+    ['ni si llevan algo que no se ve', 'La rana salta.\n\u200b\n\n\nEl lago espera.\n\n\nFin.', 'Quita líneas en blanco de más en 2 sitios.'],
+    ['ni un salto de línea raro', 'La rana salta.\u000bEl lago espera.', 'Arregla un salto de línea raro o con espacios.'],
+    ['ni uno con espacios', 'La rana salta. \n  El lago espera.\n \nFin.', 'Arregla 2 saltos de línea raros o con espacios.'],
+    ['lo del principio y el final ya lo quita la app al guardar', ' La rana  salta.\n', 'Deja un solo espacio donde había varios o uno raro.'],
+    ['una palabra en tres trozos es una', 'La mise\u00ad\nricor\u00ad\ndia de la rana.', 'Une una palabra partida («misericordia»).'],
+    ['y si hay otra, dos', 'La mise\u00ad\nricor\u00ad\ndia y el cora-\nzón.', 'Une 2 palabras partidas («misericordia» y «corazón»).'],
+    ['la misma dos veces se nombra una', 'Un cora-\nzón y otro cora-\nzón.', 'Une 2 palabras partidas («corazón»).'],
+    ['la que lleva guion, entera', 'Lo teórico-lunar es teórico-\nlunar, y un auto-cora-\nzón.', 'Une 2 palabras partidas («teórico-lunar» y «auto-corazón»).'],
+  ])('y dice siempre la verdad: %s', (_, texto, dicho) => {
+    expect(resumenDeLimpieza(limpiarTexto(texto).cambios)).toBe(`${dicho} Ninguna palabra cambia.`)
   })
 
   it('lo que no se ha tocado, y por qué', () => {
@@ -400,11 +445,11 @@ describe('lo que se dice', () => {
       ['No se sabe si «físico-químico» lleva guion o es una palabra partida al final de un renglón. No se ha tocado.', 'Es «físicoquímico» → «»', 'Es «físico-químico» → «-»'],
     ])
     expect(dudas('Lámpara pequeña\nque alumbras la orilla\nde la rana')).toEqual([
-      ['El salto entre «pequeña» y «que» parece a mitad de frase, pero puede ser de un verso o de una lista. No se ha tocado.', 'Quitar el salto → « »'],
-      ['El salto entre «orilla» y «de» parece a mitad de frase, pero puede ser de un verso o de una lista. No se ha tocado.', 'Quitar el salto → « »'],
+      ['El salto de línea entre «pequeña» y «que» parece a mitad de frase, pero puede ser de un verso o de una lista. No se ha tocado.', 'Unir los dos renglones → « »'],
+      ['El salto de línea entre «orilla» y «de» parece a mitad de frase, pero puede ser de un verso o de una lista. No se ha tocado.', 'Unir los dos renglones → « »'],
     ])
-    expect(dudas('Eso le dijo ayer\n«Lucas» a la rana.')).toEqual([['El salto entre «ayer» y «Lucas» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Quitar el salto → « »']])
-    expect(dudas('Ana-\nLucía')).toEqual([['El salto entre «Ana» y «Lucía» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Quitar el salto → «»']])
+    expect(dudas('Eso le dijo ayer\n«Lucas» a la rana.')).toEqual([['El salto de línea entre «ayer» y «Lucas» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → « »']])
+    expect(dudas('Ana-\nLucía')).toEqual([['El salto de línea entre «Ana» y «Lucía» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → «»']])
     expect(dudas('La rana.12 [3]')).toEqual([
       ['«12», junto a «rana», puede ser el número de una nota. No se ha quitado.'],
       ['«[3]» puede ser el número de una nota. No se ha quitado.'],

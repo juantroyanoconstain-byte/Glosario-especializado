@@ -15,7 +15,11 @@ import { numerosDeNota } from './numeros-de-nota'
 import { esPalabraPartida, estaEnEspañol, unaNoEsPalabra } from './palabra-partida'
 import { partir, type Trozo } from './palabras'
 
-export type ClaseDeCambio = 'salto' | 'corte' | 'invisible' | 'espacio' | 'letras'
+/**
+ * «salto»: el que hay a mitad de una frase. «corte»: el de una palabra partida. «lineas»: las que hay en blanco de más. «renglon»: un salto de línea raro o con
+ * espacios. «borde»: lo que sobra al principio y al final.
+ */
+export type ClaseDeCambio = 'salto' | 'corte' | 'lineas' | 'renglon' | 'borde' | 'invisible' | 'espacio' | 'letras'
 
 export interface CambioDeTexto {
   clase: ClaseDeCambio
@@ -23,7 +27,7 @@ export interface CambioDeTexto {
   inicio: number
   antes: string
   despues: string
-  /** Solo en un corte: la palabra, ya entera. */
+  /** La palabra que une un corte, entera. Si tiene varios, la lleva el primero. */
   palabra?: string
 }
 
@@ -34,6 +38,8 @@ export interface DudaDeTexto {
   inicio: number
   fin: number
   frase: string
+  /** El trozo de la frase que no cambia al resolver las demás. */
+  puedeSer: string
   /** Lo que puede elegir el dueño (`resolverDuda`). Para un número de nota no hay nada: si sobra, lo quita él. */
   opciones: readonly OpcionDeDuda[]
 }
@@ -61,9 +67,7 @@ export function limpiarTexto(texto: string): Limpieza {
   decidirSaltos(visibles, huecos, comoVenian)
 
   const cambios = [...dentro.flat(), ...huecos.flatMap(cambioDelHueco)].sort(porSitio)
-  // Lo que sobra al principio y al final ya lo quita la app al guardar: si es lo único, no se propone nada.
-  const enElBorde = ({ clase, inicio, antes }: CambioDeTexto) => clase === 'espacio' && (inicio === 0 || inicio + antes.length === texto.length)
-  if (cambios.every(enElBorde)) cambios.length = 0
+  if (cambios.every((c) => c.clase === 'borde')) cambios.length = 0 // ya lo quita la app al guardar: si es lo único, no se propone nada
   return componer(texto, cambios, huecos.flatMap((h) => h.duda ?? []))
 }
 
@@ -87,16 +91,19 @@ export function deshacerLimpieza({ limpio, cambios }: Limpieza): string {
   return texto + limpio.slice(hasta)
 }
 
-/** Lo que cambia, contado: «Une una palabra partida («corazón») y quita 2 saltos a mitad de frase. Ninguna palabra cambia.» */
+/** Lo que cambia, contado: «Une una palabra partida («corazón») y quita 2 saltos de línea a mitad de frase. Ninguna palabra cambia.» */
 export function resumenDeLimpieza(cambios: readonly CambioDeTexto[]): string {
   const cuantos = (clase: ClaseDeCambio, uno: string, varios: string): string[] => {
-    const n = cambios.filter((c) => c.clase === clase).length
+    const n = cambios.filter((c) => c.clase === clase && (clase !== 'corte' || c.palabra !== undefined)).length
     return n === 0 ? [] : [n === 1 ? uno : varios.replace('#', String(n))]
   }
-  const palabras = enumerar(cambios.flatMap((c) => c.palabra ?? []))
+  const palabras = enumerar([...new Set(cambios.flatMap((c) => c.palabra ?? []))])
+  // De lo del principio y el final no se dice nada: la app lo quita siempre, al guardar.
   const hace = [
     ...cuantos('corte', `une una palabra partida (${palabras})`, `une # palabras partidas (${palabras})`),
-    ...cuantos('salto', 'quita un salto a mitad de frase', 'quita # saltos a mitad de frase'),
+    ...cuantos('salto', 'quita un salto de línea a mitad de frase', 'quita # saltos de línea a mitad de frase'),
+    ...cuantos('lineas', 'quita líneas en blanco de más', 'quita líneas en blanco de más en # sitios'),
+    ...cuantos('renglon', 'arregla un salto de línea raro o con espacios', 'arregla # saltos de línea raros o con espacios'),
     ...cuantos('invisible', 'quita algo que no se ve en un sitio', 'quita algo que no se ve en # sitios'),
     ...cuantos('espacio', 'deja un solo espacio donde había varios o uno raro', 'deja un solo espacio en # sitios donde había varios o uno raro'),
     ...cuantos('letras', 'separa dos letras que venían pegadas en una', 'separa letras que venían pegadas en una en # sitios'),
@@ -118,19 +125,67 @@ function aplicar(texto: string, cambios: readonly CambioDeTexto[]): string {
   return limpio + texto.slice(hasta)
 }
 
-/** Una duda antes de saber dónde queda en el texto limpio. La primera de sus opciones abarca todo su sitio. */
-type DudaSinSitio = Omit<DudaDeTexto, 'inicio' | 'fin'>
+/** Una duda antes de saber dónde queda en el texto limpio, y entre qué palabras. La primera de sus opciones abarca todo su sitio. */
+interface DudaSinSitio extends Pick<DudaDeTexto, 'clase' | 'puedeSer'> {
+  opciones: readonly Pick<OpcionDeDuda, 'cambio'>[]
+}
 
+/** Las palabras que se nombran se leen en el texto limpio: así son las que han quedado, también si venían en tres trozos o se acaba de resolver otra duda. */
 function componer(texto: string, cambios: readonly CambioDeTexto[], dudas: readonly DudaSinSitio[]): Limpieza {
   const limpio = aplicar(texto, cambios)
   const enElLimpio = (sitio: number) => cambios.reduce((s, c) => (c.inicio + c.antes.length <= sitio ? s + c.despues.length - c.antes.length : s), sitio)
+
+  let unida = 0 // hasta dónde llega la última palabra unida
+  const conPalabra = cambios.map((cambio): CambioDeTexto => {
+    if (cambio.clase !== 'corte') return cambio
+    const inicio = enElLimpio(cambio.inicio)
+    if (inicio < unida) return { ...cambio, palabra: undefined }
+    const [a, b] = lasDeAlLado(limpio, inicio, inicio + cambio.despues.length)
+    unida = inicio + cambio.despues.length + b.length
+    return { ...cambio, palabra: a + cambio.despues + b }
+  })
   const conSitio = dudas.map((duda): DudaDeTexto => {
     const { inicio, antes } = duda.opciones[0]!.cambio
-    return { ...duda, inicio: enElLimpio(inicio), fin: enElLimpio(inicio + antes.length) }
+    const sitio = { inicio: enElLimpio(inicio), fin: enElLimpio(inicio + antes.length) }
+    return { ...duda, ...sitio, ...comoSeDice(duda, limpio, sitio) }
   })
-  const notas = numerosDeNota(limpio).map((nota): DudaDeTexto => ({ clase: 'nota', ...nota, opciones: [] }))
-  return { limpio, cambios, dudas: [...conSitio, ...notas].sort(porSitio) }
+  const notas = numerosDeNota(limpio).map((nota): DudaDeTexto => ({ clase: 'nota', ...nota, puedeSer: '', opciones: [] }))
+  return { limpio, cambios: conPalabra, dudas: [...conSitio, ...notas].sort(porSitio) }
 }
+
+/** La frase de una duda y sus botones. */
+function comoSeDice({ clase, puedeSer, opciones }: DudaSinSitio, limpio: string, { inicio, fin }: { inicio: number; fin: number }): Pick<DudaDeTexto, 'frase' | 'opciones'> {
+  const conBoton = (boton: (despues: string) => string) => opciones.map(({ cambio }): OpcionDeDuda => ({ boton: boton(cambio.despues), cambio }))
+  if (clase === 'salto') {
+    const palabras = (renglon: string) => renglon.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [renglon]
+    const [delante, detras] = losDosLados(limpio, inicio, fin)
+    return {
+      frase: `El salto de línea entre «${palabras(delante).at(-1)}» y «${palabras(detras)[0]}» ${puedeSer}. No se ha tocado.`,
+      opciones: conBoton(() => 'Unir los dos renglones'),
+    }
+  }
+  const [a, b] = lasDeAlLado(limpio, inicio, fin)
+  const conGuion = opciones.find(({ cambio }) => /[-\u2010\u2011]/.test(cambio.despues))!.cambio.despues
+  return { frase: `No se sabe si «${a}${conGuion}${b}» ${puedeSer}. No se ha tocado.`, opciones: conBoton((despues) => `Es «${a}${despues}${b}»`) }
+}
+
+/** Las palabras pegadas a un sitio, con sus guiones; o el signo, si es lo que hay. */
+function lasDeAlLado(texto: string, inicio: number, fin: number): [string, string] {
+  const [delante, detras] = losDosLados(texto, inicio, fin)
+  return [LA_DE_DELANTE.exec(delante)?.[0] ?? '', LA_DE_DETRAS.exec(detras)?.[0] ?? '']
+}
+const LA_DE_DELANTE = /(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)$/u
+const LA_DE_DETRAS = /^(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)/u
+
+/** Lo que se ve en el mismo renglón de un sitio, delante y detrás. */
+function losDosLados(texto: string, inicio: number, fin: number): [string, string] {
+  let [desde, hasta] = [inicio, fin]
+  while (desde > 0 && !ACABA_UN_RENGLON.test(texto[desde - 1]!)) desde--
+  while (hasta < texto.length && !ACABA_UN_RENGLON.test(texto[hasta]!)) hasta++
+  const loQueSeVe = (renglon: string) => [...renglon].filter((c) => claseDe(c) !== 'invisible').join('')
+  return [loQueSeVe(texto.slice(desde, inicio)), loQueSeVe(texto.slice(fin, hasta))]
+}
+const ACABA_UN_RENGLON = /[\n\v\f\r\u0085\u2028\u2029]/
 
 // ---------------------------------------------------------------------------
 // Carácter a carácter
@@ -154,7 +209,7 @@ const UNEN_O_GIRAN = /^[\u034f\u061c\u180b-\u180f\u200c-\u200f\u202a-\u202e\u206
 const LOS_NECESITA = /[\u0590-\u1cff\u20e3\u2e80-\ua4cf\ua800-\uabff\ufb1d-\ufdff\ufe70-\ufefc]|\p{Extended_Pictographic}/u
 
 function loQueSobra(texto: string): (caracter: string) => boolean {
-  const losNecesita = LOS_NECESITA.test(texto)
+  const losNecesita = LOS_NECESITA.test(texto) && [...texto].some((c) => claseDe(c) === 'visible' && LOS_NECESITA.test(c))
   return (caracter) => claseDe(caracter) === 'invisible' && !(losNecesita && UNEN_O_GIRAN.test(caracter))
 }
 
@@ -189,11 +244,11 @@ interface Hueco {
   saltos: number
   /** Solo si cambia algo más que los espacios. */
   clase?: 'salto' | 'corte'
-  palabra?: string
   duda?: DudaSinSitio
 }
 
 const SALTO = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g
+const cuantosSaltos = (texto: string): number => texto.replaceAll('\u2029', '\n\n').match(SALTO)?.length ?? 0 // U+2029 separa párrafos
 
 /** El hueco `i` es el de delante del trozo `i`. */
 function losHuecos(texto: string, trozos: readonly Trozo[], sobra: (caracter: string) => boolean): Hueco[] {
@@ -205,17 +260,20 @@ function losHuecos(texto: string, trozos: readonly Trozo[], sobra: (caracter: st
     while (haceFalta(caracteres.at(-1))) caracteres.pop()
     const antes = caracteres.join('')
     if (caracteres.some(haceFalta)) return { inicio, antes, despues: antes, saltos: 0 } // como si fuera parte del texto
-    const saltos = Math.min(2, antes.replaceAll('\u2029', '\n\n').match(SALTO)?.length ?? 0) // U+2029 separa párrafos
+    const saltos = Math.min(2, cuantosSaltos(antes))
     const enMedio = i > 0 && i < trozos.length && caracteres.some((c) => claseDe(c) === 'blanco')
     return { inicio, antes, despues: enMedio ? '\n'.repeat(saltos) || ' ' : '', saltos }
   })
 }
 
-function cambioDelHueco({ inicio, antes, despues, clase, palabra }: Hueco): CambioDeTexto[] {
-  if (clase === 'corte') return [{ clase, inicio, antes, despues, palabra }]
-  if (antes.replace(/\r\n?/g, '\n') === despues) return []
-  const hayInvisible = [...antes].some((c) => claseDe(c) === 'invisible')
-  return [{ clase: clase ?? (hayInvisible ? 'invisible' : 'espacio'), inicio, antes, despues }]
+function cambioDelHueco({ inicio, antes, despues, clase }: Hueco): CambioDeTexto[] {
+  return antes.replace(/\r\n?/g, '\n') === despues ? [] : [{ clase: clase ?? queSobraba(antes, despues), inicio, antes, despues }]
+}
+
+function queSobraba(antes: string, despues: string): ClaseDeCambio {
+  if (despues !== '' && cuantosSaltos(antes) > 2) return 'lineas'
+  if ([...antes].some((c) => claseDe(c) === 'invisible')) return 'invisible'
+  return despues === '' ? 'borde' : despues === ' ' ? 'espacio' : 'renglon'
 }
 
 /** Una palabra, un número o un signo tal como va quedando (y sin lo que no se ve), con el hueco que lleva detrás. */
@@ -329,7 +387,7 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
       const { a, guion, b, hueco } = corte
       const inicio = guion?.inicio ?? hueco.inicio
       const antes = texto.slice(inicio, hueco.inicio + hueco.antes.length)
-      const juntar = (con: string): CambioDeTexto => ({ clase: 'corte', inicio, antes, despues: con, palabra: a.texto + con + b.texto })
+      const juntar = (con: string): CambioDeTexto => ({ clase: 'corte', inicio, antes, despues: con })
       const [sinGuion, conGuion] = [juntar(''), juntar(!guion || guion.texto === DE_UN_PDF ? '-' : guion.texto)]
       const que = queEs(corte, conocidas, enEspañol)
       const cual = guion && que !== 'otra cosa' && (segundas.has(a) || primeras.has(b)) ? 'no se sabe' : que
@@ -339,25 +397,22 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
         seUnen = true
       } else if (cual === 'no se sabe' || (corte.enUnInciso && hueco.saltos > 0)) {
         hueco.duda = dudaDeGuion(corte, cual === 'no se sabe' ? [sinGuion, conGuion] : [conGuion])
-      } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', a.texto, b.texto, false)
+      } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', false)
     }
     if (!seUnen) return
   }
 }
 
 /** Las `juntas` son la palabra con su guion y, si puede serlo, sin él. */
-function dudaDeGuion({ a, guion, b, hueco, enUnInciso }: Corte, juntas: readonly CambioDeTexto[]): DudaSinSitio {
+function dudaDeGuion({ guion, hueco, enUnInciso }: Corte, juntas: readonly CambioDeTexto[]): DudaSinSitio {
   const conGuion = juntas.at(-1)!
-  const opciones = juntas.map((cambio): OpcionDeDuda => ({ boton: `Es «${cambio.palabra}»`, cambio }))
-  if (enUnInciso && hueco.saltos > 0 && guion?.texto !== DE_UN_PDF) {
-    const despues = `${conGuion.despues} `
-    opciones.push({ boton: `Es «${a.texto}${despues}${b.texto}»`, cambio: { clase: 'salto', inicio: conGuion.inicio, antes: conGuion.antes, despues } })
-  }
+  const opciones = [...juntas]
+  if (enUnInciso && hueco.saltos > 0 && guion?.texto !== DE_UN_PDF) opciones.push({ ...conGuion, clase: 'salto', despues: `${conGuion.despues} ` })
   const puedeSer =
     juntas.length === 1 ? 'lleva guion o si el guion cierra un inciso'
     : enUnInciso ? 'lleva guion, si es una palabra partida al final de un renglón o si el guion cierra un inciso'
     : 'lleva guion o es una palabra partida al final de un renglón'
-  return { clase: 'guion', frase: `No se sabe si «${conGuion.palabra}» ${puedeSer}. No se ha tocado.`, opciones }
+  return { clase: 'guion', puedeSer, opciones: opciones.map((cambio) => ({ cambio })) }
 }
 
 /** Las palabras del texto que no están partidas, y las que llevan un guion por dentro. */
@@ -472,7 +527,7 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
       const aMitad = sigueLaFrase(antes, despues)
       const esDeUnaLista = /^[•·▪◦‣*●○■□\uf0a7\uf0b7]/.test(despues) || (MARCA_DE_LISTA.test(despues) && (MARCA_DE_LISTA.test(antes) || /[.,;:!?…]$/.test(antes)))
       const puedeSobrar = hueco.saltos === 1 && !eranCortos.has(hueco) && !esDeUnaLista && (hayRenglones || !CIERRA_FRASE.test(antes))
-      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, sinEspacio(r) ? '' : ' ', antes, despues, aMitad)
+      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, sinEspacio(r) ? '' : ' ', aMitad)
     }
     return
   }
@@ -524,12 +579,7 @@ function losRenglones(piezas: readonly Pieza[]): Renglon[] {
   })
 }
 
-function dudaDeSalto({ inicio, antes }: Hueco, por: string, renglon: string, siguiente: string, aMitad: boolean): DudaSinSitio {
-  const palabras = (de: string) => de.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [de]
+function dudaDeSalto({ inicio, antes }: Hueco, por: string, aMitad: boolean): DudaSinSitio {
   const puedeSer = aMitad ? 'parece a mitad de frase, pero puede ser de un verso o de una lista' : 'puede separar dos párrafos o ser solo el final de un renglón'
-  return {
-    clase: 'salto',
-    frase: `El salto entre «${palabras(renglon).at(-1)}» y «${palabras(siguiente)[0]}» ${puedeSer}. No se ha tocado.`,
-    opciones: [{ boton: 'Quitar el salto', cambio: { clase: 'salto', inicio, antes, despues: por } }],
-  }
+  return { clase: 'salto', puedeSer, opciones: [{ cambio: { clase: 'salto', inicio, antes, despues: por } }] }
 }
