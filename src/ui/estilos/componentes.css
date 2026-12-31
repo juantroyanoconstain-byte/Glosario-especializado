@@ -1208,6 +1208,12 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   margin-top: 0.1875rem;
 }
 
+/* Lo que está en la papelera, pero se usa: «Restaurar», en su renglón. Dentro de la frase, con lo que mide para el dedo, la abría. */
+.nota-linea.en-uso > span {
+  display: grid;
+  justify-items: start;
+}
+
 /* Lo que pasó al hacer algo largo (importar una copia), o lo que lleva dentro un archivo */
 .informe,
 .resumen-copia {

@@ -15,12 +15,20 @@ import { leerBorradorLocal } from '../componentes/borrador-local'
 import { ESTA, letreroEnUso } from '../componentes/en-la-papelera'
 import { parrafos } from '../componentes/parrafos'
 import { enlaceExterno, fila } from '../componentes/tarjeta'
-import { sigueExistiendo } from '../consultas'
+import { sigueExistiendo, slugDe } from '../consultas'
 import { h, type Hijo } from '../h'
-import { volverDonde } from '../navegacion'
-import { enlace, type TablaEditable } from '../rutas'
+import { volverDonde, volverO } from '../navegacion'
+import { enlace, type Ruta, type TablaEditable } from '../rutas'
 import { loQueVuelve } from '../textos-papelera'
 import type { Vista } from './tipos'
+
+/** Dónde se ve lo que se edita: adonde se sale de estas pantallas, si no hay ninguna anterior de la app a la que volver. */
+export function dondeSeVe(repo: Repositorio, tabla: TablaEditable, id: Id): Ruta {
+  if (tabla === 'autores') return { vista: 'autor', id }
+  const t = tabla === 'terminos' ? repo.estado.terminos.get(id) : undefined
+  // Los documentos y las ediciones no tienen pantalla propia.
+  return t ? { vista: 'termino', slug: slugDe(t, repo) } : { vista: 'inicio' }
+}
 
 /** Las ediciones de un documento, cada una con su enlace para editarla. Null, si no tiene ninguna. */
 export function edicionesDe(e: Estado, obraId: Id): HTMLElement[] | null {
@@ -108,9 +116,16 @@ export function vistaEnUso(repo: Repositorio, tabla: TablaEditable, id: Id): Vis
       leerBorradorLocal(`${tabla}:${id}`) === null
         ? ''
         : h('p', { class: 'nota' }, `Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Lo recuperarás al ${tabla === 'ediciones' ? 'restaurarla' : 'restaurarlo'}.`),
-      h('section', null, h('h2', null, tabla === 'ediciones' ? 'Al restaurarla' : 'Al restaurarlo'), vuelve.length > 0 ? parrafos(vuelve) : h('p', null, `No vuelve nada más con ${con}.`)),
-      h('section', null, h('h2', null, 'Lo que tiene'), h('dl', { class: 'fuente' }, susDatos(e, tabla, id))),
-      ediciones ? h('section', { class: 'seccion' }, h('h2', null, 'Ediciones de este documento'), h('ul', { class: 'lista' }, ediciones)) : '',
+      h(
+        'section',
+        { class: 'tramo' },
+        h('h2', null, tabla === 'ediciones' ? 'Al restaurarla' : 'Al restaurarlo'),
+        vuelve.length > 0 ? parrafos(vuelve) : h('p', null, `No vuelve nada más con ${con}.`),
+      ),
+      h('section', { class: 'tramo' }, h('h2', null, 'Lo que tiene'), h('dl', { class: 'fuente' }, susDatos(e, tabla, id))),
+      ediciones ? h('section', { class: 'tramo' }, h('h2', null, 'Ediciones de este documento'), h('ul', { class: 'lista' }, ediciones)) : '',
+      // Como «Cancelar» en su formulario: aquí no hay nada que cancelar.
+      h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'boton', onclick: () => volverO(dondeSeVe(repo, tabla, id)) }, 'Volver')),
     ),
   }
 }

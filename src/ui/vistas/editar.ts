@@ -20,15 +20,15 @@ import {
 } from '../componentes/borrador-local'
 import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, leyenda, resumenErrores, type Campo } from '../componentes/campos'
 import { seFueALaPapelera, zonaPapelera } from '../componentes/en-la-papelera'
-import { avisosDe, sigueExistiendo, slugDe } from '../consultas'
+import { avisosDe, sigueExistiendo } from '../consultas'
 import { tramo, tramoSinTitulo } from '../formulario/comun'
 import { autorPorNombre } from '../formulario/guardar'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { loNoPedido } from '../lo-no-pedido'
 import { volverDonde, volverO } from '../navegacion'
-import type { Ruta, TablaEditable } from '../rutas'
+import type { TablaEditable } from '../rutas'
 import { mensajeDe } from '../texto'
-import { edicionesDe, vistaEnUso } from './editar-en-uso'
+import { dondeSeVe, edicionesDe, vistaEnUso } from './editar-en-uso'
 import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
 
@@ -85,11 +85,6 @@ interface Formulario {
   guardar: () => Promise<Hecho>
   contenido: Hijo[]
   escrito: Escrito<Valores>
-  /**
-   * Dónde se ve lo que se edita (Inicio, si no tiene pantalla propia): adonde se sale si no hay ninguna pantalla anterior
-   * de la app a la que volver.
-   */
-  dondeSeVe: () => Ruta
   alSalir?: () => void
 }
 
@@ -97,7 +92,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   const { tabla, id } = f
   const { borrador, aviso } = f.escrito
   /** Al guardar puede cambiar: si se cambia el nombre de un término, también su dirección. */
-  const alEntrar = f.dondeSeVe()
+  const alEntrar = dondeSeVe(repo, tabla, id)
   const resumen = resumenErrores()
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
   // Si entretanto se mandó a la papelera en otra pestaña. Una vez de vuelta, lo que se quiere es guardar.
@@ -105,7 +100,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   // Cancelar descarta lo escrito sin preguntar (como siempre en estas pantallas): tampoco queda anotado.
   const cancelar = () => {
     borrador.borrar()
-    volverO(f.dondeSeVe(), alEntrar)
+    volverO(dondeSeVe(repo, tabla, id), alEntrar)
   }
   const borrar = async () => {
     if (!(await mandarALaPapelera(repo, tabla, id))) return
@@ -142,7 +137,7 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
       borrador.borrar()
       avisar(['Cambios guardados.', ...loNoPedido(hecho)].join(' '), 'exito')
       // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
-      if (form.isConnected) volverO(f.dondeSeVe(), alEntrar)
+      if (form.isConnected) volverO(dondeSeVe(repo, tabla, id), alEntrar)
     } catch (err) {
       if (err instanceof ErrorValidacion) {
         const errores = err.problemas.map((p) => ({ mensaje: p.mensaje, campo: f.campos.get(p.campo) ?? f.campos.get('nombre') ?? f.campos.get('titulo') }))
@@ -191,7 +186,6 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
     id,
     campos,
     escrito,
-    dondeSeVe: () => ({ vista: 'termino', slug: slugDe(repo.estado.terminos.get(id) ?? t, repo) }),
     contenido: [tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: () =>
       repo.modificar((e) => {
@@ -253,7 +247,6 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
     id,
     campos,
     escrito,
-    dondeSeVe: () => ({ vista: 'autor', id }),
     contenido: [
       tramoSinTitulo(
         campos.get('nombre')!.envoltorio,
@@ -364,7 +357,6 @@ function editarObra(repo: Repositorio, id: Id): Vista {
     id,
     campos,
     escrito,
-    dondeSeVe: () => ({ vista: 'inicio' }),
     contenido: [
       leFalta.map((a) => h('p', { class: 'nota' }, a.frase)),
       h('datalist', { id: idListaAutores }, nombres.map((n) => h('option', { value: n }))),
@@ -413,7 +405,6 @@ function editarEdicion(repo: Repositorio, id: Id): Vista {
     id,
     campos,
     escrito,
-    dondeSeVe: () => ({ vista: 'inicio' }),
     contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: () =>
       repo.modificar((e) => {

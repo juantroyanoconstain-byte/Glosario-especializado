@@ -57,7 +57,7 @@ export function letreroEnUso(repo: Repositorio, tabla: Tabla, id: Id, ...otrosBo
 export function lineaEnUso(repo: Repositorio, tabla: Tabla, id: Id | null | undefined): HTMLElement | null {
   const porque = id ? porQueSeVe(repo.foto.calculo, tabla, id) : ''
   if (!id || !porque) return null
-  return h('span', { class: 'nota-linea en-uso' }, icono('papelera', true), h('span', null, porque, ' ', botonRestaurar(repo, tabla, id, 'Restaurar', 'boton-enlace')))
+  return h('span', { class: 'nota-linea en-uso' }, icono('papelera', true), h('span', null, porque, botonRestaurar(repo, tabla, id, 'Restaurar', 'boton-enlace')))
 }
 
 /** Qué hay que restaurar para que vuelva: aquello con lo que se fue (cualquiera de ellos) o, si no se fue con nada, ello mismo. */
