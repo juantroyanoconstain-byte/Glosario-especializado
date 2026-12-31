@@ -86,6 +86,13 @@ describe('Dos marcadas en el mismo sitio no salen por ningún camino, aunque una
     expect(donde(c, 'd1', 'd2')).toEqual(['d1: t1* y t3', 'd2: t1'])
   })
 
+  it('cambiarla de acepción mientras su término está «en uso» y no la enseña, pero sí a otra: la que se ve lo sigue siendo, también al restaurarlo', () => {
+    // El dueño corrige d1 viéndola en t3. t1 se ve solo por d2: si dejara de ser su preferida, no sabría por qué.
+    const c = conUnAparato(EN_DOS_ACEPCIONES, mandar('t1'), volver('d2'), conAcepcion('d1', 'una'))
+    expect(donde(c, 'd1', 'd2')).toEqual(['d1: t3', 'd2: t1*'])
+    expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd2')).toEqual(['d1: t1 y t3', 'd2: t1*'])
+  })
+
   it('cambiarla de acepción en el que queda de una unión, cuando también lo era del otro, y deshacer la unión', () => {
     const c = conUnAparato(BASE, crear('d3', { t1: true, t2: true }, 'Una'), unir('t1', 't2'), conAcepcion('d3', ''), volver('t1'))
     expect(donde(c, 'd1', 'd3')).toEqual(['d1: t1', 'd3: t1* y t2*'])
@@ -238,6 +245,18 @@ describe('La marca que puso la versión 1 en un término del que ella misma sac�
 })
 
 describe('Con varios aparatos pueden llegar dos, y elige el dueño', () => {
+  it.each<[string, Gesto[], string]>([
+    ['se ve', [], 'd3: t1*'],
+    ['está en la papelera', [mandar('d3')], 'd3: papelera'],
+  ])('la que otra tapa, si cambia de acepción, no le quita el sitio a la que ya lo era allí y %s: deja de estar marcada ella', (_, luego, laDeAlli) => {
+    const base = conUnAparato(BASE, marcar('d1', 't1', false), crear('d3', { t1: true }, 'una'), ...luego)
+    const juntos = fusionarCrudo(hacer(base, marcar('d1', 't1'), 200).crudo, hacer(base, marcar('d2', 't1'), 210).crudo).crudo
+    expect([...ver(juntos).derivado.apagadas.keys()]).toEqual(['d1~t1'])
+    const { crudo, calculo } = hacer(juntos, conAcepcion('d1', 'una'), 300)
+    expect([marcadas(crudo), donde(crudo, 'd1', 'd2', 'd3')]).toEqual([['d2~t1', 'd3~t1'], ['d1: t1', 'd2: t1*', laDeAlli]])
+    expect(calculo.derivado.avisos).toEqual([])
+  })
+
   it('la que otro vació con su término vuelve con él, marcada como estaba, y sale el aviso', () => {
     const base = conUnAparato(BASE, marcar('d1', 't1', false))
     const uno = conUnAparato(base, marcar('d1', 't1'), mandar('t1'), vaciarPapelera())

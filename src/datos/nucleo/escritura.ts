@@ -433,10 +433,11 @@ function lasQueLaTraerian({ antes, e, nuevo, despues }: Momento): string[] {
  * En lo guardado no quedan dos marcadas en un término y una acepción, se vean o no: si no, por algún camino (restaurar el término,
  * deshacer una unión…) acabarían las dos a la vista, con un aviso que un solo aparato no puede causar.
  *
- * Manda la que marca el gesto o, si cambia de acepción una que se veía marcada y ahí sigue, ella; las demás dejan de estarlo, estén donde
- * estén. Si la que cambia no se veía marcada (estaba apagada, o debajo de un «no») o se va de ahí con el mismo gesto, no le quita el sitio
- * a nadie: deja de estarlo ella. Donde el gesto no lleva ninguna no se toca nada: si hay dos, son de dos aparatos, y elige el dueño. Al
- * unir, decide unir.ts.
+ * Manda la que marca el gesto o, si cambia de acepción una que estaba marcada y ahí sigue, ella; las demás dejan de estarlo, estén donde
+ * estén. La que cambia no le quita el sitio a nadie, y deja de estar marcada ella, si la vista no la daba por marcada (estaba apagada, o
+ * debajo de un «no»), si se va de ahí con el mismo gesto, o si su término no la enseña y sí a otra: el dueño vería dejar de ser la
+ * preferida, en un término del que no va el gesto, a una que no ha tocado. Donde el gesto no lleva ninguna no se toca nada: si hay dos,
+ * son de dos aparatos, y elige el dueño. Al unir, decide unir.ts.
  */
 function lasQueYaNoMandan({ antes, e, nuevo, despues }: Momento): string[] {
   const elQueQueda = new Set([...e.existencia.values()].map(({ unidoA }) => unidoA))
@@ -446,12 +447,14 @@ function lasQueYaNoMandan({ antes, e, nuevo, despues }: Momento): string[] {
     return era !== undefined && clave(era.acepcion) !== m.acepcion
   }
   const sigueAhi = (m: Marcada) => estaMarcada(despues, m) || despues.derivado.apagadas.has(idEnlace(m.definicionId, m.terminoId))
+  const seVeiaPreferida = (m: Marcada) => grupoDePreferida(antes, idEnlace(m.definicionId, m.terminoId)) !== null
 
   const grupos = agrupar(marcadasDe(nuevo, despues), (m) => grupoDe(m.terminoId, m.acepcion))
   return [...grupos.values()].flatMap((suyas) => {
     if (suyas.length < 2 || suyas.some((m) => elQueQueda.has(m.terminoId))) return []
     const [delGesto, llegan] = [suyas.filter(laMarcaElGesto), suyas.filter(cambiaDeAcepcion)]
-    const mandan = delGesto.length > 0 ? delGesto : llegan.filter((m) => estaMarcada(antes, m) && sigueAhi(m))
+    const algunaSeVeia = suyas.some(seVeiaPreferida)
+    const mandan = delGesto.length > 0 ? delGesto : llegan.filter((m) => estaMarcada(antes, m) && sigueAhi(m) && (seVeiaPreferida(m) || !algunaSeVeia))
     const sobran = mandan.length > 0 ? suyas.filter((m) => !mandan.includes(m)) : llegan
     return sobran.flatMap((m) => m.enlaces)
   })
