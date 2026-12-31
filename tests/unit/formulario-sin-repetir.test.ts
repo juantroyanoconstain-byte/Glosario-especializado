@@ -7,11 +7,11 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ErrorConexion, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
-import { mandarAPapelera, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { EN_LA_PAPELERA, mandarAPapelera, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import type { Repositorio } from '../../src/datos/repositorio'
 import { estadoFechaVacio } from '../../src/ui/componentes/campos'
 import { formularioRecuperado, formularioVacio, resolverObra, yaGuardado, type EstadoFormulario } from '../../src/ui/vistas/formulario'
-import { guardarFormulario as guardar } from './ayudas-formulario'
+import { comoQuedo, guardarFormulario as guardar } from './ayudas-formulario'
 import { abrir, conexion, cortarTrasGuardar, guardarYQuedarseSinConexion, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
@@ -187,6 +187,21 @@ describe('si mientras tanto la definición se mandó a la papelera o se borró d
     await tras.hacer(restaurar('definiciones', s.ids.definicion))
     const def = await guardarFormulario(tras, { ...recuperado(s, tras), localizacion: 'cap. 2' })
     expect(def).toMatchObject({ id: s.ids.definicion, localizacion: 'cap. 2' })
+    expect(cuantas(tras)).toEqual(UNA_DE_CADA)
+  })
+
+  it('si se fue con su término, y detrás su documento y su autor: no se guarda nada y se dice; al volver el término, se guarda sobre ella', async () => {
+    const { s, tras } = await guardadaSinSaberlo('sin-repetir-con-lo-suyo')
+    const { terminoId } = comoQuedo(tras, s.ids.definicion)
+    await tras.hacer(mandarAPapelera('terminos', terminoId))
+    await tras.hacer(mandarAPapelera('obras', s.ids.obra))
+    await tras.hacer(mandarAPapelera('autores', s.ids.autor))
+    const { crudo } = tras.foto
+    const lo = { ...recuperado(s, tras), localizacion: 'cap. 2' }
+    await expect(guardarFormulario(tras, lo)).rejects.toThrow(EN_LA_PAPELERA)
+    expect(tras.foto.crudo).toBe(crudo)
+    await tras.hacer(restaurar('terminos', terminoId))
+    expect(await guardarFormulario(tras, lo)).toMatchObject({ id: s.ids.definicion, localizacion: 'cap. 2', terminos: [s.termino] })
     expect(cuantas(tras)).toEqual(UNA_DE_CADA)
   })
 
