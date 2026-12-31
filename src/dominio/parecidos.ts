@@ -154,33 +154,33 @@ function sonFormasDeLaMisma(a: string, b: string, donde: number): boolean {
 const EXISTEN: ReadonlySet<string> = new Set(`
   abrazo acento acoger acusar adivino adulterio adultero afable afecto agosto agrado aliento alimento almas altar amable amado ancha ancla andar
   andrea andres angosto animal animar aprender apuesta arado armas asiento astro atento autor ayudar ayunar banco barba barca barco barra barrio barro
-  bastar beber bello besar blanco brasa brazo brisa bulla burla burro caballo cabello callar calle calma calor camello camilla campana campaña cansado
-  cantar canto capaz capilla capital capitan carga cargo caridad carro carta casado casas casco casto causa causar cedro cegar cenar centro cerco
-  cerdo cerrar cesar cesta cesto cetro ciego cielo cieno ciento cierto ciervo cinto clamar clamor claridad claro clavo cobrar cobre coche coger collar
-  color comer confesion confusion contar contento convento cortar corte cosas costa creado creador crear crecer creer criado cuadro cuarto cuatro
-  cuento cuerno cuero cuerpo cuervo cueva culto cumbre curar danza danzar deber decreto defecto digno dinero divino doble dolor domingo dominio donar
-  dudar duelo dueño durar dureza efecto eleccion elias elisa encender entender errar error espada espalda espejo espeso espiga espina esposo falda
-  fallar falta faltar fecha feria fiera fiesta firma flaco flanco flecha fondo forma formar forzar frente fuego fuente fuera fuerte fuerza funcion
-  furia gallo ganar gastar gasto gente gesto girar gordo grado grano grasa grato grito gustar gusto hablar hacer hallar hambre harta harto hecho hielo
-  higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta huerto hueso huevo hurto impio infierno invierno
-  jarra jonas joyas judio juego jugar julio junco junio junta juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar leccion lecho
-  legion legua lengua lepra letra leyes limpio llaga llama llamar llano llanto llegar llenar lleno llevar luego lugar lumbre madera madre magia magos
-  malicia malos mancha manchar manco mandar mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea maria marta martir
-  marzo matrimonio medico medio medir mejor menor menos mente mentir merecer milicia minero mirada mirar mirra mision mojar moler monje montar monte
-  morada moral morar morir mortal mover mudar muerta muerte muerto mundo nacer nacion necio negar nieve noble noche nombre noria norma norte notar
-  novena noventa novia nuera nueva nueve nuevo obrar obras obscuro oculto opinar oracion oreja oscuro otras oveja paciente pacto padre pagar palma
-  paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor patrimonio pausa pecado pecador pecar peces pecho
-  pedido pedir pedro penar pensar perdido perecer pereza perro pesada pesado pesar pescado pescador pescar peste picar pilar pilato pinar pintar
-  pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar poder poema poeta poner portal portar posada poste prado precio
-  premio prender preparar presa prisa probar projimo proximo pudor puente puerco puerta puerto puesta puesto punto pureza quejar quemar queso racion
-  rapaz rastro raton razon recio recto redes regar region regir reina remar renta reparar resina resto reyes rezar riego riesgo rigor robar roble
-  rocio rodar rodear rogar rostro rubor ruego ruina rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar salto salvar salvo sanar
-  sanidad santidad santo secar secreto secta sedes segar sello senda sentar sentir separar sesenta setenta sexta sidon siento sierra siervo siesta
-  siglo signo simeon simon sobra sobrar sobre solar soltar sombra sonar soñar soplar sordo sudar sudor suelo suelto sueño suerte sumar susto tallo
-  tanto tarea tarro tarso techo tejer temblar temblor temer temor tender tener tentar tercero ternera ternero ternura terror tierra timon tirar tocar
-  tomar tonto torpe torre tradicion traicion trampa trato trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica union untar vacio
-  vagar valer valle valor vanidad vapor veces velar vencer venda vender venida venta verbo verso vicio viento vigor violar vision voces volar votar
-  vuelo yacer yelmo yermo yerno yerro yunta
+  bastar beber bello besar blanco brasa brazo brisa bulla burla burro caballo cabello callar calle calma calmar calor camello camilla campana campaña
+  cansado cantar canto capaz capilla capital capitan carga cargo caridad carro carta casado casas casco casto causa causar cedro cegar cenar centro
+  cerco cerdo cerrar cesar cesta cesto cetro ciego cielo cieno ciento cierto ciervo cinto clamar clamor claridad claro clavo cobrar cobre coche coger
+  collar color comer confesion confusion contar contento convento cortar corte cosas costa creado creador crear crecer creer criado cuadro cuarto
+  cuatro cuento cuerno cuero cuerpo cuervo cueva culto cumbre curar danza danzar deber decreto defecto digno dinero divino doble dolor domingo dominio
+  donar dudar duelo dueño durar dureza efecto eleccion elias elisa encender entender errar error espada espalda espejo espeso espiga espina esposo
+  falda fallar falta faltar fecha feria fiera fiesta firma flaco flanco flecha fondo forma formar forzar frente fuego fuente fuera fuerte fuerza
+  funcion furia gallo ganar gastar gasto gente gesto girar gordo grado grano grasa grato grito gustar gusto hablar hacer hallar hambre harta harto
+  hecho hielo higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta huerto hueso huevo hurto impio infierno
+  invierno jarra jonas joyas judio juego jugar julio junco junio junta juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar
+  leccion lecho legion legua lengua lepra letra leyes limpio llaga llama llamar llano llanto llegar llenar lleno llevar luego lugar lumbre madera
+  madre magia magos malicia malos mancha manchar manco mandar mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea
+  maria marta martir marzo matrimonio medico medio medir mejor menor menos mente mentir merecer milicia minero mirada mirar mirra mision mojar moler
+  monje montar monte morada moral morar morir mortal mover mudar muerta muerte muerto mundo nacer nacion necio negar nieve noble noche nombre noria
+  norma norte notar novena noventa novia nuera nueva nueve nuevo obrar obras obscuro oculto opinar oracion oreja oscuro otras oveja paciente pacto
+  padre pagar palma paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor patrimonio pausa pecado pecador pecar
+  peces pecho pedido pedir pedro penar pensar perdido perecer pereza perro pesada pesado pesar pescado pescador pescar peste picar pilar pilato pinar
+  pintar pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar poder poema poeta poner portal portar posada poste prado
+  precio premio prender preparar presa prisa probar prodigio prodigo projimo proximo pudor puente puerco puerta puerto puesta puesto punto pureza
+  quejar quemar queso racion rapaz rastro raton razon recio recto redes regar region regir reina remar renta reparar resina resto reyes rezar riego
+  riesgo rigor robar roble rocio rodar rodear rogar rostro rubor ruego ruina rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar
+  salto salvar salvo sanar sanidad santidad santo secar secreto secta sedes segar sello senda sentar sentir separar sesenta setenta sexta sidon siento
+  sierra siervo siesta siglo signo simeon simon sobra sobrar sobre solar soltar sombra sonar soñar soplar sordo sudar sudor suelo suelto sueño suerte
+  sumar susto tallo tanto tarea tarro tarso techo tejer temblar temblor temer temor tender tener tentar tercero ternera ternero ternura terror tierra
+  timon tirar tocar tomar tonto torpe torre tradicion traicion trampa trato trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica
+  union untar vacio vagar valer valle valor vanidad vapor veces velar vencer venda vender venida venta verbo verso vicio viento vigor violar vision
+  voces volar votar vuelo yacer yelmo yermo yerno yerro yunta
 `.trim().split(/\s+/))
 
 /** También en plural: «hombres», «pecadores». */

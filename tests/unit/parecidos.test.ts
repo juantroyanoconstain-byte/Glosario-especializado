@@ -161,6 +161,8 @@ const DISTINTAS = parejas(`
   madera / manera
   lengua / legua
   médicos / medios
+  pródigo / prodigio
+  clamar / calmar
 `)
 
 /** Lo que hoy sale mal. Si un día cambia, estas pruebas lo dirán, y habrá que corregir lo que se cuenta. */
@@ -197,12 +199,12 @@ describe('la tabla de parejas', () => {
     expect(enQueCambian(a, b)).toBeNull()
   })
 
-  it('son más de 80, mitad y mitad, sin ninguna repetida: 119 bien, 2 avisos falsos y 4 silencios', () => {
+  it('son más de 80, mitad y mitad, sin ninguna repetida: 121 bien, 2 avisos falsos y 4 silencios', () => {
     const [si, no] = [[...MISMAS_LETRAS, ...ERRATAS, ...SILENCIOS], [...DISTINTAS, ...AVISOS_FALSOS]]
     const todas = [...si, ...no].map((p) => [...p].sort().join(' / '))
     expect(new Set(todas).size).toBe(todas.length)
-    expect([si.length, no.length]).toEqual([54, 71])
-    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 69])
+    expect([si.length, no.length]).toEqual([54, 73])
+    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 71])
   })
 
   it('una palabra y su otra forma no se avisan nunca', () => {
