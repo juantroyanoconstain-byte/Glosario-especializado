@@ -54,6 +54,45 @@ describe('a) Enlaces que vienen de la versión 1', () => {
   })
 })
 
+describe('a) La marca de preferida que viene de la versión 1', () => {
+  /** En la versión 1, d1 fue la preferida de t1 y después pasó a t2, o al revés. En la 2, el dueño la ha vuelto a poner en t1. */
+  const conLaMarcaEn = (enT1: Partial<Enlace>, enT2: Partial<Enlace>): Calculo =>
+    ver(crudoCon({ terminos: T, definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1', { actualizadoEn: 50, preferida: true, ...enT1 }), enlace('d1', 't2', enT2)] }))
+
+  it('no cuenta si la versión 1 la pasó después a otro término: allí dejó de ser la de este, aunque no lo apuntara', () => {
+    const c = conLaMarcaEn({ segunV1: 20 }, { segunV1: 30 })
+    expect(terminosDe(c, 'd1')).toEqual(['t1', 't2'])
+    expect(c.derivado.avisos).toEqual([])
+  })
+
+  it('cuenta si es lo último que dijo de ella', () => {
+    expect(terminosDe(conLaMarcaEn({ segunV1: 30 }, { segunV1: 20 }), 'd1')).toEqual(['t1*'])
+    expect(terminosDe(conLaMarcaEn({ segunV1: 30 }, {}), 'd1')).toEqual(['t1*', 't2'])
+  })
+
+  it('en empate, en el de mayor identificador', () => {
+    expect(terminosDe(conLaMarcaEn({ segunV1: 20 }, { segunV1: 20, preferida: true }), 'd1')).toEqual(['t1', 't2*'])
+  })
+
+  it('para saber cuál fue el último cuenta también el que se quitó a mano', () => {
+    expect(terminosDe(conLaMarcaEn({ segunV1: 20 }, { segunV1: 30, actualizadoEn: 50, borradoEn: 50 }), 'd1')).toEqual(['t1'])
+  })
+
+  it('una marca puesta en la versión 2 vale siempre', () => {
+    expect(terminosDe(conLaMarcaEn({ segunV1: 20, preferidaEn: 50 }, { segunV1: 30 }), 'd1')).toEqual(['t1*', 't2'])
+  })
+
+  it('la que no cuenta no le quita la marca a otra, ni la apaga nadie', () => {
+    const c = ver(crudoCon({
+      terminos: T,
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 50, preferida: true, segunV1: 20 }), enlace('d1', 't2', { segunV1: 30 }), enlace('d2', 't1', { preferida: true, segunV1: 10 })],
+    }))
+    expect([terminosDe(c, 'd1'), terminosDe(c, 'd2')]).toEqual([['t1', 't2'], ['t1*']])
+    expect(c.derivado.apagadas.size).toBe(0)
+  })
+})
+
 describe('e) Una sola preferida por término y acepción', () => {
   const con = (enlaces: Enlace[], acepciones: Record<string, string> = {}) =>
     crudoCon({ terminos: T, definiciones: ['d1', 'd2', 'd3'].map((id) => definicion(id, { acepcion: acepciones[id] ?? '' })), enlaces })
@@ -74,8 +113,25 @@ describe('e) Una sola preferida por término y acepción', () => {
         tabla: 'terminos',
         id: 't1',
         con: ['definiciones:d1', 'definiciones:d2', 'definiciones:d3'],
-        frase: 'Había dos definiciones preferidas para el mismo término y acepción: queda solo la marcada más recientemente.',
+        frase: 'En «palabra ficticia t1» hay más de una definición marcada como preferida: se enseña «Cita ficticia d1.». También: «Cita ficticia d2.» y «Cita ficticia d3.».',
       },
+    ])
+  })
+
+  it('el aviso dice la acepción, si la tiene, y de las otras nombra hasta tres y cuenta las demás', () => {
+    const ids = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']
+    const c = ver(crudoCon({
+      terminos: T,
+      definiciones: ids.map((id) => definicion(id, { acepcion: 'Acepción Ficticia' })),
+      enlaces: ids.map((id, i) => enlace(id, 't1', { preferida: true, preferidaEn: 20 + i })),
+    }))
+    expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
+      'En «palabra ficticia t1» (acepción «Acepción Ficticia») hay más de una definición marcada como preferida: se enseña «Cita ficticia d6.». ' +
+        'También: «Cita ficticia d1.», «Cita ficticia d2.», «Cita ficticia d3.» y 2 más.',
+    ])
+    const dos = ver(con([enlace('d1', 't1', { preferida: true, preferidaEn: 30 }), enlace('d2', 't1', { preferida: true, preferidaEn: 20 }), enlace('d3', 't1')]))
+    expect(dos.derivado.avisos.map((a) => a.frase)).toEqual([
+      'En «palabra ficticia t1» hay más de una definición marcada como preferida: se enseña «Cita ficticia d1.». También: «Cita ficticia d2.».',
     ])
   })
 

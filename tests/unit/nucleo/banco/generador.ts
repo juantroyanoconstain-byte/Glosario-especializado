@@ -21,12 +21,14 @@ type Pesos = Readonly<Record<string, number>>
 interface Opciones {
   /** La primera semilla de su tanda larga. */
   desde: number
-  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos'
+  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos' | 'solo'
   /** Relojes con días de diferencia, en vez de casi iguales. */
   dias?: boolean
   /** Relojes tan atrasados que cada gesto lleva la fecha siguiente a la más alta: lo que se hace a la vez en dos aparatos, la misma. */
   parados?: boolean
-  aparatos?: 4
+  aparatos?: 1 | 4
+  /** Tres veces más larga. */
+  larga?: boolean
   /** Probabilidad de que la historia empiece con todos en la versión 1. */
   v1?: number
   /** Nadie se actualiza hasta el final. */
@@ -56,6 +58,8 @@ export const PERFILES = {
   empates: { desde: 130001, pesos: 'mixtos', v1: 0, parados: true, chocan: 0.3 },
   choques: { desde: 140001, pesos: 'mixtos', v1: 0.3, chocan: 0.35 },
   'choques-dias': { desde: 150001, pesos: 'mixtos', v1: 0.3, dias: true, chocan: 0.35 },
+  // Un solo aparato, que a veces empieza en la versión 1 y se actualiza: mucha papelera, uniones y vaciados, y ninguna copia que no sea suya (P21).
+  'un-aparato': { desde: 160001, pesos: 'solo', v1: 0.35, aparatos: 1, larga: true },
 } as const satisfies Record<string, Opciones>
 export type Perfil = keyof typeof PERFILES
 
@@ -74,6 +78,8 @@ const PESOS: Record<Opciones['pesos'], Pesos> = {
   uniones: { ...NORMALES, unirTerminos: 30, restaurarTermino: 8, vaciar: 5, versiculo: 5, familia: 5, expresion: 4, ponerTermino: 8, quitarTermino: 6 },
   vaciados: { ...INTENSOS, vaciar: 16, mandarTermino: 11, mandarDefinicion: 8, unirTerminos: 6, vaciarGlosario: 0.5 },
   nuevos: { ...INTENSOS, unirTerminos: 12, restaurarTermino: 8, vaciar: 8, crearEdicion: 4, versiculo: 5, expresion: 3, vaciarGlosario: 0.6 },
+  // Sin «Vaciar el glosario»: lo de después sería otra historia, que empieza con una copia.
+  solo: { ...INTENSOS, vaciar: 12, mandarTermino: 11, restaurarTermino: 8, mandarDefinicion: 8, restaurarDefinicion: 7, unirTerminos: 10, crearEdicion: 3, versiculo: 4, vaciarGlosario: 0 },
 }
 const EN_V1: Pesos = {
   crearTermino: 6, corregirTermino: 4, crearDefinicion: 8, corregirCita: 2.5, cambiarTermino: 3, preferida: 3, cambiarAcepcion: 0.8, cambiarDocumento: 0.7, mandarTermino: 5,
@@ -109,6 +115,8 @@ interface Mirada {
   sinReferencia: Id[]
   /** Las que se habían quedado sin ningún término y se ven en uno de los que tenían. */
   devueltas: Enlazado[]
+  /** Las que se ven como preferidas donde hay otra marcada a la vez: sale el aviso de que hay dos. */
+  conOtraMarcada: Enlazado[]
   acepcionDe(definicionId: Id): string
   /** «termino~resto» de los versículos, y las dos puntas de las expresiones. */
   versiculos: [Id, string][]
@@ -142,6 +150,7 @@ function mirar(a: Aparato): Mirada {
     autorDe: (obraId) => tablas.obras.get(obraId)?.autorId ?? null,
     sinReferencia: a.version === 1 ? [] : aLaVista.definiciones.filter((id) => a.calculo.derivado.referenciasVacias.has(`definiciones:${id}`)),
     devueltas: a.version === 1 ? [] : enlaces.filter((l) => a.calculo.derivado.devueltos.has(`${l.definicion}~${l.termino}`)),
+    conOtraMarcada: a.version === 1 ? [] : enlaces.filter((l) => [...a.calculo.derivado.apagadas.values()].includes(`${l.definicion}~${l.termino}`)),
     acepcionDe: (id) => tablas.definiciones.get(id)?.acepcion ?? '',
     versiculos: suyos('versiculo:').map(([k]) => punta(k)),
     expresiones: suyos('expresion:').map(([k]) => punta(k)),
@@ -160,6 +169,8 @@ interface Memoria {
   uniones: { queda: Id; otro: Id }[]
   /** Lo que algún aparato mandó a la papelera, vació o unió. */
   idos: Map<string, { tabla: Tabla; id: Id; aparato: number }>
+  /** Los formularios nuevos que se guardaron: el borrador de alguno puede seguir abierto en otra pestaña, y guardarse otra vez más tarde. */
+  guardados: { aparato: number; pedido: Extract<Pedido, { op: 'crear' | 'corregir' }> }[]
 }
 interface Mesa {
   az: Azar
@@ -332,11 +343,14 @@ function dirigida(mesa: Mesa): Pedido | null {
       enUnaDefinicion((d) => ({ op: 'corregir', tabla: 'definiciones', id: d, campos: { obraId: id, edicionId: null } })),
     ]
   }
+  /** Unirlo a otro que se vea: si está «en uso», no se deja, y el error dice qué hacer. */
+  const unirA = (tabla: Tabla, id: Id): Pedido | null =>
+    tabla === 'ediciones' || tabla === 'definiciones' ? null : algo(az, m.aLaVista[tabla].filter((x) => x !== id), (otro) => ({ op: 'unir', tabla, queda: otro, otros: [id] }))
   const conEdiciones = m.sinUsar('obras').filter((o) => m.edicionesDe(o).length > 0)
   const grupos: [(Pedido | null)[], number][] = [
     [[...memoria.idos.values()].filter((x) => x.aparato !== aparato).flatMap((x) => usar(x.tabla, x.id)), 6],
     [m.enLaPapelera.definiciones.map((id) => ({ op: 'restaurar', tabla: 'definiciones', id })), 2],
-    [m.enUso.flatMap(({ tabla, id }): (Pedido | null)[] => [...usar(tabla, id), { op: 'restaurar', tabla, id }]), 2],
+    [m.enUso.flatMap(({ tabla, id }): (Pedido | null)[] => [...usar(tabla, id), { op: 'restaurar', tabla, id }, { op: 'mandar', tabla, id }, unirA(tabla, id)]), 2],
     [
       m.sinReferencia.flatMap((id): (Pedido | null)[] => [
         { op: 'corregir', tabla: 'definiciones', id, campos: { cita: cita(az) } },
@@ -352,6 +366,12 @@ function dirigida(mesa: Mesa): Pedido | null {
       ]),
       2,
     ],
+    // Marcar la que ya se ve como preferida quita el aviso de que hay dos.
+    [m.conOtraMarcada.map(({ definicion: id, termino }): Pedido => ({ op: 'preferida', id, termino, si: true })), 3],
+    // Marcar otra en un término «en uso»: las que siguen con él, marcadas y sin verse, no pueden salir a la vez al restaurarlo.
+    [m.enlaces.filter((l) => !l.preferida && m.enUso.some((x) => x.tabla === 'terminos' && x.id === l.termino)).map((l): Pedido => ({ op: 'preferida', id: l.definicion, termino: l.termino, si: true })), 2],
+    // El mismo formulario nuevo, guardado otra vez más tarde: lo que creó puede estar ya en la papelera con lo suyo, o vaciado.
+    [memoria.guardados.filter((x) => x.aparato === aparato).slice(-6).map(({ pedido }): Pedido => (az.prob(0.6) ? pedido : { ...pedido, campos: { ...pedido.campos, ...OTRA_COSA[pedido.tabla](az) } })), 2.5],
     [[...conEdiciones.map((id): Pedido => ({ op: 'mandar', tabla: 'obras', id })), ...DOCUMENTOS.flatMap((tabla) => m.enLaPapelera[tabla].map((id): Pedido => ({ op: 'restaurar', tabla, id })))], 1.5],
     [
       memoria.uniones.flatMap(({ queda, otro }): (Pedido | null)[] => {
@@ -447,14 +467,14 @@ function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => I
       }
       return { uno: [quitar(dos[0])], otro: [quitar(dos[1])], luego }
     },
-    // Marcan dos preferidas del mismo término; y después la que gana la pierde, deja de estar ahí o cambia de acepción.
+    // Marcan dos preferidas del mismo término; y después la que gana se marca otra vez, pierde la marca, deja de estar ahí o cambia de acepción.
     () => {
       const dos = dosDe((a, b) => a.termino === b.termino && uno.acepcionDe(a.definicion) === uno.acepcionDe(b.definicion))
       if (!dos) return null
       const luego = (m: Mirada): Pedido | null => {
         const l = enlaceDe(m, (e) => e.termino === dos[0].termino && e.preferida)
         if (!l) return null
-        return az.elige<Pedido>([marcar(l, false), quitar(l), { op: 'mandar', tabla: 'definiciones', id: l.definicion }, { op: 'corregir', tabla: 'definiciones', id: l.definicion, campos: { acepcion: 'otra' } }])
+        return az.elige<Pedido>([marcar(l), marcar(l, false), quitar(l), { op: 'mandar', tabla: 'definiciones', id: l.definicion }, { op: 'corregir', tabla: 'definiciones', id: l.definicion, campos: { acepcion: 'otra' } }])
       }
       return { uno: [marcar(dos[0])], otro: [marcar(dos[1])], luego }
     },
@@ -498,6 +518,15 @@ const P_COPIAR = 0.12
 const P_IMPORTAR = 0.2
 const P_CHOCAR = 0.08
 const P_REPETIR = 0.05
+const P_DOS_VECES = 0.06
+/** Lo que cambia en un formulario entre guardarlo una vez y otra. */
+const OTRA_COSA: Record<Tabla, (az: Azar) => object> = {
+  terminos: (az) => ({ variantes: [`variante ${az.entero(3)}`] }),
+  autores: (az) => ({ nombre: `Autor Ficticio ${az.entero(4)}` }),
+  obras: (az) => ({ titulo: titulo(az) }),
+  ediciones: (az) => ({ titulo: `Edición Ficticia ${az.entero(4)}` }),
+  definiciones: (az) => ({ cita: cita(az) }),
+}
 
 /** Inventa la historia y la va haciendo; `mirar` ve cada paso y, al final, queda el mundo. */
 export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, mundo: Mundo) => void = () => {}): { historia: Historia; mundo: Mundo } {
@@ -510,7 +539,7 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
   const sucesos: Suceso[] = []
   const historia: Historia = { titulo: `Perfil «${perfil}», semilla ${semilla}`, aparatos: Array.from({ length: cuantos }, () => ({ version, desfase: az.elige(RELOJES[clase]) })), sucesos }
   const mundo = crearMundo(historia)
-  const memoria: Memoria = { uniones: [], idos: new Map() }
+  const memoria: Memoria = { uniones: [], idos: new Map(), guardados: [] }
 
   const usados = new Set<Id>()
   const nuevo = (letra: string): Id => {
@@ -534,19 +563,24 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
 
   /** Lo siguiente que hace el dueño en ese aparato. */
   const pesos = o.pesos === 'mixtos' && intensa ? INTENSOS : PESOS[o.pesos]
-  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3 }[o.pesos]
+  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3, solo: 0.3 }[o.pesos]
   const jugar = (aparato: number): void => {
     const a = mundo.aparatos[aparato]!
     const mesa: Mesa = { az, m: mirar(a), nuevo, nombre, memoria, aparato }
-    const suyos = Object.entries(a.version === 2 ? pesos : intensa ? INTENSOS_EN_V1 : EN_V1)
+    const suyos = Object.entries(a.version === 2 ? pesos : intensa ? INTENSOS_EN_V1 : EN_V1).filter(([, peso]) => peso > 0)
     let pedido = a.version === 2 && az.prob(pDirigida) ? dirigida(mesa) : null
     for (let intento = 0; !pedido && intento < 6; intento++) pedido = JUGADAS[segunPeso(az, suyos)]!(mesa)
     // El borrador de un formulario que ya se guardó desde otra pestaña: propone un identificador que está usado, quizá en la papelera.
     if (a.version === 2 && pedido?.op === 'crear' && az.prob(P_REPETIR)) pedido = { ...pedido, id: algoDe(az, [...a.crudo[pedido.tabla].keys()]) ?? pedido.id }
-    emitir({ que: 'gesto', aparato, pedido: pedido ?? JUGADAS.crearTermino!(mesa)! })
+    const hecho = pedido ?? JUGADAS.crearTermino!(mesa)!
+    emitir({ que: 'gesto', aparato, pedido: hecho })
+    // Guarda otra vez el mismo formulario nuevo, tal cual o con algo cambiado: se guarda sobre lo que creó, como en la versión 1.
+    if (hecho.op === 'crear' && az.prob(P_DOS_VECES)) emitir({ que: 'gesto', aparato, pedido: az.prob(0.5) ? hecho : { ...hecho, campos: { ...hecho.campos, ...OTRA_COSA[hecho.tabla](az) } } })
     if (pedido?.op === 'vaciarGlosario' && mundo.copias.size > 0 && az.prob(0.75)) importar(aparato)
   }
   const importar = (aparato: number): void => emitir({ que: 'importar', aparato, copia: az.elige([...mundo.copias.keys()]) })
+  /** Con un solo aparato, las copias son suyas y de la versión 2: las de la 1 traen lo que ella, al vaciar, borró de verdad (apartado 14). */
+  const suyasDeLa2 = (): string[] => [...mundo.copias].filter(([, c]) => c.version === 2).map(([nombre]) => nombre)
   const copiar = (aparato: number, sin?: [TablaGuardada, string][]): void => emitir({ que: 'copiar', aparato, copia: `${mundo.copias.size + 1}`, ...(sin && { sin }) })
   /** Dos aparatos chocan y se pasan las copias: los dos, o solo uno, y a veces después de vaciar la papelera. */
   const chocar = (uno: number, otro: number): boolean => {
@@ -583,14 +617,19 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
 
   base(emitir, nuevo, nombre, intensa, version)
   for (let i = (intensa ? 0 : 3) + az.entero(6); i > 0; i--) jugar(0)
-  copiar(0)
+  if (cuantos > 1) copiar(0)
   for (let aparato = 1; aparato < cuantos; aparato++) emitir({ que: 'importar', aparato, copia: '1' })
 
-  for (let i = 22 + (semilla % 5) * 6; i > 0; i--) {
+  for (let i = (22 + (semilla % 5) * 6) * (o.larga ? 3 : 1); i > 0; i--) {
     const aparato = az.entero(cuantos)
     const a = mundo.aparatos[aparato]!
     const x = az()
     if (a.version === 1 && !o.sinActualizar && az.prob(P_ACTUALIZAR)) emitir({ que: 'actualizar', aparato })
+    else if (cuantos === 1) {
+      if (a.version === 2 && x < 0.04) copiar(aparato)
+      else if (a.version === 2 && x < 0.1 && suyasDeLa2().length > 0) emitir({ que: 'importar', aparato, copia: az.elige(suyasDeLa2()) })
+      else jugar(aparato)
+    }
     else if (o.dano && az.prob(o.dano)) {
       const otro = az.entero(cuantos)
       copiar(aparato, unasFilas(az, a, mundo.aparatos[otro]!))
@@ -639,8 +678,9 @@ function unasFilas(az: Azar, de: Aparato, para: Aparato): [TablaGuardada, string
   })
 }
 
-function recordar({ uniones, idos }: Memoria, p: Pedido, aparato: number, antes: Aparato): void {
+function recordar({ uniones, idos, guardados }: Memoria, p: Pedido, aparato: number, antes: Aparato): void {
   const seFue = (tabla: Tabla, id: Id) => idos.set(`${tabla}:${id}`, { tabla, id, aparato })
+  if (p.op === 'crear' && !guardados.some((x) => x.pedido.id === p.id)) guardados.push({ aparato, pedido: p })
   if (p.op === 'mandar') seFue(p.tabla, p.id)
   if (p.op === 'unir') for (const otro of p.otros) {
     seFue(p.tabla, otro)

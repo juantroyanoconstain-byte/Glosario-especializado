@@ -17,11 +17,12 @@ export const SITUACIONES = [
   'un término con tres lazos de familia',
 ]
 
-/** El perfil y la semilla de las elegidas: con ellas, cada situación sale en tres historias por lo menos. */
+/** El perfil y la semilla de las elegidas: con ellas, cada situación sale en tres historias por lo menos; y «Vaciar el glosario», en dos más. */
 export const ELEGIDAS: readonly (readonly [Perfil, number])[] = [
-  ['4ap', 33988], ['dias', 11116], ['empates', 130182], ['empates', 130298], ['vaciados', 40386], ['solo-nuevos-vaciados', 110763],
-  ['uniones-dias', 30668], ['choques-dias', 150373], ['dano', 22667], ['dano', 25036], ['dano', 27551], ['dano', 32246], ['dano', 33356],
-  ['dano', 33384], ['dano', 35054], ['dano', 36363], ['dano', 38206], ['dano', 38429], ['dano', 39294], ['dano', 39943],
+  ['dano', 22582], ['dano', 23990], ['dano', 24848], ['dano', 25505], ['dano', 27409], ['dano', 27925], ['dano', 27928], ['dano', 30072],
+  ['dano', 30143], ['dano', 33038], ['dano', 33398], ['dano', 35307], ['dano', 35368], ['dano', 35764], ['dano', 38604], ['dano', 38853],
+  ['dano', 39945], ['vaciados', 41060], ['vaciados', 41337], ['choques', 141052], ['empates', 130542], ['empates', 130571], ['empates', 131403],
+  ['choques-dias', 150462], ['choques-dias', 150837], ['solo-nuevos-uniones', 121042], ['general', 1345],
 ]
 
 export function situacionesDe({ crudo, calculo: { visto, derivado } }: { crudo: Crudo; calculo: Calculo }): Set<string> {

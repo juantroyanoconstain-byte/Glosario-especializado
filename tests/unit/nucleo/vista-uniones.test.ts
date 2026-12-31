@@ -169,6 +169,16 @@ describe('b) Una definición que está en los dos', () => {
     expect(seVeEn(c, 'd1')).toEqual(['n*'])
   })
 
+  it('pero la marca que le puso la versión 1, y que ya no cuenta, tampoco vuelve al unirlos', () => {
+    // En la versión 1, d1 fue la preferida de «n» y después pasó a «z». En la 2 el dueño la puso en «x», sin marcarla, y unió «x» a «n».
+    const c = ver(crudoCon({
+      terminos: [...UNIDOS, termino('z')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'n', { segunV1: 20, preferida: true }), enlace('d1', 'z', { segunV1: 30 }), enlace('d1', 'x', { preferidaEn: 0 })],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['n', 'z'])
+  })
+
   it('si llega de dos, se mezclan los tres: lo que trajo el primero no se pierde al llegar el segundo', () => {
     const c = ver(crudoCon({
       terminos: [...UNIDOS, borrada(termino('y'), 51, 'n')],
@@ -443,14 +453,31 @@ describe('b) Círculos: cada aparato los unió al revés', () => {
     expect(seVeEn(c, 'd1')).toEqual(['t1'])
   })
 
+  /** Del que queda del círculo, «t1», no hay ficha ni nombre: solo su marca. */
+  const soloSuMarca = crudoCon({
+    terminos: [borrada(termino('t2'), 60, 't1')],
+    definiciones: [definicion('d2')],
+    enlaces: [enlace('d2', 't2')],
+    marcas: [marca('terminos', 't1', 50, { unidoA: 't2' })],
+  })
+
   it('aunque del que se ve no quede más que su marca, se ve entero', () => {
-    const c = ver(crudoCon({
-      terminos: [borrada(termino('t2'), 60, 't1')],
-      definiciones: [definicion('d2')],
-      enlaces: [enlace('d2', 't2')],
-      marcas: [marca('terminos', 't1', 50, { unidoA: 't2' })],
-    }))
+    const c = ver(soloSuMarca)
     expect(seVeEn(c, 'd2')).toEqual(['t1'])
     expect(c.derivado.porNecesidad.get('terminos:t1')).toMatchObject({ desde: 'recreada', parcial: false })
+  })
+
+  it('y el aviso es el del círculo, no el de una definición sin su palabra: a ese término no lo pide ninguna', () => {
+    const { derivado } = ver(soloSuMarca)
+    expect(derivado.porNecesidad.get('terminos:t1')?.por).toEqual({ definiciones: [], obras: [], ediciones: [], apuntes: [], circulo: ['t1', 't2'] })
+    expect(derivado.avisos).toEqual([
+      {
+        clase: 'circulo',
+        tabla: 'terminos',
+        id: 't1',
+        con: ['terminos:t2'],
+        frase: 'Varios términos se unieron unos con otros, en círculo: se ve «Término sin nombre (recuperado)», con lo de todos.',
+      },
+    ])
   })
 })

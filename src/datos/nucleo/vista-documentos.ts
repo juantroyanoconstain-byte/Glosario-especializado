@@ -12,9 +12,9 @@ import { ensenarPorNecesidad, seVacioCon, sinBorrar, type EnCurso } from './vist
 
 /** El orden importa: lo que decide cada paso depende de los documentos que ya se ven por los de antes. */
 export function verDocumentos(v: EnCurso): void {
-  verLoQuePidenLasDefiniciones(v)
+  const usadas = verLoQuePidenLasDefiniciones(v)
   verLoQuePidenLasEdiciones(v)
-  guardarLasEdicionesConSuDocumento(v)
+  guardarLasEdicionesConSuDocumento(v, usadas)
   verLosAutores(v)
 }
 
@@ -34,7 +34,9 @@ function seEnsena(v: EnCurso, nombre: 'obras' | 'ediciones' | 'autores', id: Id,
 /** La referencia, como se ve: vacía si no hay qué enseñar. */
 const salvo = (vacia: Id | undefined, referencia: Id | null): Id | null => (vacia === undefined ? referencia : null)
 
-function verLoQuePidenLasDefiniciones(v: EnCurso): void {
+/** Devuelve las ediciones que se ven con una definición: son las únicas que su documento, si no está vivo, trae consigo. */
+function verLoQuePidenLasDefiniciones(v: EnCurso): Set<Id> {
+  const usadas = new Set<Id>()
   for (const d of v.definiciones.filas.values()) {
     if (d.borradoEn !== null) continue
     const vacias: ReferenciasGuardadas = {}
@@ -43,26 +45,32 @@ function verLoQuePidenLasDefiniciones(v: EnCurso): void {
       if (d.edicionId !== null) vacias.edicionId = d.edicionId
     } else if (d.edicionId !== null) {
       const esDeSuDocumento = v.crudo.ediciones.get(d.edicionId)?.obraId === d.obraId
-      if (!esDeSuDocumento || !seEnsena(v, 'ediciones', d.edicionId, 'definiciones', d.id)) vacias.edicionId = d.edicionId
+      if (esDeSuDocumento && seEnsena(v, 'ediciones', d.edicionId, 'definiciones', d.id)) usadas.add(d.edicionId)
+      else vacias.edicionId = d.edicionId
     }
     if (vacias.obraId === undefined && vacias.edicionId === undefined) continue
     v.derivado.referenciasVacias.set(claveDeFicha('definiciones', d.id), vacias)
     v.definiciones.poner({ ...d, obraId: salvo(vacias.obraId, d.obraId), edicionId: salvo(vacias.edicionId, d.edicionId) })
   }
+  return usadas
 }
 
-/** Una edición que se creó o se restauró después de borrar su documento también lo hace necesario. */
+/** La prueba de una edición: se creó o se restauró después de borrar su documento, del que queda la ficha. */
+const tienePrueba = (v: EnCurso, e: Edicion): boolean => v.crudo.obras.has(e.obraId) && e.existeEn > borradaDesde(v.crudo, 'obras', e.obraId)
+
+/** Una edición con prueba también hace necesario a su documento. */
 function verLoQuePidenLasEdiciones(v: EnCurso): void {
-  for (const e of edicionesVivas(v)) {
-    if (!estaViva(v, 'obras', e.obraId) && e.existeEn > borradaDesde(v.crudo, 'obras', e.obraId)) seEnsena(v, 'obras', e.obraId, 'ediciones', e.id)
-  }
+  for (const e of edicionesVivas(v)) if (!estaViva(v, 'obras', e.obraId) && tienePrueba(v, e)) seEnsena(v, 'obras', e.obraId, 'ediciones', e.id)
 }
 
-/** Las demás ediciones de un documento que no se ve están donde él, igual que una definición con su término. */
-function guardarLasEdicionesConSuDocumento(v: EnCurso): void {
+/**
+ * Las demás ediciones de un documento que no está vivo siguen donde él, igual que una definición con su término, y vuelven al
+ * restaurarlo. También si él se ve «en uso»: si no, una edición vaciada volvería en cuanto otra cosa usara su documento.
+ */
+function guardarLasEdicionesConSuDocumento(v: EnCurso, usadas: ReadonlySet<Id>): void {
   for (const e of edicionesVivas(v)) {
-    const documento = v.obras.filas.get(e.obraId)
-    if (documento?.borradoEn === null) continue
+    if (estaViva(v, 'obras', e.obraId) || usadas.has(e.id) || tienePrueba(v, e)) continue
+    const documento = estadoGuardado(v.crudo, 'obras', e.obraId) === 'papelera' ? v.crudo.obras.get(e.obraId) : undefined
     if (documento) {
       v.derivado.conSuDocumento.set(e.id, e.obraId)
       v.ediciones.poner({ ...e, borradoEn: documento.existeEn })

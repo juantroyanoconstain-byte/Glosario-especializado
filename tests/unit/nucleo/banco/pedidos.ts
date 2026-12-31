@@ -124,12 +124,19 @@ export function gestoDe(p: Exclude<Pedido, { op: 'vaciarGlosario' }>): Gesto {
 }
 
 /** Al encoger una historia puede quedar un formulario sobre algo que ya no se crea, o que apunta a ello: una pantalla no lo dejaría. */
-const NO_ESTA = 'Esta prueba usa algo que este aparato no tiene a la vista.'
-const losTiene = (e: { [T in Tabla]: ReadonlyMap<Id, { borradoEn: number | null }> }, campos: Contenido): boolean =>
-  ([['autorId', 'autores'], ['promulgadoPorId', 'autores'], ['obraId', 'obras'], ['edicionId', 'ediciones']] as const).every(([campo, tabla]) => {
+export const NO_ESTA = 'Esta prueba usa algo que este aparato no tiene a la vista.'
+export const LA_USAN = 'Esta edición la usan definiciones de su obra.'
+/** El núcleo da por guardado un formulario nuevo sobre una ficha que no se ve: no hay sobre qué poner los campos (`loQueSeNiegaMal`). */
+export const SOBRE_LO_QUE_NO_SE_VE = 'Esta prueba guarda un formulario nuevo sobre una ficha que no se ve.'
+const losTiene = (e: { [T in Tabla]: ReadonlyMap<Id, { borradoEn: number | null }> }, campos: Contenido): boolean => {
+  const { obraId = null, edicionId = null } = campos as { obraId?: Id | null; edicionId?: Id | null }
+  // Un formulario guardado otra vez más tarde puede traer una edición que ya es de otra obra (se unieron): tampoco se podría elegir.
+  if (obraId !== null && edicionId !== null && (e.ediciones.get(edicionId) as { obraId?: Id } | undefined)?.obraId !== obraId) return false
+  return ([['autorId', 'autores'], ['promulgadoPorId', 'autores'], ['obraId', 'obras'], ['edicionId', 'ediciones']] as const).every(([campo, tabla]) => {
     const id = (campos as Record<string, Id | null | undefined>)[campo] ?? null
     return id === null || e[tabla].get(id)?.borradoEn === null
   })
+}
 
 /** Lo que hacen las pantallas: cambiar un clon de lo que se ve y pedir la escritura que sale de ahí. */
 const formulario = ({ op, tabla, id: propuesto, campos, en }: Extract<Pedido, { op: 'crear' | 'corregir' }>): Gesto => (crudo, c, nuevoId) => {
@@ -138,10 +145,13 @@ const formulario = ({ op, tabla, id: propuesto, campos, en }: Extract<Pedido, { 
   const fichas: Map<Id, Registro> = clon[tabla]
   const previa = fichas.get(id)
   if (op === 'corregir' && previa?.borradoEn !== null) throw new ErrorOperacion(NO_ESTA)
+  // Guardar otra vez un formulario nuevo que ya se guardó es corregir lo que creó: los campos se ponen sobre la ficha que se ve con ese
+  // identificador, también si se ve en la papelera porque se fue con lo suyo (apartado 3). Ahí decide el núcleo: sin cambios, nada.
+  if (op === 'crear' && crudo[tabla].has(id) && !previa) throw new ErrorOperacion(SOBRE_LO_QUE_NO_SE_VE)
   if (!losTiene(c.visto, campos)) throw new ErrorOperacion(NO_ESTA)
   // El formulario de una edición no la pasa a otra obra si la usa alguna definición: se queda como en la versión 1.
   const cambiaDeObra = tabla === 'ediciones' && previa !== undefined && 'obraId' in campos && campos.obraId !== (previa as Edicion).obraId
-  if (cambiaDeObra && [...c.visto.definiciones.values()].some((d) => d.borradoEn === null && d.edicionId === id)) throw new ErrorOperacion('Esta edición la usan definiciones de su obra.')
+  if (cambiaDeObra && [...c.visto.definiciones.values()].some((d) => d.borradoEn === null && d.edicionId === id)) throw new ErrorOperacion(LA_USAN)
   const base: Registro = previa ?? { ...VACIAS[tabla], id, creadoEn: 1, actualizadoEn: 1, existeEn: 1, borradoEn: null }
   // El formulario limpia lo que se escribe, como en la versión 1: una variante que se llama igual que el término no se guarda.
   fichas.set(id, { ...base, ...campos, ...(tabla === 'terminos' && v1.limpiarTermino({ ...base, ...campos } as Termino)) })

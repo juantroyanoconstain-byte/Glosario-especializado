@@ -9,12 +9,16 @@ import type { Fallo } from './inspector'
 
 /**
  * El tope, en tanto por ciento: en la P13, de las historias que sabe hacer la 1.0.0; en las demás, de todas. Es entre un tercio y la mitad más
- * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale.
+ * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale. Las dos del [31-12 b] llevan al lado su propia medida.
  */
 const ADMITIDAS: Readonly<Record<string, number>> = {
   // Donde la 1 devolvía a la vista algo que el dueño había quitado, o la dejaba en un término del que la había quitado.
   'P13 volvía sola: lo último fue mandarla a la papelera': 55,
   'P13 volvía con lo suyo: se fue con él, y lo último de él fue mandarlo a la papelera': 45,
+  // Solo con más de un aparato: uno la vació viéndola en la papelera con su palabra «en uso», y en otro, sin saberlo, esa palabra seguía viva
+  // o volvió. Vaciarla es lo último que el dueño hizo con ella (apartados 4 y 12, [31-12 b]); en la 1 volvía con la palabra. Salió en 9 de
+  // 21 448 historias que sabe hacer la 1.0.0 (0,04 %), y donde más, en 3 de 3 567 (0,08 %): el tope es eso y la mitad más.
+  'P13 volvía sola: lo último fue vaciarla, viéndola en la papelera con algo «en uso»': 0.13,
   'P13 se ve en otro término: de ese, lo último fue quitarlo': 12,
   'P13 se ve en otro término: de ese se quitó': 2,
   // Al restaurar un término que se había unido, en la 2 recupera lo suyo; en la 1 se quedaba en el otro.
@@ -32,7 +36,6 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   // Las preferidas: unir no cambia la del que queda, ninguna vuelve sola, y una marca de la 1 no gana a la que se puso en la 2.
   'P13 no es la última preferida: al unir términos, la 2 dejó la del que queda o la del primero que la traía': 1,
   'P13 no es la última preferida: se veía otra y, al dejar de estar esa, la 2 no saca la de antes': 1,
-  'P13 no es la última preferida: una de las dos se ve devuelta, con la marca que tenía ahí cuando se quitó': 1,
   'P13 no es la última preferida: lo último se dijo en un término que se ha unido a ese, y de aquel se había quitado en otro aparato': 1,
   'P13 no es la última preferida: en la 2 ya estaba guardada así, y al guardarla igual no se vuelve a escribir la marca': 1,
   'P13 no es la última preferida: se marcó con la versión 1, y en la 2 se dijo otra cosa': 1,
@@ -49,11 +52,18 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   'P17 se pierde, porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar': 1,
   'P17 se pierde al unir, porque la versión 1 escribió la ficha después': 1,
   'P17 se pierde al unir, porque la vació la versión 1': 1,
+  'P17 se pierde al unir, porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, por un empate exacto de fechas': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque la reescribió en la papelera al unir su obra': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque su reloj iba por detrás de lo que ya había importado': 1,
   'P8 su propia copia de la versión 1 le cambia algo, por un empate exacto de fechas': 1,
   'P8 su propia copia de la versión 1 le cambia algo, porque ella, al vaciar, lo había borrado de verdad': 1,
+
+  // Solo con más de un aparato (apartado 12, [31-12 b]): dos unieron los mismos dos términos, cada uno en un sentido. Al restaurar uno, el
+  // círculo se deshace y vuelve a valer lo que se quitó en él. La definición no se pierde: el ensayo la nombra, y se restaura desde la
+  // papelera (lo comprueba el inspector antes de darle esta clase). Salió en 1 de 720 historias (0,14 %) y en ninguna de otras 10 600: el
+  // tope es aquello y la mitad más.
+  'P14c al deshacer un círculo de uniones, una definición se va a la papelera con otro término suyo': 0.2,
 }
 
 /** La clase, sin decir en qué tabla ha salido. */

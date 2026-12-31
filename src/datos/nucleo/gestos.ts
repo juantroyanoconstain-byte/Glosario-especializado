@@ -4,7 +4,8 @@
  *
  * - Si no se puede hacer, lanzan un ErrorOperacion con la frase que lee el dueño. Si ya está como se pide, no escriben nada.
  * - Mandar a la papelera y restaurar escriben SOLO la existencia de esa ficha: lo que se va y vuelve con ella se calcula.
- * - Lo que se ve por necesidad («en uso» desde la papelera) se puede usar o restaurar. Cambiarlo, no: el dueño lo borró.
+ * - Lo que se ve por necesidad («en uso» desde la papelera) se puede usar o restaurar, y un término, volver a mandarlo a la
+ *   papelera. Cambiarlo, no: el dueño lo borró.
  *
  * «Unir» está en unir.ts, y los formularios, en formularios.ts.
  */
@@ -27,7 +28,7 @@ import {
   marcaDe,
   porTexto,
 } from './crudo'
-import { estaALaVista, situacionDe } from './efecto'
+import { estaALaVista, situacionDe, type Situacion } from './efecto'
 import { escrituraVacia, type Escritura, type Gesto, type Suelto } from './escritura'
 import type { Calculo, Crudo, Obra, Registro, Termino } from './tipos'
 
@@ -57,22 +58,32 @@ export function exigirElegido(termino: Termino | undefined): Termino {
   return termino
 }
 
-/** Deja viva una ficha. De un término del que no hay ficha, se guarda lo que se recuerda de él. */
-export function dejarViva(e: Escritura, crudo: Crudo, { visto }: Calculo, tabla: Tabla, id: Id): void {
+/** Escribe la existencia de una ficha. De un término del que no hay ficha, se guarda lo que se recuerda de él. */
+function escribirExistencia(e: Escritura, crudo: Crudo, { visto }: Calculo, tabla: Tabla, id: Id, borrada: boolean): void {
   const recreado = tabla === 'terminos' && !crudo.terminos.has(id) ? visto.terminos.get(id) : undefined
-  e.existencia.set(claveDeFicha(tabla, id), { borrada: false, ...(recreado && { recreado }) })
+  e.existencia.set(claveDeFicha(tabla, id), { borrada, ...(recreado && { recreado }) })
+}
+
+/** Deja viva una ficha. */
+export function dejarViva(e: Escritura, crudo: Crudo, c: Calculo, tabla: Tabla, id: Id): void {
+  escribirExistencia(e, crudo, c, tabla, id, false)
 }
 
 // ---------------------------------------------------------------------------
 // La papelera
 // ---------------------------------------------------------------------------
 
-export const mandarAPapelera = (tabla: Tabla, id: Id): Gesto => (_crudo, c) => {
+/**
+ * Un término que se sigue viendo porque algo lo usa también se puede mandar: el dueño lo ve en su glosario y lo quiere quitar. Lleva
+ * la fecha de ahora, y con ella lo que lo usaba deja de ser posterior a su borrado y se va con él.
+ */
+export const mandarAPapelera = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
   const e = escrituraVacia()
-  if (situacionDe(c, tabla, id) === 'papelera') return e
-  exigirSuya(c, tabla, id, 'No se encontró: quizá ya se borró en otra pestaña.')
+  const situacion = situacionDe(c, tabla, id)
+  if (situacion === 'papelera') return e
+  if (tabla !== 'terminos' || situacion !== 'en uso') exigirSuya(c, tabla, id, 'No se encontró: quizá ya se borró en otra pestaña.')
   exigirSinUso(c, tabla, id)
-  e.existencia.set(claveDeFicha(tabla, id), { borrada: true })
+  escribirExistencia(e, crudo, c, tabla, id, true)
   return e
 }
 
@@ -103,51 +114,80 @@ export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
   const situacion = situacionDe(c, tabla, id)
   if (situacion === 'no se ve') throw new ErrorOperacion('No se encontró en la papelera.')
   if (situacion === 'viva') return e
-  if (tabla === 'ediciones' && !crudo.obras.has(crudo.ediciones.get(id)?.obraId ?? '')) {
-    throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
-  }
+  exigirSuObra(crudo, tabla, id)
+  dejarViva(e, crudo, c, tabla, id)
+  return e
+}
+
+/** Una edición no se ve sin su documento: si de él no queda nada guardado, no puede volver. */
+function exigirSuObra(crudo: Crudo, tabla: Tabla, id: Id): void {
+  if (tabla !== 'ediciones' || crudo.obras.has(crudo.ediciones.get(id)?.obraId ?? '')) return
+  throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
+}
+
+const YA_SE_VE: Record<Exclude<Situacion, 'no se ve'>, string> = {
+  viva: 'No hace falta recuperarlo: ya se ve.',
+  'en uso': 'No hace falta recuperarlo: se sigue viendo. Restáuralo si quieres conservarlo.',
+  papelera: 'No hace falta recuperarlo: está en la papelera. Restáuralo si quieres conservarlo.',
+}
+
+/**
+ * Devuelve algo que se vació, aquí o en otro aparato, y sigue guardado: solo, con su término o con su documento. Escribe lo mismo que
+ * «Restaurar»: con eso cae la marca que lo tapaba, y vuelve lo que se vació con él. Una definición sola hace que su término se vea porque
+ * ella lo usa, y una edición, su documento.
+ *
+ * Es solo para lo que no se ve en ningún sitio. Desde que se dijo al importar ha podido volver: entonces lo dice, y ya está «Restaurar».
+ */
+export const recuperar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
+  const e = escrituraVacia()
+  const situacion = situacionDe(c, tabla, id)
+  if (situacion !== 'no se ve') throw new ErrorOperacion(YA_SE_VE[situacion])
+  if (!crudo[tabla].has(id)) throw new ErrorOperacion('No se puede recuperar: no queda nada guardado.')
+  exigirSuObra(crudo, tabla, id)
   dejarViva(e, crudo, c, tabla, id)
   return e
 }
 
 /**
- * Una marca por cada ficha que está en la papelera en lo guardado, también si se sigue viendo porque algo la usa. Lleva la
- * fecha que tenía su existencia, y no una nueva: si otro aparato siguió usándola después, allí manda él. Ninguna ficha se quita.
+ * Quita lo que la papelera enseña, y nada más: una marca por cada ficha que está en la papelera en lo guardado y se ve en ella. Lleva
+ * la fecha que tenía su existencia, y no una nueva: si otro aparato siguió usándola después, allí manda él. Ninguna ficha se quita.
  *
- * La de un término o un documento dice además qué enseñaba la papelera CON él: eso el dueño también lo ha vaciado, y lo que
- * otro aparato le hubiera puesto sin que aquí se viera, no.
+ * Lo que se sigue viendo porque algo lo usa no se marca: cuando nada lo use, se verá en la papelera y se podrá vaciar. Marcado,
+ * desaparecería entonces sin pasar por ella, y restaurarlo traería de vuelta lo que el dueño vació con él.
+ *
+ * La marca de un término o un documento dice además qué enseñaba la papelera CON él: eso el dueño también lo ha vaciado, y lo que
+ * otro aparato le hubiera puesto sin que aquí se viera, no. Lo que enseñaba con uno que sigue en uso, o con un documento que no
+ * existe, recibe su propia marca: la de ellos no se escribe, o no la hay.
  */
-export const vaciarPapelera = (): Gesto => (crudo, { derivado }) => {
+export const vaciarPapelera = (): Gesto => (crudo, c) => {
   const e = escrituraVacia()
+  const marcar = (tabla: Tabla, ficha: Registro) => {
+    const { existeEn, unidoA } = existenciaDe(ficha)
+    const marca = { id: ficha.id, tabla, borradoEn: ficha.borradoEn ?? existeEn, actualizadoEn: existeEn }
+    e.marcas.set(ficha.id, unidoA === undefined ? marca : { ...marca, unidoA })
+  }
   for (const tabla of TABLAS) {
     const fichas: ReadonlyMap<Id, Registro> = crudo[tabla]
-    for (const [id, ficha] of fichas) {
-      if (estadoGuardado(crudo, tabla, id) !== 'papelera') continue
-      const { existeEn, unidoA } = existenciaDe(ficha)
-      const marca = { id, tabla, borradoEn: ficha.borradoEn ?? existeEn, actualizadoEn: existeEn }
-      e.marcas.set(id, unidoA === undefined ? marca : { ...marca, unidoA })
-    }
+    for (const [id, ficha] of fichas) if (estadoGuardado(crudo, tabla, id) === 'papelera' && situacionDe(c, tabla, id) === 'papelera') marcar(tabla, ficha)
   }
 
   /** La lista nueva de cada marca, una sola por marca: copiarla entera por cada ficha haría esperar segundos con miles de ellas. */
   const listas = new Map<Id, Record<Id, number>>()
-  const anotar = (tabla: 'terminos' | 'obras', dueno: Id, suya: Registro | undefined) => {
+  /** Apunta una ficha en la marca de aquello con lo que se veía en la papelera; si no la tiene ni la va a tener, le pone la suya. */
+  const anotar = (tabla: 'terminos' | 'obras', dueno: Id, suya: 'definiciones' | 'ediciones', ficha: Registro | undefined) => {
+    if (!ficha) return
     const marca = e.marcas.get(dueno) ?? marcaDe(crudo, tabla, dueno)
-    if (!marca || !suya) return
+    if (!marca) return marcar(suya, ficha)
     const con = listas.get(dueno) ?? { ...marca.con }
-    con[suya.id] = suya.existeEn
+    con[ficha.id] = ficha.existeEn
     if (!listas.has(dueno)) e.marcas.set(dueno, { ...marca, con })
     listas.set(dueno, con)
   }
+  const { derivado } = c
   for (const [id, terminos] of [...derivado.conSuTermino, ...derivado.conTerminoVaciado]) {
-    for (const t of terminos) anotar('terminos', t, crudo.definiciones.get(id))
+    for (const t of terminos) anotar('terminos', t, 'definiciones', crudo.definiciones.get(id))
   }
-  for (const [id, obraId] of [...derivado.conSuDocumento, ...derivado.conDocumentoVaciado]) {
-    const edicion = crudo.ediciones.get(id)
-    if (edicion && estadoGuardado(crudo, 'obras', obraId) === 'ausente') {
-      e.marcas.set(id, { id, tabla: 'ediciones', borradoEn: edicion.existeEn, actualizadoEn: edicion.existeEn })
-    } else anotar('obras', obraId, edicion)
-  }
+  for (const [id, obraId] of [...derivado.conSuDocumento, ...derivado.conDocumentoVaciado]) anotar('obras', obraId, 'ediciones', crudo.ediciones.get(id))
   return e
 }
 
@@ -181,7 +221,12 @@ export const cambiarTerminosDe =
     return e
   }
 
-/** Marca o desmarca la preferida. Escribe también que el enlace está puesto, por si otro aparato lo había quitado antes. */
+/**
+ * Marca o desmarca la preferida. Escribe también que el enlace está puesto, por si otro aparato lo había quitado antes.
+ *
+ * Marcar la que ya se ve solo escribe algo si en su sitio hay otras marcadas, que la vista tiene apagadas: dejan de estarlo, como al
+ * marcar cualquiera (`ensayar`), y así el dueño quita el aviso de que hay más de una sin tener que cambiar de preferida.
+ */
 export const fijarPreferida =
   (definicionId: Id, terminoId: Id, si: boolean): Gesto =>
   (crudo, c) => {
@@ -189,7 +234,8 @@ export const fijarPreferida =
     exigirSuya(c, 'definiciones', definicionId)
     const l = crearConsultas(c).enlacesDeDefinicion(definicionId).find((x) => x.terminoId === terminoId)
     if (!l) throw new ErrorOperacion(YA_NO_ESTA)
-    if (l.preferida === si) return e
+    const hayApagadas = si && [...c.derivado.apagadas.values()].includes(l.id)
+    if (l.preferida === si && !hayApagadas) return e
     e.enlaces.set(l.id, { existe: { borrado: false, nombre: l.nombre }, preferida: si })
     dejarViva(e, crudo, c, 'definiciones', definicionId)
     return e

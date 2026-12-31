@@ -10,7 +10,8 @@
  * c) dónde se ve cada definición, y qué términos se ven por necesidad (vista-terminos.ts);
  * d) los documentos, ediciones y autores que hacen falta (vista-documentos.ts);
  * e) una sola preferida por término y acepción (vista-enlaces.ts);
- * f) lo demás se queda como está: los apuntes de un término que no se ve no se borran, y no se enseñan (consultas.ts).
+ * f) lo demás se queda como está: los apuntes de un término que no se ve no se borran, y no se enseñan (consultas.ts);
+ * g) menos los enlaces de una definición que no se ve, que no se entregan (vista-enlaces.ts).
  *
  * Dos garantías: cada identificador está en un solo sitio, y lo que se ve igual que está guardado es el mismo objeto.
  */
@@ -19,7 +20,7 @@ import { avisosDe } from './avisos'
 import { estadoGuardado } from './crudo'
 import type { Calculo, Crudo, Estado } from './tipos'
 import { EnlacesVista, TablaVista, type EnCurso } from './vista-comun'
-import { dejarUnaPreferida, quitarLosDeAntes, suponerLosQueFaltan } from './vista-enlaces'
+import { dejarUnaPreferida, quitarLosDeAntes, quitarLosDeLasQueNoSeVen, suponerLosQueFaltan } from './vista-enlaces'
 import { verDocumentos } from './vista-documentos'
 import { verTerminos } from './vista-terminos'
 import { juntarLosUnidos } from './vista-uniones'
@@ -32,6 +33,7 @@ export function vista(crudo: Crudo): Calculo {
   verTerminos(v)
   verDocumentos(v)
   dejarUnaPreferida(v)
+  quitarLosDeLasQueNoSeVen(v)
 
   for (const { por } of v.porNecesidad.values()) for (const lista of Object.values(por)) lista.sort()
   const tablas = {

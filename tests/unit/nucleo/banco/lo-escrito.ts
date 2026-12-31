@@ -7,7 +7,7 @@
 import { clave as plegada } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import { claveDeFicha, idEnlace, partirEnlace } from '../../../../src/datos/nucleo/crudo'
-import type { Termino } from '../../../../src/datos/nucleo/tipos'
+import type { Enlace, Termino } from '../../../../src/datos/nucleo/tipos'
 import type { Diario } from './diario'
 import { texto } from './guardado'
 import type { Fallo } from './inspector'
@@ -98,7 +98,10 @@ function enUnMundo(paso: Paso): EnUnMundo | null {
     const laPone = !seVeiaEn(d, t) && loPide(paso.pedido, claveDeMarca(d, t))
     if (si !== eraPreferida(d, t) || laPone) pone.set(claveDeMarca(d, t), { valor: String(si), fecha })
   }
-  if (paso.que === 'gesto') for (const l of paso.ensayo.crudo.enlaces.values()) if (l.preferidaEn === paso.T) marcar(l.definicionId, l.terminoId, l.preferida, paso.T)
+  // El enlace que nace sin marcar no lleva fecha en la marca («no se ha dicho nada»): si lo pone un formulario, se apunta igual que en la 1.
+  if (paso.que === 'gesto') {
+    for (const l of paso.ensayo.crudo.enlaces.values()) if (l.preferidaEn === paso.T || !paso.antes.crudo.enlaces.has(l.id)) marcar(l.definicionId, l.terminoId, l.preferida, paso.T)
+  }
   if (paso.que === 'gestoV1') {
     // Al unir, la 1 pasa la definición al que queda; lo que se dice es de la que estaba en el otro.
     for (const d of paso.despues.definiciones.values()) marcar(d.id, (alQueSeUnen(paso) && paso.antes.definiciones.get(d.id)?.terminoId) || d.terminoId, d.preferida, d.actualizadoEn)
@@ -153,7 +156,10 @@ export function apuntarLoEscrito(escrito: Escrito, conLa1: Paso, conLa2: Paso, s
   const { T: fecha, antes: era, ensayo } = conLa2
   const queda = alQueSeUnen(conLa2)
   for (const l of ensayo.calculo.visto.enlaces.values()) if (l.terminoId === queda && l.preferida) escrito.alUnir.push({ ...vez, fecha, ...delEnlace(l) })
-  for (const l of ensayo.crudo.enlaces.values()) if (l.preferidaEn === fecha && !l.preferida && era.calculo.derivado.apagadas.has(l.id)) escrito.apagadas.push({ ...vez, fecha, ...delEnlace(l) })
+  // Si la apagada llegaba de un término que se unió a ese, su «no» se escribe en el enlace de aquel.
+  const { apagadas, destino } = era.calculo.derivado
+  const estabaApagada = (l: Enlace): boolean => apagadas.has(idEnlace(l.definicionId, destino.get(l.terminoId) ?? l.terminoId))
+  for (const l of ensayo.crudo.enlaces.values()) if (l.preferidaEn === fecha && !l.preferida && estabaApagada(l)) escrito.apagadas.push({ ...vez, fecha, ...delEnlace(l) })
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +302,6 @@ function enLasPreferidas(a: ConLa1, b: ConLa2, { marcas, alUnir, apagadas }: Esc
     let porque: string | null = null
     if (despues(alUnir, otra)) porque = 'al unir términos, la 2 dejó la del que queda o la del primero que la traía'
     else if (otra === null && despues(apagadas, una)) porque = 'se veía otra y, al dejar de estar esa, la 2 no saca la de antes'
-    else if ([suya, laOtra].some((l) => l && derivado.devueltos.has(l.id))) porque = 'una de las dos se ve devuelta, con la marca que tenía ahí cuando se quitó'
     else if (suyas.every(yaQuitada)) porque = 'lo último se dijo en un término que se ha unido a ese, y de aquel se había quitado en otro aparato'
     else if (suyas.every((x) => x.yaEraAsi)) porque = 'en la 2 ya estaba guardada así, y al guardarla igual no se vuelve a escribir la marca'
     else if (conLaV1 && [suya, laOtra].some((l) => l && l.preferidaEn > 0)) porque = 'se marcó con la versión 1, y en la 2 se dijo otra cosa'

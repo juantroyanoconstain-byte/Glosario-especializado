@@ -35,12 +35,30 @@ describe('Unir: qué se puede unir', () => {
     seNiega(base, unirObras('o1', ['o9']), frase('Una obra'))
   })
 
-  it('y no en la papelera, tampoco si se ven porque algo los usa', () => {
+  it('y no en la papelera', () => {
     const frase = (uno: string, restauralo: string) => `${uno} de este grupo está en la papelera: ${restauralo} o vuelve a mirar los duplicados.`
     seNiega(base, unirTerminos('t1', ['t2', 't3']), frase('Un término', 'restáuralo'))
-    seNiega(base, unirTerminos('t1', ['t4']), frase('Un término', 'restáuralo'))
     seNiega(base, unirAutores('a1', ['a2']), frase('Un autor', 'restáuralo'))
     seNiega(base, unirObras('o1', ['o2']), frase('Una obra', 'restáurala'))
+  })
+
+  it('si uno se ve porque algo lo usa, se dice cuál es y qué hacer; da igual que sea el que queda o uno de los otros', () => {
+    const enUso = crudoCon({
+      terminos: [termino('t1'), termino('t2'), borrada(termino('t4'), 50)],
+      autores: [autor('a1'), borrada(autor('a2'), 50)],
+      obras: [obra('o1'), borrada(obra('o2', { autorId: 'a2' }), 50)],
+      definiciones: [definicion('d1', { existeEn: 60, obraId: 'o2' })],
+      enlaces: [enlace('d1', 't4')],
+    })
+    const termino4 = 'El término «palabra ficticia t4» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
+    seNiega(enUso, unirTerminos('t1', ['t2', 't4']), termino4)
+    seNiega(enUso, unirTerminos('t4', ['t1']), termino4)
+    const autor2 = 'El autor «Autor Ficticio a2» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
+    seNiega(enUso, unirAutores('a1', ['a2']), autor2)
+    seNiega(enUso, unirAutores('a2', ['a1']), autor2)
+    const obra2 = 'La obra «Obra Ficticia o2» está en la papelera, y se ve porque algo la usa. Restáurala antes de unirla.'
+    seNiega(enUso, unirObras('o1', ['o2']), obra2)
+    seNiega(enUso, unirObras('o2', ['o1']), obra2)
   })
 })
 
@@ -178,19 +196,19 @@ describe('Unir términos', () => {
       expect(seVeEn(hacer(base, unirTerminos('queda', ['otro', 'otro-2'])).calculo, 'd1')).toEqual(['queda'])
     })
 
-    it('aunque en el otro se viera solo para no quedarse sin término: ahora queda puesta allí, y sin marca', () => {
+    it('una que en el otro se veía solo para no quedarse sin término no tenía la marca a la vista: no hay nada que quitarle', () => {
       const sinNinguno = [enlace('d2', 'queda', { actualizadoEn: 15, borradoEn: 15 }), enlace('d2', 'otro', { ...SI(30), actualizadoEn: 40, borradoEn: 40 })]
-      const x = unidos([enlace('d1', 'queda', SI(20)), ...sinNinguno])
-      expect(x).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~otro': { ...SIN_PREFERIDA, actualizadoEn: T, borradoEn: null } } })
+      expect(unidos([enlace('d1', 'queda', SI(20)), ...sinNinguno])).toEqual({ preferidas: ['d1'], cambios: {} })
+      // Y donde no había ninguna, tampoco la trae: se quitó, y vuelve sin ella.
+      expect(unidos(sinNinguno)).toEqual({ preferidas: [], cambios: {} })
     })
 
     it('igual con lo que al otro le llegaba de uno que ya se le había unido', () => {
       const llega = enlace('d2', 'de-antes', SI(30))
       expect(unidos([llega])).toEqual({ preferidas: ['d2'], cambios: {} })
-      // Se escribe en «otro», que es donde se veía: «de-antes» no se toca.
-      const enOtro = { ...llega, id: 'd2~otro', terminoId: 'otro' }
-      expect(unidos([enlace('d1', 'queda', SI(20)), llega])).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~otro': { ...enOtro, ...SIN_PREFERIDA } } })
-      expect(unidos([enlace('d2', 'queda', { preferidaEn: 40 }), llega])).toEqual({ preferidas: ['d2'], cambios: { 'enlaces:d2~otro': { ...enOtro, preferidaEn: T } } })
+      // Se escribe en «de-antes», que es donde está la marca: en «otro», donde se veía, el dueño no la puso.
+      expect(unidos([enlace('d1', 'queda', SI(20)), llega])).toEqual({ preferidas: ['d1'], cambios: { 'enlaces:d2~de-antes': SIN_PREFERIDA } })
+      expect(unidos([enlace('d2', 'queda', { preferidaEn: 40 }), llega])).toEqual({ preferidas: ['d2'], cambios: { 'enlaces:d2~de-antes': { preferidaEn: T } } })
     })
   })
 })
@@ -421,16 +439,16 @@ describe('Unir: después', () => {
   })
 
   it.each([
-    ['marcar allí otra preferida', fijarPreferida('d2', 't2', true)],
-    ['quitarla de allí', cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t2'] })],
-  ])('al restaurar un término recupera lo suyo, también si venía de la versión 1 y se tocó en el que queda: %s', (_, gesto) => {
+    ['marcar allí otra preferida, y entonces vuelve sin la marca', fijarPreferida('d2', 't2', true), ['t1']],
+    ['quitarla de allí', cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t2'] }), ['t1*', 't3']],
+  ])('al restaurar un término recupera lo suyo, también si venía de la versión 1 y se tocó en el que queda: %s', (_, gesto, vuelveEn) => {
     const base = crudoCon({
       terminos: [termino('t1'), termino('t2'), termino('t3')],
       definiciones: [definicion('d1'), definicion('d2')],
       enlaces: [enlace('d1', 't1', { preferida: true, segunV1: 20 }), enlace('d2', 't2', { segunV1: 20 })],
     })
     const tocada = hacer(hacer(base, unirTerminos('t2', ['t1'])).crudo, gesto, T + 1)
-    expect(seVeEn(hacer(tocada.crudo, restaurar('terminos', 't1'), T + 2).calculo, 'd1')).toContain('t1*')
+    expect(seVeEn(hacer(tocada.crudo, restaurar('terminos', 't1'), T + 2).calculo, 'd1')).toEqual(vuelveEn)
   })
 
   it('restaurar la que se fue la devuelve sola: lo que dio se queda en la otra', () => {
