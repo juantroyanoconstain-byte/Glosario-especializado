@@ -66,6 +66,13 @@ test.describe('Los campos, con un lector de pantalla', () => {
   })
 })
 
+test('el texto que se va a copiar tiene un papel, además de su etiqueta: si no, puede callarse', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await irA(page, { termino: SLUG_FUENTES })
+  await page.getByRole('button', { name: /^Copiar la cita de / }).first().click()
+  await expect(page.getByRole('dialog').getByRole('group', { name: 'Texto que se copiará' })).toContainText('Cita inventada')
+})
+
 test.describe('El campo con el foco', () => {
   for (const [width, height] of [[390, 844], [1280, 700]] as const) {
     test(`al llegar con el tabulador a un campo alto, la barra de guardar no tapa ni una parte (${width}×${height})`, async ({ page }) => {

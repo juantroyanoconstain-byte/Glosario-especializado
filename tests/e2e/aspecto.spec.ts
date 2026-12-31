@@ -492,6 +492,40 @@ test('con el glosario entero a la vista, que la pantalla cambie de clase tampoco
   ).toBeLessThan(50)
 })
 
+test('lo que se despliega y el nombre de un término cambian al pasar el ratón, como todo lo que se pulsa', async ({ page }) => {
+  await page.setViewportSize(COMPUTADOR)
+  await importarFusionando(page, copiaConTerminos(['palabra ficticia'], [], ['vocablo sin definir']))
+  const cambia = async (que: Locator) => {
+    const como = () =>
+      que.evaluate((e) => {
+        const { backgroundColor, textDecorationLine } = getComputedStyle(e)
+        return { backgroundColor, textDecorationLine }
+      })
+    await page.mouse.move(0, 0)
+    const antes = await como()
+    await que.hover()
+    await expect.poll(como).not.toEqual(antes)
+  }
+  await irA(page, { termino: 'palabra-ficticia' })
+  await cambia(page.locator('.tarjeta summary'))
+  await irA(page, 'nueva')
+  await cambia(page.locator('[data-seccion="mas"] > summary'))
+  await irA(page, 'borradores')
+  await cambia(page.getByRole('link', { name: 'vocablo sin definir', exact: true }))
+  // El aviso de instalar, en su palabra: entero, serían tres renglones subrayados.
+  await cambia(page.getByText('Más motivos', { exact: true }))
+})
+
+test('un renglón que se despliega se pulsa de un borde al otro, como los que llevan a otro sitio', async ({ page }) => {
+  await irA(page, 'instalar')
+  const renglon = page.locator('.vista-instalar .lista > li').nth(1)
+  const { width, height } = (await renglon.boundingBox())!
+  for (const [x, abierto] of [[2, true], [width - 3, false]] as const) {
+    await renglon.click({ position: { x, y: Math.min(height, 60) / 2 } })
+    await expect(renglon.locator('details[open]')).toHaveCount(abierto ? 1 : 0)
+  }
+})
+
 test('un botón sin borde que no cabe al lado baja, y su texto queda en línea con lo de encima', async ({ page }) => {
   await importarFusionando(page, textoCopiaV1())
   await page.getByRole('button', { name: 'Plegar aviso' }).click()
@@ -668,6 +702,8 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
     'glosario',
     'glosarioConLosQueFaltan',
     { termino: 'palabra-ficticia' },
+    // Con las etiquetas de los autores y, al final, el enlace a la página del elegido.
+    { termino: 'palabra-ficticia', autor: autores.find((a) => a.nombre === 'Organización Ficticia')!.id },
     { termino: 'termino-solo-con-borradores-ficticio' },
     { termino: 'un-termino-que-no-existe' },
     'nueva',

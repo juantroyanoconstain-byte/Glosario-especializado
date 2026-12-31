@@ -888,7 +888,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   --esquina-abajo: calc(var(--r3) - 1px);
 }
 
-:is(.enlace-fila, .termino):focus-visible {
+:is(.enlace-fila, .termino, .apartado > summary):focus-visible {
   border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
 }
 
@@ -1091,18 +1091,16 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
 
 /*
  * Un renglón de una lista que se despliega (src/ui/componentes/apartado.ts): el título y, debajo, cómo está lo de dentro.
+ * Se pulsa de un borde al otro, como los que llevan a otro sitio.
  */
-.apartado {
-  padding-inline: var(--e4);
-}
-
 .apartado > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 var(--e3);
   min-height: 3.75rem;
-  padding-block: var(--e2);
+  margin-inline: 0;
+  padding: var(--e2) var(--e4);
 }
 
 .apartado > summary > h2 {
@@ -1130,7 +1128,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
 }
 
 .apartado > .dentro {
-  padding-bottom: var(--e4);
+  padding: 0 var(--e4) var(--e4);
 }
 
 /* Cosas una debajo de otra, con el mismo aire */
@@ -2324,8 +2322,17 @@ body:has(
   }
 
   .enlace-fila:not(:disabled):hover,
-  .termino:not(.elegido):hover {
+  .termino:not(.elegido):hover,
+  .apartado > summary:hover {
     background: var(--hundido);
+  }
+
+  /* Lo que se pulsa y es solo texto, sin caja que cambie de color */
+  summary:not(.apartado > *, .aviso-instalar *):hover,
+  .aviso-instalar summary:hover .mas-motivos,
+  :is(.tarjeta-termino > a, .registro a.termino-nombre):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .letra:not(:disabled):hover,

@@ -294,7 +294,11 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
     vaciarYPoner(
       zonaAutor,
       elegido
-        ? h('p', { class: 'nota-linea' }, icono('info', true), h('span', null, h('a', { href: enlace({ vista: 'autor', id: elegido.autor.id }) }, `Ver la página de ${elegido.autor.nombre}`)))
+        ? h(
+            'div',
+            { class: 'fila-botones' },
+            h('a', { class: 'boton llano', href: enlace({ vista: 'autor', id: elegido.autor.id }) }, `Ver la página de ${elegido.autor.nombre}`, icono('der', true)),
+          )
         : '',
     )
     recordado = estado()
