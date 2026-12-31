@@ -240,23 +240,23 @@ describe('La preferida', () => {
       expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
     })
 
-    it('si esa llega de un término unido a él, se escribe entera y puesta, que es como está: quitada, al restaurarlo ya no saldría en él', () => {
+    it('si esa llega de un término unido a él, el «no» se escribe allí, donde está la marca, y sigue puesta: al restaurarlo sale en él', () => {
       const unidos = enUso({
         terminos: [borrada(termino('otro'), 30, 't1'), termino('t2')],
         enlaces: [enlace('d1', 'otro', { preferida: true }), enlace('d1', 't2')],
       })
       expect(ver(unidos).derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
       const x = hacer(unidos, fijarPreferida('d2', 't1', true))
-      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': enlace('d1', 't1', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }) })
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~otro': SIN_PREFERIDA })
       expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
     })
 
-    it('solo a esas: ni a la de otra acepción, ni a la que el dueño mandó a la papelera a mano', () => {
+    it('y a la que el dueño mandó a la papelera a mano, que ya no lo es cuando vuelva; a la de otra acepción, no', () => {
       const otras = enUso({
         definiciones: [definicion('d1', { acepcion: 'otra' }), borrada(definicion('d3'), 40)],
         enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d3', 't1', { preferida: true })],
       })
-      expect(hacer(otras, fijarPreferida('d2', 't1', true)).cambios).toEqual(MARCADA)
+      expect(hacer(otras, fijarPreferida('d2', 't1', true)).cambios).toEqual({ ...MARCADA, 'enlaces:d3~t1': SIN_PREFERIDA })
     })
   })
 

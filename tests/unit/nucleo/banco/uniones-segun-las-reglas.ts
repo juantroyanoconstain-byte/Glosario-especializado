@@ -4,7 +4,7 @@
  */
 import type { Id } from '../../../../src/dominio/tipos'
 import type { Apunte, Crudo, Definicion, Enlace, EnlaceExpresion, EnlaceFamilia, VersiculoDeTermino } from '../../../../src/datos/nucleo/tipos'
-import { comoEsta } from './guardado'
+import { comoEsta, unaVez } from './guardado'
 
 /** Un apunte en el término en el que acaba: el más reciente de los puestos (o de los quitados, si no queda ninguno puesto). */
 export interface EnSuSitio<A> {
@@ -31,7 +31,9 @@ export function elMayor<T>(lista: readonly T[], valores: (x: T) => readonly (num
 }
 
 /** Con quién se unió cada término que no está vivo, si su cadena acaba en uno que tenga ficha o marca. */
-function conQuienSeUnieron(c: Crudo): { siguiente: ReadonlyMap<Id, Id>; cabezas: ReadonlySet<Id> } {
+const conQuienSeUnieron = unaVez(seguirLasUniones)
+
+function seguirLasUniones(c: Crudo): { siguiente: ReadonlyMap<Id, Id>; cabezas: ReadonlySet<Id> } {
   const suya = (t: Id) => (c.marcas.get(t)?.tabla === 'terminos' ? c.marcas.get(t) : undefined)
   const seUnio = (t: Id): Id | undefined => (comoEsta(c, 'terminos', t) === 'viva' ? undefined : (c.terminos.get(t) ?? suya(t))?.unidoA)
   const todos = new Set([...c.terminos.keys(), ...[...c.marcas.values()].filter((m) => m.tabla === 'terminos').map((m) => m.id)])
@@ -53,6 +55,9 @@ function alFinal(t: Id, siguiente: ReadonlyMap<Id, Id>): Id {
   while (siguiente.has(t)) t = siguiente.get(t)!
   return t
 }
+
+/** El término en el que se ve lo de ese: el que queda, si se unió a otro; si no, él mismo. */
+export const dondeAcaba = (c: Crudo, t: Id): Id => alFinal(t, conQuienSeUnieron(c).siguiente)
 
 export function unionesSegunLasReglas(c: Crudo): Uniones {
   const { siguiente, cabezas } = conQuienSeUnieron(c)

@@ -17,10 +17,11 @@ import { clave } from '../../dominio/normalizar'
 import type { Id } from '../../dominio/tipos'
 import { ErrorOperacion } from '../operaciones'
 import { nombreDe, QUE } from './avisos'
-import { claveDeFicha, iguales } from './crudo'
-import { acepcionDe, grupoDe, preferidasDe, situacionDe } from './efecto'
-import { comoSeVeria, escribirEnlace, escrituraVacia, type Campos, type Escritura, type Gesto } from './escritura'
-import type { Calculo, Crudo, Definicion, Enlace, Obra, Registro } from './tipos'
+import { claveDeFicha, idEnlace, iguales, porTexto } from './crudo'
+import { grupoDe, grupoDePreferida, preferidasDe, situacionDe } from './efecto'
+import { comoSeVeria, escribirLaMarca, escrituraVacia, estaMarcada, marcadasDe, type Campos, type Escritura, type Gesto, type Marcada } from './escritura'
+import type { Calculo, Crudo, Definicion, Obra, Registro } from './tipos'
+import { agrupar } from './vista-comun'
 
 export type TablaUnible = 'terminos' | 'autores' | 'obras'
 
@@ -87,43 +88,42 @@ export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, 
 }
 
 /**
- * Unir no cambia ninguna preferida del que queda (el primero), y donde no tenía trae la de los otros, por orden.
+ * Unir no cambia ninguna preferida del que queda (el primero), y donde no tenía trae la de los otros, por orden. Si no se ve ninguna,
+ * vale la que esté marcada en la papelera: al restaurarla seguirá siéndolo.
  *
- * Las demás pierden la marca: si no, se vería la más reciente, y no la suya. Y como una misma definición podía estar en dos de
- * los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira cómo quedaría: si falta alguna de las que
- * tienen que verse, se vuelve a marcar; y si vuelve a contar la marca de una que no se veía con ella, se le quita. Si no, saldría
- * una preferida donde no había ninguna, o el aviso de que hay dos.
+ * Las demás pierden la marca, se vean o no: en lo guardado no hay dos marcadas en un término y una acepción. Menos las que la vista ya
+ * tenía apagadas detrás de la que vale: las marcó otro aparato, y elige el dueño, que sigue viendo el aviso.
+ *
+ * Y como una misma definición podía estar en dos de los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira
+ * cómo quedaría: si no se viera la que tiene que verse, se vuelve a marcar; y si se viera una que no se veía marcada, se le quita la
+ * marca, o saldría una preferida donde no había ninguna.
  */
 function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: readonly Id[]): void {
   const queda = terminos[0] ?? ''
-  const seUne = (l: Enlace) => terminos.includes(l.terminoId)
-  const preferidas = [...preferidasDe(c).values()].filter(seUne)
-  const tienenQueVerse = new Map<string, Enlace>()
-  for (const l of preferidas.sort((x, y) => terminos.indexOf(x.terminoId) - terminos.indexOf(y.terminoId))) {
-    const acepcion = clave(acepcionDe(c, l))
-    if (!tienenQueVerse.has(acepcion)) tienenQueVerse.set(acepcion, l)
-  }
+  const { apagadas } = c.derivado
+  const id = (m: Marcada) => idEnlace(m.definicionId, m.terminoId)
+  const seVe = (m: Marcada) => grupoDePreferida(c, id(m)) !== null
+  const suOrden = (m: Marcada) => terminos.indexOf(m.terminoId)
 
-  // También las que la vista ya tenía apagadas en su término: allí ganaba otra, pero en el que queda podrían ganar ellas.
-  const marcadas = [...preferidas, ...apagadasDe(c).filter(seUne)]
-  for (const l of marcadas) {
-    const suya = tienenQueVerse.get(clave(acepcionDe(c, l)))
-    if (suya && suya.terminoId !== l.terminoId && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
-  }
+  const marcadas = marcadasDe(crudo, c).filter((m) => terminos.includes(m.terminoId))
+  const antesLasQue = (cumplen: (m: Marcada) => boolean) => (x: Marcada, y: Marcada) => Number(cumplen(y)) - Number(cumplen(x))
+  const [seVen, constan] = [antesLasQue(seVe), antesLasQue((m) => estaMarcada(c, m))]
+  marcadas.sort((x, y) => seVen(x, y) || constan(x, y) || suOrden(x) - suOrden(y) || porTexto(x.definicionId, y.definicionId))
+  const lasQueValen = [...agrupar(marcadas, (m) => m.acepcion).values()].flatMap(([vale, ...demas]) => {
+    if (!vale) return []
+    for (const m of demas) {
+      if (m.definicionId !== vale.definicionId && apagadas.get(id(m)) !== id(vale)) escribirLaMarca(e, m.enlaces, false)
+    }
+    return vale
+  })
 
-  const despues = comoSeVeria(crudo, e)
-  const unidas = preferidasDe(despues)
-  for (const [acepcion, l] of tienenQueVerse) {
-    if (unidas.get(grupoDe(queda, acepcion))?.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: true })
-  }
-  const laTenian = new Set(marcadas.map((l) => l.definicionId))
-  for (const l of [...unidas.values(), ...apagadasDe(despues)]) {
-    if (l.terminoId === queda && !laTenian.has(l.definicionId)) escribirEnlace(e, crudo, despues, l.id, { preferida: false })
+  const unidas = preferidasDe(comoSeVeria(crudo, e))
+  for (const m of lasQueValen) {
+    const seVera = unidas.get(grupoDe(queda, m.acepcion))?.definicionId === m.definicionId
+    if (seVe(m) && !seVera) escribirLaMarca(e, m.enlaces, true)
+    if (seVera && !estaMarcada(c, m)) escribirLaMarca(e, m.enlaces, false)
   }
 }
-
-/** Las que tienen la marca, pero la vista las apaga porque en su término y acepción gana otra. */
-const apagadasDe = ({ visto, derivado }: Calculo): Enlace[] => [...derivado.apagadas.keys()].flatMap((id) => visto.enlaces.get(id) ?? [])
 
 // ---------------------------------------------------------------------------
 // Autores

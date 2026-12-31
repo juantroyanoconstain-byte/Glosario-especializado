@@ -634,10 +634,7 @@ describe('Lo que arrastra cualquier gesto', () => {
     })
 
     // d1 se había quitado de «queda» (el 30) y se ve ahí porque llega de «otro», que se unió después (el 50).
-    it.each([
-      ['posterior', 40, 40],
-      ['anterior', 20, 31], // con la suya, al juntarlo con otra copia volvería a mandar el borrado
-    ])('si llega de un término unido y el que queda la tenía quitada, se escribe entera: con la fecha con que se veía, %s', (_, llegaDel, fecha) => {
+    it.each([40, 20])('si llega de un término unido (puesta en él el %i), su «no» se escribe allí, donde está la marca, y no la deja puesta en el que queda', (llegaDel) => {
       const llega = crudoCon({
         terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')],
         definiciones: [definicion('d1'), definicion('d2')],
@@ -648,10 +645,7 @@ describe('Lo que arrastra cualquier gesto', () => {
         ],
       })
       const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
-      expect(cambios).toEqual({
-        'definiciones:d2': A_LA_PAPELERA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
-      })
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~otro': SIN_PREFERIDA })
       expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
     })
   })
@@ -687,16 +681,12 @@ describe('Lo que arrastra cualquier gesto', () => {
     })
 
     it.each([
-      ['sin más', [], enlace('d1', 't2', { nombre: 'palabra ficticia unido', ...SIN_PREFERIDA })],
-      [
-        'y el que queda la tenía quitada',
-        [enlace('d1', 't2', { actualizadoEn: 5, borradoEn: 5 })],
-        { nombre: 'palabra ficticia unido', actualizadoEn: 10, borradoEn: null, preferidaEn: T },
-      ],
-    ])('si llega de un término unido, se escribe entera en el que queda, como se verá: %s', (_, suyo, escrito) => {
+      ['sin más', []],
+      ['y el que queda la tenía quitada', [enlace('d1', 't2', { actualizadoEn: 5, borradoEn: 5 })]],
+    ])('si llega de un término unido, el «no» se escribe allí, donde está la marca, y no la deja puesta en el que queda: %s', (_, suyo) => {
       const base = en(enlace('d1', 'unido', { preferida: true, preferidaEn: 40 }), ...suyo)
       const { cambios, calculo } = hacer(base, escribe(laDeja))
-      expect(cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': escrito })
+      expect(cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~unido': SIN_PREFERIDA })
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t2*']])
     })
 
@@ -725,13 +715,13 @@ describe('Lo que arrastra cualquier gesto', () => {
     const unidos = (...enlaces: ReturnType<typeof enlace>[]) =>
       crudoCon({ terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')], definiciones: [definicion('d1'), definicion('d2')], enlaces: [enlace('d2', 'queda'), ...enlaces] })
 
-    it('se escribe entero en el que queda, tal como se ve, salvo lo que la versión 1 dijo del otro; el del otro no se toca', () => {
+    it('lo que el gesto dice de él se escribe entero en el que queda, con lo demás tal como se ve, salvo lo que la versión 1 dijo del otro; el del otro no se toca', () => {
       const base = unidos(enlace('d1', 'otro', { preferida: true, preferidaEn: 20, segunV1: 5 }))
-      const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
-      expect(cambios).toEqual({
-        'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }),
-      })
+      const desmarcarlo = hacer(base, escribe({ enlaces: { 'd1~queda': { preferida: false } } }))
+      expect(desmarcarlo.cambios).toEqual({ 'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }) })
+      const quitarlo = hacer(base, escribe({ enlaces: { 'd1~queda': { existe: { borrado: true, nombre: 'otra ficticia' } } } }))
+      const suMarca = { preferida: true, preferidaEn: 20 }
+      expect(quitarlo.cambios).toEqual({ 'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'otra ficticia', actualizadoEn: T, borradoEn: T, ...suMarca }) })
     })
 
     it.each([
@@ -743,11 +733,16 @@ describe('Lo que arrastra cualquier gesto', () => {
         enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, segunV1: 8 }), // lo que decía de él la versión 1 no cambia
       )
       expect(seVeEn(ver(base), 'd1')).toEqual(['queda*'])
-      const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
-      expect(cambios).toEqual({
-        'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
-      })
+      const { cambios } = hacer(base, escribe({ enlaces: { 'd1~queda': { preferida: false } } }))
+      expect(cambios).toEqual({ 'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T } })
+    })
+
+    it('el «no» que trae marcar otra no dice nada de él: se escribe donde está la marca, y al deshacer la unión se va sin ella y no se queda', () => {
+      const base = unidos(enlace('d1', 'otro', { preferida: true, preferidaEn: 20, segunV1: 5 }))
+      const { crudo, cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
+      expect(cambios).toEqual({ 'enlaces:d2~queda': PREFERIDA, 'enlaces:d1~otro': SIN_PREFERIDA })
+      const { calculo } = hacer(crudo, escribe({ existencia: { 'terminos:otro': { borrada: false } } }), T + 1)
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['otro'], ['queda*']])
     })
 
     it('al restaurar el otro, se va con él: no se deja nada escrito en el que queda', () => {

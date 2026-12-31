@@ -8,7 +8,7 @@ import type { Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos
 import { comoEsta, conEsoTapado, unaVez } from './guardado'
 import { retrato, situacion } from './retrato'
 import type { Momento } from './sorpresas'
-import { elMayor, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
+import { dondeAcaba, elMayor, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
 
 /** Con qué se va cada ficha: una definición, con sus términos; una edición, con su documento. */
 type Suyos = [Tabla, Id][]
@@ -179,6 +179,34 @@ export function loQueSoloSeVePor(crudo: Crudo, esas: ReadonlySet<string>): Set<s
   const [con, sin] = [loQueDicenLasReglas(crudo).se, decirLasReglas(conEsoTapado(crudo, esas)).se]
   const vivo = (como: string | undefined): boolean => como !== undefined && !['papelera', 'no se ve'].includes(como)
   return new Set([...con.keys(), ...sin.keys()].filter((k) => con.get(k) !== sin.get(k) && (vivo(con.get(k)) || vivo(sin.get(k)))))
+}
+
+/** Una definición marcada como preferida en lo guardado, en ese enlace. */
+export interface Marcada {
+  definicion: Id
+  enlace: string
+  /** El término en el que se ve lo de ese enlace (el que queda, si se unió a otro) y la acepción: ahí solo puede haber una. */
+  grupo: string
+}
+
+/**
+ * Las marcadas de las definiciones que se ven, también en la papelera, se vea su marca o no: la de una que se fue con su término, la que
+ * él tiene sin enseñar porque está «en uso», la que otra le tapa (apartado 3). De lo vaciado, que no se ve de ninguna manera, no.
+ */
+export function marcadasGuardadas(crudo: Crudo): Marcada[] {
+  const { se } = loQueDicenLasReglas(crudo)
+  return [...crudo.enlaces.values()].flatMap((l) => {
+    const d = crudo.definiciones.get(l.definicionId)
+    if (!d || !l.preferida || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
+    return [{ definicion: d.id, enlace: l.id, grupo: `${dondeAcaba(crudo, l.terminoId)} «${clave(d.acepcion)}»` }]
+  })
+}
+
+/** Dónde hay dos definiciones marcadas en lo guardado. Dos con la misma clave (el término y la acepción) acaban también en el mismo sitio. */
+export function dosMarcadas(crudo: Crudo): string[] {
+  const grupos = new Map<string, Set<Id>>()
+  for (const { grupo, definicion } of marcadasGuardadas(crudo)) grupos.set(grupo, (grupos.get(grupo) ?? new Set()).add(definicion))
+  return [...grupos].filter(([, suyas]) => suyas.size > 1).map(([grupo, suyas]) => `en ${grupo} están marcadas ${[...suyas].sort().join(' y ')}`)
 }
 
 /** Lo que se ve de otra manera que como dicen las reglas. */
