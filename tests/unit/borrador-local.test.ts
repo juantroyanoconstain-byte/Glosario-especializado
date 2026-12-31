@@ -4,7 +4,9 @@
  * dice de lo escrito (y si se conserva). Todos los datos son ficticios.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { estadoVacio, type Estado } from '../../src/datos/estado'
+import type { Estado } from '../../src/datos/estado'
+import { crudoVacio } from '../../src/datos/nucleo/crudo'
+import { vista } from '../../src/datos/nucleo/vista'
 import { combinar, llevarBorradorLocal, notaDeLoAnotado, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
 
 /** El almacenamiento del navegador (Node no lo tiene): lo justo, en memoria. */
@@ -155,23 +157,37 @@ describe('llevarBorradorLocal: al salir de la pantalla, lo escrito se anota y ya
     window.dispatchEvent(new Event('pagehide'))
     expect(anotado()).toBe(JSON.stringify({ escrito: 'después ficticio' }))
   })
+
+  it('si se escribe sin parar, no se espera a que se pare: nunca queda por anotar más de un segundo', () => {
+    let teclas = 0
+    const b = llevarBorradorLocal(CLAVE, () => ({ teclas }))
+    const sinAnotar: number[] = []
+    // Una tecla cada 100 ms, durante cinco segundos.
+    for (let i = 0; i < 50; i++) {
+      teclas++
+      b.cambio()
+      vi.advanceTimersByTime(100)
+      sinAnotar.push(teclas - (JSON.parse(anotado() ?? '{"teclas":0}') as { teclas: number }).teclas)
+    }
+    expect(Math.max(...sinAnotar)).toBeLessThan(10)
+    // Y no se anota a cada tecla.
+    expect(sinAnotar.filter((n) => n === 0).length).toBeLessThanOrEqual(5)
+  })
 })
 
 describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito sin guardar', () => {
   const ID = 'prueba-termino'
   const T = Date.UTC(2026, 0, 1)
   const nota = (e: Estado, hayImportacion = false) => notaDeLoAnotado(e, 'terminos', ID, CLAVE, hayImportacion)
+  const sinNada = (): Estado => vista(crudoVacio()).visto
   /** Unos datos en los que el término está en la papelera. */
   function enLaPapelera(): Estado {
-    const e = estadoVacio()
-    e.terminos.set(ID, { id: ID, nombre: 'término ficticio', variantes: [], creadoEn: T, actualizadoEn: T + 1, borradoEn: T + 1 })
-    return e
+    const termino = { id: ID, nombre: 'término ficticio', variantes: [], creadoEn: T, actualizadoEn: T, existeEn: T + 1, borradoEn: T + 1 }
+    return vista({ ...crudoVacio(), terminos: new Map([[ID, termino]]) }).visto
   }
   /** Unos datos en los que el término se borró definitivamente (al vaciar la papelera): solo queda su marca. */
   function conSuMarca(tabla: 'terminos' | 'obras' = 'terminos'): Estado {
-    const e = estadoVacio()
-    e.marcas.set(ID, { id: ID, tabla, borradoEn: T + 1, actualizadoEn: T + 1 })
-    return e
+    return vista({ ...crudoVacio(), marcas: new Map([[ID, { id: ID, tabla, borradoEn: T + 1, actualizadoEn: T + 1 }]]) }).visto
   }
 
   it('sin nada anotado, no hay nada que decir', () => {
@@ -207,7 +223,7 @@ describe('notaDeLoAnotado: donde ya no se puede editar, qué pasa con lo escrito
     const porSiVuelve =
       'Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
     anotar({ nombre: 'escrito ficticio' })
-    expect(nota(estadoVacio())).toBe(porSiVuelve)
+    expect(nota(sinNada())).toBe(porSiVuelve)
     expect(nota(conSuMarca('obras'))).toBe(porSiVuelve)
     expect(anotado()).not.toBeNull()
   })

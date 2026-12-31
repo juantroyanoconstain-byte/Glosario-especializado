@@ -1,45 +1,35 @@
 /**
- * Borrador local de un formulario. Mientras se escribe, lo escrito se anota solo en este dispositivo (en el
- * almacenamiento del navegador, aparte de los datos): así no se pierde si la app se recarga (p. ej., con «Recargar»
- * cuando se pierde la conexión con el almacenamiento o la app se actualiza en otra pestaña), si se cierra o si pasa a
- * segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un aviso;
- * se borra al guardar bien, al cancelar o al descartarlo.
+ * Borrador local de un formulario. Mientras se escribe, lo escrito se anota solo en este dispositivo (aparte de los
+ * datos: ver formularios.ts, en src/datos): así no se pierde si la app se recarga (p. ej., con «Recargar» cuando se
+ * pierde la conexión con el almacenamiento o la app se actualiza en otra pestaña), si se cierra, aunque sea de golpe, o
+ * si pasa a segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un
+ * aviso; se borra al guardar bien, al cancelar o al descartarlo.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
 import { mapa, type Estado } from '../../datos/estado'
+import { formularios } from '../../datos/formularios'
 import { iguales } from '../../datos/nucleo/crudo'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
 import { abrirDeNuevo } from '../navegacion'
 
-/** Una clave por formulario: «nueva», el identificador de la definición que se edita, o «tabla:identificador» en «Editar…». */
-const PREFIJO = 'glosario-espiritual:formulario:'
-
 /** Lo anotado con esa clave (sin comprobar su forma), o null si no hay nada o no se puede leer. */
 export function leerBorradorLocal(clave: string): unknown {
   try {
-    const t = localStorage.getItem(PREFIJO + clave)
+    const t = formularios.leer(clave)
     return t ? (JSON.parse(t) as unknown) : null
   } catch {
     return null
   }
 }
 
-function guardarBorradorLocal(clave: string, valor: unknown): void {
-  try {
-    localStorage.setItem(PREFIJO + clave, JSON.stringify(valor))
-  } catch {
-    // Sin espacio o sin almacenamiento: el formulario sigue funcionando.
-  }
+export function borrarBorradorLocal(clave: string): void {
+  void formularios.anotar(clave, null)
 }
 
-export function borrarBorradorLocal(clave: string): void {
-  try {
-    localStorage.removeItem(PREFIJO + clave)
-  } catch {
-    // nada
-  }
-}
+/** Al parar de escribir, se anota enseguida; si no se para, al menos cada segundo. */
+const ESPERA = 300
+const ESPERA_SIN_PARAR = 1000
 
 export interface BorradorLocal {
   /** true si hay algo escrito que aún no está guardado en los datos (ni se descartó). */
@@ -61,10 +51,13 @@ export interface BorradorLocal {
 export function llevarBorradorLocal(clave: string, contenido: () => unknown, modificado = false): BorradorLocal {
   let pendiente = modificado
   let temporizador = 0
+  /** Cuándo empezó lo que aún no se ha anotado; 0 si está todo anotado. */
+  let desde = 0
   let fuera = false
   const anotarYa = () => {
     window.clearTimeout(temporizador)
-    guardarBorradorLocal(clave, contenido())
+    desde = 0
+    void formularios.anotar(clave, JSON.stringify(contenido()))
   }
   // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar), en el acto.
   const alSalir = () => {
@@ -80,12 +73,15 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
     cambio: () => {
       if (fuera) return
       pendiente = true
+      const ahora = Date.now()
+      if (desde === 0) desde = ahora
       window.clearTimeout(temporizador)
-      temporizador = window.setTimeout(anotarYa, 300)
+      temporizador = window.setTimeout(anotarYa, Math.max(0, Math.min(ESPERA, desde + ESPERA_SIN_PARAR - ahora)))
     },
     anotarYa,
     borrar: () => {
       window.clearTimeout(temporizador)
+      desde = 0
       pendiente = false
       borrarBorradorLocal(clave)
     },
