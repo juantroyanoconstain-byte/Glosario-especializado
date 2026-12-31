@@ -4,16 +4,16 @@
  */
 import { TABLAS, type Id, type Tabla } from '../../src/dominio/tipos'
 import type { ClaseDeLinea, Informe, Linea, QueSeCuenta } from '../../src/datos/informe'
+import type { LoQueSeQuita } from '../../src/datos/informe-quitar'
 import type { Foto } from '../../src/datos/nucleo/informe-union'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
-import { CAMPOS, retrato, situacion, type Retrato } from './nucleo/banco/retrato'
+import { CAMPOS, retrato, seVe, situacion, type Retrato } from './nucleo/banco/retrato'
 import { dondeAcaba } from './nucleo/banco/uniones-segun-las-reglas'
 
 type Pareja = [Id, Id]
 
 export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Foto, copia: Crudo): string[] {
   const [a, d] = [retrato(antes.calculo), retrato(ahora.calculo)]
-  const seVe = (r: Retrato, tabla: Tabla, id: Id): boolean => ['viva', 'en uso'].includes(situacion(r, `${tabla}:${id}`))
   const seConocia = (tabla: Tabla, id: Id): boolean => a.has(`${tabla}:${id}`) || antes.crudo[tabla].has(id) || antes.crudo.marcas.get(id)?.tabla === tabla
   const cuenta = (que: QueSeCuenta): number => informe.contado.filter((x) => x.que === que).reduce((n, x) => n + x.cuantas, 0)
   const malos: string[] = []
@@ -25,7 +25,7 @@ export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Fo
   for (const { frase } of contado) if (/undefined|null|NaN|«»|\s\s/.test(frase) || !/^[A-Z«\d].*\.$/.test(frase)) malos.push(`frase a medias: ${frase}`)
 
   // Las fichas nuevas, las que solo tienen más datos, y las de la copia que no han entrado.
-  for (const tabla of TABLAS) debe(tabla, [...ahora.calculo.visto[tabla].keys()].filter((id) => seVe(d, tabla, id) && !seConocia(tabla, id)).length)
+  for (const tabla of TABLAS) debe(tabla, [...ahora.calculo.visto[tabla].keys()].filter((id) => seVe(d, `${tabla}:${id}`) && !seConocia(tabla, id)).length)
   const dice = (crudo: Crudo, tabla: Tabla, id: Id): string => {
     const f = crudo[tabla].get(id) as unknown as Record<string, unknown> | undefined
     return f ? JSON.stringify(CAMPOS[tabla].map((k) => f[k])) : ''
@@ -37,8 +37,8 @@ export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Fo
   /** Los términos que se han unido a ese, o que lo estaban: lo que era de uno se ve en el otro. */
   const elMismo = (crudo: Crudo, x: Id, y: Id): boolean => dondeAcaba(crudo, x) === dondeAcaba(crudo, y)
   const sonElMismo = (x: Id, y: Id): boolean => elMismo(antes.crudo, x, y) || elMismo(ahora.crudo, x, y)
-  const llegaCon = (t: Id): boolean => !seVe(a, 'terminos', t) && seConocia('terminos', t)
-  const seguian = (t: Id): boolean => seVe(a, 'terminos', t) && seVe(d, 'terminos', t)
+  const llegaCon = (t: Id): boolean => !seVe(a, `terminos:${t}`) && seConocia('terminos', t)
+  const seguian = (t: Id): boolean => seVe(a, `terminos:${t}`) && seVe(d, `terminos:${t}`)
   const lineasDe = (clase: ClaseDeLinea, t: Id): Linea[] => informe.lineas.filter((l) => l.clase === clase && l.id === t)
 
   const versiculos = (r: Retrato) => clavesDe(r, 'versiculo').map((k) => k.split('~') as [Id, string])
@@ -84,6 +84,54 @@ export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Fo
   if (!iguales && !diceAlgo) malos.push(`ha cambiado algo, y no dice nada: ${queHaCambiado(a, d)}`)
   return malos
 }
+
+/** Lo que se dice antes de dejarlo todo como en `trae`: cuánto se dejaría de ver, y por qué. */
+export function loQueDiceMalQueSeQuitaria(quita: LoQueSeQuita | null, hoy: Foto, trae: Foto): string[] {
+  const [a, d] = [retrato(hoy.calculo), retrato(trae.calculo)]
+  const todos = [...new Set([hoy, trae].flatMap(({ crudo }) => [...crudo.terminos.keys(), ...crudo.marcas.keys()]))]
+  const parejas = new Set(todos.map((t) => `${dondeAcaba(hoy.crudo, t)} ${dondeAcaba(trae.crudo, t)}`))
+  /** Hay algo que hoy se ve en uno, y allí en el otro. */
+  const seVeEn = (deHoy: Id, deAlli: Id): boolean => deHoy === deAlli || parejas.has(`${deHoy} ${deAlli}`)
+  const sonElMismo = (x: Id, y: Id): boolean => dondeAcaba(trae.crudo, x) === dondeAcaba(trae.crudo, y)
+  const seVeAlli = (t: Id): boolean => seVe(d, `terminos:${t}`)
+  const faltan = (clase: 'familia' | 'expresion' | 'versiculo'): string[][] => {
+    const alli = clavesDe(d, clase).flatMap((k) => sueltas(d, clase, k))
+    const iguales = (y: string, w: string): boolean => (clase === 'versiculo' ? y === w : seVeEn(y, w))
+    // De dos palabras que ahora son la misma no se puede perder que vayan juntas.
+    const deHoy = clavesDe(a, clase).flatMap((k) => sueltas(a, clase, k)).filter(([x = '', y = '']) => clase === 'versiculo' || !sonElMismo(x, y))
+    return deHoy.filter(([x = '', y = '']) => !alli.some(([v = '', w = '']) => seVeEn(x, v) && iguales(y, w)))
+  }
+  const fichas = TABLAS.flatMap((tabla) => clavesDe(a, tabla).filter((id) => seVe(a, `${tabla}:${id}`) && !seVe(d, `${tabla}:${id}`)).map((id) => ({ tabla, id })))
+  const grupos = [...new Set(clavesDe(a, 'familia').map((x) => [x, ...(a.get(`familia:${x}`) ?? '').split(' ')].sort().join(' ')))].map((g) => g.split(' '))
+  const sinPareja = faltan('familia')
+  const familias = grupos.filter((g) => {
+    const suyas = sinPareja.filter(([x = '']) => g.includes(x))
+    const todas = g.flatMap((x) => g.filter((y) => !sonElMismo(x, y)))
+    return suyas.length > 0 && (suyas.length === todas.length || suyas.some((p) => p.every(seVeAlli)))
+  })
+  const son = {
+    ...Object.fromEntries(TABLAS.map((tabla) => [tabla, fichas.filter((f) => f.tabla === tabla).length])),
+    versiculos: faltan('versiculo').length,
+    familias: familias.length,
+    expresiones: new Set(faltan('expresion').map(([e]) => e)).size,
+    capitulos: clavesDe(a, 'capitulo').filter((k) => !d.has(`capitulo:${k}`)).length,
+  }
+  const queHay = Object.entries(son).filter(([, n]) => n > 0)
+  const malos = Object.entries(son).flatMap(([que, n]) => ((quita?.cuantas[que as Tabla] ?? 0) === n ? [] : [`dice que se quitarían ${quita?.cuantas[que as Tabla] ?? 0} de «${que}», y son ${n}`]))
+  if ((quita === null) !== (queHay.length === 0)) malos.push(`dice «${quita?.frase}», y son ${JSON.stringify(queHay)}`)
+  if (!quita) return malos
+
+  if (!/^Se quitar(á|án) de este aparato .* que esa copia (no )?tiene.*\.$/.test(quita.frase) || /undefined|null|NaN/.test(quita.frase)) malos.push(`frase a medias: ${quita.frase}`)
+  const unido = (f: { tabla: Tabla; id: Id }): boolean => f.tabla === 'terminos' && dondeAcaba(trae.crudo, f.id) !== f.id
+  const enLaPapelera = fichas.some((f) => !unido(f) && situacion(d, `${f.tabla}:${f.id}`) === 'papelera')
+  if (quita.frase.includes('en la papelera') !== enLaPapelera) malos.push(`no acierta con la papelera: ${quita.frase}`)
+  if (/ tiene unidos? a otros?/.test(quita.frase) !== fichas.some(unido)) malos.push(`no acierta con los unidos: ${quita.frase}`)
+  return malos
+}
+
+/** De una familia, sus parejas; lo demás ya va de uno en uno. */
+const sueltas = (r: Retrato, clase: string, k: string): string[][] =>
+  clase === 'familia' ? (r.get(`familia:${k}`) ?? '').split(' ').map((otra) => [k, otra]) : [k.split('~')]
 
 const mismos = (a: readonly string[], b: readonly string[]): boolean => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())
 const clavesDe = (r: Retrato, de: string): string[] => [...r.keys()].filter((k) => k.startsWith(`${de}:`)).map((k) => k.slice(de.length + 1))

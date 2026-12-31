@@ -26,7 +26,6 @@ import {
   type Reabiertos,
 } from './informe-linea'
 import { estaALaVista, type Efecto } from './nucleo/efecto'
-import type { Calculo } from './nucleo/tipos'
 import { agrupar } from './nucleo/vista-comun'
 
 interface Apuntes {
@@ -46,23 +45,17 @@ interface Cambio {
 }
 
 /**
- * Lo que aparece y lo que se va, sin lo que ahora se ve en otro término porque los dos se han unido o separado. `queEs`: qué se apunta de ellos,
- * para reconocerlo en el otro.
+ * Lo que de verdad se ha puesto y se ha quitado: no lo que llega, vuelve o se va con su término, ni lo que ahora se ve en otro porque los dos se
+ * han unido o separado. De eso habla la línea del término. `queEs`: qué se apunta de ellos, para reconocerlo en el otro.
  */
-export function sinLosQueCambianDeTermino<A extends Cambio>(antes: Calculo, ahora: Calculo, cambios: readonly A[], queEs: (a: A) => string = () => ''): A[] {
-  const elMismo = (t: Id): Id => ahora.derivado.destino.get(t) ?? antes.derivado.destino.get(t) ?? t
+function losDeVerdad<A extends Cambio>(c: Comparacion, cambios: readonly A[], queEs: (a: A) => string = () => ''): { puestos: A[]; quitados: A[] } {
+  const elMismo = (t: Id): Id => c.ahora.calculo.derivado.destino.get(t) ?? c.antes.calculo.derivado.destino.get(t) ?? t
   const clave = (a: A): string => [...a.terminos.map(elMismo), queEs(a)].join(' ')
   const losQue = (aparece: boolean) => new Set(cambios.filter((a) => a.aparece === aparece).map(clave))
   const [aparecen, seVan] = [losQue(true), losQue(false)]
-  return cambios.filter((a) => !(a.aparece ? seVan : aparecen).has(clave(a)))
-}
-
-/** Lo que de verdad se ha puesto y se ha quitado: no lo que llega, vuelve o se va con su término, que ya se dice en la línea de él. */
-function losDeVerdad<A extends Cambio>(c: Comparacion, cambios: readonly A[], queEs?: (a: A) => string): { puestos: A[]; quitados: A[] } {
-  const suyos = sinLosQueCambianDeTermino(c.antes.calculo, c.ahora.calculo, cambios, queEs)
   return {
-    puestos: suyos.filter((a) => a.aparece && a.terminos.every((t) => seVeSinHaberVuelto(c, 'terminos', t))),
-    quitados: suyos.filter((a) => !a.aparece && a.terminos.every((t) => estaALaVista(c.ahora.calculo, 'terminos', t))),
+    puestos: cambios.filter((a) => a.aparece && !seVan.has(clave(a)) && a.terminos.every((t) => seVeSinHaberVuelto(c, 'terminos', t))),
+    quitados: cambios.filter((a) => !a.aparece && !aparecen.has(clave(a)) && a.terminos.every((t) => estaALaVista(c.ahora.calculo, 'terminos', t))),
   }
 }
 
