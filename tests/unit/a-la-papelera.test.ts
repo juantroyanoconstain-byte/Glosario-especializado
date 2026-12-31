@@ -6,6 +6,7 @@ import { cambiarTerminosDe, mandarAPapelera, restaurar } from '../../src/datos/n
 import type { Id, Tabla } from '../../src/dominio/tipos'
 import { comoQueda, loQueSeVa } from '../../src/ui/a-la-papelera'
 import { Aparato, crearBasicos, definicionVacia } from './ayudas'
+import { autor, borrada, crudoCon, definicion, enlace, obra, termino } from './nucleo/ayudas'
 
 /** Lo mismo que `repo.preparar`, sin repositorio. */
 function ensayar(a: Aparato, gesto: Gesto) {
@@ -96,6 +97,22 @@ describe('una definición', () => {
       PODRAS,
     ])
     expect(queda(a, b.definicion.id)).toEqual([])
+  })
+
+  it('y si son varios de la misma clase, de la A a la Z', () => {
+    // Los identificadores son al azar: el orden no puede salir de ellos.
+    const suyo = { autorId: 'a1', promulgadoPorId: 'a2' }
+    const a = new Aparato(crudoCon({
+      terminos: [termino('t')],
+      autores: [borrada(autor('a1', { nombre: 'Zacarías Ficticio' }), 20), borrada(autor('a2', { nombre: 'Ángela Ficticia' }), 20)],
+      obras: [borrada(obra('o', { ...suyo, titulo: 'Tratado Inventado' }), 20)],
+      definiciones: [definicion('d', { obraId: 'o' })],
+      enlaces: [enlace('d', 't')],
+    }))
+    expect(alMandar(a, 'definiciones', 'd')).toEqual([
+      'Dejarán de verse el autor «Ángela Ficticia», el autor «Zacarías Ficticio» y el documento «Tratado Inventado»: solo se veían porque hacían falta.',
+      PODRAS,
+    ])
   })
 })
 

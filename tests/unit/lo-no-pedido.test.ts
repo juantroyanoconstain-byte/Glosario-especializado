@@ -48,6 +48,30 @@ describe('lo que se dice después de guardar sin preguntar', () => {
     ])
   })
 
+  it('si es más de una cosa, por sus nombres, de la A a la Z', () => {
+    // Los identificadores son al azar: el orden no puede salir de ellos.
+    const [nube, mar, lago, rio] = [termino('t1', { nombre: 'nube' }), termino('t2', { nombre: 'mar' }), termino('t3', { nombre: 'lago' }), termino('t4', { nombre: 'río' })]
+    const enUso = crudoCon({
+      terminos: [borrada(nube, 20), borrada(mar, 20), rio],
+      definiciones: [cita('d1')],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 30 }), enlace('d1', 't2', { actualizadoEn: 30 })],
+    })
+    expect(queDice(enUso, cambiarTerminosDe('d1', { poner: ['t4'], quitar: ['t1', 't2'] }))).toEqual([
+      'El término «mar» ya no se ve: está en la papelera, y solo se veía porque hacía falta.',
+      'El término «nube» ya no se ve: está en la papelera, y solo se veía porque hacía falta.',
+    ])
+    const preferida = crudoCon({
+      terminos: [nube, mar, lago],
+      definiciones: [cita('d1')],
+      enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d1', 't2', { preferida: true }), enlace('d1', 't3')],
+    })
+    const terminos = [{ id: 't1', preferida: true }, { id: 't2', preferida: true }, { id: 't3', preferida: false }]
+    expect(queDice(preferida, guardarla('d1', terminos, { acepcion: 'otra' }), { definicionId: 'd1', terminos: ['t3'] })).toEqual([
+      'En «mar» (acepción «otra»), la preferida es ahora esta definición.',
+      'En «nube» (acepción «otra»), la preferida es ahora esta definición.',
+    ])
+  })
+
   it('uno vaciado, o que no consta: por qué no se ve. El que no tenía ni nombre se hizo para ella, y no se echa de menos', () => {
     const pasarla = cambiarTerminosDe('d1', { poner: ['río'], quitar: ['lago'] })
     const sinLago = { terminos: [palabra('río')], definiciones: [cita('d1')], enlaces: [enlace('d1', 'lago', { nombre: 'lago' })] }

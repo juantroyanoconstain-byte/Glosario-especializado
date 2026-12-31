@@ -14,6 +14,7 @@ import { avisar, confirmar } from './avisos'
 import { parrafos } from './componentes/parrafos'
 import { consultas, dejanDeEstarDefinidos, indice, terminosDeDefinicion } from './consultas'
 import { alQuitar } from './foco'
+import { porNombre } from './por-nombre'
 import { deshacerBorrado } from './restaurar'
 import { mensajeDe } from './texto'
 import type { Ensayado } from './textos-papelera'
@@ -47,7 +48,7 @@ export function loQueSeVa(ensayado: Ensayado, tabla: Tabla, id: Id): string[] {
         ? deUnTermino(ensayado, id, nombre, suyas)
         : [suyas === 0 ? `Se mandará ${nombre} a la papelera.` : conLoSuyo(nombre, suyas === 1 ? 'su edición' : `sus ${suyas} ediciones`, 'el documento', suyas)]
   // Y lo que estaba en la papelera y se veía solo porque esto lo usaba.
-  const conEllo = seVan.filter((f) => f.tabla !== loSuyo).map((f) => `${QUE[f.tabla].que.toLowerCase()} «${f.nombre}»`)
+  const conEllo = porNombre(seVan.filter((f) => f.tabla !== loSuyo)).map((f) => `${QUE[f.tabla].que.toLowerCase()} «${f.nombre}»`)
   if (conEllo.length === 1) frases.push(`Dejará de verse ${conEllo[0]}: solo se veía porque hacía falta.`)
   else if (conEllo.length > 1) frases.push(`Dejarán de verse ${LISTA.format(conEllo)}: solo se veían porque hacían falta.`)
   return tabla === 'definiciones' ? [...frases, 'Podrás restaurarla desde la papelera (en Más).'] : frases
