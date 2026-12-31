@@ -372,11 +372,18 @@ const ACABA_EN_GUION = /[\p{L}\d][-\u2010\u2011]$/u
 
 /** ¿Sigue la misma frase en el renglón siguiente? */
 function sigueLaFrase(renglon: string, siguiente: string): boolean {
+  if (VA_PEGADO.test(siguiente)) return true
   if (CIERRA_FRASE.test(renglon) || MARCA_DE_LISTA.test(siguiente)) return false
   if (!/\p{L}/u.test(renglon) || !/\p{L}/u.test(siguiente)) return false // el número de una página
   return EMPIEZA_EN_MINUSCULA.test(siguiente) || loCortaElAncho(renglon) || /[,(«“¿¡[]$|\s[-–—]$/.test(renglon)
 }
 const EMPIEZA_EN_MINUSCULA = /^[^\p{L}\p{N}]*\p{Ll}/u
+
+/** Con estos no empieza nada: van pegados a lo de antes. */
+const VA_PEGADO = /^(?:[)\],;:!?]|\.(?!\.))/
+/** Un salto donde no iría un espacio: delante de esos y detrás de «lago-» (menos en «pre- y…»), «1545–», «y/» o «(». */
+const sinEspacio = ({ antes, despues }: Renglon): boolean =>
+  VA_PEGADO.test(despues) || /(?:[\p{L}\d][-\u2010\u2011]\n(?!\p{L})|\d–\n\d|[/([«“¿¡]\n|\n[»”])/u.test(`${antes}\n${despues}`)
 
 /** «…se fue. Después…», en medio de un renglón: en un verso o en una lista, casi nunca. */
 const PUNTO_Y_SEGUIDO = /\p{L}{3}[.!?…]["»”’)\]]* ["«“‘(¿¡[]*\p{Lu}/u
@@ -409,17 +416,18 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
         cuantos((r) => loCortaElAncho(r.antes)) >= sueltos.length / 5 ||
         (ancho >= ANCHO_DE_PROSA && cuantos((r) => r.antes.endsWith(',')) <= Math.max(1, sueltos.length / 3) && cuantos((r) => cabia(r, 0.85)) <= sueltos.length / 5)
       for (const r of sueltos) {
-        if (!vieneDeUnaPagina || esCorto(r) || (ACABA_EN_GUION.test(r.antes) && !/^\p{L}/u.test(r.despues))) continue // «lago-» y unas comillas: ¿con espacio?
+        if (!vieneDeUnaPagina || esCorto(r) || sinEspacio(r)) continue
         Object.assign(r.hueco, { despues: ' ', clase: 'salto' })
         seUnen = hayRenglones = true
       }
     }
     if (seUnen || primera) continue
-    for (const { hueco, antes, despues } of renglones) {
+    for (const r of renglones) {
+      const { hueco, antes, despues } = r
       const aMitad = sigueLaFrase(antes, despues)
       const esDeUnaLista = /^[•·▪◦‣*●○■□\uf0a7\uf0b7]/.test(despues) || (MARCA_DE_LISTA.test(despues) && (MARCA_DE_LISTA.test(antes) || /[.,;:!?…]$/.test(antes)))
       const puedeSobrar = hueco.saltos === 1 && !eranCortos.has(hueco) && !esDeUnaLista && (hayRenglones || !CIERRA_FRASE.test(antes))
-      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, ACABA_EN_GUION.test(antes) ? '' : ' ', antes, despues, aMitad)
+      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, sinEspacio(r) ? '' : ' ', antes, despues, aMitad)
     }
     return
   }

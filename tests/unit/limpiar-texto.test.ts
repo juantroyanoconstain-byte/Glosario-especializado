@@ -12,7 +12,7 @@ import { crearAzar } from './nucleo/banco/azar'
 // Lo que nunca puede pasar
 // ---------------------------------------------------------------------------
 
-const INVISIBLES = /[\u0002\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff]/g
+const INVISIBLES = /[\u0002\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff\u{e0000}-\u{e0fff}]/gu
 const separarLetras = (texto: string) => texto.replace(/[\ufb00-\ufb06]/g, (letras) => letras.normalize('NFKC'))
 /** El texto como se lee: sin lo que no se ve y con un espacio donde haya cualquier cosa en blanco. */
 const comoSeLee = (texto: string) => separarLetras(texto.replace(INVISIBLES, '')).replace(/[\s\u0085]+/g, ' ').trim()
@@ -147,6 +147,8 @@ const CASOS: readonly Caso[] = [
   ['párrafos sin línea en blanco', `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, ''],
   ['un párrafo entero en cada renglón, y uno sin punto final', `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, '', ['\n']],
   ['un título y su párrafo', `Lo que cuenta la rana\n${LARGO}\n${LARGO_2}\n${LARGO_3}`, `Lo que cuenta la rana\n${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto', ['\n']],
+  ['un enlace en su propio renglón: ahí no va un espacio', 'El lago (\nficticio\n) espera a la rana de la\norilla\n. Nadie mira.', 'El lago (\nficticio\n) espera a la rana de la orilla\n. Nadie mira.', 'salto', ['\n', '\n', '\n']],
+  ['ni tras una barra, unas comillas que se abren o la raya de unos años', 'La rana y/\no el pez de la\norilla «\nficticia», de 1802–\n1865.', 'La rana y/\no el pez de la orilla «\nficticia», de 1802–\n1865.', 'salto', ['\n', '\n', '\n']],
   ['espacios raros', 'La\u00a0rana\u2009de  prueba\t—\u202fdice\u3000—\u00a0 salta.', 'La rana de prueba — dice — salta.', 'espacio espacio espacio espacio espacio espacio espacio'],
   ['lo que no se ve', '\ufeffLa ra\u00adna de prue\u200bba\u2060, salta\u200e.', 'La rana de prueba, salta.', 'invisible invisible invisible invisible invisible'],
   ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'espacio'],
@@ -174,7 +176,7 @@ const CASOS: readonly Caso[] = [
   ['otro guion, que se ve igual', 'El cora\u2010\nzón de la rana.', 'El corazón de la rana.', 'corte'],
   // De un procesador de textos o de un teléfono
   ['ya limpio, con saltos de Windows', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', 'La rana salta.\r\nEl lago espera.\r\n\r\nNadie mira.', ''],
-  ['tras una letra que ocupa dos sitios', 'La \u{1d4c1}ám\u00adpara salta.', 'La \u{1d4c1}ámpara salta.', 'invisible'],
+  ['uno que no se ve y ocupa dos sitios, y otro detrás', 'La l\u{e0041}ám\u00adpara salta.', 'La lámpara salta.', 'invisible invisible'],
   ['dos espacios tras el punto y un tabulador', 'La rana salta.  El lago espera.\n\tNadie mira.', 'La rana salta. El lago espera.\nNadie mira.', 'espacio espacio'],
   ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'espacio espacio espacio'],
   ['solo sobra algo al principio y al final: lo quita la app al guardar', '\n  La rana salta. \n', '\n  La rana salta. \n', ''],
@@ -290,10 +292,16 @@ describe('resolver una duda', () => {
     expect(limpieza.limpio).toContain('físico-\nquímico') // la de antes no cambia
   })
 
-  it('al quitar un salto queda un espacio; detrás de un guion, nada', () => {
-    let limpieza = limpiarTexto('El lago-\n19, el pleito rana-\n«pez» y dos\nCartas\ninventadas.')
+  it.each([
+    ['queda un espacio', 'Dos\nCartas\ninventadas\n… que nadie\n... lee.', 'Dos Cartas inventadas … que nadie ... lee.'],
+    ['detrás de un guion, nada', 'El lago-\n19 y el pleito rana-\n«pez».', 'El lago-19 y el pleito rana-«pez».'],
+    ['si el guion se queda abierto, sí', `${LARGO}\nlos textos pre-\ny poslunares recogen las redes y cuentan los peces de colores del cuaderno.`,
+      `${LARGO} los textos pre- y poslunares recogen las redes y cuentan los peces de colores del cuaderno.`],
+    ['ni junto a los signos que van pegados', 'El lago (\nficticio\n) espera y/\no mira, de 1802–\n1865, «\nsin nadie\n»\n.', 'El lago (ficticio) espera y/o mira, de 1802–1865, «sin nadie».'],
+  ])('al quitar un salto: %s', (_, pegado, limpio) => {
+    let limpieza = limpiarTexto(pegado)
     for (let duda = limpieza.dudas[0]; duda; duda = limpieza.dudas[0]) limpieza = resolverDuda(limpieza, duda, duda.opciones[0]!)
-    expect(limpieza.limpio).toBe('El lago-19, el pleito rana-«pez» y dos Cartas inventadas.')
+    expect(limpieza.limpio).toBe(limpio)
   })
 })
 
