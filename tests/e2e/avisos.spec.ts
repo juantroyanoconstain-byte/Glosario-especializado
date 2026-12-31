@@ -225,7 +225,7 @@ test('al volver a un formulario, el mensaje de lo que se acaba de hacer se queda
   await ediciones.getByRole('link', { name: 'Editar' }).click()
   await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar obra')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar documento')
   await expect(ediciones).toHaveCount(0)
   const aviso = mensaje(page, 'Ya está en la papelera.')
   await aviso.getByRole('button', { name: 'Deshacer' }).click()

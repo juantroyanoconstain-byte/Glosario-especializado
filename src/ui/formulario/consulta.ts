@@ -10,7 +10,7 @@ export function seccionConsulta({ texto }: Formulario, zonaEdicion: HTMLElement)
     texto('url', 'Enlace concreto de la cita', {
       tipo: 'url',
       modoEntrada: 'url',
-      ayuda: 'Si lo dejas vacío, vale el de la edición o el de la obra.',
+      ayuda: 'Si lo dejas vacío, vale el de la edición o el del documento.',
     }),
     texto('fechaConsulta', 'Fecha de consulta', { tipo: 'date' }),
     zonaEdicion,

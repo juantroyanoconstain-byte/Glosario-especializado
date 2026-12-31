@@ -11,7 +11,7 @@ import { resolverObra } from './guardar'
 
 const NECESARIO: [dato: Problema['campo'], texto: string][] = [
   ['termino', 'Término'],
-  ['obra', 'Obra, con su autor y su tipo de documento'],
+  ['obra', 'Documento, con su autor y su tipo'],
   ['fecha', 'Fecha del texto'],
   ['cita', 'Cita literal'],
   ['localizacion', 'Localización exacta'],

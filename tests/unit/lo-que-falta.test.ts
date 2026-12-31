@@ -23,7 +23,7 @@ describe('lo que le falta a un borrador, en una línea', () => {
     ['nada', {}, ''],
     ['un dato', { localizacion: '' }, 'la localización exacta'],
     ['dos', { localizacion: '', cita: '' }, 'la cita literal y la localización exacta'],
-    ['la obra', { obraId: null }, 'la obra, la fecha del texto y dónde consultarla'],
+    ['la obra', { obraId: null }, 'el documento, la fecha del texto y dónde consultarla'],
     ['lo que es de la obra', { obraId: sinDatos.id }, 'el autor, el tipo de documento, la fecha del texto y dónde consultarla'],
     ['la fecha de consulta', { fechaConsulta: '' }, 'la fecha de consulta'],
     [

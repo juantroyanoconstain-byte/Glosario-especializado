@@ -63,7 +63,7 @@ const DE_LA_V1: { direccion: string; titulo: string; ademas?: (page: Page) => Pr
   },
   {
     direccion: '#/editar/obras/d68bc3f4-140e-4173-84ba-fc9fb312c9d3',
-    titulo: 'Editar obra',
+    titulo: 'Editar documento',
     ademas: (page) => expect.soft(campo('titulo')(page)).toHaveValue('Regla Inventada'),
   },
   {

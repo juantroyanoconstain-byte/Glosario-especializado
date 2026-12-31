@@ -48,7 +48,7 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
       autor ? h('a', { href: enlace({ vista: 'autor', id: autor.id }) }, autor.nombre) : '',
       autor && autor.tipos.length ? ` (${autor.tipos.join(', ')})` : '',
     ),
-    fila('Obra', obra ? h('cite', null, obra.titulo) : '', obra?.tipoDocumento ? ` — ${obra.tipoDocumento}` : ''),
+    fila('Documento', obra ? h('cite', null, obra.titulo) : '', obra?.tipoDocumento ? ` — ${obra.tipoDocumento}` : ''),
     fila(
       'Promulgado por',
       promulgador && promulgador.borradoEn === null

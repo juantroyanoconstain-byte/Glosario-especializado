@@ -28,8 +28,8 @@ function recortarLista(lineas: string[], maximo = 3): string[] {
   return lineas.length > maximo ? [...lineas.slice(0, maximo - 1), `y ${lineas.length - (maximo - 1)} más`] : lineas
 }
 
-const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Obra' }
-const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'obras' }
+const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Documento' }
+const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'documentos' }
 
 /** Posibles duplicados, con «Unir». */
 export function seccionDuplicados({ repo }: Contexto): Seccion {
@@ -45,11 +45,11 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     return repo.estado[tabla].get(id)?.nombre ?? ''
   }
 
-  /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen URL (de eso depende cuál se puede conservar). */
+  /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen enlace (de eso depende cuál se puede conservar). */
   const etiquetaCandidato = (tabla: TablaUnible, id: Id): string => {
     const nombre = `«${nombreDe(tabla, id)}»`
     if (tabla !== 'obras') return nombre
-    return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con URL' : 'sin URL'})`
+    return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con enlace' : 'sin enlace'})`
   }
 
   /** Lo que distingue a cada candidato: lo que tiene y cuándo se añadió. */
@@ -68,7 +68,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
         const a = e.autores.get(id)
         if (!a) return ''
         const n = vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id).length
-        return [plural(n, 'obra', 'obras'), a.tipos.join(', '), a.notaFechas, `añadido el ${fechaHora(a.creadoEn)}`].filter(Boolean).join(' · ')
+        return [plural(n, 'documento', 'documentos'), a.tipos.join(', '), a.notaFechas, `añadido el ${fechaHora(a.creadoEn)}`].filter(Boolean).join(' · ')
       }
       case 'obras': {
         const o = e.obras.get(id)
@@ -82,7 +82,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
           fechaCorta(o.fecha),
           `${plural(n, 'definición', 'definiciones')}${enPapelera ? ` y ${enPapelera} en la papelera` : ''}`,
           plural(m, 'edición', 'ediciones'),
-          `añadida el ${fechaHora(o.creadoEn)}`,
+          `añadido el ${fechaHora(o.creadoEn)}`,
         ]
           .filter(Boolean)
           .join(' · ')
@@ -111,7 +111,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       case 'autores':
         return recortarLista(
           porFecha(vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id)).map((o) =>
-            [`«${o.titulo}»`, fechaCorta(o.fecha), o.autorId === id ? '' : 'la promulgó'].filter(Boolean).join(', '),
+            [`«${o.titulo}»`, fechaCorta(o.fecha), o.autorId === id ? '' : 'lo promulgó'].filter(Boolean).join(', '),
           ),
         )
       case 'obras':
@@ -238,12 +238,12 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       vaciarYPoner(
         zonaDuplicados,
         grupos.length === 0
-          ? h('p', { class: 'ayuda', tabindex: '-1', 'data-foco': '' }, 'Aquí salen los términos, los autores y las obras que parecen repetidos, para unirlos si quieres.')
+          ? h('p', { class: 'ayuda', tabindex: '-1', 'data-foco': '' }, 'Aquí salen los términos, los autores y los documentos que parecen repetidos, para unirlos si quieres.')
           : [
               h(
                 'p',
                 { class: 'ayuda', tabindex: '-1', 'data-foco': '' },
-                'Tienen el mismo nombre (las obras, el mismo título y autor). Si de verdad son el mismo, elige cuál se queda y pulsa «Unir»: ese recibe lo que tenían los otros, y los otros van a la papelera. Si son distintos, déjalos como están.',
+                'Tienen el mismo nombre (los documentos, el mismo título y autor). Si de verdad son el mismo, elige cuál se queda y pulsa «Unir»: ese recibe lo que tenían los otros, y los otros van a la papelera. Si son distintos, déjalos como están.',
               ),
               grupos.map(grupoDuplicados),
             ],

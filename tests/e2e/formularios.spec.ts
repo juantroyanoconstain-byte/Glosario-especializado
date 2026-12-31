@@ -3,8 +3,9 @@
  * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
  * definitivamente y ya no puede volver (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite
  * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se
- * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); y los
- * tipos nuevos que se escriben en «Editar…» entran en su lista. Los datos son ficticios.
+ * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); si hay
+ * varios documentos con el mismo título, se pregunta cuál es; y los tipos nuevos que se escriben en «Editar…» entran
+ * en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -18,6 +19,7 @@ import {
   enElMenuDe,
   FICTICIA,
   guardar,
+  guardarComoBorrador,
   importarFusionando,
   irA,
   rellenarDefinicion,
@@ -141,7 +143,7 @@ test.describe('«Añadir definición»', () => {
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByText('no hace falta volver a guardarlo')).toHaveCount(0)
     await expect(page.getByText('Ojo: esta definición ya se había guardado antes.')).toBeVisible()
-    await expect(page.getByText(`La obra nueva «${FICTICIA.obra}» ya se había guardado: al guardar, queda con los datos que ves aquí.`)).toBeVisible()
+    await expect(page.getByText(`El documento nuevo «${FICTICIA.obra}» ya se había guardado: al guardar, queda con los datos que ves aquí.`)).toBeVisible()
     await expect(page.getByText('El autor nuevo «Autor Ficticio Corregido» ya se había guardado: al guardar, queda como lo ves aquí.')).toBeVisible()
     await expect(campo(page, 'autor').getByRole('combobox')).toHaveValue('Autor Ficticio Corregido')
     await expect(campo(page, 'tipoDocumento').getByRole('combobox')).toHaveValue('Encíclica')
@@ -151,7 +153,7 @@ test.describe('«Añadir definición»', () => {
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     // La misma obra, con lo corregido; y el mismo autor, corregido (no queda otro con el nombre de antes).
-    await abrir(page, { editar: 'obras', id: ids.obra }, 'Editar obra')
+    await abrir(page, { editar: 'obras', id: ids.obra }, 'Editar documento')
     await expect(page.getByLabel('Autor (persona u organización)')).toHaveValue('Autor Ficticio Corregido')
     await expect(page.getByLabel('Tipo de documento')).toHaveValue('Encíclica')
     await expect(page.locator('datalist option[value="Autor Ficticio"]')).toHaveCount(0)
@@ -217,19 +219,19 @@ test.describe('«Añadir definición»', () => {
     await expect(page.locator('.tarjeta blockquote.cita')).toHaveText('«Cita inventada escrita después.»')
   })
 
-  test('si se corrige el título de la obra elegida con su enlace «Editar los datos de la obra», al volver sigue reconocida', async ({ page }) => {
+  test('si se corrige el título de la obra elegida con su enlace «Editar los datos del documento», al volver sigue reconocida', async ({ page }) => {
     await crearDocumentada(page)
     await rellenarDefinicion(page, { termino: 'otro término ficticio', obra: FICTICIA.obra, cita: 'Otra cita inventada.', localizacion: 'cap. 2', url: FICTICIA.url })
-    await expect(page.locator('.zona-obra')).toContainText(`Obra registrada: ${FICTICIA.obra}`)
-    await page.getByRole('link', { name: 'Editar los datos de la obra' }).click()
-    await expect(titulo(page)).toHaveText('Editar obra')
+    await expect(page.locator('.zona-obra')).toContainText(`Documento registrado: ${FICTICIA.obra}`)
+    await page.getByRole('link', { name: 'Editar los datos del documento' }).click()
+    await expect(titulo(page)).toHaveText('Editar documento')
     await page.getByLabel('Título').fill('Tratado Inventado de Pruebas (corregido)')
     await guardarCambios(page)
 
     // «Guardar» vuelve al formulario, con lo anotado: la misma obra, con su título de ahora (no se pide crearla).
     await expect(titulo(page)).toHaveText('Añadir definición')
     await expect(page.getByText(RECUPERADO)).toBeVisible()
-    await expect(page.locator('.zona-obra')).toContainText('Obra registrada: Tratado Inventado de Pruebas (corregido)')
+    await expect(page.locator('.zona-obra')).toContainText('Documento registrado: Tratado Inventado de Pruebas (corregido)')
     await expect(campo(page, 'obra').getByRole('combobox')).toHaveValue('Tratado Inventado de Pruebas (corregido)')
     await guardar(page)
     await expect(page).toHaveURL(direccionDe({ termino: 'otro-termino-ficticio' }))
@@ -237,6 +239,56 @@ test.describe('«Añadir definición»', () => {
     // No hay otra obra con el título de antes.
     await irA(page, 'nueva')
     await expect(page.locator(`datalist option[value="${FICTICIA.obra}"]`)).toHaveCount(0)
+  })
+
+  test('con dos documentos del mismo título se pregunta cuál es: sin elegir no se guarda nada, y se guarda en el elegido', async ({ page }) => {
+    const zona = page.locator('.zona-obra')
+    const conEseTitulo = (termino: string, localizacion: string) =>
+      rellenarDefinicion(page, { termino, obra: FICTICIA.obra, cita: `Cita inventada del ${localizacion}`, localizacion, url: FICTICIA.url })
+    await crearDocumentada(page)
+
+    // El título ya está registrado, pero es otro documento. El botón que lo dice lleva al lado cuál es el registrado.
+    await conEseTitulo('segundo término ficticio', 'cap. 2')
+    const esOtro = zona.getByRole('button', { name: 'Es otro con el mismo título' })
+    await expect(esOtro).toHaveAccessibleDescription(`Documento registrado: ${FICTICIA.obra}`)
+    await esOtro.click()
+    await expect(zona).toContainText(`Se creará el documento nuevo «${FICTICIA.obra}». Completa sus datos:`)
+    await campo(page, 'autor').getByRole('combobox').fill('Autora Ficticia')
+    await campo(page, 'tipoDocumento').getByRole('combobox').fill('Carta')
+    await campo(page, 'fechaObra').getByLabel('Precisión').selectOption('anio')
+    await campo(page, 'fechaObra').getByLabel('Año', { exact: true }).fill('1950')
+    await guardar(page)
+    await expect(page).toHaveURL(direccionDe({ termino: 'segundo-termino-ficticio' }))
+
+    // Ya hay dos. Sin decir cuál es, no se guarda nada, tampoco como borrador.
+    await conEseTitulo('tercer término ficticio', 'cap. 3')
+    const cual = zona.getByRole('group', { name: 'Hay varios documentos con ese título: ¿cuál es?' })
+    const delAutor = `${FICTICIA.obra} — Autor Ficticio (1900)`
+    const deLaAutora = `${FICTICIA.obra} — Autora Ficticia (1950)`
+    await expect(cual.locator('.opcion')).toHaveText([delAutor, deLaAutora, 'Ninguno: es otro más'])
+    for (const pulsar of [guardar, guardarComoBorrador]) {
+      await pulsar(page)
+      await expect(campo(page, 'obra').locator('.error-campo')).toHaveText('Hay varios documentos con ese título: elige cuál es.')
+      await expect(page).toHaveURL(direccionDe('nueva'))
+    }
+
+    // Si no es ninguno, se piden los datos del nuevo; y desde ahí se puede volver a elegir uno de los dos.
+    await cual.getByRole('radio', { name: 'Ninguno: es otro más' }).click()
+    await expect(zona).toContainText(`Se creará el documento nuevo «${FICTICIA.obra}». Completa sus datos:`)
+    await zona.getByRole('button', { name: 'Usar el documento ya registrado con este título' }).click()
+    await cual.getByRole('radio', { name: deLaAutora }).click()
+    await expect(campo(page, 'obraRegistrada')).toContainText('Autora Ficticia · Carta · 1950')
+    await guardar(page)
+    await expect(page).toHaveURL(direccionDe({ termino: 'tercer-termino-ficticio' }))
+    await expect(page.locator('.tarjeta')).toContainText('Autora Ficticia')
+    // Nada de más: ni un borrador, ni un tercer documento con ese título.
+    await irA(page, 'copias')
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '3 términos',
+      '3 definiciones documentadas y 0 en borrador',
+      '2 autores y organizaciones',
+      '2 documentos y 0 ediciones',
+    ])
   })
 
   test('«Descartar lo recuperado» vacía el formulario, y lo descartado no vuelve', async ({ page }) => {
@@ -265,7 +317,7 @@ test.describe('«Añadir definición»', () => {
 
 const localizacion = (page: Page) => campo(page, 'localizacion').getByRole('textbox')
 const miNota = (page: Page) => campo(page, 'miNota').getByRole('textbox')
-const OJO_DEFINICION = 'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su obra) se cambió por otro lado'
+const OJO_DEFINICION = 'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su documento) se cambió por otro lado'
 
 /** Abre en «Editar definición» la sección plegable «Más datos» (allí está «Mi nota»). */
 async function abrirMasDatos(page: Page): Promise<void> {
@@ -330,9 +382,9 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
   test('en dos pestañas: si en la otra se corrige el título de la obra, se guarda sin pedir sus datos', async ({ page }) => {
     await crearDocumentada(page)
     await abrirEditarDefinicion(page)
-    const enlaceObra = await page.getByRole('link', { name: 'Editar los datos de la obra' }).getAttribute('href')
+    const enlaceObra = await page.getByRole('link', { name: 'Editar los datos del documento' }).getAttribute('href')
     const otra = await otraPestana(page)
-    await abrir(otra, { enlace: enlaceObra! }, 'Editar obra')
+    await abrir(otra, { enlace: enlaceObra! }, 'Editar documento')
     await otra.getByLabel('Título').fill(TITULO_CORREGIDO)
     await guardarCambios(otra)
 
@@ -344,19 +396,19 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await expect(page.locator('.tarjeta')).toContainText('cap. 9')
   })
 
-  test('si se corrige el título de la obra con su enlace «Editar los datos de la obra», al volver sigue reconocida, con aviso', async ({ page }) => {
+  test('si se corrige el título de la obra con su enlace «Editar los datos del documento», al volver sigue reconocida, con aviso', async ({ page }) => {
     await crearDocumentada(page)
     const editar = await abrirEditarDefinicion(page)
     await localizacion(page).fill('cap. 9')
-    await page.getByRole('link', { name: 'Editar los datos de la obra' }).click()
-    await expect(titulo(page)).toHaveText('Editar obra')
+    await page.getByRole('link', { name: 'Editar los datos del documento' }).click()
+    await expect(titulo(page)).toHaveText('Editar documento')
     await page.getByLabel('Título').fill(TITULO_CORREGIDO)
-    // Al guardar, «Editar obra» vuelve a la pantalla anterior: esta, con lo anotado.
+    // Al guardar, «Editar documento» vuelve a la pantalla anterior: esta, con lo anotado.
     await guardarCambios(page)
     await expect(page).toHaveURL(direccionDe(editar))
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByText(OJO_DEFINICION)).toBeVisible()
-    await expect(page.locator('.zona-obra')).toContainText(`Obra registrada: ${TITULO_CORREGIDO}`)
+    await expect(page.locator('.zona-obra')).toContainText(`Documento registrado: ${TITULO_CORREGIDO}`)
     await expect(localizacion(page)).toHaveValue('cap. 9')
     await guardar(page)
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
@@ -471,9 +523,9 @@ const PANTALLAS: { nombre: string; destino: Editar; h1: string; campo: (page: Pa
     texto: 'fechas a medias (ficticias)',
   },
   {
-    nombre: '«Editar obra»',
+    nombre: '«Editar documento»',
     destino: EDITAR_OBRA_1,
-    h1: 'Editar obra',
+    h1: 'Editar documento',
     campo: (page) => page.getByLabel('Idioma original (opcional)'),
     original: '',
     texto: 'idioma a medias (ficticio)',
@@ -526,7 +578,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
 
   test('con «Recargar» (la app se actualizó en otra pestaña), lo escrito se recupera y se puede guardar', async ({ page }) => {
     await importarFusionando(page, copiaParaEditar())
-    await abrir(page, EDITAR_OBRA_1, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_1, 'Editar documento')
     await page.getByLabel('Idioma original (opcional)').fill('latín ficticio')
     await simularVersionNueva(page)
     const aviso = page.locator('.aviso-incidencia')
@@ -538,7 +590,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByLabel('Idioma original (opcional)')).toHaveValue('latín ficticio')
     await guardarCambios(page)
-    await abrir(page, EDITAR_OBRA_1, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_1, 'Editar documento')
     await expect(page.getByLabel('Idioma original (opcional)')).toHaveValue('latín ficticio')
   })
 
@@ -607,7 +659,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
     // Sin guardar, se manda a la papelera su obra (y con ella esta edición, que no se usa).
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
@@ -630,7 +682,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
     // Sin guardar, se manda a la papelera su obra (y con ella esta edición) y se vacía la papelera.
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
@@ -723,7 +775,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
 
   test('«Mandar a la papelera» desde la propia pantalla descarta lo escrito', async ({ page }) => {
     await importarFusionando(page, copiaParaEditar())
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await page.getByLabel('Idioma original (opcional)').fill('idioma que no se guarda (ficticio)')
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
@@ -731,7 +783,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await irA(page, 'papelera')
     await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
     await expect(page.locator('.avisos')).toContainText('Restaurado.')
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)
     await expect(page.getByLabel('Idioma original (opcional)')).toHaveValue('')
   })
@@ -753,15 +805,15 @@ test.describe('Tipos nuevos desde «Editar…»: se añaden a su lista', () => {
     await expect(casillaNueva).not.toBeChecked()
   })
 
-  test('«Editar obra» con un tipo de documento nuevo: sale después en otra obra y en «Añadir definición»', async ({ page }) => {
+  test('«Editar documento» con un tipo de documento nuevo: sale después en otra obra y en «Añadir definición»', async ({ page }) => {
     const opcionNueva = page.locator('datalist option[value="Tipo de Documento Ficticio"]')
     await importarFusionando(page, copiaParaEditar())
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await expect(opcionNueva).toHaveCount(0)
-    await abrir(page, EDITAR_OBRA_1, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_1, 'Editar documento')
     await page.getByLabel('Tipo de documento').fill('Tipo de Documento Ficticio')
     await guardarCambios(page)
-    await abrir(page, EDITAR_OBRA_2, 'Editar obra')
+    await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await expect(opcionNueva).toHaveCount(1)
     await abrir(page, 'nueva', 'Añadir definición')
     await expect(opcionNueva).toHaveCount(1)

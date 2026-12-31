@@ -15,7 +15,7 @@ import type { Contexto, Vista } from './tipos'
 const GRUPOS: [tabla: Tabla, titulo: string][] = [
   ['terminos', 'Términos'],
   ['definiciones', 'Definiciones'],
-  ['obras', 'Obras'],
+  ['obras', 'Documentos'],
   ['ediciones', 'Ediciones'],
   ['autores', 'Autores y organizaciones'],
 ]
@@ -114,7 +114,7 @@ export function vistaPapelera(ctx: Contexto): Vista {
       h('h1', { tabindex: '-1' }, 'Papelera'),
       borrados.length
         ? [
-            h('p', { class: 'ayuda' }, 'Lo que borras se queda aquí hasta que vacías la papelera. Al restaurar algo, vuelve también lo que necesita: su término, su obra…'),
+            h('p', { class: 'ayuda' }, 'Lo que borras se queda aquí hasta que vacías la papelera. Al restaurar algo, vuelve también lo que necesita: su término, su documento…'),
             // Arriba, y no al final: una lista larga se va pintando al bajar, y habría que recorrerla entera para llegar a él.
             h(
               'div',

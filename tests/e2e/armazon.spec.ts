@@ -264,7 +264,7 @@ test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan
     [{ definicion: id }, 'Esa definición'],
     [{ editar: 'terminos', id }, 'Ese término'],
     [{ editar: 'autores', id }, 'Ese autor u organización'],
-    [{ editar: 'obras', id }, 'Esa obra'],
+    [{ editar: 'obras', id }, 'Ese documento'],
     [{ editar: 'ediciones', id }, 'Esa edición'],
   ] satisfies [Destino, string][]) {
     await irA(page, destino)

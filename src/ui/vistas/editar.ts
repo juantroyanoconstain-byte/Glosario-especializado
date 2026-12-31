@@ -325,9 +325,9 @@ const valoresObra = (e: Estado, o: Obra) => ({
 
 function editarObra(repo: Repositorio, id: Id): Vista {
   const o = repo.estado.obras.get(id)
-  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Esa obra')
+  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Ese documento')
   const e = repo.estado
-  const escrito = conBorrador('obras', id, valoresObra(e, o), 'esta obra')
+  const escrito = conBorrador('obras', id, valoresObra(e, o), 'este documento')
   const { s, base } = escrito
   const idListaAutores = idUnico('autores')
   const idListaTipos = idUnico('tipos')
@@ -355,7 +355,7 @@ function editarObra(repo: Repositorio, id: Id): Vista {
   // Un formulario no se vuelve a pintar cuando cambian los datos, pero esta lista solo se mira: siempre está al día (también
   // al volver de borrar una edición y pulsar «Deshacer»).
   const listaEdiciones = h('ul', { class: 'lista' })
-  const ediciones = h('section', { class: 'seccion' }, h('h2', null, 'Ediciones de esta obra'), listaEdiciones)
+  const ediciones = h('section', { class: 'seccion' }, h('h2', null, 'Ediciones de este documento'), listaEdiciones)
   const pintarEdiciones = () => {
     const suyas = vivos(repo.estado, 'ediciones').filter((x) => x.obraId === id)
     ediciones.hidden = !suyas.length
@@ -379,7 +379,7 @@ function editarObra(repo: Repositorio, id: Id): Vista {
   pintarEdiciones()
   const nombres = [...new Set(vivos(e, 'autores').map((a) => a.nombre))].sort(comparar)
   const los = (...nombres: string[]) => nombres.map((n) => campos.get(n)!.envoltorio)
-  return pantalla(repo, 'Editar obra', {
+  return pantalla(repo, 'Editar documento', {
     campos,
     escrito,
     dondeSeVe: () => ({ vista: 'inicio' }),
@@ -421,7 +421,7 @@ function editarObra(repo: Repositorio, id: Id): Vista {
         { tiposDocumento: [s.tipoDocumento] },
       )
     },
-    borrar: () => mandarAPapelera(repo, escrito.borrador, 'obras', id, '¿Mandar esta obra a la papelera?', `Se mandará «${o.titulo}» a la papelera (con sus ediciones sin usar).`),
+    borrar: () => mandarAPapelera(repo, escrito.borrador, 'obras', id, '¿Mandar este documento a la papelera?', `Se mandará «${o.titulo}» a la papelera (con sus ediciones sin usar).`),
   })
 }
 

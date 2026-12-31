@@ -216,12 +216,12 @@ test.describe('Posibles duplicados: «Unir»', () => {
       `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo A.»`,
       `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo B.»`,
     ])
-    expect(await contenidoDe(`Obra: «${FICTICIA.obra}». ¿Cuál se queda?`)).toEqual([
+    expect(await contenidoDe(`Documento: «${FICTICIA.obra}». ¿Cuál se queda?`)).toEqual([
       `«${FICTICIA.termino}»: «Cita inventada en el dispositivo A.»`,
       `«${FICTICIA.termino}»: «Cita inventada en el dispositivo B.»`,
     ])
     expect(await contenidoDe(`Autor: «${FICTICIA.autor}». ¿Cuál se queda?`)).toEqual([`«${FICTICIA.obra}», ${FICTICIA.anio}`, `«${FICTICIA.obra}», ${FICTICIA.anio}`])
-    await expect(b.getByRole('group', { name: `Obra: «${FICTICIA.obra}». ¿Cuál se queda?` }).locator('.ayuda p').first()).toContainText(
+    await expect(b.getByRole('group', { name: `Documento: «${FICTICIA.obra}». ¿Cuál se queda?` }).locator('.ayuda p').first()).toContainText(
       `${FICTICIA.tipoDocumento} · ${FICTICIA.anio} · 1 definición · 0 ediciones`,
     )
     await opciones.nth(1).check()
@@ -246,19 +246,19 @@ test.describe('Posibles duplicados: «Unir»', () => {
 
   test('no deja conservar la obra con URL si recibiría definiciones sin URL: lo explica en el grupo, sin abrir el diálogo', async ({ page }) => {
     await importarFusionando(page, copiaConObrasDuplicadas())
-    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
-    // Cada obra dice si tiene URL; se propone la que no tiene.
-    const conUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (con URL)' })
-    const sinUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (sin URL)' })
+    const grupo = page.getByRole('group', { name: 'Documento: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    // Cada obra dice si tiene enlace; se propone la que no tiene.
+    const conUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (con enlace)' })
+    const sinUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (sin enlace)' })
     await expect(sinUrl).toBeChecked()
     await conUrl.check()
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveText(
       'No se unió nada. No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
     )
     await expect(page.getByRole('dialog')).toHaveCount(0)
     // Pulsar «Unir» otra vez no lo repite ni abre el diálogo.
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveCount(1)
     await expect(grupo.getByRole('alert')).toContainText('No se puede conservar la que tiene URL')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -267,7 +267,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await sinUrl.check()
     await expect(grupo.getByRole('alert')).toHaveCount(0)
     // Con la que no tiene URL sí se puede: se pide confirmación.
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(page.getByRole('dialog')).toContainText('No recibe la URL de la otra obra: 1 definición no tiene URL')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -281,7 +281,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await grupo.getByRole('button', { name: 'Unir «Autora Ficticia» (autores)' }).click()
     await expect(page.getByRole('dialog')).toContainText('También recibe el tipo: Papa.')
     await page.getByRole('dialog').getByRole('button', { name: 'Unir' }).click()
-    await expect(page.locator('.avisos')).toContainText('Unidos: «Autora Ficticia» recibió 1 obra; 1 autor fue a la papelera. También recibió el tipo: Papa.')
+    await expect(page.locator('.avisos')).toContainText('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera. También recibió el tipo: Papa.')
   })
 
   test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await irA(page, 'copias')
-    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    const grupo = page.getByRole('group', { name: 'Documento: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
     await expect(grupo.locator('.ayuda p').nth(1)).toContainText('Tratado · 1900 · 0 definiciones y 1 en la papelera · 1 edición')
   })
 })
@@ -874,7 +874,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
     const zona = page.locator('.zona-importacion')
     await expect(zona.getByRole('alert')).toHaveText(
-      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+      'No se sabe si se llegó a importar: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
     )
     // Lo que pasó recibe el foco (estaba en «Importando…») y ya no se está importando: se puede elegir otra copia.
     await expect(zona.getByRole('alert')).toBeFocused()
@@ -894,7 +894,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     await page.getByRole('dialog').getByRole('button', { name: 'Deshacer la importación' }).click()
     await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(
-      'No se sabe si se llegó a deshacer la importación: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
+      'No se sabe si se llegó a deshacer la importación: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
@@ -908,7 +908,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     await page.getByRole('dialog').getByRole('button', { name: 'Restaurar la instantánea' }).click()
     await expect(page.locator('.resultado-instantaneas').getByRole('alert')).toHaveText(
-      'No se sabe si se llegó a restaurar la instantánea: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
+      'No se sabe si se llegó a restaurar la instantánea: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
     await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
@@ -923,7 +923,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await page.getByRole('dialog').getByRole('button', { name: 'Unir' }).click()
     await avisoIncidenciaALaVista(
       page,
-      'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
+      'No se sabe si se llegaron a unir: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
   })
@@ -949,7 +949,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
     await expect(aviso).toHaveAttribute('role', 'alert')
     await expect(aviso.locator('.error-incidencia')).toHaveText(
-      'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+      'No se sabe si se llegó a importar: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
     )
     // El foco sigue en el campo y lo que se escribe entra en él.
     await expect(termino).toBeFocused()

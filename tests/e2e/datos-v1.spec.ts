@@ -132,7 +132,7 @@ async function definicionALaVista(page: Page): Promise<Record<string, unknown>> 
   const conEtiqueta = (etiqueta: string | RegExp, zona = form) => leer(zona.getByLabel(etiqueta))
   const edicion = campo(page, 'edicionNueva')
   // Hay una obra registrada con ese título, pero se había dicho que es otra: se puede volver atrás.
-  await expect(form.getByRole('button', { name: 'Usar la obra ya registrada con este título' })).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Usar el documento ya registrado con este título' })).toBeVisible()
   await expect(campo(page, 'obraRegistrada')).toHaveCount(0)
   return {
     termino: await texto('termino'),
@@ -226,7 +226,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     }
   })
 
-  test('«Editar término», «Editar autor», «Editar obra» y «Editar edición» a medias se recuperan enteros, campo a campo', async ({ page }) => {
+  test('«Editar término», «Editar autor», «Editar documento» y «Editar edición» a medias se recuperan enteros, campo a campo', async ({ page }) => {
     const { edicionDeTermino, edicionDeAutor, edicionDeObra, edicionDeEdicion } = casos
     const escritoEn = (clave: string) => congelado(clave)['escrito']
 
@@ -246,7 +246,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     expect(autor).toEqual(escritoEn(edicionDeAutor.clave))
     await salirSinPerderNada(page, edicionDeAutor.clave)
 
-    await abrir(page, { editar: 'obras', id: edicionDeObra.obra }, 'Editar obra')
+    await abrir(page, { editar: 'obras', id: edicionDeObra.obra }, 'Editar documento')
     const obra = await edicionALaVista(
       page,
       {

@@ -48,7 +48,7 @@ function textoResumen(r: ResumenInstantanea): string {
     r.terminos ? plural(r.terminos, 'término', 'términos') : '',
     r.definiciones ? plural(r.definiciones, 'definición', 'definiciones') : '',
     r.autores ? plural(r.autores, 'autor u organización', 'autores y organizaciones') : '',
-    r.obras ? plural(r.obras, 'obra', 'obras') : '',
+    r.obras ? plural(r.obras, 'documento', 'documentos') : '',
     r.ediciones ? plural(r.ediciones, 'edición', 'ediciones') : '',
     r.papelera ? `${r.papelera} en la papelera` : '',
   ].filter(Boolean)
