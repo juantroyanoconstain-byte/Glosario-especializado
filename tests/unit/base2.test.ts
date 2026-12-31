@@ -373,10 +373,7 @@ describe('lo que estaba en la papelera al actualizar, restaurado después', () =
       for (const { id, borradoEn } of deLaV1[tabla].values()) {
         if (borradoEn === null) continue
         const [enLa1, enLa2] = [aLaVista(restaurarEnV1(deLaV1, tabla, id, crearReloj100(() => AHORA)).nuevo), aLaVista(restaurada(crudo, tabla, id))]
-        expect(enLa1.filter((x) => !enLa2.includes(x))).toEqual([])
-        // Con una definición o una edición suelta cuyo documento está en la papelera, la vista de hoy enseña además sus otras ediciones.
-        // La regla nueva de los documentos ([27-12] en DATOS-v2, apartado 2 d) las deja en la papelera: con ella, esta condición sobra.
-        if (tabla !== 'definiciones' && tabla !== 'ediciones') expect(enLa2).toEqual(enLa1)
+        expect(enLa2).toEqual(enLa1)
         probadas++
       }
     }

@@ -11,6 +11,7 @@ import {
   type Gesto,
 } from '../../../src/datos/nucleo/escritura'
 import { fechaMasAlta, mismoCrudo } from '../../../src/datos/nucleo/crudo'
+import { FECHA_INTERNA_MAXIMA } from '../../../src/datos/nucleo/limites'
 import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
 import type { Calculo, Crudo } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
@@ -219,6 +220,13 @@ describe('La fecha de un gesto', () => {
   it('y por encima de todo lo guardado, si hay algo con una fecha igual o posterior, aunque no lo toque', () => {
     const conOtro = crudoCon({ terminos: [termino('t1'), termino('t2', { existeEn: 70 })] })
     for (const hora of [20, 70]) expect(ensayarAhora(conOtro, ver(conOtro), otroNombre, hora, contador()).T).toBe(71)
+  })
+
+  it('si por encima no queda sitio, no se guarda; lo que no lleva esa fecha se puede seguir cambiando', () => {
+    const alFinal = crudoCon({ terminos: [termino('t1', { actualizadoEn: FECHA_INTERNA_MAXIMA }), termino('t2')] })
+    expect(() => ensayarAhora(alFinal, ver(alFinal), otroNombre, 1000, contador())).toThrow('año 9999')
+    const elOtro = escribe({ contenido: { 'terminos:t2': { nombre: 'otra ficticia' } } })
+    expect(ensayarAhora(alFinal, ver(alFinal), elOtro, 1000, contador()).T).toBe(1000)
   })
 
   describe('con fechas del futuro, que puso un aparato con la hora adelantada', () => {

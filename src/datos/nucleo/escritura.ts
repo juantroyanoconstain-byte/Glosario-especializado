@@ -10,8 +10,10 @@
  */
 import { clave } from '../../dominio/normalizar'
 import type { Id, Tabla } from '../../dominio/tipos'
+import { ErrorOperacion } from '../operaciones'
 import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, idEnlace, marcaDe, partirClave, partirEnlace, yaNoValeLaV1 } from './crudo'
 import { efectoDe, enlaceALaVista, estaALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
+import { FECHA_INTERNA_MAXIMA } from './limites'
 import type {
   Apunte,
   ApuntePorTabla,
@@ -129,6 +131,8 @@ export const MARGEN_DEL_RELOJ = 10 * 60_000
  * entonces ganaría quien más gestos hiciera, y no lo último que hizo el dueño. Entonces vale la hora de aquí (o justo por encima
  * de lo que no es del futuro) siempre que todo lo que se escribe quede por delante de lo que sustituye y se vea exactamente lo
  * mismo que con la fecha de siempre. El gesto se hace una sola vez: los identificadores nuevos son los mismos con las dos.
+ *
+ * Si por encima no queda sitio, no se guarda nada: con esa fecha, la copia siguiente no se podría leer (limites.ts).
  */
 export function ensayarAhora(crudo: Crudo, calculo: Calculo, gesto: Gesto, hora: number, nuevoId: () => Id): Ensayo & { T: number } {
   const delGesto = completar(crudo, calculo, gesto(crudo, calculo, nuevoId))
@@ -139,7 +143,12 @@ export function ensayarAhora(crudo: Crudo, calculo: Calculo, gesto: Gesto, hora:
 
   const deAqui = Math.max(hora, fechaMasAltaHasta(crudo, hora + MARGEN_DEL_RELOJ) + 1)
   const conLaDeAqui = ensayarCon(crudo, calculo, delGesto, deAqui)
-  return conLaDeAqui && seVeIgual(conLaDeAqui.calculo, conLaDeSiempre.calculo) ? { ...conLaDeAqui, T: deAqui } : conLaDeSiempre
+  if (conLaDeAqui && seVeIgual(conLaDeAqui.calculo, conLaDeSiempre.calculo)) return { ...conLaDeAqui, T: deAqui }
+  if (deSiempre > FECHA_INTERNA_MAXIMA)
+    throw new ErrorOperacion(
+      'No se guardó: en tus datos hay una fecha del final del año 9999, que solo puede venir de una copia cambiada a mano, y no se puede poner otra posterior.',
+    )
+  return conLaDeSiempre
 }
 
 /** Las fechas internas: de un ensayo a otro cambian sin que cambie nada de lo que se ve. */
