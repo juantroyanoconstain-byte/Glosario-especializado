@@ -108,6 +108,26 @@ describe('lo escrito se anota en los dos almacenes', () => {
     expect(formularios.leer('nueva')).toBe('{"cita":"Cita inventada a medias"}')
   })
 
+  it('volver a anotar lo mismo, al salir de la pantalla, no es escribir: ni cambia de fecha ni pisa lo que otra pestaña anotó después', async () => {
+    const { f, bd } = await pestana()
+    await f.anotar('nueva', escrito('uno'))
+    const antes = { local: new Map(navegador.datos), base: await enLaBase(bd) }
+    aLas(60_000)
+    await f.anotar('nueva', escrito('uno'))
+    expect({ local: navegador.datos, base: await enLaBase(bd) }).toEqual(antes)
+    // Con localStorage lleno, lo de la otra pestaña solo está en la base.
+    const otra = await pestana()
+    navegador.admite = 0
+    await otra.f.anotar('nueva', escrito('dos'))
+    navegador.admite = Infinity
+    aLas(120_000)
+    await f.anotar('nueva', escrito('uno'))
+    expect((await enLaBase(bd))['nueva']).toEqual({ clave: 'nueva', texto: escrito('dos'), cuando: T + 60_000 })
+    // Pero si se vuelve a escribir aquí, sí.
+    await f.anotar('nueva', escrito('uno y más'))
+    expect((await enLaBase(bd))['nueva']).toEqual({ clave: 'nueva', texto: escrito('uno y más'), cuando: T + 120_000 })
+  })
+
   it('ya no hace falta: se quita de los dos, y no se anota nada si no había nada', async () => {
     const { f, bd } = await pestana()
     await f.anotar('nueva', '{"a":1}')

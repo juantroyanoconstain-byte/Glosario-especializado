@@ -68,12 +68,12 @@ export class Formularios {
 
   /**
    * Anota lo escrito; con null, que ya no hace falta. En localStorage queda en el acto; termina cuando está también en la base (o
-   * cuando se ve que no puede ser).
+   * cuando se ve que no puede ser). Volver a anotar lo mismo, al salir de la pantalla, no es escribir: se queda con su fecha.
    */
   async anotar(clave: string, texto: string | null): Promise<void> {
     const antes = this.#ultimo(clave)
     if (texto === null && antes.texto === null) return
-    const cuando = Math.max(Date.now(), antes.cuando + 1)
+    const cuando = texto === antes.texto && antes.cuando > 0 ? antes.cuando : Math.max(Date.now(), antes.cuando + 1)
     this.#poner(clave, { texto, cuando })
     await this.#enLaBase(async (tabla) => {
       // Otra pestaña con el mismo formulario puede haber anotado lo suyo después.
