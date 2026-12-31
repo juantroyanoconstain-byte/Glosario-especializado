@@ -187,8 +187,24 @@ const EN_UNA_PANTALLA = ['color-contrast', 'link-name', 'page-has-heading-one']
 /** Con un diálogo abierto se mira solo el diálogo: lo de detrás no se puede usar, y para un lector de pantalla no está. */
 const EN_UN_DIALOGO = ['color-contrast', 'button-name']
 
+/**
+ * A axe le parece tapado todo lo de una página si su punto medio cae debajo de una barra de las que se quedan quietas (la de arriba, la de
+ * abajo): depende de lo larga que sea y de por dónde vaya, y entonces no puede comprobar ningún color. Si toca, se mueve la página.
+ */
+const queNoParezcaTapada = (page: Page) =>
+  page.evaluate(() => {
+    const { scrollHeight, clientHeight, clientWidth } = document.documentElement
+    const [x, y] = [clientWidth / 2, scrollHeight / 2 - scrollY]
+    const laTapa = (e: Element) => {
+      const { left, top, right, bottom } = e.getBoundingClientRect()
+      return /fixed|sticky/.test(getComputedStyle(e).position) && left <= x && x <= right && top <= y && y <= bottom
+    }
+    if ([...document.querySelectorAll('body *:not(dialog, dialog *)')].some(laTapa)) scrollTo(0, (scrollHeight - clientHeight) / 2)
+  })
+
 /** Los fallos de lo que se ve ahora, uno por renglón: qué regla, qué pide y en qué elementos. */
 async function fallos(page: Page, donde: string, comoPoco = EN_UNA_PANTALLA): Promise<string[]> {
+  await queNoParezcaTapada(page)
   // Se le pide al navegador desde fuera de la página: la app no puede cargar nada que no sea suyo (seguridad.spec.ts).
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe.source)
   const { bien, mal } = await page.evaluate(async () => {
