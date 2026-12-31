@@ -4,12 +4,11 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { alReves, autor, borrada, crudoCon, definicion, enlace, expresion, familia, obra, termino, versiculo } from './nucleo/ayudas'
-import { ver } from './nucleo/ayudas-vista'
 import { Aparato, definicionVacia } from './ayudas'
+import { con, conCrudo, DOCUMENTO, documentada, ids, nombres, palabras } from './ayudas-consultas'
 import { abrir, conDatos, limpiarTrasPrueba } from './ayudas-repositorio'
 import { cambiarTerminosDe, mandarAPapelera, ponerVersiculo } from '../../src/datos/nucleo/gestos'
-import type { Crudo } from '../../src/datos/nucleo/tipos'
-import type { Definicion, Id, Termino } from '../../src/dominio/tipos'
+import type { Definicion, Id } from '../../src/dominio/tipos'
 import {
   citas,
   consultas,
@@ -31,7 +30,6 @@ import {
   terminosDeDefinicion,
   terminosDeSlug,
   terminosQueFaltan,
-  type ConFoto,
 } from '../../src/ui/consultas'
 
 afterEach(() => {
@@ -39,22 +37,6 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-type Cosas = Parameters<typeof crudoCon>[0]
-
-/** Lo mismo que da el repositorio, con unos datos escritos a mano. */
-const conCrudo = (crudo: Crudo): ConFoto => ({ foto: { crudo, calculo: ver(crudo) } })
-
-/** El documento del que salen las citas de estas pruebas: con él, la localización y la fecha de consulta, están documentadas. */
-const DOCUMENTO: Cosas = {
-  autores: [autor('a')],
-  obras: [obra('o', { autorId: 'a', tipoDocumento: 'Tratado', fecha: { precision: 'anio', anio: 1900 }, url: 'https://ejemplo.invalid/o' })],
-}
-const documentada = (id: Id, cambios: Partial<Definicion> = {}) => definicion(id, { obraId: 'o', localizacion: 'cap. 1', fechaConsulta: '2026-01-01', ...cambios })
-const palabras = (...nombres: string[]): Termino[] => nombres.map((nombre) => termino(nombre, { nombre }))
-const con = (cosas: Cosas): ConFoto => conCrudo(crudoCon({ ...DOCUMENTO, ...cosas }))
-
-const nombres = (ts: readonly Termino[] | undefined) => (ts ?? []).map((t) => t.nombre)
-const ids = (ds: readonly { id: Id }[] | undefined) => (ds ?? []).map((d) => d.id)
 const deBorradores = (bs: readonly { definicion: Definicion }[] | undefined) => (bs ?? []).map((b) => b.definicion.id)
 
 describe('una definición que está en varios términos', () => {
