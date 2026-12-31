@@ -554,12 +554,14 @@ describe('Lo que tiene de particular cada foto, en la app de ahora', () => {
     expect(esPreferida(preferidaViva)).toEqual([[termino, true]])
   })
 
-  it('todavía se puede deshacer la última importación que hizo la 1.0.0', async () => {
+  it('todavía se puede deshacer la última importación que hizo la 1.0.0, y saber cómo estaba todo antes de ella', async () => {
     const repo = await abrirLoDeLaV1()
     const ultima = HUELLAS.vii.instantaneas.at(-1)!
+    const antes = await contenidoDe(contenidoDeLaInstantanea('a', ultima.id))
     expect((await repo.ultimaImportacion())?.instantanea).toBe(ultima.id)
+    expect((await repo.fotoDeAntesDeImportar())?.crudo).toEqual(antes.crudo)
     await repo.deshacerUltimaImportacion()
-    expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(contenidoDeLaInstantanea('a', ultima.id)))
+    expect(await contenidoDe(await repo.exportar())).toEqual(antes)
   })
 
   const { xi, xii, xiii, xiv, xix, xxi } = HUELLAS_B
