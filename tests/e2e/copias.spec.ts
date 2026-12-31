@@ -68,8 +68,8 @@ async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
 const AVISO_EN_USO =
   'El documento «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'
 
-/** El mensaje breve si la fusión termina fuera de Copias: dice dónde se verá el informe y hasta cuándo. */
-const TERMINADA_FUERA = 'Copia fusionada con tus datos. Verás el informe al volver a Copias, si la app no se cierra ni se recarga antes.'
+/** El mensaje breve si la fusión termina fuera de Copias: dice dónde está el informe. */
+const TERMINADA_FUERA = 'Copia fusionada con tus datos. En Copias tienes el informe de lo que ha cambiado.'
 
 /** Una copia con un término ficticio y sus propios identificadores (no choca con las de copiaConTerminos). */
 function copiaAparte(nombre: string, prefijo: string): string {
@@ -261,14 +261,14 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).not.toHaveAttribute('aria-busy', 'true')
     await expect(page.locator('input[type="file"]')).toBeEnabled()
     await expect(page.locator('.avisos')).toContainText('Copia fusionada con tus datos.')
-    await expect(page.locator('.avisos')).not.toContainText('Verás el informe')
+    await expect(page.locator('.avisos')).not.toContainText('tienes el informe')
   })
 
   test('si termina mientras se está en otra pantalla, lo dice y su informe espera en Copias', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await soltarBase(page)
-    // El mensaje breve dice dónde se verá el informe (y hasta cuándo: solo está en la memoria de la página)…
+    // El mensaje breve dice dónde está el informe…
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
     // …y allí está, con su aviso.
     await irA(page, 'copias')
@@ -282,16 +282,18 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).toBeEmpty()
   })
 
-  test('si se recarga antes de volver a Copias, el informe ya no está (el mensaje lo advertía), pero la importación sí', async ({ page }) => {
+  test('si se recarga antes de volver a Copias, la importación sigue ahí y lo que cambió, también', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')
     await soltarBase(page)
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
     await page.reload()
     await irA(page, 'copias')
-    // Se puede deshacer, pero su informe solo estaba en la memoria de la página.
+    // El informe recién hecho solo estaba en la memoria de la página, pero se vuelve a hacer cuando se pide.
     await expect(page.locator('.zona-deshacer')).toContainText('Última importación: «obra-en-papelera.json», con «Fusionar»')
     await expect(page.locator('.zona-importacion')).toBeEmpty()
+    await page.getByText('Qué cambió al importarla').click()
+    await expect(page.locator('.que-cambio .informe')).toContainText(AVISO_EN_USO)
   })
 
   test('si falla mientras se está en otra pantalla, no pasa en silencio: lo dice, y en Copias se ve por qué', async ({ page }) => {
