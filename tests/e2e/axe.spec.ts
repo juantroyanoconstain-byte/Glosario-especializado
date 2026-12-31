@@ -8,20 +8,23 @@
 import { expect, test, type Page } from '@playwright/test'
 import axe from 'axe-core'
 import { ponerLoDeLaV1 } from '../datos/v1/cargar'
+import { copiaDe, PAPELERA, papeleraConDeTodo } from './aparatos'
 import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, sinEspacioParaLaInstantanea, type Destino } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, SLUG_FUENTES } from './sinteticos'
 
 const PALABRAS = { otro: 'otro término ficticio', aMedias: 'término a medias ficticio', sinDefinir: 'término sin definir ficticio', borrado: 'término borrado ficticio' }
 
+type Borrable = { borradoEn: number | null; actualizadoEn: number }
+
 /** Un poco de todo: definiciones completas y a medias, un término sin ninguna, autores repetidos y algo en la papelera. */
 function copiaConDeTodo(): string {
   const c = JSON.parse(juntarCopias(copiaCuatroFuentes(), copiaConAutoresDuplicados(), copiaConTerminos([PALABRAS.otro, PALABRAS.borrado], [PALABRAS.aMedias], [PALABRAS.sinDefinir]))) as {
-    datos: { terminos: { id: string; nombre: string; borradoEn: number | null }[]; definiciones: { terminoId: string; borradoEn: number | null }[] }
+    datos: { terminos: (Borrable & { id: string; nombre: string })[]; definiciones: (Borrable & { terminoId: string })[] }
   }
   const borrado = c.datos.terminos.find((t) => t.nombre === PALABRAS.borrado)!
   const cuando = Date.UTC(2026, 0, 2)
-  borrado.borradoEn = cuando
-  for (const d of c.datos.definiciones) if (d.terminoId === borrado.id) d.borradoEn = cuando
+  // Como lo borraba la app: el mismo momento en el término y en sus definiciones, y también como último cambio.
+  for (const r of [borrado, ...c.datos.definiciones.filter((d) => d.terminoId === borrado.id)]) Object.assign(r, { borradoEn: cuando, actualizadoEn: cuando })
   return JSON.stringify(c)
 }
 
@@ -83,7 +86,26 @@ const PANTALLAS: Vista[] = [
   ['Ajustes', en('ajustes')],
   ['Cómo instalar', en('instalar')],
   ['No encontrado', en({ termino: 'un-termino-que-no-existe' })],
+  [
+    'Papelera, con cosas en uso',
+    async (page) => {
+      await importarFusionando(page, await copiaDe(papeleraConDeTodo()))
+      await irA(page, 'papelera')
+      await expect(page.getByRole('heading', { name: 'En la papelera, pero en uso' })).toBeVisible()
+    },
+  ],
+  ['Más, con cosas en uso', en('mas')],
+  [
+    'Copias, con un archivo que no está como lo hizo la app',
+    async (page) => {
+      await elegirCopia(page, await copiaTocada())
+      await expect(page.getByText('No está como la hizo la app')).toBeVisible()
+    },
+  ],
 ]
+
+/** Una copia que alguien ha cambiado a mano. */
+const copiaTocada = async () => (await copiaDe(papeleraConDeTodo())).replace(PAPELERA.documento, 'Carta cambiada a mano')
 
 /** Los diálogos, abiertos. (Después de mirarlos se cierran con Escape.) */
 const DIALOGOS: Vista[] = [
@@ -122,6 +144,27 @@ const DIALOGOS: Vista[] = [
     async (page) => {
       await elegirCopia(page, copiaCuatroFuentes())
       await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
+    },
+  ],
+  [
+    'Restaurar un término con sus definiciones',
+    async (page) => {
+      await irA(page, 'papelera')
+      await page.getByRole('button', { name: `Restaurar «${PALABRAS.borrado}»` }).click()
+    },
+  ],
+  [
+    'Unir autores repetidos',
+    async (page) => {
+      await irA(page, 'copias')
+      await page.getByRole('button', { name: /^Unir «.+» \(autores\)$/ }).click()
+    },
+  ],
+  [
+    'Juntar una copia que alguien ha cambiado a mano',
+    async (page) => {
+      await elegirCopia(page, await copiaTocada())
+      await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
     },
   ],
 ]

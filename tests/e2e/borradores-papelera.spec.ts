@@ -190,7 +190,7 @@ test('con cientos de cosas en la papelera, «Vaciar la papelera» está arriba: 
   await expect(filas).toHaveCount(200)
 
   await vaciar.click()
-  await expect(page.getByRole('dialog')).toContainText('Se borrarán definitivamente 200 elementos.')
+  await expect(page.getByRole('dialog')).toContainText('Dejarán de verse 200 elementos, aquí y en tus otros aparatos cuando les pases la copia.')
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
   await expect(page.getByRole('heading', { name: 'La papelera está vacía' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
