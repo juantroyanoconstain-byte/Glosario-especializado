@@ -18,6 +18,7 @@ import {
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
 import { seFueALaPapelera, zonaPapelera } from '../componentes/en-la-papelera'
+import { avisosDeLaDefinicion } from '../componentes/tarjeta'
 import { indice, slugDe, terminosDeDefinicion } from '../consultas'
 import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
@@ -279,6 +280,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
           { class: 'hoja' },
           h('h1', { tabindex: '-1' }, titulo),
           aviso,
+          existente ? avisosDeLaDefinicion(existente, repo) : '',
           h(
             'p',
             { class: 'ayuda solo-telefono' },

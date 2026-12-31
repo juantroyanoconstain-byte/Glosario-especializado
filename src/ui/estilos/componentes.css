@@ -1581,6 +1581,18 @@ details[open] > summary > .gira {
   padding-inline: var(--e3);
 }
 
+/* En qué otros términos está: un dato más */
+.tarjeta > .tambien-en {
+  margin-top: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  overflow-wrap: anywhere;
+}
+
+.tarjeta > .nota {
+  margin-inline: var(--dentro);
+}
+
 /*
  * El pie: las acciones, sin borde, para que no compitan con la cita. Cada botón lleva su aire a los lados; el pie lo
  * descuenta, y así la primera palabra empieza justo donde el texto de encima.
