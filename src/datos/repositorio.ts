@@ -793,7 +793,8 @@ export class Repositorio {
 
   /**
    * Guarda `nueva` después de haber guardado `instantanea` (la de los datos de antes, pendiente). En la misma
-   * transacción la anota como hecha; si sale bien, pone en orden las instantáneas (quedan las 3 últimas).
+   * transacción la anota como hecha; si sale bien, pone en orden las instantáneas (quedan las 3 últimas) y solo entonces avisa: quien
+   * mirara la lista antes de quitar la que sobra enseñaría cuatro, y una de ellas ya no se podría restaurar.
    * Si no se pudo guardar, los datos siguen como estaban y esa instantánea sobra: se quita. Se deja (pendiente,
    * sin contar ni verse) si no se sabe si se guardó (se perdió la conexión): al poner orden se mira si consta.
    */
@@ -808,7 +809,6 @@ export class Repositorio {
     const hechas = [...this.#hechas().filter((id) => id !== instantanea.id), instantanea.id].slice(-MAXIMO_HECHAS)
     try {
       await this.#escribir(nueva, { ...ajustes, [AJUSTE.instantaneasHechas]: hechas }, ahora)
-      this.#anunciar()
     } catch (err) {
       // Tras un conflicto con otra pestaña ya se releyó la base: si la instantánea consta como hecha, la operación
       // se hizo (y se da por buena). Si no consta, no se hizo y la instantánea sobra. Si se perdió la conexión, no
@@ -820,6 +820,7 @@ export class Repositorio {
       }
     }
     await this.#instantaneas.podar(this.#hechas(), { revisionActual: this.#revision() }).catch(() => undefined)
+    this.#anunciar()
   }
 
   /** Cómo quedaría todo si lo guardado fuera exactamente eso, con esas listas de tipos. */

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos } from '../../src/datos/apertura'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
-import { AlmacenInstantaneas, nombreBaseInstantaneas, PLAZO_PENDIENTE, resumenDe } from '../../src/datos/instantaneas'
+import { AlmacenInstantaneas, nombreBaseInstantaneas, PLAZO_PENDIENTE, resumenDe, type Instantanea } from '../../src/datos/instantaneas'
 import { Repositorio } from '../../src/datos/repositorio'
 import { Aparato } from './ayudas'
 import {
@@ -21,6 +21,7 @@ import {
   cortarTrasGuardar,
   DIA,
   escriturasFallan,
+  esperar,
   limpiarTrasPrueba,
   nombreNuevo,
   nombres,
@@ -350,5 +351,42 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
     expect((await almacen.listar()).map((i) => i.detalle)).toEqual(esperadas) // ya cuentan del todo
     await otra.deshacerUltimaImportacion()
     expect(nombres(otra)).toEqual(['término uno'])
+  })
+})
+
+describe('lo que se enseña de las instantáneas al terminar una operación, aquí y en otra pestaña', () => {
+  it.each<[string, (repo: Repositorio, masAntigua: Instantanea) => Promise<unknown>]>([
+    ['importar', async (repo) => repo.importar(await copiaDeOtro('término cuatro ficticio'), 'reemplazar', 'cuatro.json')],
+    ['deshacer la última importación', (repo) => repo.deshacerUltimaImportacion()],
+    ['restaurar una instantánea', (repo, masAntigua) => repo.restaurarInstantanea(masAntigua.id)],
+  ])('al %s, quien se entera ve tres, y las tres se pueden restaurar', async (_que, hacer) => {
+    const nombre = nombreNuevo('tres-y-no-cuatro')
+    const { repo, masAntigua } = await tresImportaciones(nombre)
+    const otra = await abrir(nombre)
+    // Quitar la que sobra tarda un poco, como en un teléfono con muchos datos.
+    const podar = AlmacenInstantaneas.prototype.podar
+    vi.spyOn(AlmacenInstantaneas.prototype, 'podar').mockImplementation(async function (this: AlmacenInstantaneas, ...args) {
+      await esperar(40)
+      return podar.apply(this, args)
+    })
+    // Lo que pinta cada pestaña en cuanto se le avisa de que algo ha cambiado.
+    const pintadas: Promise<Instantanea[]>[] = []
+    const enterada = new Promise<void>((resolver) => {
+      repo.suscribir(() => void pintadas.push(repo.instantaneas()))
+      otra.suscribir(() => {
+        pintadas.push(otra.instantaneas())
+        resolver()
+      })
+    })
+    await hacer(repo, masAntigua)
+    await enterada
+
+    expect(pintadas.length).toBeGreaterThanOrEqual(2)
+    const guardadas = (await repo.instantaneas()).map((i) => i.id)
+    for (const lista of await Promise.all(pintadas)) expect(lista.map((i) => i.id)).toEqual(guardadas)
+    expect(guardadas).toHaveLength(3)
+    expect(guardadas).not.toContain(masAntigua.id)
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    for (const id of guardadas) expect(await almacen.contenido(id), 'su contenido sigue ahí').toBeDefined()
   })
 })
