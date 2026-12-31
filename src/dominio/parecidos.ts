@@ -1,14 +1,17 @@
 /**
  * Nombres que se parecen, para AVISAR de que algo quizá ya está: «Ya tienes «Papa Ficticio». ¿Es el mismo?». Aquí no se une nada: decide
- * el dueño. Sirve igual para términos, autores, documentos (con su autor) y tipos de documento escritos a mano.
+ * el dueño. Sirve igual para términos, autores, documentos y tipos de documento escritos a mano.
  *
  * - Es el mismo nombre si solo cambia en las mayúsculas o en algo que no se ve: lo que dice `claveDeTermino`.
+ * - Un documento, además, solo es el mismo si coinciden su autor, su tipo y su fecha, y no falta nada: un Papa puede tener muchas homilías con el
+ *   mismo título. Con dos fechas distintas son dos documentos.
  * - Se parecen, y puede que no sean el mismo, si cambian en las tildes («público», «publicó»), los espacios, los guiones o los signos.
  * - Y si parece una errata: una sola letra de más, de menos o cambiada, o dos seguidas cambiadas de sitio, en una palabra de 5 letras o más.
  *   Una en todo el nombre. No lo es si lo que cambia es un número, si son dos formas de la misma palabra («testigo», «testigos») o si las
  *   dos existen («oveja», «oreja»).
  */
 import { claveDeTermino, claveSinTildes, limpiarTermino } from './biblia/claves'
+import { fechaLarga } from './fechas'
 import { comparar, plegar } from './normalizar'
 import { partir } from './palabras'
 import type { Id } from './tipos'
@@ -61,6 +64,8 @@ interface Nombre {
   clave: string
   /** Las palabras y los números. */
   trozos: readonly { texto: string; plegado: string; esPalabra: boolean }[]
+  /** Como `clave`, pero sin los signos: igual para dos nombres que se parecen, menos si es por una errata. */
+  letras: string
 }
 
 function preparar(nombre: string): Nombre {
@@ -68,23 +73,24 @@ function preparar(nombre: string): Nombre {
   const trozos = partir(limpio)
     .filter((trozo) => trozo.clase !== 'signo')
     .map(({ texto, clase }) => ({ texto, plegado: plegar(texto), esPalabra: clase === 'palabra' }))
-  return { escrito: nombre.trim(), limpio, clave: claveDeParecido(limpio), trozos }
+  const clave = claveDeParecido(limpio)
+  return { escrito: nombre.trim(), limpio, clave, trozos, letras: sinSeparar(palabras(trozos)) || clave }
 }
+
+const palabras = (trozos: Nombre['trozos']): string => trozos.map((trozo) => trozo.plegado).join(' ')
 
 function compararNombres(a: Nombre, b: Nombre): Cambio[] | null {
   if (a.clave === '' || b.clave === '') return null
   if (a.limpio === b.limpio) return a.escrito === b.escrito ? [] : ['invisibles']
-  if (a.clave === b.clave) {
-    const separacion: Cambio[] = claveSinTildes(a.limpio) === claveSinTildes(b.limpio) ? [] : ['separacion']
-    return [...mayusculasYTildes(sinSeparar(a.limpio), sinSeparar(b.limpio)), ...separacion]
+  if (a.letras === b.letras) {
+    const juntas = ({ trozos }: Nombre) => trozos.map((trozo) => trozo.texto).join('')
+    const signos = a.clave !== b.clave
+    const separacion = signos ? palabras(a.trozos) !== palabras(b.trozos) : claveSinTildes(a.limpio) !== claveSinTildes(b.limpio)
+    return [...mayusculasYTildes(juntas(a), juntas(b)), ...(separacion ? (['separacion'] as const) : []), ...(signos ? (['signos'] as const) : [])]
   }
-  if (a.trozos.length !== b.trozos.length || a.trozos.length === 0) return null
+  if (a.trozos.length !== b.trozos.length) return null
   const [cual, otro] = a.trozos.flatMap((trozo, i) => (trozo.plegado === b.trozos[i]!.plegado ? [] : [i]))
-  if (cual === undefined) {
-    const juntos = (n: Nombre) => n.trozos.map((trozo) => trozo.texto).join(' ')
-    return [...mayusculasYTildes(juntos(a), juntos(b)), 'signos']
-  }
-  return otro === undefined && esErrata(a, b, cual) ? ['letra'] : null
+  return cual !== undefined && otro === undefined && esErrata(a, b, cual) ? ['letra'] : null
 }
 
 /** Dos textos con las mismas letras: ¿cambian en las mayúsculas?, ¿y en las tildes? */
@@ -203,63 +209,104 @@ const existe = (palabra: string): boolean => [palabra, palabra.replace(/s$/, '')
 export interface FichaConNombre {
   id: Id
   nombre: string
-  /** Solo en los documentos: el nombre de su autor, o '' si no lo tiene. */
+  /** Solo en los documentos, y los tres: el nombre de su autor, su tipo («Homilía») y su fecha como se ve (`fechaLarga`). O '' si falta. */
   autor?: string
+  tipo?: string
+  fecha?: string
 }
+
+/** Lo que distingue a dos documentos que se llaman igual. */
+interface Documento {
+  autor: Nombre
+  tipo: string
+  fecha: string
+}
+
+const FECHA_DESCONOCIDA = fechaLarga({ precision: 'desconocida' })
+
+const prepararDocumento = ({ autor = '', tipo = '', fecha = '' }: Pick<FichaConNombre, 'autor' | 'tipo' | 'fecha'>): Documento => ({
+  autor: preparar(autor),
+  tipo: claveDeTermino(tipo),
+  fecha: fecha === FECHA_DESCONOCIDA ? '' : claveDeTermino(fecha),
+})
+
+/** No le falta nada de lo que hace falta para saber si es el mismo que otro. */
+const estaCompleto = ({ autor, tipo, fecha }: Documento): boolean => autor.clave !== '' && tipo !== '' && fecha !== ''
+
+/** Dos fechas que se saben y son distintas. «1990» y «3 de mayo de 1990» pueden ser la misma: una es más exacta. */
+const sonFechasDistintas = (a: string, b: string): boolean => a !== '' && b !== '' && !` ${a}`.endsWith(` ${b}`) && !` ${b}`.endsWith(` ${a}`)
+
+interface Preparada {
+  ficha: FichaConNombre
+  nombre: Nombre
+  /** null si no es un documento. */
+  documento: Documento | null
+}
+
+const prepararFicha = (ficha: FichaConNombre): Preparada => ({
+  ficha,
+  nombre: preparar(ficha.nombre),
+  documento: ficha.autor === undefined ? null : prepararDocumento(ficha),
+})
 
 export interface Parecido extends FichaConNombre {
   cambia: readonly Cambio[]
   /** Es el mismo: no hay nada que preguntar. */
   seguro: boolean
-  /** «Ya tienes «Papa Ficticio». ¿Es el mismo?» */
+  /** «Ya tienes «Papa Ficticio». ¿Es el mismo?», «Ya tienes «Homilía ficticia», de Papa Ficticio (3 de mayo de 1990). ¿Es el mismo?» */
   frase: string
 }
 
-/** `autor`: el del documento que se escribe; si aún no se sabe, vale cualquiera. `salvo`: la ficha que se está cambiando. */
-export type BuscarParecidos = (nombre: string, ademas?: { autor?: string; salvo?: Id }) => Parecido[]
+/** `autor`, `tipo` y `fecha`: los del documento que se escribe, los que ya se sepan. `salvo`: la ficha que se está cambiando. */
+export type BuscarParecidos = (nombre: string, ademas?: { autor?: string; tipo?: string; fecha?: string; salvo?: Id }) => Parecido[]
 
 /**
  * Prepara las fichas una vez, al abrir el formulario, y después contesta en cada tecla. Una ficha puede venir varias veces, con otro nombre
- * suyo: sale una, por el que más se parezca. Primero lo más parecido.
+ * suyo: sale una, por el que más se parezca. Primero lo más parecido; al final, los documentos de otra fecha.
  */
 export function crearParecidos(fichas: Iterable<FichaConNombre>): BuscarParecidos {
-  interface Preparada {
-    ficha: FichaConNombre
-    nombre: Nombre
-    autor: Nombre | null
-  }
-  const porClave = new Map<string, Preparada[]>()
-  /** Las palabras de un nombre sin contar los signos; o, para las erratas, con el hueco de una de ellas. */
-  const porPalabras = new Map<string, Preparada[]>()
+  const porLetras = new Map<string, Preparada[]>()
+  /** Para las erratas: sus palabras, con un hueco en lugar de una. */
+  const conUnHueco = new Map<string, Preparada[]>()
   for (const ficha of fichas) {
-    const nombre = preparar(ficha.nombre)
-    if (nombre.clave === '') continue
-    const preparada = { ficha, nombre, autor: ficha.autor === undefined ? null : preparar(ficha.autor) }
-    apuntar(porClave, nombre.clave, preparada)
-    for (const clave of clavesDePalabras(nombre)) apuntar(porPalabras, clave, preparada)
+    const preparada = prepararFicha(ficha)
+    if (preparada.nombre.clave === '') continue
+    apuntar(porLetras, preparada.nombre.letras, preparada)
+    for (const clave of clavesConHueco(preparada.nombre)) apuntar(conUnHueco, clave, preparada)
   }
 
-  return (escrito, { autor = '', salvo } = {}) => {
+  return (escrito, { salvo, ...ademas } = {}) => {
     const nombre = preparar(escrito)
-    const suAutor = preparar(autor)
-    const candidatas = new Set([...(porClave.get(nombre.clave) ?? []), ...clavesDePalabras(nombre).flatMap((clave) => porPalabras.get(clave) ?? [])])
-    const parecidos: Parecido[] = []
-    for (const { ficha, nombre: otro, autor: otroAutor } of candidatas) {
+    const suyo = prepararDocumento(ademas)
+    const candidatas = new Set([...(porLetras.get(nombre.letras) ?? []), ...clavesConHueco(nombre).flatMap((clave) => conUnHueco.get(clave) ?? [])])
+    const hallados: { parecido: Parecido; orden: number[] }[] = []
+    for (const { ficha, nombre: otro, documento } of candidatas) {
       if (ficha.id === salvo) continue
-      const cambia = juntar(compararNombres(nombre, otro), otroAutor === null ? [] : compararAutores(suAutor, otroAutor))
+      const cambia = juntar(compararNombres(nombre, otro), documento === null ? [] : compararAutores(suyo.autor, documento.autor))
       if (cambia === null) continue
-      const mismoNombre = cambia.every((c) => c === 'invisibles' || c === 'mayusculas')
-      const seguro = mismoNombre && (otroAutor === null || (suAutor.clave === '') === (otroAutor.clave === ''))
-      const deQuien = ficha.autor === undefined ? '' : ficha.autor === '' ? ', sin autor' : `, de ${ficha.autor}`
-      parecidos.push({ ...ficha, cambia, seguro, frase: `Ya tienes «${ficha.nombre}»${deQuien}.${seguro ? '' : ' ¿Es el mismo?'}` })
+      const seguro = cambia.every((c) => c === 'invisibles' || c === 'mayusculas') && (documento === null || sonElMismo(suyo, documento))
+      const parecido = { ...ficha, cambia, seguro, frase: `Ya tienes «${ficha.nombre}»${deQuien(ficha)}.${seguro ? '' : ' ¿Es el mismo?'}` }
+      const deOtraFecha = documento !== null && sonFechasDistintas(suyo.fecha, documento.fecha)
+      const faltan = documento === null ? 0 : [documento.autor.clave, documento.fecha].filter((dato) => dato === '').length
+      hallados.push({ parecido, orden: [Number(!seguro), Number(deOtraFecha), loQueImporta(cambia), faltan] })
     }
-    parecidos.sort((a, b) => primeroLoSeguro(a, b) || loQueImporta(a.cambia) - loQueImporta(b.cambia) || comparar(a.nombre, b.nombre) || (a.id < b.id ? -1 : 1))
+    hallados.sort(
+      ({ parecido: a, orden }, { parecido: b, orden: otro }) =>
+        orden.reduce((dif, n, i) => dif || n - otro[i]!, 0) || comparar(a.nombre, b.nombre) || (a.id < b.id ? -1 : 1),
+    )
     const vistas = new Set<Id>()
-    return parecidos.filter(({ id }) => !vistas.has(id) && vistas.add(id))
+    return hallados.map(({ parecido }) => parecido).filter(({ id }) => !vistas.has(id) && vistas.add(id))
   }
 }
 
-const primeroLoSeguro = (a: { seguro: boolean }, b: { seguro: boolean }): number => Number(b.seguro) - Number(a.seguro)
+/** Dos documentos que se llaman igual y son del mismo autor, ¿seguro que son el mismo? */
+const sonElMismo = (a: Documento, b: Documento): boolean => estaCompleto(a) && estaCompleto(b) && a.tipo === b.tipo && a.fecha === b.fecha
+
+function deQuien({ autor, fecha }: FichaConNombre): string {
+  if (autor === undefined) return ''
+  if (fecha) return `${autor === '' ? ', sin autor' : `, de ${autor}`} (${fecha})`
+  return autor === '' ? ', sin autor ni fecha' : `, de ${autor}, sin fecha`
+}
 
 function apuntar<T>(indice: Map<string, T[]>, clave: string, cosa: T): void {
   const lista = indice.get(clave)
@@ -270,18 +317,16 @@ function apuntar<T>(indice: Map<string, T[]>, clave: string, cosa: T): void {
 const HUECO = '\u0000'
 
 /**
- * Dos nombres que solo cambian en los signos comparten la primera. Dos con una errata, una de las demás, que dejan un hueco donde está la palabra que
- * cambia. Cuando no hay más palabras, el hueco lo compartirían todos: se deja con las dos primeras letras de la palabra y con las dos últimas, porque
- * una errata, en 5 letras o más, nunca toca las dos cosas.
+ * Dos nombres con una errata comparten una: la que deja un hueco donde está la palabra que cambia. Cuando no hay más palabras, el hueco lo
+ * compartirían todos: se deja con las dos primeras letras de la palabra y con las dos últimas, porque una errata, en 5 letras o más, nunca toca las
+ * dos cosas.
  */
-function clavesDePalabras({ trozos }: Nombre): string[] {
-  if (trozos.length === 0) return []
+function clavesConHueco({ trozos }: Nombre): string[] {
   const plegados = trozos.map((trozo) => trozo.plegado)
   const huecosDe = (palabra: string) => (trozos.length > 1 ? [HUECO] : [palabra.slice(0, 2) + HUECO, HUECO + palabra.slice(-2)])
-  const conHueco = trozos.flatMap((trozo, i) =>
+  return trozos.flatMap((trozo, i) =>
     puedeLlevarErrata(trozo) ? huecosDe(trozo.plegado).map((hueco) => plegados.map((p, j) => (j === i ? hueco : p)).join(' ')) : [],
   )
-  return [plegados.join(' '), ...conHueco]
 }
 
 /** Si uno de los dos no tiene autor, no se sabe si es otro: no descarta nada. */
@@ -305,34 +350,83 @@ export interface Repetidas {
   nombre: string
   /** De la más antigua a la más nueva. */
   ids: Id[]
-  /** Se llaman igual. Si no, solo se parecen y pueden ser distintas, como «público» y «publicó». */
+  /** Se llaman igual (y, si son documentos, también coincide lo demás). Si no, pueden ser distintas, como «público» y «publicó». */
   seguro: boolean
-  /** «Solo cambian las tildes.» */
+  /** «Solo cambian las tildes.», «Se llaman igual. A alguno le falta la fecha.» */
   porque: string
 }
 
 /**
  * Los grupos de una lista (los términos que se ven, por ejemplo) que quizá están repetidos: primero los seguros. Las erratas no entran: se
- * avisan al escribir. Si unas se llaman igual y otras solo se parecen, salen aparte, y en el grupo de las parecidas va una de cada.
+ * avisan al escribir. Si unas son la misma y otras solo se parecen, salen aparte, y en el grupo de las parecidas va una de cada. Un documento al
+ * que le falta la fecha o el autor sale con cada uno de los que puede ser.
  */
 export function agruparRepetidas(fichas: Iterable<FichaConNombre & { creadoEn: number }>): Repetidas[] {
-  type Ficha = FichaConNombre & { creadoEn: number }
-  const clave = (de: (nombre: string) => string, { nombre, autor = '' }: Ficha): string => `${de(nombre)}\u0000${de(autor)}`
-  const agrupar = (lista: Iterable<Ficha>, de: (nombre: string) => string): Ficha[][] => {
-    const grupos = new Map<string, Ficha[]>()
-    for (const ficha of lista) apuntar(grupos, clave(de, ficha), ficha)
-    return [...grupos.values()]
-  }
-  const grupo = (lista: readonly Ficha[], seguro: boolean): Repetidas[] => {
-    const [primera, ...demas] = lista
-    if (!primera || demas.length === 0) return []
-    const suAutor = preparar(primera.autor ?? '')
-    const cambios = demas.flatMap(({ nombre, autor = '' }) => juntar(enQueCambian(primera.nombre, nombre), compararAutores(suAutor, preparar(autor))) ?? [])
-    return [{ nombre: primera.nombre, ids: lista.map((f) => f.id), seguro, porque: textoDeCambios(CAMBIOS.filter((c) => cambios.includes(c))) }]
-  }
+  const enOrden = [...fichas].sort((a, b) => a.creadoEn - b.creadoEn || (a.id < b.id ? -1 : 1)).map(prepararFicha)
+  const salen = enGrupos(enOrden.filter(({ nombre }) => nombre.clave !== ''), ({ nombre }) => nombre.letras).flatMap((parecidas) => {
+    const iguales = enGrupos(parecidas, claveDeLaMisma)
+    const posibles = lasQuePuedenSerLaMisma(iguales.map(([primera]) => primera!))
+    return [...iguales.flatMap((grupo) => repetidas(grupo, true)), ...posibles.flatMap((grupo) => repetidas(grupo, false))]
+  })
+  return salen.sort((a, b) => Number(b.seguro) - Number(a.seguro) || comparar(a.nombre, b.nombre) || (a.ids[0]! < b.ids[0]! ? -1 : 1))
+}
 
-  const enOrden = [...fichas].filter((f) => claveDeParecido(f.nombre) !== '').sort((a, b) => a.creadoEn - b.creadoEn || (a.id < b.id ? -1 : 1))
-  const parecidas = agrupar(enOrden, claveDeParecido).map((lista) => agrupar(lista, claveDeTermino))
-  const salen = parecidas.flatMap((formas) => [...formas.flatMap((iguales) => grupo(iguales, true)), ...grupo(formas.map((iguales) => iguales[0]!), false)])
-  return salen.sort((a, b) => primeroLoSeguro(a, b) || comparar(a.nombre, b.nombre) || (a.ids[0]! < b.ids[0]! ? -1 : 1))
+function enGrupos<T>(cosas: Iterable<T>, claveDe: (cosa: T) => string): T[][] {
+  const grupos = new Map<string, T[]>()
+  for (const cosa of cosas) apuntar(grupos, claveDe(cosa), cosa)
+  return [...grupos.values()]
+}
+
+/** Igual para las que son la misma seguro. */
+function claveDeLaMisma({ ficha, nombre, documento }: Preparada): string {
+  const clave = claveDeTermino(nombre.limpio)
+  if (documento === null) return clave
+  return estaCompleto(documento) ? [clave, claveDeTermino(documento.autor.limpio), documento.tipo, documento.fecha].join('\u0000') : `\u0000${ficha.id}`
+}
+
+/** Grupos en los que cualquiera puede ser la misma que cualquier otra. Cada una sale en uno, por lo menos, si hay otra que lo pueda ser. */
+function lasQuePuedenSerLaMisma(fichas: readonly Preparada[]): Preparada[][] {
+  const grupos: Preparada[][] = []
+  const yaSalen = new Set<Preparada>()
+  for (const una of fichas) {
+    if (yaSalen.has(una)) continue
+    const conElla = fichas.filter((otra) => otra !== una && puedenSerLaMisma(una, otra))
+    const grupo = new Set([una])
+    for (const otra of conElla) if ([...grupo].every((esta) => puedenSerLaMisma(esta, otra))) grupo.add(otra)
+    if (grupo.size === 1) continue
+    for (const esta of grupo) yaSalen.add(esta)
+    grupos.push(fichas.filter((ficha) => grupo.has(ficha)))
+  }
+  return grupos
+}
+
+/** Dos que se llaman igual, o casi. Dos documentos de otro autor o de otra fecha no pueden ser el mismo; si no se sabe, sí. */
+function puedenSerLaMisma({ documento: a }: Preparada, { documento: b }: Preparada): boolean {
+  if (a === null || b === null) return true
+  return (a.autor.clave === '' || b.autor.clave === '' || a.autor.letras === b.autor.letras) && !sonFechasDistintas(a.fecha, b.fecha)
+}
+
+function repetidas(grupo: readonly Preparada[], seguro: boolean): Repetidas[] {
+  const [primera, ...demas] = grupo
+  if (!primera || demas.length === 0) return []
+  const cambian = demas.flatMap(({ nombre, documento }) => {
+    const autores = primera.documento && documento ? compararAutores(primera.documento.autor, documento.autor) : []
+    return juntar(compararNombres(primera.nombre, nombre), autores) ?? []
+  })
+  const porque = [textoDeCambios(CAMBIOS.filter((c) => cambian.includes(c))), ...loQueNoSeSabe(grupo.flatMap((g) => g.documento ?? []))]
+  return [{ nombre: primera.ficha.nombre, ids: grupo.map(({ ficha }) => ficha.id), seguro, porque: porque.join(' ') }]
+}
+
+const cualquieraDe = new Intl.ListFormat('es', { type: 'disjunction' })
+
+/** Por qué no se sabe si unos documentos que se llaman igual son el mismo. */
+function loQueNoSeSabe(documentos: readonly Documento[]): string[] {
+  const falta = (de: (documento: Documento) => string, que: string) => (documentos.some((d) => de(d) === '') ? [que] : [])
+  const faltan = [...falta((d) => d.autor.clave, 'el autor'), ...falta((d) => d.tipo, 'el tipo'), ...falta((d) => d.fecha, 'la fecha')]
+  const cambia = (de: (documento: Documento) => string) => new Set(documentos.map(de).filter((dato) => dato !== '')).size > 1
+  return [
+    ...(faltan.length > 0 ? [`A alguno le falta ${cualquieraDe.format(faltan)}.`] : []),
+    ...(cambia((d) => d.tipo) ? ['No son del mismo tipo.'] : []),
+    ...(cambia((d) => d.fecha) ? ['Una fecha es más exacta que otra.'] : []),
+  ]
 }
