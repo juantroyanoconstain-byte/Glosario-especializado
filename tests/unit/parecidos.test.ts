@@ -29,7 +29,8 @@ describe('la clave de parecido', () => {
 // ---------------------------------------------------------------------------
 
 type Pareja = readonly [string, string]
-const parejas = (texto: string): Pareja[] => texto.trim().split('\n').map((linea) => linea.trim().split(' / ') as [string, string])
+/** Una en cada renglón, o varias con un punto entre medias. */
+const parejas = (texto: string): Pareja[] => texto.trim().split(/\n| · /).map((pareja) => pareja.trim().split(' / ') as [string, string])
 
 /** Lo mismo escrito de otra manera: cambia algo que no son las letras. */
 const MISMAS_LETRAS: readonly Pareja[] = [
@@ -89,6 +90,8 @@ const ERRATAS = parejas(`
   Elena Ficticia / Helena Ficticia
   Pablo Ficticio / Paulo Ficticio
   CARTA FICTICIA / CARTA FICTCIA
+  Bautismo / Bautism · Sacramento / Sacrament · Milagro / Milagr · Evangelio / Evangeli · Homilía ficticia / Homilí ficticia
+  Redentor / Redento · Vencedor / Vencedo · Humildad / Humidad
 `)
 
 const DISTINTAS = parejas(`
@@ -163,6 +166,16 @@ const DISTINTAS = parejas(`
   médicos / medios
   pródigo / prodigio
   clamar / calmar
+  profesor / profesora · león / leona · español / española · francés / francesa · andaluz / andaluza · primer / primero · algún / alguno · perdonar / perdonará
+  salvado / salvador · sembrado / sembrador · perseguido / perseguidor · servido / servidor · tentado / tentador · acusado / acusador · consolado / consolador
+  cuidado / cuidador · predicado / predicador · mediado / mediador · fundado / fundador · gobernado / gobernador · trabajado / trabajador
+  vestido / vestidor · labrado / labrador · segado / segador · amado / amador · creado / creador
+  maternidad / paternidad · maternal / paternal · materno / paterno · inmoral / inmortal · inmoralidad / inmortalidad · profesión / procesión
+  vocación / votación · nación / noción · redención / retención · reducción / seducción · invención / intención · elección / erección · misión / omisión
+  anunciación / enunciación · mediación / meditación · interior / inferior · anterior / interior · externo / eterno · eterno / etéreo · vencedor / vendedor
+  adorar / adornar · tierra / tierna · salvo / calvo · sirvo / siervo · pecadora / pescadora · alegría / alergia · primacía / primicia
+  castidad / cantidad · santidad / cantidad · caridad / calidad · carisma / crisma · cisma / crisma · credo / cerdo · ermita / eremita · jubileo / júbilo
+  visita / vista · salud / saludo · gracia / Grecia · Ángelus / ángeles · Jacob / Jacobo · doctor / docto · publicano / publicado · mandato / mandado
 `)
 
 /** Lo que hoy sale mal. Si un día cambia, estas pruebas lo dirán, y habrá que corregir lo que se cuenta. */
@@ -175,6 +188,7 @@ const SILENCIOS = parejas(`
   mujer / muje
   Carlos Ficticio / Carlo Ficticio
   padre / pdre
+  publicano / publican
 `)
 
 describe('la tabla de parejas', () => {
@@ -199,12 +213,12 @@ describe('la tabla de parejas', () => {
     expect(enQueCambian(a, b)).toBeNull()
   })
 
-  it('son más de 80, mitad y mitad, sin ninguna repetida: 121 bien, 2 avisos falsos y 4 silencios', () => {
+  it('sin ninguna repetida: 198 bien, 2 avisos falsos y 5 silencios', () => {
     const [si, no] = [[...MISMAS_LETRAS, ...ERRATAS, ...SILENCIOS], [...DISTINTAS, ...AVISOS_FALSOS]]
     const todas = [...si, ...no].map((p) => [...p].sort().join(' / '))
     expect(new Set(todas).size).toBe(todas.length)
-    expect([si.length, no.length]).toEqual([54, 73])
-    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 71])
+    expect([si.length, no.length]).toEqual([63, 142])
+    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([58, 140])
   })
 
   it('una palabra y su otra forma no se avisan nunca', () => {

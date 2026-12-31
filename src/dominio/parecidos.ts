@@ -134,53 +134,62 @@ function dondeCambia(a: string, b: string): number {
 
 /** La vocal que cambia en «testigo» y «testiga», en «monjes» y «monjas» o en «habla» y «hable», con lo que la sigue. */
 const VOCAL_DE_TERMINACION = /^[aeo](?:s|n|mos)?$/
-/** Lo que se añade, con la letra de antes: «testigo-s», «habla-n», «habla-r», «doctrina-l», «pastor-a», «primer-o». */
-const TERMINACION_AÑADIDA = /^(?:[aeiou]s|[aei][nr]|al|[^aeiou][ao])$/
+/** Con una letra más: «testigo-s», «habla-n», «habla-r», «salvado-r», «doctrina-l», «pastor-a», «primer-o». «Milagr-o» no: es una errata. */
+const TERMINACION_AÑADIDA = /(?:[aeiou]s|[aei][nr]|[ai]dor|al|[aeiou][lnrsz][ao])$/
 
 /** ¿Cambia solo la terminación, como del singular al plural, del masculino al femenino, entre dos formas de un verbo…? */
 function sonFormasDeLaMisma(a: string, b: string, donde: number): boolean {
   const [corta, larga] = a.length <= b.length ? [a, b] : [b, a]
   const [final, otroFinal] = [corta.slice(donde), larga.slice(donde)]
-  const antes = corta.charAt(donde - 1)
-  if (final === '') return TERMINACION_AÑADIDA.test(antes + otroFinal)
+  if (final === '') return TERMINACION_AÑADIDA.test(larga)
   if (VOCAL_DE_TERMINACION.test(final) && VOCAL_DE_TERMINACION.test(otroFinal)) return true
-  return /[aeiou]/.test(antes) && /^[snrd]$/.test(final) && /^[snrd]$/.test(otroFinal) // «hablas», «hablan», «hablar», «hablad»
+  return /[aeiou]/.test(corta.charAt(donde - 1)) && /^[snrd]$/.test(final) && /^[snrd]$/.test(otroFinal) // «hablas», «hablan», «hablar», «hablad»
 }
 
 /**
  * Palabras a una letra de otra que también existe: si se escriben las dos, no es una errata. Van sin tildes y, las que tienen singular de 5 letras o
- * más, en singular. No están todas: son las que se parecen entre sí de unas 2 000 palabras corrientes.
+ * más, en singular. No están todas: son las que se parecen entre sí de unas 2 700 palabras corrientes y del campo del glosario.
  */
 const EXISTEN: ReadonlySet<string> = new Set(`
-  abrazo acento acoger acusar adivino adulterio adultero afable afecto agosto agrado aliento alimento almas altar amable amado ancha ancla andar
-  andrea andres angosto animal animar aprender apuesta arado armas asiento astro atento autor ayudar ayunar banco barba barca barco barra barrio barro
-  bastar beber bello besar blanco brasa brazo brisa bulla burla burro caballo cabello callar calle calma calmar calor camello camilla campana campaña
-  cansado cantar canto capaz capilla capital capitan carga cargo caridad carro carta casado casas casco casto causa causar cedro cegar cenar centro
-  cerco cerdo cerrar cesar cesta cesto cetro ciego cielo cieno ciento cierto ciervo cinto clamar clamor claridad claro clavo cobrar cobre coche coger
-  collar color comer confesion confusion contar contento convento cortar corte cosas costa creado creador crear crecer creer criado cuadro cuarto
-  cuatro cuento cuerno cuero cuerpo cuervo cueva culto cumbre curar danza danzar deber decreto defecto digno dinero divino doble dolor domingo dominio
-  donar dudar duelo dueño durar dureza efecto eleccion elias elisa encender entender errar error espada espalda espejo espeso espiga espina esposo
+  aaron abrazo acaso acento acoger actor acusar adivino adorar adornar adulterio adultero afable afecto agosto agrado ahogar alegria alergia aliento
+  alimento almas altar alzar amable amado ancha ancla andar andrea andres angel angelus angosto animal animar anterior anunciacion aprender apuesta
+  arado armas asiento asiria astro atento autor ayudar ayunar banco barba barca barco baron barra barrio barro basta bastar beber bello bendito benito
+  besar blanco brasa brazo brisa bulla burla burro caballo cabello calidad callar calle calma calmar calor calvo camello camilla campana campaña
+  cansado cantar cantidad canto cantor capaz capilla capital capitan carga cargo caridad carisma carro carta casado casas casco casta castidad casto
+  causa causar cedro cegar cenar centro cerco cerdo cerrar certeza cesar cesta cesto cetro ciego cielo cieno ciento cierto cierva ciervo cinto cisma
+  clamar clamor claridad claro clase clave clavo clero cobrar cobre coche coger collar color comer comision concesion confesar confesion confeso
+  confesor confusion contar contento convenio convento correcto corrector cortar corte corteza cosas costa creacion creado crear crecer credo creer
+  cremacion criado crisma cuadro cuarto cuatro cuento cuerno cuero cuerpo cuervo cueva culto cumbre curacion curar danza danzar deber decreto
+  deduccion defecto denuncia detencion digno dimision dinero directo director divino division doble docto doctor dolor domingo dominio donar dudar
+  duelo dueño duracion durar dureza efecto eleccion electo elector elias elisa emision encender enero entender entero enunciacion ereccion eremita
+  ermita errar error escrito escritor esfera espada espalda espejo espera espeso espiga espina esposo estado estrado etereo eterno externo factor
   falda fallar falta faltar fecha feria fiera fiesta firma flaco flanco flecha fondo forma formar forzar frente fuego fuente fuera fuerte fuerza
-  funcion furia gallo ganar gastar gasto gente gesto girar gordo grado grano grasa grato grito gustar gusto hablar hacer hallar hambre harta harto
-  hecho hielo higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta huerto hueso huevo hurto impio infierno
-  invierno jarra jonas joyas judio juego jugar julio junco junio junta juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar
-  leccion lecho legion legua lengua lepra letra leyes limpio llaga llama llamar llano llanto llegar llenar lleno llevar luego lugar lumbre madera
-  madre magia magos malicia malos mancha manchar manco mandar mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea
-  maria marta martir marzo matrimonio medico medio medir mejor menor menos mente mentir merecer milicia minero mirada mirar mirra mision mojar moler
-  monje montar monte morada moral morar morir mortal mover mudar muerta muerte muerto mundo nacer nacion necio negar nieve noble noche nombre noria
-  norma norte notar novena noventa novia nuera nueva nueve nuevo obrar obras obscuro oculto opinar oracion oreja oscuro otras oveja paciente pacto
-  padre pagar palma paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor patrimonio pausa pecado pecador pecar
-  peces pecho pedido pedir pedro penar pensar perdido perecer pereza perro pesada pesado pesar pescado pescador pescar peste picar pilar pilato pinar
-  pintar pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar poder poema poeta poner portal portar posada poste prado
-  precio premio prender preparar presa prisa probar prodigio prodigo projimo proximo pudor puente puerco puerta puerto puesta puesto punto pureza
-  quejar quemar queso racion rapaz rastro raton razon recio recto redes regar region regir reina remar renta reparar resina resto reyes rezar riego
-  riesgo rigor robar roble rocio rodar rodear rogar rostro rubor ruego ruina rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar
-  salto salvar salvo sanar sanidad santidad santo secar secreto secta sedes segar sello senda sentar sentir separar sesenta setenta sexta sidon siento
-  sierra siervo siesta siglo signo simeon simon sobra sobrar sobre solar soltar sombra sonar soñar soplar sordo sudar sudor suelo suelto sueño suerte
-  sumar susto tallo tanto tarea tarro tarso techo tejer temblar temblor temer temor tender tener tentar tercero ternera ternero ternura terror tierra
-  timon tirar tocar tomar tonto torpe torre tradicion traicion trampa trato trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica
-  union untar vacio vagar valer valle valor vanidad vapor veces velar vencer venda vender venida venta verbo verso vicio viento vigor violar vision
-  voces volar votar vuelo yacer yelmo yermo yerno yerro yunta
+  funcion furia gallo ganar gastar gasto genero gente gesto girar gordo gracia grado grano grasa grato grecia griego grito guarda guardia gustar gusto
+  hablar hacer hallar hambre harta harto hecho hielo higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta
+  huerto hueso huevo humano hurto impio indicio inferior infierno inicio inmenso inmoral inmoralidad inmortal inmortalidad intencion intenso intento
+  interior invencion invento inventor invierno jacob jacobo jarra jonas joyas jubileo jubilo judea judia judio juego jugar julio junco junio junta
+  juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar leccion lecho lector legion legua lengua lepra letra leyes liberar librar
+  limpio llaga llama llamar llano llanto llave llegar llenar lleno llevar lucha lucia luego lugar lumbre madera madre maestra magia magos malicia
+  malos malvado mancha manchar manco mandado mandar mandato mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea maria
+  marido mario marta martir marzo maternal maternidad materno matrimonio mediacion medico medio medir meditacion mejor menor menos mente mentir
+  merecer milicia minero mirada mirar mirra mision mojar moler monje montar monte morada moral morar morir mortal mover mudar muerta muerte muerto
+  muestra mundo nacer nacion natan necio negar nieve noble noche nocion nombre noria norma norte notar novena noventa novia nuera nuestra nueva nueve
+  nuevo obrar obras obscuro ocaso oculto omision opinar opresion oracion oreja oscuro otras oveja paciente pacto padre pagado pagano pagar palma
+  paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor paternal paternidad paterno patrimonio pausa pecado
+  pecador pecadora pecar peces pecho pedido pedir pedro penar pensar pension perdido perecer pereza perro pesada pesado pesar pescado pescador
+  pescadora pescar peste picar pierna pilar pilato pinar pintar pintor pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar
+  poder poema poeta poner portal portar posada posar poste prado precio premio prender preparar presa presion primacia primicia prisa prision probar
+  procesion prodigio prodigo producto productor profesion projimo proximo publicado publicano pudor puente puerco puerta puerto puesta puesto punto
+  pureza quejar quemar queso racion rapaz rastro raton razon reaccion recio recto rector redaccion redencion redes reduccion regar region regir reina
+  remar remision renta renuncia reparar resina resto retencion reyes rezar riego riesgo rigor robar roble rocio rodar rodear rogar romano rostro rubor
+  ruego ruina rumano rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar salto salud saludo salvado salvar salvo sanar sanidad
+  santidad santo satan secar seccion secreto secta sector sedes seduccion segar seleccion sello senda sentar sentir separar servil servir sesenta
+  setenta sexta sidon siento sierra sierva siervo siesta siglo signo silla simeon simon siria sirvo sobra sobrar sobre solar soltar sombra sonar soñar
+  soplar sordo suceso sucesor sudar sudor suelo suelto sueño suerte sumar susto tallo tanto tarea tarro tarso techo tejer temblar temblor temer temor
+  tender tener tension tentar tercera tercero ternera ternero ternura terror tierna tierra timon tirar tocar tomar tonto torpe torre tradicion
+  traicion trampa trato trigo trino trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica unida unidad union untar vacio vagar valer
+  valle valor vanidad vapor varon veces velar vencedor vencer venda vendedor vender venida venta verbo verso vertido vestido vicio viento vigor villa
+  violar vision visita vista vocacion voces volar votacion votar vuelo vuestra yacer yelmo yermo yerno yerro yunta
 `.trim().split(/\s+/))
 
 /** También en plural: «hombres», «pecadores». */
