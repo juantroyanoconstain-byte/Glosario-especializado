@@ -137,6 +137,14 @@ const CASOS: readonly Caso[] = [
   ['o si venía en tres trozos', 'Cuenta la fábula que vivía sola una lámpara vieja\njunto a un lago azul y sin nombre, y la mise\u00ad\nricor- dia salía de las ranas inventadas y solas\nhasta que el sol nuevo apagaba todas las lámparas viejas\ny callaban las ranas del lago azul y sus amigos\nlos sapos.',
     'Cuenta la fábula que vivía sola una lámpara vieja junto a un lago azul y sin nombre, y la misericordia salía de las ranas inventadas y solas hasta que el sol nuevo apagaba todas las lámparas viejas y callaban las ranas del lago azul y sus amigos los sapos.', 'salto corte corte salto salto salto'],
   ['un renglón de 50 letras, contando las que vienen pegadas', 'La rana conﬁesa que ha visto en el lago un pez de\nmentira.', 'La rana confiesa que ha visto en el lago un pez de mentira.', 'letras salto'],
+  ['y si la palabra partida está en el primero de la frase', 'Junto al agua clara de un lago azul vive una can-\nción que sale de las ranas inventadas cada noche\nhasta que el sol nuevo apaga las lámparas viejas\ny callan las ranas del lago azul y sus amigos\nlos sapos.',
+    'Junto al agua clara de un lago azul vive una canción que sale de las ranas inventadas cada noche hasta que el sol nuevo apaga las lámparas viejas y callan las ranas del lago azul y sus amigos los sapos.', 'corte salto salto salto'],
+  ['o en el último', 'Junto al agua clara de un lago azul y sin nombre\nviven las ranas inventadas que cantan cada noche\nuna canción de cuna muy vieja para sus lámparas\nhasta que el sol nuevo apaga las lámparas viejas\ny callan las del lago azul y sus amigos con una can-\nción de cuna.',
+    'Junto al agua clara de un lago azul y sin nombre viven las ranas inventadas que cantan cada noche una canción de cuna muy vieja para sus lámparas hasta que el sol nuevo apaga las lámparas viejas y callan las del lago azul y sus amigos con una canción de cuna.', 'salto salto salto salto corte'],
+  ['una frase larga con una línea en blanco en medio', `${LARGO}\n\nmentira recogen las redes.`, `${LARGO}\n\nmentira recogen las redes.`, '', ['\n\n']],
+  ['una frase larga detrás de otras cortas, separadas por líneas en blanco', `Uno.\n\nDos.\n\nTres.\n\nCuatro.\n\nCinco.\n\n${LARGO} mentira\nrecogen las redes.`, `Uno.\n\nDos.\n\nTres.\n\nCuatro.\n\nCinco.\n\n${LARGO} mentira recogen las redes.`, 'salto'],
+  ['un guion que no se ve no tapa el punto de una frase', `${LARGO} mentira.\ufffe\nla rana los mira.`, `${LARGO} mentira.\ufffe\nla rana los mira.`, '', ['\ufffe']],
+  ['si se ha unido una palabra, el salto de detrás de un punto también puede ser solo el final de un renglón', 'Un cora-\nzón de mentira.\nLa rana lo lee.', 'Un corazón de mentira.\nLa rana lo lee.', 'corte', ['\n']],
   ['uno de 49 no llega', 'La rana confiesa que ha visto en el lago un pez a\nmanchas.', 'La rana confiesa que ha visto en el lago un pez a\nmanchas.', '', ['\n']],
   ['uno de 150, que es lo más que mide el de una página', 'La lámpara inventada alumbra la orilla del lago ficticio, y los pescadores de mentira recogen las redes y cuentan los peces de colores que nadie ve de\nmadrugada.', 'La lámpara inventada alumbra la orilla del lago ficticio, y los pescadores de mentira recogen las redes y cuentan los peces de colores que nadie ve de madrugada.', 'salto'],
   ['un número con su punto no acaba una frase', `${LARGO} mentira, según la Obra 1.5\nque nadie ha leído, recogen las redes.`, `${LARGO} mentira, según la Obra 1.5 que nadie ha leído, recogen las redes.`, 'salto'],
@@ -388,6 +396,33 @@ describe('el guion que cierra un inciso no une dos palabras', () => {
     expect(limpieza.limpio).toBe(texto)
     expect(limpieza.dudas.map((d) => resolverDuda(limpieza, d.opciones[0]!).limpio)).toEqual([unEspacio(texto)])
     expect(limpiarTexto(`${LARGO} mentira -así lo dijo Lucas-\n«vuelven» al lago.`).limpio).toBe(`${LARGO} mentira -así lo dijo Lucas- «vuelven» al lago.`)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Cuándo se ve que una frase viene de una página
+// ---------------------------------------------------------------------------
+
+describe('los saltos de una frase larga, según lo que mide y en qué acaba cada renglón', () => {
+  /** «rana rana ras»: un renglón de tantas letras, con lo que lleve al final. */
+  const de = (letras: number, final = '') => `${'rana '.repeat(40).slice(0, letras - final.length - 1)}s${final}`
+  const FRASES: readonly (readonly [que: string, renglones: readonly string[], quedan: readonly number[]])[] = [
+    ['todos llenos', [de(80), de(80), de(80), de(20)], []],
+    ['uno de tres cuartos', [de(80), de(80), de(56), de(80), de(80), de(20)], []],
+    ['uno de menos: ese salto lo puso alguien', [de(80), de(80), de(55), de(80), de(80), de(20)], [2]],
+    ['uno de cada cinco, algo corto', [de(80), de(63), de(80), de(80), de(80), de(20)], []],
+    ['dos de cada seis, algo cortos: pueden ser versos', [de(80), de(63), de(80), de(63), de(80), de(80), de(20)], [0, 1, 2, 3, 4, 5]],
+    ['si les falta muy poco, no son cortos', [de(80), de(64), de(80), de(64), de(80), de(64), de(20)], []],
+    ['dos de cada seis, con una coma', [de(80), de(80, ','), de(80), de(80, ','), de(80), de(80), de(20)], []],
+    ['tres de cada seis, con una coma: pueden ser versos', [de(80, ','), de(80, ','), de(80), de(80, ','), de(80), de(80), de(20)], [0, 1, 2, 3, 4, 5]],
+    ['dos de tres, con una coma', [de(80, ','), de(80, ','), de(80), de(20)], [0, 1, 2]],
+    ['con muchas comas, pero uno de cada cinco acaba en «de»', [de(80, ','), de(80, ','), de(80, ','), de(80, ' de'), de(80), de(20)], []],
+    ['y si es uno de cada seis, no basta', [de(80, ','), de(80, ','), de(80, ','), de(80, ' de'), de(80), de(80), de(20)], [0, 1, 2, 3, 4, 5]],
+  ]
+  it.each(FRASES)('%s', (_, renglones, quedan) => {
+    const { limpio, dudas } = limpiarTexto(renglones.join('\n'))
+    expect(limpio).toBe(renglones.map((r, i) => (i === 0 ? r : `${quedan.includes(i - 1) ? '\n' : ' '}${r}`)).join(''))
+    expect(dudas).toHaveLength(quedan.length)
   })
 })
 
@@ -663,6 +698,8 @@ describe('lo que se dice', () => {
     expect(dudas('Eso le dijo ayer\n«Lucas» a la rana.')).toEqual([['El salto de línea entre «ayer» y «Lucas» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → « »']])
     expect(dudas('Eso le dijo (\nLucas) a la rana.')).toEqual([['El salto de línea entre «dijo» y «Lucas» parece a mitad de frase, pero puede ser de un verso o de una lista. No se ha tocado.', 'Unir los dos renglones → «»']])
     expect(dudas('Ana-\nLucía')).toEqual([['El salto de línea entre «Ana» y «Lucía» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → «»']])
+    expect(dudas('Vive cerca del\nLA RANA Y EL LAGO').map(([frase]) => frase)).toEqual(['El salto de línea entre «del» y «LA» puede ser de un título o de lo que se repite arriba en cada página. No se ha tocado.'])
+    for (const texto of ['Vive en la sala\nB.', 'Vive en la sala\n12 del lago.']) expect(dudas(texto)[0]![0]).toMatch(/puede separar dos párrafos/)
     expect(dudas('La rana vivía cerca del\nLA RANA Y EL LAGO 45\nlago azul.')).toEqual([
       ['El salto de línea entre «del» y «LA» puede ser de un título o de lo que se repite arriba en cada página. No se ha tocado.', 'Unir los dos renglones → « »'],
       ['El salto de línea entre «45» y «lago» puede ser de un título o de lo que se repite arriba en cada página. No se ha tocado.', 'Unir los dos renglones → « »'],
