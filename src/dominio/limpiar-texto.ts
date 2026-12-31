@@ -245,6 +245,8 @@ interface Hueco {
   saltos: number
   /** Solo si cambia algo más que los espacios. */
   clase?: 'salto' | 'corte'
+  /** Está detrás del guion que cierra un inciso: «…dice el autor-\n«lago»». */
+  trasUnInciso?: boolean
   duda?: DudaSinSitio
 }
 
@@ -361,9 +363,9 @@ interface Corte {
 
 /** Dos palabras o números con un guion en medio y un salto o un espacio detrás de él. */
 function losCortes(piezas: readonly Pieza[]): Corte[] {
-  let enUnInciso = false
-  // Lo que empieza en minúscula puede venir de dentro de uno.
-  let haHabidoIncisos = /^\p{Ll}/u.test(piezas.find((pieza) => pieza.clase === 'palabra')?.texto ?? '')
+  // Lo que empieza en minúscula puede venir de dentro de uno, que se cierra más adelante.
+  const vieneDeDentro = /^\p{Ll}/u.test(piezas.find((pieza) => pieza.clase === 'palabra')?.texto ?? '')
+  let [enUnInciso, haHabidoIncisos] = [false, false]
   return piezas.flatMap((a, i): Corte[] => {
     const [siguiente, otra] = [piezas[i + 1], piezas[i + 2]]
     if (abreUnInciso(piezas, i)) enUnInciso = haHabidoIncisos = true
@@ -377,8 +379,12 @@ function losCortes(piezas: readonly Pieza[]): Corte[] {
     const pegado = b !== undefined && despues === '' // «físico-químico», en el mismo renglón
     if (pegado && siguiente.texto !== DE_UN_PDF) return []
     if (b && SUELTAS.has(claveDeTermino(b.texto))) return []
-    const corte = { a, guion: siguiente, hueco: siguiente.detras, enUnInciso, bastaUnIndicio: !(saltos > 0 ? enUnInciso : haHabidoIncisos) }
-    if (!b || (saltos === 0 && !pegado)) enUnInciso = false // «…el autor- es» o «…el autor-, es»: lo cierra este
+    const puedeCerrarlo = vieneDeDentro || (saltos > 0 ? enUnInciso : haHabidoIncisos)
+    const corte = { a, guion: siguiente, hueco: siguiente.detras, enUnInciso, bastaUnIndicio: !puedeCerrarlo }
+    if (!b || (saltos === 0 && !pegado)) {
+      siguiente.detras.trasUnInciso = enUnInciso // «…el autor- es» o «…el autor-, es»: lo cierra este
+      enUnInciso = false
+    }
     return b ? [{ ...corte, b }] : []
   })
 }
@@ -549,9 +555,11 @@ const EMPIEZA_EN_MINUSCULA = /^[^\p{L}\p{N}]*\p{Ll}/u
 
 /** Con estos no empieza nada: van pegados a lo de antes. */
 const VA_PEGADO = /^(?:[)\],;:!?]|\.(?!\.))/
-/** Un salto donde no iría un espacio: delante de esos y detrás de «lago-» (menos en «pre- y…»), «1545–», «y/» o «(». */
-const sinEspacio = ({ antes, despues }: Renglon): boolean =>
-  VA_PEGADO.test(despues) || /(?:[\p{L}\d][-\u2010\u2011]\n(?!\p{L})|\d–\n\d|[/([«“¿¡]\n|\n[»”])/u.test(`${antes}\n${despues}`)
+/** Un salto donde no iría un espacio: delante de esos y detrás de «lago-» (menos en «pre- y…» o si cierra un inciso), «1545–», «y/» o «(». */
+const sinEspacio = ({ antes, despues, hueco }: Renglon): boolean =>
+  VA_PEGADO.test(despues) ||
+  (ACABA_EN_GUION.test(antes) && !/^\p{L}/u.test(despues) && !hueco.trasUnInciso) ||
+  /(?:\d–\n\d|[/([«“¿¡]\n|\n[»”])/.test(`${antes}\n${despues}`)
 
 /** «LA RANA Y EL LAGO 45», «La rana y el lago 45» o «44 La rana y el lago»: un título, o lo que se repite arriba en cada página. */
 const esCabecera = ({ antes, despues }: Renglon): boolean =>

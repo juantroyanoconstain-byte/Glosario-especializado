@@ -329,6 +329,7 @@ describe('el guion que cierra un inciso no une dos palabras', () => {
   it.each([
     'que nunca ha estado en Roma- no canta, y el romano tampoco.',
     '«que nunca ha estado en Roma- no canta», y el romano tampoco.',
+    'que nunca ha estado en Roma-\nno canta, y el romano tampoco.',
   ])('lo que empieza en minúscula puede venir de dentro de uno: %j', (texto) => {
     const limpieza = limpiarTexto(texto)
     expect(limpieza.limpio).toBe(texto)
@@ -340,6 +341,14 @@ describe('el guion que cierra un inciso no une dos palabras', () => {
   it('el que deja un PDF dentro de una palabra no lo cierra', () => {
     const texto = 'El sapo -que nunca ha visto lo físico\ufffequímico de Roma-\nno canta, y el romano tampoco.'
     expect(limpiarTexto(texto).limpio).toBe(texto)
+  })
+
+  it('si lo que sigue es un signo, al quitar el salto queda un espacio', () => {
+    const texto = 'La rana -así lo dijo Lucas-\n«vuelve» al lago.'
+    const limpieza = limpiarTexto(texto)
+    expect(limpieza.limpio).toBe(texto)
+    expect(limpieza.dudas.map((d) => resolverDuda(limpieza, d.opciones[0]!).limpio)).toEqual([unEspacio(texto)])
+    expect(limpiarTexto(`${LARGO} mentira -así lo dijo Lucas-\n«vuelven» al lago.`).limpio).toBe(`${LARGO} mentira -así lo dijo Lucas- «vuelven» al lago.`)
   })
 })
 
