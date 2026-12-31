@@ -1487,12 +1487,20 @@ details[open] > summary > .gira {
   overflow-wrap: anywhere;
 }
 
-/* Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
+/* Como en las demás listas de términos: en negro, y la flecha dice que lleva a su ficha.
+   Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
 .tarjeta-termino > a {
   display: inline-flex;
   align-items: center;
+  gap: var(--e1);
   min-height: var(--toque);
   margin-block: calc((1.35em - var(--toque)) / 2);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.tarjeta-termino > a > .i {
+  color: var(--control);
 }
 
 /* Por encima de las etiquetas de debajo, que si no taparían un lado del aro */
@@ -2493,6 +2501,7 @@ body:has(
   .letras,
   .interruptor,
   .termino > .i,
+  .tarjeta-termino > a > .i,
   .lista-lado > .hoja > .cabeza-lista,
   .con-ficha > .panel,
   .con-lista:not(.con-ficha) > .principal-col,

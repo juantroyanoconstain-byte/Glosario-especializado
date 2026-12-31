@@ -11,7 +11,16 @@ import {
   irA,
   nombresEnLaLista,
 } from './ayudas'
-import { consultasSinteticas, copiaConMuchasDefiniciones, copiaConTerminos, copiaSintetica, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
+import {
+  consultasSinteticas,
+  copiaConDocumentoPromulgado,
+  copiaConMuchasDefiniciones,
+  copiaConTerminos,
+  copiaSintetica,
+  ID_FUENTES,
+  ID_PROMULGADOR,
+  SLUG_FUENTES,
+} from './sinteticos'
 
 /**
  * Las referencias de las cuatro fuentes ficticias, como se leen en sus tarjetas: en orden cronológico y con las fechas tal
@@ -172,6 +181,44 @@ test.describe('Criterio 3: elegir por autor', () => {
     await expect(promulgados.getByRole('heading')).toHaveText('Documentos que promulgó (1)')
     await expect(promulgados.locator('.documento-promulgado')).toHaveCount(1)
     await expect(promulgados.locator('.documento-promulgado')).toContainText('Catecismo Inventado')
+  })
+
+  test('su página no repite lo que ya dice: ni que es una persona, si lo dicen sus tipos, ni su nombre en cada definición', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    await irA(page, { autor: ID_FUENTES.papa })
+    await expect(page.locator('.vista-autor .etiqueta')).toHaveText(['Papa', 'Santo/a'])
+    await expect(page.locator('.definiciones-autor .mas-datos')).toHaveText(['1975 · enseñanza o descripción'])
+    // En la fuente completa sigue estando: es la que dice de dónde sale la cita.
+    await page.locator('.tarjeta summary').click()
+    await expect(page.locator('.tarjeta .fuente')).toContainText('Papa Ficticio (Papa, Santo/a)')
+
+    // Sin tipos, lo único que se sabe de él.
+    await importarFusionando(page, copiaConDocumentoPromulgado(['abrigo ficticio']))
+    await irA(page, { autor: ID_PROMULGADOR })
+    await expect(page.locator('.vista-autor .etiqueta')).toHaveText(['Persona'])
+  })
+
+  test('de un documento que promulgó salen los términos que caben en dos renglones y, al pedirlos, todos; al volver, sigue como se dejó', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const nombres = Array.from({ length: 20 }, (_, i) => `palabra ficticia ${i + 1}`)
+    await importarFusionando(page, copiaConDocumentoPromulgado(nombres))
+    await irA(page, { autor: ID_PROMULGADOR })
+    const terminos = page.getByRole('list', { name: 'Definiciones tomadas de este documento:' }).getByRole('link')
+    await expect(terminos.first()).toBeVisible()
+    expect(await terminos.count()).toBeLessThan(nombres.length)
+    for (const alto of await terminos.evaluateAll((todos) => todos.map((a) => a.getBoundingClientRect().height))) expect(alto).toBeGreaterThanOrEqual(44)
+    // En papel, donde no hay nada que pulsar, están todos.
+    await page.emulateMedia({ media: 'print' })
+    await expect(terminos).toHaveText(nombres)
+    await page.emulateMedia({ media: 'screen' })
+
+    await page.getByRole('button', { name: /^y \d+ más$/ }).click()
+    await expect(terminos).toHaveText(nombres)
+    await terminos.last().click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('palabra ficticia 20')
+    await page.goBack()
+    await expect(terminos).toHaveText(nombres)
+    await expect(terminos.last()).toBeFocused()
   })
 
   test('«Organización Ficticia» muestra solo su catecismo', async ({ page }) => {

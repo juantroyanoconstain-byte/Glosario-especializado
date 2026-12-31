@@ -127,6 +127,8 @@ async function cambiarPreferida(d: Definicion, repo: Repositorio, preferida: boo
 export interface OpcionesTarjeta {
   /** Muestra el término encima de la cita (en listas de varios términos). */
   conTermino?: boolean
+  /** Calla de quién es: en la página de su autor ya lo dice el título. (En la fuente completa sigue estando.) */
+  sinAutor?: boolean
   /** Muestra la fuente completa desplegada (al elegir un autor). */
   abierta?: boolean
   /** Es la que se vino a ver, desde un resultado del buscador: se señala. */
@@ -146,7 +148,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
   const obra = obraDe(d, f)
   const fecha = fechaCorta(fechaEfectiva(d, f))
   const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
-  const masDatos: Hijo[][] = [[autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
+  const masDatos: Hijo[][] = [op.sinAutor ? [] : [autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
 
   const opciones = (): OpcionMenu[] => [
     { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
@@ -162,7 +164,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
     'article',
     { class: `tarjeta${op.elegida ? ' elegida' : ''}`, 'data-definicion': d.id, tabindex: '-1', 'aria-label': `Definición: ${cual}` },
     op.conTermino && termino
-      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre))
+      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre, icono('der', true)))
       : '',
     h('blockquote', { class: 'cita' }, citaVisible(d.cita)),
     h(

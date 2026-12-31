@@ -1,17 +1,24 @@
 import { fechaLarga, valorOrden } from '../../dominio/fechas'
 import { comparar } from '../../dominio/normalizar'
-import { NOMBRE_CLASE_AUTOR, type Definicion, type Id, type Obra } from '../../dominio/tipos'
+import { NOMBRE_CLASE_AUTOR, type Definicion, type Id, type Obra, type Termino } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva } from '../../dominio/validacion'
 import { indice, slugDe } from '../consultas'
 import { barra } from '../componentes/barra'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
-import { h } from '../h'
+import { plegarTira, type TiraPlegada } from '../componentes/tira'
+import { h, idUnico } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
 import { plural } from '../texto'
 import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
+
+/** De qué documentos se habían pedido todos los términos, si se vuelve a la pantalla (ver Contexto.guardado). */
+function conTodosDe(guardado: unknown): readonly unknown[] {
+  const { conTodos } = (guardado ?? {}) as { conTodos?: unknown }
+  return Array.isArray(conTodos) ? conTodos : []
+}
 
 /** Página de un autor u organización: sus definiciones y, aparte, los documentos que promulgó. */
 export function vistaAutor(ctx: Contexto, id: string): Vista {
@@ -49,6 +56,19 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
     .filter((o) => o.borradoEn === null && o.promulgadoPorId === a.id)
     .sort((x, y) => valorOrden(x.fecha) - valorOrden(y.fecha) || comparar(x.titulo, y.titulo))
 
+  const plegadas = new Map<Id, TiraPlegada>()
+  /** Los términos con alguna definición tomada de ese documento: del Catecismo pueden ser muchos, y se pliegan. */
+  const suyosDe = (o: Obra, terminos: Termino[], autor: Id | undefined) => {
+    const rotulo = h('p', { class: 'ayuda', id: idUnico('tomadas') }, 'Definiciones tomadas de este documento:')
+    const tira = h(
+      'ul',
+      { class: 'tira', 'aria-labelledby': rotulo.id },
+      terminos.map((t) => h('li', null, h('a', { class: 'chip', href: enlace({ vista: 'termino', slug: slugDe(t, repo), ...(autor ? { autor } : {}) }) }, t.nombre))),
+    )
+    plegadas.set(o.id, plegarTira(tira, rotulo, conTodosDe(ctx.guardado).includes(o.id)))
+    return [rotulo, tira]
+  }
+
   const documento = (o: Obra) => {
     const autorObra = o.autorId ? e.autores.get(o.autorId) : undefined
     const suAutor = autorObra?.borradoEn === null ? autorObra : undefined
@@ -63,18 +83,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
       h('cite', null, o.titulo),
       detalle ? ` — ${detalle}.` : '',
       suAutor ? h('span', { class: 'ayuda' }, ' Autor: ', h('a', { href: enlace({ vista: 'autor', id: suAutor.id }) }, suAutor.nombre), '.') : '',
-      terminos.length
-        ? h(
-            'p',
-            { class: 'ayuda' },
-            'Definiciones tomadas de este documento: ',
-            terminos.map((t, i) => [
-              i ? ', ' : '',
-              h('a', { href: enlace({ vista: 'termino', slug: slugDe(t, repo), ...(suAutor ? { autor: suAutor.id } : {}) }) }, t.nombre),
-            ]),
-            '.',
-          )
-        : '',
+      terminos.length ? suyosDe(o, terminos, suAutor?.id) : '',
     )
   }
 
@@ -84,12 +93,12 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
     // Una tarjeta pesa como varios renglones de una lista.
     tramo: 30,
     hasta: (pintadosDe(ctx.guardado) ?? 0) - 1,
-    pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { conTermino: true })),
+    pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { conTermino: true, sinAutor: true })),
   })
 
   return {
     titulo: a.nombre,
-    estado: () => ({ pintados: tramos.pintados }),
+    estado: () => ({ pintados: tramos.pintados, conTodos: [...plegadas].filter(([, tira]) => tira.entera).map(([obra]) => obra) }),
     destruir: tramos.destruir,
     el: h(
       'section',
@@ -99,12 +108,8 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
         acciones: [h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'autores', id: a.id }) }, icono('lapiz', true), 'Editar autor')],
       }),
       h('h1', { tabindex: '-1' }, a.nombre),
-      h(
-        'div',
-        { class: 'etiquetas' },
-        h('span', { class: 'etiqueta' }, NOMBRE_CLASE_AUTOR[a.clase]),
-        a.tipos.map((t) => h('span', { class: 'etiqueta' }, t)),
-      ),
+      // Qué es. Si es persona u organización, solo cuando no hay nada más que decir: un papa ya se sabe que es una persona.
+      h('div', { class: 'etiquetas' }, (a.tipos.length ? a.tipos : [NOMBRE_CLASE_AUTOR[a.clase]]).map((t) => h('span', { class: 'etiqueta' }, t))),
       a.notaFechas ? h('p', { class: 'nota-fechas' }, a.notaFechas) : '',
       h(
         'section',

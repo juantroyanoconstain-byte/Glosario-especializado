@@ -288,6 +288,16 @@ export function copiaConMuchosAutores(termino: string, cuantos: number): string 
   })
 }
 
+/** Quien promulgó el documento de copiaConDocumentoPromulgado. */
+export const ID_PROMULGADOR = 'prueba-autor-que-promulga'
+
+/** Esos términos, cada uno con una definición del mismo documento, que promulgó otro: alguien sin ninguna suya y sin tipos. */
+export function copiaConDocumentoPromulgado(nombres: string[]): string {
+  const { datos } = JSON.parse(copiaConTerminos(nombres)) as Copia
+  const promulgador: Autor = { ...datos.autores[0]!, id: ID_PROMULGADOR, nombre: 'Promulgador Ficticio', tipos: [] }
+  return copia({ ...datos, autores: [...datos.autores, promulgador], obras: datos.obras.map((o) => ({ ...o, promulgadoPorId: promulgador.id })) })
+}
+
 /** Las cuatro fuentes ficticias, con algo cambiado en una de sus definiciones. */
 export function copiaCuatroFuentesCon(definicion: string, cambios: Partial<Definicion>): string {
   const { datos } = JSON.parse(copiaCuatroFuentes()) as Copia

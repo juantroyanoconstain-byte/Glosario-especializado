@@ -12,3 +12,14 @@
 .documento-promulgado {
   padding-block: var(--e1);
 }
+
+.documento-promulgado > :is(p, .tira) {
+  margin-top: var(--e1);
+}
+
+/* En papel no hay «y 12 más» que pulsar: salen todos los términos. */
+@media print {
+  .documento-promulgado > .tira > [hidden] {
+    display: block !important;
+  }
+}
