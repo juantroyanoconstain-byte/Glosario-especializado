@@ -697,15 +697,15 @@ test.describe('Lo que se busca', () => {
 
   test('lo que tiene un término se dice igual en la lista, al buscarlo, en su ficha y al ir a añadirle una definición', async ({ page }) => {
     await importarFusionando(page, copiaConTerminos(['abrigo ficticio'], ['brújula ficticia'], ['cántaro ficticio']))
-    for (const [nombre, su, tiene, grupo] of [
-      ['abrigo ficticio', 'abrigo-ficticio', '1 definición', 'terminos'],
-      ['brújula ficticia', 'brujula-ficticia', 'solo borradores', 'borradores'],
-      ['cántaro ficticio', 'cantaro-ficticio', 'sin definir', 'borradores'],
+    for (const [nombre, su, tiene] of [
+      ['abrigo ficticio', 'abrigo-ficticio', '1 definición'],
+      ['brújula ficticia', 'brujula-ficticia', 'solo borradores'],
+      ['cántaro ficticio', 'cantaro-ficticio', 'sin definir'],
     ] as const) {
       await irA(page, 'glosarioConLosQueFaltan')
       await expect(renglon(page, nombre)).toContainText(tiene)
       await page.getByLabel('Buscar en mi glosario').fill(nombre)
-      await expect(page.locator(`[data-grupo="${grupo}"] a`)).toContainText(tiene)
+      await expect(page.locator('[data-grupo="terminos"] a')).toContainText(tiene)
       await irA(page, { termino: su })
       await expect(page.locator('.dos-datos')).toContainText(tiene)
       await irA(page, 'nueva')

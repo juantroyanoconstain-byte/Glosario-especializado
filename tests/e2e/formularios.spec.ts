@@ -66,6 +66,17 @@ async function guardarCambios(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(ruta)
 }
 
+/** Restaura desde la papelera el segundo documento de copiaParaEditar, que se fue con su edición: antes se dice que vuelve también ella. */
+async function restaurarLaObra2(page: Page): Promise<void> {
+  await irA(page, 'papelera')
+  await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
+  const pregunta = page.getByRole('dialog', { name: '¿Restaurar el documento «Tratado Inventado 2»?' })
+  await expect(pregunta).toContainText('Vuelve también 1 edición:')
+  await expect(pregunta.getByRole('listitem')).toHaveText(['«Otra Editorial Inventada»'])
+  await pregunta.getByRole('button', { name: 'Restaurar' }).click()
+  await expect(page.locator('.avisos')).toContainText('Restaurado.')
+}
+
 /** Sale del formulario y vuelve a él (sin recargar). */
 async function salirYVolver(page: Page, destino: Destino): Promise<void> {
   await irA(page, 'ajustes')
@@ -446,7 +457,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     const copia = JSON.parse(copiaParaEditar()) as { datos: { definiciones: { id: string; miNota: string; actualizadoEn: number }[] } }
     const d = copia.datos.definiciones.find((x) => x.id === 'prueba-definicion-editar')!
     d.miNota = NOTA
-    d.actualizadoEn = Date.UTC(2030, 0, 1)
+    d.actualizadoEn = Date.UTC(2026, 0, 2)
     await importarFusionando(page, JSON.stringify(copia))
 
     await abrir(page, EDITAR, 'Editar definición')
@@ -631,7 +642,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     const copia = JSON.parse(copiaParaEditar()) as { datos: { terminos: { id: string; variantes: string[]; actualizadoEn: number }[] } }
     const t = copia.datos.terminos.find((x) => x.id === 'prueba-termino-editar')!
     t.variantes = ['variante importada ficticia']
-    t.actualizadoEn = Date.UTC(2030, 0, 1)
+    t.actualizadoEn = Date.now()
     await importarFusionando(page, JSON.stringify(copia))
     await abrir(page, EDITAR_TERMINO, 'Editar término')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)
@@ -668,9 +679,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
     await expect(page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato.')).toBeVisible()
 
-    await irA(page, 'papelera')
-    await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
-    await expect(page.locator('.avisos')).toContainText('Restaurado.')
+    await restaurarLaObra2(page)
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByLabel('Lugar', { exact: true })).toHaveValue('Lugar Ficticio')
@@ -710,7 +719,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     // papelera (queda su marca de borrado).
     const copia = JSON.parse(copiaParaEditar()) as { recuentos: Record<string, number>; datos: { ediciones: { id: string }[]; marcas: unknown[] } }
     copia.datos.ediciones = copia.datos.ediciones.filter((x) => x.id !== 'prueba-edicion-2')
-    const cuando = Date.UTC(2030, 0, 1)
+    const cuando = Date.UTC(2026, 0, 2)
     copia.datos.marcas = [{ id: 'prueba-edicion-2', tabla: 'ediciones', borradoEn: cuando, actualizadoEn: cuando }]
     copia.recuentos = { ...copia.recuentos, ediciones: 1, marcas: 1 }
     await importarFusionando(page, JSON.stringify(copia))
@@ -780,9 +789,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
-    await irA(page, 'papelera')
-    await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
-    await expect(page.locator('.avisos')).toContainText('Restaurado.')
+    await restaurarLaObra2(page)
     await abrir(page, EDITAR_OBRA_2, 'Editar documento')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)
     await expect(page.getByLabel('Idioma original (opcional)')).toHaveValue('')

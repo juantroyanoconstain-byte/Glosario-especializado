@@ -97,7 +97,8 @@ test.describe('Empieza vacía', () => {
     await expect(page.getByRole('heading', { name: /ejemplo/i })).toHaveCount(0)
     // Tampoco en la papelera ni como borrado: la copia sale vacía del todo.
     const { datos } = JSON.parse((await descargarCopia(page)).texto) as { datos: Record<string, unknown[]> }
-    expect(datos).toEqual({ terminos: [], autores: [], obras: [], ediciones: [], definiciones: [], marcas: [] })
+    const FICHAS = { terminos: [], autores: [], obras: [], ediciones: [], definiciones: [] }
+    expect(datos).toEqual({ ...FICHAS, enlaces: [], versiculos: [], familias: [], expresiones: [], capitulos: [], marcas: [] })
 
     // Con la primera definición documentada, el término está en la A–Z y «Primeros pasos» ya no sale en Inicio.
     await crearDocumentada(page)
@@ -315,16 +316,17 @@ test.describe('Criterio 5: búsqueda', () => {
     await buscar(page, 'ano')
     await expect(page.locator('.estado-busqueda')).toHaveText('No se encontró nada con «ano».')
 
-    // Los borradores salen aparte y marcados: una definición en borrador y un término sin definiciones.
+    // Se encuentran también los términos que aún no tienen ninguna definición documentada, y dicen cómo van. Los borradores salen
+    // aparte y marcados.
     await buscar(page, 'borrador')
-    await expect(grupo(page, 'terminos')).toHaveCount(0)
+    await expect(nombresHallados(page)).toHaveText(['borrador sin definiciones', 'término en borrador'])
+    await expect(grupo(page, 'terminos').getByRole('listitem').first()).toContainText('sin definir')
+    await expect(grupo(page, 'terminos').getByRole('listitem').last()).toContainText('solo borradores')
     const borradores = grupo(page, 'borradores')
-    await expect(borradores.locator('.resultado-borrador')).toHaveCount(2)
-    await expect(borradores.locator('.resultado-termino')).toHaveText(['borrador sin definiciones', 'término en borrador'], {
-      useInnerText: true,
-    })
-    await expect(borradores.locator('.etiqueta.pendiente')).toHaveText(['Borrador', 'Borrador'])
-    await expect(borradores.locator('.etiqueta.sin-documentar')).toHaveText(['sin definir', 'solo borradores'])
+    await expect(borradores.locator('.resultado-borrador')).toHaveCount(1)
+    await expect(borradores.locator('.resultado-termino')).toHaveText(['término en borrador'], { useInnerText: true })
+    await expect(borradores.locator('.etiqueta.pendiente')).toHaveText(['Borrador'])
+    await expect(borradores.locator('.etiqueta.sin-documentar')).toHaveText(['solo borradores'])
 
     // Índice A–Z: la ñ va después de la n.
     await page.getByLabel('Buscar').fill('')
