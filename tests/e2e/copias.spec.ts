@@ -282,6 +282,19 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(zona).toBeEmpty()
   })
 
+  test('si, antes de volver a ver el informe, se arregla lo que avisa, ya no lo avisa', async ({ page }) => {
+    await fusionarConLaBaseRetenida(page)
+    await irA(page, 'papelera')
+    await soltarBase(page)
+    await page.getByRole('button', { name: 'Restaurar «Tratado Inventado de Pruebas»' }).click()
+    await expect(page.locator('.avisos .aviso-exito p').last()).toHaveText('Restaurado.')
+    await irA(page, 'copias')
+    const informe = page.locator('.zona-importacion .informe')
+    await expect(informe).toContainText('Fusión terminada: 4 nuevos')
+    await expect(informe).toContainText('Lo nuevo')
+    await expect(informe).not.toContainText('se sigue viendo')
+  })
+
   test('si se recarga antes de volver a Copias, la importación sigue ahí y lo que cambió, también', async ({ page }) => {
     await fusionarConLaBaseRetenida(page)
     await irA(page, 'inicio')

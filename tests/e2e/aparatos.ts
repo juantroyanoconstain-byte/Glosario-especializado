@@ -96,13 +96,13 @@ export function papeleraConDeTodo(): Aparato {
   return juntos(a, otro)
 }
 
-/** Lo de este aparato y, en el otro, 25 de sus términos borrados y otro con el nombre cambiado: para un informe largo. */
-export async function conMuchosCambios(): Promise<{ aqui: Aparato; otro: Aparato }> {
-  const aqui = await aparatoDe(copiaConTerminos(Array.from({ length: 30 }, (_, i) => `palabra de cartón ${i + 1}`)))
+/** Lo de este aparato y, en el otro, `borrados` de sus términos en la papelera y otro con el nombre cambiado: para un informe largo. */
+export async function conMuchosCambios(borrados = 25): Promise<{ aqui: Aparato; otro: Aparato }> {
+  const aqui = await aparatoDe(copiaConTerminos(Array.from({ length: borrados + 5 }, (_, i) => `palabra de cartón ${i + 1}`)))
   const otro = aqui.otro()
   otro.avanzar()
-  for (let i = 1; i <= 25; i++) otro.hacer(mandarAPapelera('terminos', terminoDe(otro, `palabra de cartón ${i}`)))
-  otro.guardar('terminos', terminoDe(otro, 'palabra de cartón 30'), { nombre: 'palabra de lata', variantes: [] })
+  for (let i = 1; i <= borrados; i++) otro.hacer(mandarAPapelera('terminos', terminoDe(otro, `palabra de cartón ${i}`)))
+  otro.guardar('terminos', terminoDe(otro, `palabra de cartón ${borrados + 5}`), { nombre: 'palabra de lata', variantes: [] })
   return { aqui, otro }
 }
 

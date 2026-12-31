@@ -241,22 +241,25 @@ test.describe('desde su renglón se recupera lo que se ha ido', () => {
   })
 
   test('si son muchos, los que se habían pedido siguen a la vista', async ({ page }) => {
-    const { aqui, otro } = await conMuchosCambios()
+    const { aqui, otro } = await conMuchosCambios(100)
     await importarFusionando(page, await copiaDe(aqui))
     await importarFusionando(page, await copiaDe(otro))
-    await reciente(page).locator('summary', { hasText: 'Ver 22 más' }).click()
+    await reciente(page).locator('summary', { hasText: 'Ver 97 más' }).click()
     const todos = page.locator('.lo-que-cambio li[data-registro]')
-    await expect(todos).toHaveCount(25)
-    const elDiez = todos.nth(9)
-    const elSiguiente = await todos.nth(10).getAttribute('data-registro')
+    // Una lista pinta de una vez los 80 primeros; los demás, al bajar.
+    await expect(todos).toHaveCount(3 + 80)
+    await todos.last().scrollIntoViewIfNeeded()
+    await expect(todos).toHaveCount(100)
+    const elDeAbajo = todos.nth(94)
+    const elSiguiente = await todos.nth(95).getAttribute('data-registro')
 
-    await elDiez.getByRole('button').click()
+    await elDeAbajo.getByRole('button').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Recuperar' }).click()
-    await expect(reciente(page).locator('summary', { hasText: 'Ver 21 más' })).toBeVisible()
-    await expect(todos).toHaveCount(24)
-    await expect(elDiez).toHaveAttribute('data-registro', elSiguiente!)
-    await expect(elDiez).toBeFocused()
-    await expect(elDiez).toBeInViewport()
+    await expect(reciente(page).locator('summary', { hasText: 'Ver 96 más' })).toBeVisible()
+    await expect(todos).toHaveCount(99)
+    await expect(elDeAbajo).toHaveAttribute('data-registro', elSiguiente!)
+    await expect(elDeAbajo).toBeFocused()
+    await expect(elDeAbajo).toBeInViewport()
   })
 
   test('también lo que se va al volver atrás: lo que se restauró después de importar', async ({ page }) => {
