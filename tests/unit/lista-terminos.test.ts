@@ -11,7 +11,7 @@ import { figuraDefiniciones, nombreLetra, porLetras } from '../../src/ui/compone
 /** Como llegan de la app: ya en orden. */
 const terminos = (nombres: string[]): Termino[] =>
   nombres
-    .map((nombre, i): Termino => ({ id: `termino-${i}`, nombre, variantes: [], creadoEn: i, actualizadoEn: i, borradoEn: null }))
+    .map((nombre, i): Termino => ({ id: `termino-${i}`, nombre, variantes: [], creadoEn: i, actualizadoEn: i, existeEn: i, borradoEn: null }))
     .sort((a, b) => comparar(a.nombre, b.nombre))
 
 const enLista = (nombres: string[]) => porLetras(terminos(nombres)).map(({ termino, letra }) => `${letra}: ${termino.nombre}`)
