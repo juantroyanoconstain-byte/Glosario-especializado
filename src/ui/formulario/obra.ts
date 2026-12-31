@@ -236,7 +236,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
                   pintarObra()
                 },
               },
-              'Es otro documento con el mismo título',
+              'Es otro con el mismo título',
             ),
           ),
         ),
