@@ -23,6 +23,12 @@ export interface LoGuardado {
   readonly listas: Listas | null
 }
 
+/** Lo que hay en este aparato, para compararlo con una copia. */
+export interface LoDeAqui extends LoGuardado {
+  /** Cuándo se hizo aquí la última copia, si se sabe. Una con esa fecha es esa, y no de otro sitio, aunque lo pareciera. */
+  readonly ultimaCopia?: number | null
+}
+
 /** Exactamente lo mismo, hasta el orden de los tipos: para volver a leer lo que se acaba de escribir. */
 export const esLoMismo = (a: LoGuardado, b: LoGuardado): boolean => mismoCrudo(a.crudo, b.crudo) && iguales(a.listas, b.listas)
 
@@ -86,8 +92,7 @@ function porQueNoSeLee(texto: string): No {
   }
 }
 
-/** `ultimaCopia`: cuándo se hizo la última en este aparato. Una copia con esa fecha es esa, y no de otro sitio, aunque lo pareciera. */
-export function comparar(archivo: Archivo, aqui: LoGuardado, ultimaCopia: number | null = null): Comparada {
+export function comparar(archivo: Archivo, aqui: LoDeAqui): Comparada {
   if (!archivo.copia) return archivo.no
   const { copia } = archivo
   if (mismoCrudo(copia.crudo, aqui.crudo)) {
@@ -97,7 +102,7 @@ export function comparar(archivo: Archivo, aqui: LoGuardado, ultimaCopia: number
   if (estaVacio(copia.crudo)) return no('vacia', `Esta copia está vacía: no lleva nada de lo que hay ahora en este aparato. ${HAZ_OTRA}`)
   if (estaVacio(aqui.crudo)) return no('distinta', `${SE_LEE} no hay con qué compararla: ahora el glosario de este aparato está vacío.`)
 
-  const esLaUltima = ultimaCopia !== null && copia.hechaEn === ultimaCopia
+  const esLaUltima = copia.hechaEn !== null && copia.hechaEn === aqui.ultimaCopia
   const esDeAntes = `${SE_LEE} es de antes de tus últimos cambios`
   const trae = diferencias(aqui.crudo, fusionarCrudo(aqui.crudo, copia.crudo).crudo)
   if (trae.length > 0) {

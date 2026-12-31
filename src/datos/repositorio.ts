@@ -12,7 +12,7 @@ import {
   loQueSeAnota,
   situacionDeLasCopias,
   type CopiasAnotadas,
-  type LoGuardado,
+  type LoDeAqui,
   type No,
   type SituacionDeLasCopias,
 } from './comprobar-copia'
@@ -846,10 +846,9 @@ export class Repositorio {
     const { copia } = archivo
     return this.#encolar(async () => {
       for (let intento = 1; ; intento++) {
-        const anotadas = this.#copiasAnotadas()
-        const comparada = comparar(archivo, this.#loGuardado(), anotadas.ultimaCopia)
+        const comparada = comparar(archivo, this.#loGuardado())
         const resumen = copia && resumenDe(comparada.igual ? this.estado : vista(copia.crudo).visto)
-        const anotar = copia && loQueSeAnota(copia, comparada.igual, anotadas, Date.now())
+        const anotar = copia && loQueSeAnota(copia, comparada.igual, this.#copiasAnotadas(), Date.now())
         const comprobacion = {
           ...(comparada.igual ? { ...comparada, prueba: this.#darPrueba(copia!) } : comparada),
           hechaEn: copia?.hechaEn ?? null,
@@ -868,8 +867,8 @@ export class Repositorio {
     })
   }
 
-  #loGuardado(): LoGuardado {
-    return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas }
+  #loGuardado(): LoDeAqui {
+    return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas, ultimaCopia: this.#copiasAnotadas().ultimaCopia }
   }
 
   #darPrueba({ hechaEn, huella }: CopiaLeida): PruebaDeCopia {
