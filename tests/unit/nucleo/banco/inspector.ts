@@ -1,7 +1,8 @@
 /**
  * Las propiedades del apartado 12 de DATOS-v2.md, comprobadas mientras pasa una historia. Aquí se decide qué se comprueba en cada paso;
- * lo que hay que ver después de cada gesto está en reglas.ts, lo que se anuncia y por qué cambia, en sorpresas.ts, y lo último que hizo
- * el dueño, en diario.ts. P13 y la repetición sin vaciar necesitan otro mundo: están en dos-mundos.ts.
+ * lo que hay que ver después de cada gesto está en reglas.ts, lo que se anuncia y por qué cambia, en sorpresas.ts, lo último que hizo el
+ * dueño, en diario.ts, y lo que deja de verse al importar, en lo-que-se-recupera.ts. P13 y la repetición sin vaciar necesitan otro mundo:
+ * están en dos-mundos.ts.
  *
  * No hay una P11: que valga con los relojes desajustados sale de que los aparatos de casi todas las historias los tienen así.
  */
@@ -20,6 +21,7 @@ import { barajar, type Azar } from './azar'
 import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, dondeNadieLaPuso, escondidasSinVaciar } from './diario'
 import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, partirClave, seVacioConLoSuyo, texto, textoDe, type Parte } from './guardado'
 import { loQueNoVaPorDelante } from './hora-real'
+import { lasQueDejanDeVerse, loQueNoSeNombra, loQueNoSeRecupera } from './lo-que-se-recupera'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
@@ -30,7 +32,7 @@ import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
 import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
 import { ordenesDistintos, vaciada } from './vaciados'
 
-export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'P20', 'P21', 'PM', 'PV', 'PO'] as const
+export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'P20', 'P21', 'P22', 'PM', 'PV', 'PO'] as const
 export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
 
 export interface Fallo {
@@ -178,6 +180,13 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('P15', 'importar', () => [...loQueElEfectoDiceMal(antes, despues, efectoDe(antes.calculo, despues.calculo)), ...malContado(antes.crudo, llega, despues.crudo, gano)])
     comprobar('P12', 'importar', () => sinExplicacion(antes, despues))
     if (unSoloAparato && paso.copia.version === 2) comprobar('P21', 'importar su propia copia cambia algo', () => loQueCambiaSuPropiaCopia(antes, despues))
+    const seVan = lasQueDejanDeVerse(antes.calculo, despues.calculo)
+    if (seVan.length > 0) {
+      if (unSoloAparato) comprobar('P22', 'con un solo aparato, algo deja de verse', () => seVan.map((ficha) => ficha.join(':')))
+      comprobar('P22', 'no se dice lo que deja de verse', () => loQueNoSeNombra(antes.calculo, despues.calculo))
+      const otros = mundo.aparatos.filter((_, i) => i !== aparato).map(crudoDe)
+      for (const ficha of seVan) comprobar('P22', `no se recupera lo que deja de verse (${ficha[0]})`, () => loQueNoSeRecupera(despues, ficha, otros))
+    }
     if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS) && toca('P14')) {
       const conLoQueLlega = (m: Momento): Momento => conVista(fusionarCrudo(m.crudo, llega).crudo)
       for (const x of ordenesDistintos(conLoQueLlega(vaciada(antes)), vaciada(despues))) mal('P14', 'vaciar e importar no es importar y vaciar', x)

@@ -235,8 +235,8 @@ const sinHaberVaciado = (s: Suceso): Suceso => (s.que === 'gesto' && s.pedido.op
  * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Y decidir la preferida donde la tenía una vaciada: sin vaciar,
  * sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva ante la que llega al unir); vaciada, no cuenta, y si otro
  * aparato la devuelve, vuelve marcada (apartado 3). Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el
- * mismo gesto en las dos, y se sigue comparando. Y recuperar algo es restaurarlo, salvo que allí ya estuviera vivo: entonces no se escribe
- * nada, y queda con la fecha de antes, que es menos que lo que ha hecho otro aparato mientras tanto.
+ * mismo gesto en las dos, y se sigue comparando. Y recuperar algo es restaurarlo, salvo que sin vaciar siga vivo: entonces no se escribe
+ * nada, y su existencia queda con la fecha de antes, por detrás de lo que otro aparato haya hecho con ello mientras tanto.
  */
 function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
   if (vaciando?.que !== 'gesto' || sinVaciar?.que !== 'gesto') return false
