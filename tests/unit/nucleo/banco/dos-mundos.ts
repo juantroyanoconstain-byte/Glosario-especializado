@@ -8,13 +8,14 @@
  * P14. Vaciar la papelera solo quita lo vaciado: la misma historia sin vaciarla nunca enseña vivo lo mismo, sin contar lo que se vació.
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import type { Enlace } from '../../../../src/datos/nucleo/tipos'
+import type { Definicion, Enlace } from '../../../../src/datos/nucleo/tipos'
 import { crearAzar } from './azar'
 import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { cambiosDe, comoEsta, loVaciado } from './guardado'
 import type { Fallo } from './inspector'
 import { apuntarLoEscrito, loQueSeLeePeor, nadaEscrito, type Cuenta } from './lo-escrito'
 import { crearMundo, crudoDe, deAntesDeActualizarse, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
+import { seQuedaSinEdicion } from './reglas'
 import { comparados, distintas, retrato, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { grupoDe } from './segun-las-reglas'
 import { sinLoVaciado } from './vaciados'
@@ -200,6 +201,9 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario, hayMasAparatos: b
  * Lo vaciado no vuelve, tampoco con un solo aparato (apartados 2 y 4), y en la otra historia sigue en la papelera, de donde sí puede
  * volver. Eso no es un fallo: es lo que se pidió al vaciar. Se compara lo demás: lo que el aparato que acaba de actuar enseña vivo en
  * cada una, sin lo que tiene vaciado en la que vacía y sin lo que solo se ve por ello (vaciados.ts).
+ *
+ * Lo que en una se recupera, en la otra está en la papelera: allí se restaura, que es lo mismo. Desde entonces ya no está vaciado, y se
+ * compara también.
  */
 export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado()): Fallo[] {
   const vacia = (s: Suceso): boolean => s.que === 'gesto' && s.pedido.op === 'vaciar'
@@ -210,7 +214,7 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
   for (const [n, suceso] of historia.sucesos.entries()) {
     const vaciado = loVaciado(crudoDe(vaciando.aparatos[suceso.aparato]!))
     const uno = suceder(vaciando, suceso, n)
-    const otro = vacia(suceso) ? uno : suceder(sinVaciar, suceso, n)
+    const otro = vacia(suceso) ? uno : suceder(sinVaciar, sinHaberVaciado(suceso), n)
     // Aquí se separan, y ya no son la misma historia: lo que se pide no se puede hacer en una sola, o no es el mismo gesto en las dos.
     if ((uno?.que === 'negado') !== (otro?.que === 'negado') || (otro !== uno && noEsElMismoGesto(uno, otro, vaciado))) return []
     const [con, sin] = [vaciando.aparatos[suceso.aparato]!, sinVaciar.aparatos[suceso.aparato]!]
@@ -223,14 +227,24 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
   return []
 }
 
+const sinHaberVaciado = (s: Suceso): Suceso => (s.que === 'gesto' && s.pedido.op === 'recuperar' ? { ...s, pedido: { ...s.pedido, op: 'restaurar' } } : s)
+
 /**
- * Un gesto que toca algo vaciado puede no ser el mismo donde eso sigue en la papelera. Guardar otra vez el formulario que creó algo que se
- * vació con lo suyo: vaciado, crea otra ficha; sin vaciar, sigue siendo la misma (apartado 3). Escribir el nombre de un término vaciado, que
- * ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso». Unir dos documentos: una definición suya sin URL cuenta para
- * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Y decidir la preferida donde la tenía una vaciada: sin vaciar,
- * sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva ante la que llega al unir); vaciada, no cuenta, y si otro
- * aparato la devuelve, vuelve marcada (apartado 3). Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el
- * mismo gesto en las dos, y se sigue comparando.
+ * Un gesto que toca algo vaciado puede no ser el mismo donde eso sigue en la papelera:
+ * - Guardar otra vez el formulario que creó algo que se vació con lo suyo: vaciado, crea otra ficha; sin vaciar, sigue siendo la misma
+ *   (apartado 3).
+ * - Escribir el nombre de un término vaciado, que ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso».
+ * - Guardar el formulario de una definición, que dice todos sus términos: sin vaciar, se ve además en uno que en la otra está vaciado, y al no
+ *   nombrarlo se quita de él; vaciado, sigue puesta en él sin verse, y ahí sale si se recupera.
+ * - Unir dos documentos: una definición suya sin URL cuenta para decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Y la
+ *   que tenía guardada una edición de otro de ellos la vuelve a enseñar, con su dirección, salvo que esa edición se vaciara.
+ * - Decidir la preferida donde la tenía una vaciada: sin vaciar, sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva
+ *   ante la que llega al unir); vaciada, no cuenta, y si otro aparato la devuelve, vuelve marcada (apartado 3).
+ * - Recuperar algo es restaurarlo, salvo que sin vaciar siga vivo: entonces no se escribe nada, y su existencia queda con la fecha de antes,
+ *   por detrás de lo que otro aparato haya hecho con ello mientras tanto. O salvo que vuelva marcada donde hay otra que no se ve:
+ *   recuperada, cede; restaurada, no.
+ *
+ * Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el mismo gesto en las dos, y se sigue comparando.
  */
 function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
   if (vaciando?.que !== 'gesto' || sinVaciar?.que !== 'gesto') return false
@@ -238,10 +252,19 @@ function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado
   const alli = retrato(vaciando.antes.calculo)
   const suFormulario = p.op === 'crear' && vaciado.has(`${p.tabla}:${p.id}`) && comoEsta(antes.crudo, p.tabla, p.id) === 'viva'
   const cambios = cambiosDe(antes.crudo, ensayo.crudo)
-  const loRestaura = cambios.some((x) => x.parte === 'existencia' && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
+  const recuperada = vaciando.pedido.op === 'recuperar' ? `${vaciando.pedido.tabla}:${vaciando.pedido.id}` : null
+  if (recuperada && cambios.length === 0) return true
+  const loRestaura = cambios.some((x) => x.parte === 'existencia' && `${x.tabla}:${x.id}` !== recuperada && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
   const suGrupo = (l: Enlace): string => grupoDe(ensayo.crudo, l.definicionId, l.terminoId)
-  const dondeSeDecide = cambios.filter((x) => x.parte === 'preferida' && (x.despues as Enlace).preferidaEn > 0).map((x) => suGrupo(ensayo.crudo.enlaces.get(x.id)!))
+  const decide = ({ antes, ensayo }: Extract<Paso, { que: 'gesto' }>): string[] =>
+    cambiosDe(antes.crudo, ensayo.crudo).filter((x) => x.parte === 'preferida' && (x.despues as Enlace).preferidaEn > 0).map((x) => suGrupo(ensayo.crudo.enlaces.get(x.id)!))
+  const dondeSeDecide = [...decide(sinVaciar), ...decide(vaciando)]
   const contabaParaLaPreferida = [...antes.crudo.enlaces.values()].some((l) => l.preferida && vaciado.has(`definiciones:${l.definicionId}`) && dondeSeDecide.includes(suGrupo(l)))
+  const quitados = ({ antes, ensayo }: Extract<Paso, { que: 'gesto' }>): Enlace[] =>
+    cambiosDe(antes.crudo, ensayo.crudo).filter((x) => x.tabla === 'enlaces' && x.parte === 'existencia').map((x) => x.despues as Enlace).filter((l) => l.borradoEn !== null)
+  const quitaUnVaciado = quitados(sinVaciar).some((l) => vaciado.has(`terminos:${l.terminoId}`) && !quitados(vaciando).some((m) => m.id === l.id))
   const unidas = p.op === 'unir' && p.tabla === 'obras' ? [p.queda, ...p.otros] : []
-  return suFormulario || loRestaura || contabaParaLaPreferida || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
+  const suyaVaciada = (d: Definicion): boolean => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`)
+  const cambiaAlUnir = [...antes.crudo.definiciones.values()].some((d) => suyaVaciada(d) || seQuedaSinEdicion(vaciando, d.id))
+  return suFormulario || loRestaura || contabaParaLaPreferida || quitaUnVaciado || cambiaAlUnir
 }

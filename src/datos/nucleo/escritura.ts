@@ -325,10 +325,13 @@ function completar(crudo: Crudo, antes: Calculo, gesto: Escritura): Escritura {
 /**
  * Añade un cambio de un enlace a los que ya tenga la escritura. Si llega de un término unido, se escribe entero, tal como se ve: con
  * solo la mitad, la vista seguiría mirando el del otro. El del otro no se toca.
+ *
+ * Volver a ponerlo sin decir nada de su marca no trae la que llevara en el otro: se pone como si no llegara de ninguno.
  */
 export function escribirEnlace(e: Escritura, crudo: Crudo, c: Calculo, id: string, cambio: EnlaceEscrito): void {
   const llega = elQueLlega(crudo, c, id)
-  e.enlaces.set(id, { ...e.enlaces.get(id), ...cambio, ...(llega && { llega }) })
+  const traeLaMarca = llega?.preferida === true && cambio.existe?.borrado === false && cambio.preferida === undefined
+  e.enlaces.set(id, { ...e.enlaces.get(id), ...cambio, ...(llega && !traeLaMarca && { llega }) })
 }
 
 /**

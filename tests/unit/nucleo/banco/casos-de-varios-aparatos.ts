@@ -5,9 +5,10 @@
  * antes de juntar es lo mismo que vaciar después. P14 y P17 lo miden sin contar lo vaciado, y aquí no tienen que fallar ni admitir nada.
  * Salieron de las tandas al azar (su perfil y su semilla van en cada uno) y se encogieron a mano. Cuatro son de un solo aparato.
  *
- * Y el círculo de uniones, que es lo único que P14c admite, y solo con más de un aparato.
+ * Y otros dos, que también son solo de varios aparatos: el de las dos preferidas de un término que otro se lleva, y el círculo de uniones,
+ * que es lo único que P14c admite.
  */
-import { aLaPapelera, definicion, PREFERIDA, restaurar, termino, unir } from './casos-de-un-aparato'
+import { aLaPapelera, definicion, PREFERIDA, recuperar, restaurar, termino, unir } from './casos-de-un-aparato'
 import type { Historia } from './mundo'
 import { VACIAS, type Pedido } from './pedidos'
 
@@ -156,6 +157,23 @@ export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
     hace(A, VACIAR),
     hace(A, edicion('e2', 'o1')),
   ]),
+  // Ni recuperar una marcada donde hay otra que está en la papelera: vaciada, cede ante ella, se vea o no; sin vaciar, «Restaurar» solo cede
+  // ante la que se ve, y la marca que puso otro aparato no se toca (apartado 3, filas «Recuperar» y «Restaurar»). (empates 9700142)
+  historia('la que se recupera donde hay otra marcada, que está en la papelera', [0, 0], [
+    hace(A, termino('t1')),
+    hace(A, definicion('d1', { t1: false })),
+    hace(A, definicion('d2', { t1: false })),
+    copia(A, '1'),
+    importa(B, '1'),
+    hace(B, { op: 'preferida', id: 'd2', termino: 't1', si: true }),
+    hace(B, aLaPapelera('definiciones', 'd2')),
+    hace(B, VACIAR),
+    hace(A, { op: 'preferida', id: 'd1', termino: 't1', si: true }),
+    hace(A, aLaPapelera('definiciones', 'd1')),
+    copia(A, '2'),
+    importa(B, '2'),
+    hace(B, recuperar('definiciones', 'd2')),
+  ]),
   // Y tampoco escribir el nombre de un término: si está en la papelera y se ve «en uso», lo restaura; vaciado, crea otro. (un-aparato 860467)
   historia('el nombre de un término vaciado, escrito otra vez', [0], [
     hace(A, termino('t1')),
@@ -201,6 +219,29 @@ export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
     importa(B, '2'),
   ]),
 ]
+
+/**
+ * Apartado 3: mandar un término a la papelera no escribe ninguna marca de sus grupos, que se van enteros. t2 no es suyo: B lo ve «en uso»,
+ * con dos marcadas, una de cada aparato. La que manda, d1, se va con t1, y la otra no pasa a ser la preferida sin que nadie lo diga.
+ * (choques-dias 9500029)
+ */
+export const SE_VA_LA_PREFERIDA_DE_OTRO = historia('un término que se va a la papelera con la preferida de otro, en el que había dos', [0, 0], [
+  hace(A, termino('t1')),
+  hace(A, termino('t2')),
+  hace(A, definicion('d1', { t1: false, t2: false })),
+  copia(A, '1'),
+  importa(B, '1'),
+  hace(B, aLaPapelera('terminos', 't2')),
+  hace(A, definicion('d2', { t2: false })),
+  copia(A, '2'),
+  importa(B, '2'),
+  hace(B, { op: 'preferida', id: 'd2', termino: 't2', si: true }),
+  hace(A, { op: 'preferida', id: 'd1', termino: 't2', si: true }),
+  copia(A, '3'),
+  importa(B, '3'),
+  hace(B, aLaPapelera('terminos', 't1')),
+  hace(B, restaurar('terminos', 't1')),
+])
 
 /**
  * B y C unen los mismos dos términos en el mismo instante, cada uno en un sentido (el reloj de C va diez milésimas por delante): al juntar

@@ -167,12 +167,13 @@ export const unirObras = (queda: Id, otras: readonly Id[]): Gesto => (crudo, c) 
 
   for (const d of crudo.definiciones.values()) {
     const suya = absorbidas.get(d.obraId)
-    if (!suya) continue
-    const url = !d.url && !urlDeSuEdicion(crudo, d, ids) && suya.url !== obra.url ? suya.url : ''
-    const fecha = !d.fecha && !iguales(suya.fecha, obra.fecha) ? suya.fecha : null
+    const sinEdicion = pierdeSuEdicion(crudo, c, d, ids) && { edicionId: null }
+    if (!suya && !sinEdicion) continue
+    const url = suya && !d.url && !urlDeSuEdicion(crudo, c, d, ids) && suya.url !== obra.url ? suya.url : ''
+    const fecha = suya && !d.fecha && !iguales(suya.fecha, obra.fecha) ? suya.fecha : null
     // La fuente es la misma, con otro identificador: nada de esto la cambia después de haberla cotejado.
     const cotejada = { contenidoEn: d.contenidoEn ?? d.actualizadoEn }
-    e.contenido.set(claveDeFicha('definiciones', d.id), { obraId: queda, ...(url && { url }), ...(fecha && { fecha }), ...cotejada })
+    e.contenido.set(claveDeFicha('definiciones', d.id), { obraId: queda, ...sinEdicion, ...(url && { url }), ...(fecha && { fecha }), ...cotejada })
   }
   for (const x of crudo.ediciones.values()) if (absorbidas.has(x.obraId)) e.contenido.set(claveDeFicha('ediciones', x.id), { obraId: queda })
   dejarUno(e, 'obras', grupo)
@@ -230,12 +231,12 @@ export interface Recuento {
 }
 
 /** Cuántas definiciones de esas obras no tienen ninguna URL en su fuente, y cuántas están en la papelera. Las vaciadas no cuentan: el dueño no las puede encontrar. */
-export function definicionesSinUrl(crudo: Crudo, { visto }: Calculo, obras: readonly Id[]): Recuento {
+export function definicionesSinUrl(crudo: Crudo, c: Calculo, obras: readonly Id[]): Recuento {
   const n = { total: 0, enPapelera: 0 }
-  for (const { id, borradoEn } of visto.definiciones.values()) {
+  for (const { id, borradoEn } of c.visto.definiciones.values()) {
     const d = crudo.definiciones.get(id)
     if (!d || d.obraId === null || !obras.includes(d.obraId)) continue
-    if (d.url || urlDeSuEdicion(crudo, d, obras) || visto.obras.get(d.obraId)?.url) continue
+    if (d.url || urlDeSuEdicion(crudo, c, d, obras) || c.visto.obras.get(d.obraId)?.url) continue
     n.total++
     if (borradoEn !== null) n.enPapelera++
   }
@@ -246,11 +247,21 @@ export function definicionesSinUrl(crudo: Crudo, { visto }: Calculo, obras: read
  * La URL de la edición de una definición, esté donde esté: al restaurar la definición, vuelve con ella. Tiene que ser de su
  * obra, o de una de las que se unen con ella: entonces pasan las dos a la misma.
  */
-function urlDeSuEdicion(crudo: Crudo, d: Definicion, seUnen: readonly Id[]): string {
+function urlDeSuEdicion(crudo: Crudo, c: Calculo, d: Definicion, seUnen: readonly Id[]): string {
   const edicion = d.edicionId === null ? undefined : crudo.ediciones.get(d.edicionId)
-  if (!edicion || d.obraId === null) return ''
+  if (!edicion || d.obraId === null || pierdeSuEdicion(crudo, c, d, seUnen)) return ''
   const esSuya = edicion.obraId === d.obraId || (seUnen.includes(edicion.obraId) && seUnen.includes(d.obraId))
   return esSuya ? edicion.url : ''
+}
+
+/**
+ * ¿Se queda sin edición al unir esas obras? Sí, si la que tiene guardada se vació y es de otra de ellas. No la enseñaba, porque era de otra
+ * obra; y al quedar las dos en la misma, lo vaciado volvería a verse «en uso», también con un solo aparato.
+ */
+function pierdeSuEdicion(crudo: Crudo, c: Calculo, d: Definicion, seUnen: readonly Id[]): boolean {
+  const edicion = crudo.ediciones.get(d.edicionId ?? '')
+  if (!edicion || edicion.obraId === d.obraId || c.visto.ediciones.has(edicion.id)) return false
+  return [edicion.obraId, d.obraId].every((id) => seUnen.includes(id ?? ''))
 }
 
 export const plural = (n: number, uno: string, varios: string): string => `${n} ${n === 1 ? uno : varios}`

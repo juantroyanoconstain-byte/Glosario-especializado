@@ -20,7 +20,7 @@ export interface Apunte {
   n: number
   fecha: number
   /**
-   * Lo que hizo con ella: darle vida (crearla, corregirla, restaurarla, ponerla) o quitarla (mandarla a la papelera, unirla a otra). Null,
+   * Lo que hizo con ella: darle vida (crearla, corregirla, restaurarla, recuperarla, ponerla) o quitarla (mandarla a la papelera, unirla a otra). Null,
    * si la versión 1 se la llevó a la papelera con su término o con su obra: puede volver con él, o quedarse ahí.
    */
   vida: boolean | null
@@ -85,7 +85,8 @@ function apuntarGesto(d: Diario, paso: Extract<Paso, { que: 'gesto' }>): void {
       return suyo(`${p.tabla}:${p.op === 'crear' ? (nuevas(p.tabla)[0] ?? p.id) : p.id}`, true)
     case 'mandar':
       return suyo(`${p.tabla}:${p.id}`, false)
-    case 'restaurar': {
+    case 'restaurar':
+    case 'recuperar': {
       const seFueEn = antes.crudo[p.tabla].get(p.id)?.existeEn
       const deEl = (tabla: Tabla): Id[] => [...antes.crudo[tabla].values()].filter((f) => f.existeEn === seFueEn && d.hojas.get(`${tabla}:${f.id}`)?.some((x) => x.fecha === seFueEn && x.con === `${p.tabla}:${p.id}`)).map((f) => f.id)
       return suyo(`${p.tabla}:${p.id}`, true, { trae: [...deEl('definiciones'), ...deEl('ediciones')] })

@@ -234,7 +234,8 @@ describe('las historias del banco, guardadas de verdad', () => {
       }
     })
     // Al que solo importa copias suyas no le cambian nada.
-    expect(deshechas > 0, `${deshechas} de ${total.importaciones}`).toBe(perfil !== 'un-aparato')
+    const unoSolo = 'aparatos' in PERFILES[perfil] && PERFILES[perfil].aparatos === 1
+    expect(deshechas > 0, `${deshechas} de ${total.importaciones}`).toBe(!unoSolo)
   })
 
   const ALGUNOS: Perfil[] = ['general', 'uniones-dias', 'vaciados', 'choques', 'un-aparato']

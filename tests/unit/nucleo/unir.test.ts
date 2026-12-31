@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { Id } from '../../../src/dominio/tipos'
 import { crearConsultas } from '../../../src/datos/nucleo/consultas'
 import { cambiarTerminosDe, fijarPreferida, quitarExpresion, restaurar, sacarDeFamilia } from '../../../src/datos/nucleo/gestos'
-import type { Crudo } from '../../../src/datos/nucleo/tipos'
+import type { Crudo, Marca } from '../../../src/datos/nucleo/tipos'
 import { unirAutores, unirObras, unirTerminos } from '../../../src/datos/nucleo/unir'
 import { autor, borrada, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { A_LA_PAPELERA, hacer, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA, type Hecho } from './ayudas-gestos'
@@ -285,6 +286,39 @@ describe('Unir obras', () => {
     expect(situacion(y.calculo, 'obras', 'o2')).toBe('papelera')
   })
 
+  describe('una edición que una definición de otra obra tiene guardada, porque cambió de obra mientras ella estaba en la papelera', () => {
+    /** La definición, de o1, se ve sin edición: la suya está borrada, y es de la obra que se dice. */
+    const conLaEdicionDe = (suObra: Id, ...marcas: Marca[]) =>
+      crudoCon({
+        terminos: [termino('t1')],
+        obras: [obra('o1'), obra('o2'), obra('o3')],
+        ediciones: [borrada(edicion('e1', suObra), 50)],
+        definiciones: [definicion('d1', { obraId: 'o1', edicionId: 'e1' })],
+        enlaces: [enlace('d1', 't1')],
+        marcas,
+      })
+    const VACIADA = marca('ediciones', 'e1', 50)
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si se vació, no vuelve al unir las dos (queda %s): ella se queda sin edición', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o2', VACIADA), unirObras(queda, [otra]))
+      expect(situacion(x.calculo, 'ediciones', 'e1')).toBe('no se ve')
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: null, contenidoEn: 10 })
+      expect(x.efecto.fichas.filter((f) => f.id === 'e1')).toEqual([])
+    })
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si está en la papelera sin vaciar, vuelve a verse con ella (queda %s), «en uso», y se dice', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o2'), unirObras(queda, [otra]))
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: 'e1' })
+      expect(x.efecto.fichas).toContainEqual(expect.objectContaining({ id: 'e1', antes: 'papelera', despues: 'en uso' }))
+    })
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si se vació y es de una que no se une, sigue guardada como estaba (queda %s)', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o3', VACIADA), unirObras(queda, [otra]))
+      expect(x.crudo.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: 'e1' })
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: null })
+    })
+  })
+
   it('cuándo cambió lo que se coteja se conserva también si ya constaba', () => {
     const base = crudoCon({ terminos: [termino('t1')], obras: [obra('o1'), obra('o2')], definiciones: [definicion('d1', { obraId: 'o2', contenidoEn: 5 })], enlaces: [enlace('d1', 't1')] })
     expect(hacer(base, unirObras('o1', ['o2'])).cambios['definiciones:d1']).toEqual({ obraId: 'o1', ...SUYA })
@@ -359,6 +393,18 @@ describe('Unir obras', () => {
       expect(x.cambios['definiciones:d1']).toEqual({ obraId: 'o1', contenidoEn: 10, ...SUYA })
       expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: 'o1', edicionId: 'e1', url: '' })
     })
+
+    it('la de una edición vaciada de la que queda no es la suya: se queda sin edición, y conserva la que mostraba, que era la de su obra', () => {
+      const base = crudoCon({
+        terminos: [termino('t1')],
+        obras: [obra('o1', { url: URL_1 }), obra('o2', { url: URL_2 })],
+        ediciones: [borrada(edicion('e1', 'o1', { url: URL_3 }), 50)],
+        definiciones: [definicion('d1', { obraId: 'o2', edicionId: 'e1' })],
+        enlaces: [enlace('d1', 't1')],
+        marcas: [marca('ediciones', 'e1', 50)],
+      })
+      expect(hacer(base, unirObras('o1', ['o2'])).cambios['definiciones:d1']).toEqual({ obraId: 'o1', edicionId: null, url: URL_2, contenidoEn: 10, ...SUYA })
+    })
   })
 
   describe('una definición sin URL no puede pasar a mostrar la de la obra', () => {
@@ -395,13 +441,14 @@ describe('Unir obras', () => {
       )
     })
 
-    it('la de su edición vale; la de una edición de otra obra, que no se ve, no', () => {
-      const con = (...ediciones: ReturnType<typeof edicion>[]) => crudoCon({
+    it('la de su edición vale; la de una edición de otra obra, que no se ve, no; y la de una vaciada de otra de las que se unen, tampoco', () => {
+      const con = (e: ReturnType<typeof edicion>, ...marcas: Marca[]) => crudoCon({
         terminos: [termino('t1')],
         obras: [obra('o1', { url: URL_1 }), obra('o2'), obra('o3')],
-        ediciones,
+        ediciones: [e],
         definiciones: [definicion('d1', { obraId: 'o2', edicionId: 'e1' })],
         enlaces: [enlace('d1', 't1')],
+        marcas,
       })
       expect(hacer(con(edicion('e1', 'o2', { url: URL_3 })), unirObras('o1', ['o2'])).calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: 'o1', edicionId: 'e1', url: '' })
       const frase =
@@ -409,6 +456,9 @@ describe('Unir obras', () => {
         'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.'
       seNiega(con(edicion('e1', 'o3', { url: URL_3 })), unirObras('o1', ['o2']), frase)
       seNiega(con(edicion('e1', 'o2')), unirObras('o1', ['o2']), frase)
+      const deLaQueQueda = edicion('e1', 'o1', { url: URL_3 })
+      expect(hacer(con(deLaQueQueda), unirObras('o1', ['o2'])).calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: 'o1', edicionId: 'e1', url: '' })
+      seNiega(con(borrada(deLaQueQueda, 50), marca('ediciones', 'e1', 50)), unirObras('o1', ['o2']), frase)
     })
 
     it('si la que queda no tiene, no la recibe; las definiciones que la mostraban la conservan como suya', () => {

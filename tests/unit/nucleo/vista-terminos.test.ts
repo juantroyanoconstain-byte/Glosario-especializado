@@ -134,7 +134,7 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
     ])
   })
 
-  describe('con otro de sus términos en la papelera, haberla restaurado no es prueba en uno vaciado', () => {
+  describe('con otro de sus términos en la papelera, no saca a uno vaciado', () => {
     /** «t2» se mandó a la papelera en el 70, y ella se restauró sola en el 80. De «t1» se dice cómo está guardado. */
     const conOtro = (t1: { terminos?: Termino[]; marcas?: Marca[] }, enT1 = 10, mas: { definiciones?: DefinicionGuardada[]; enlaces?: Enlace[] } = {}) =>
       ver(crudoCon({
@@ -159,10 +159,10 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
       expect(situacion(c, 'terminos', 't1')).toBe('no se ve')
     })
 
-    it('que se lo pusieran después de todo sí lo es: la fecha del enlace vale siempre', () => {
+    it('ni por la fecha del enlace: puede ser de antes de vaciarlo, y volvería con un solo aparato al quitarla del único que tiene vivo', () => {
       const c = conOtro(vaciado, 75)
-      expect(seVeEn(c, 'd1')).toEqual(['t1', 't2'])
-      expect(c.derivado.porNecesidad.get('terminos:t1')?.desde).toBe('tapada')
+      expect(seVeEn(c, 'd1')).toEqual(['t2'])
+      expect(situacion(c, 'terminos', 't1')).toBe('no se ve')
     })
 
     it('si el vaciado se ve por otra cosa, ella tampoco sale en él: está entre lo que no se ve de él', () => {
@@ -170,6 +170,12 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
       expect(situacion(c, 'terminos', 't1')).toBe('en uso')
       expect([seVeEn(c, 'd1'), seVeEn(c, 'otra')]).toEqual([['t2'], ['t1']])
       expect(c.derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+    })
+
+    it('y sale en él si se le puso después de borrarlo, como cuando tiene uno vivo', () => {
+      const c = conOtro(vaciado, 65, { definiciones: [definicion('otra')], enlaces: [enlace('otra', 't1', { actualizadoEn: 60 })] })
+      expect([seVeEn(c, 'd1'), seVeEn(c, 'otra')]).toEqual([['t1', 't2'], ['t1']])
+      expect(c.derivado.porNecesidad.get('terminos:t1')?.por.definiciones).toEqual(['otra'])
     })
 
     it('si el otro también está en la papelera, o tampoco consta, vale como siempre: a ese nadie lo vació', () => {
