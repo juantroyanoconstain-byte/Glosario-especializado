@@ -20,6 +20,8 @@ export function numerosDeNota(texto: string): NumeroDeNota[] {
   const trozos = partir(texto)
   /** El trozo `i`, si va pegado al siguiente. */
   const pegado = (i: number): Trozo | undefined => (trozos[i]?.fin === trozos[i + 1]?.inicio ? trozos[i] : undefined)
+  /** Con las tildes en su letra: en un texto copiado de un PDF pueden venir sueltas. */
+  const letras = (trozo: Trozo | undefined): string => (trozo?.clase === 'palabra' ? trozo.texto.normalize('NFC') : '')
 
   return trozos.flatMap((numero, i): NumeroDeNota[] => {
     if (numero.clase !== 'numero' || numero.texto.length > 3) return []
@@ -27,18 +29,18 @@ export function numerosDeNota(texto: string): NumeroDeNota[] {
     const [desde, hasta] = alrededor === '[]' || alrededor === '()' ? [i - 1, i + 1] : [i, i]
     let primero = desde // el primer signo de los que cierran, si los hay entre la palabra y el número
     while (pegado(primero - 1) && CIERRAN.includes(trozos[primero - 1]!.texto)) primero--
-    const delante = pegado(primero - 1)?.clase === 'palabra' ? trozos[primero - 1]!.texto : ''
+    const delante = letras(pegado(primero - 1))
     const detras = pegado(hasta) ? trozos[hasta + 1] : undefined
 
     const sigueElNumero = detras !== undefined && (detras.clase !== 'signo' || (/^[.,:/–-]$/.test(detras.texto) && pegado(hasta + 1) !== undefined && trozos[hasta + 2]!.clase === 'numero'))
-    const trasUnaPalabra = primero === desde ? /[\p{L}\p{M}]\p{Ll}$/u.test(delante) && !UNIDAD.test(delante) : delante !== '' && !(trozos[primero]!.texto === '.' && ABREVIATURA.test(delante))
-    const antesDeUna = delante === '' && desde === i && !/^\p{L}/u.test(pegado(i - 1)?.texto ?? '') && detras?.clase === 'palabra' && /^(?:\p{Lu}\p{Ll}|\p{Ll}{4})/u.test(detras.texto)
+    const trasUnaPalabra = primero === desde ? /\p{L}\p{Ll}$/u.test(delante) && !UNIDAD.test(delante) : delante !== '' && !(trozos[primero]!.texto === '.' && ABREVIATURA.test(delante))
+    const antesDeUna = !/^\p{L}/u.test(pegado(i - 1)?.texto ?? '') && /^(?:\p{Lu}\p{Ll}|\p{Ll}{4})/u.test(letras(detras))
     const esPotencia = /^[²³]$/.test(numero.texto) && ((primero === i && UNIDAD.test(delante)) || pegado(i - 1)?.clase === 'numero')
     const puedeSer = alrededor === '[]' || (VOLADO.test(numero.texto) ? !esPotencia : (trasUnaPalabra && !sigueElNumero) || antesDeUna)
     if (!puedeSer) return []
 
     const [inicio, fin] = [trozos[desde]!.inicio, trozos[hasta]!.fin]
-    const junto = delante || (antesDeUna ? detras.texto : '')
+    const junto = delante || letras(detras)
     return [{ inicio, fin, frase: `«${texto.slice(inicio, fin)}»${junto && `, junto a «${junto}»,`} puede ser el número de una nota. No se ha quitado.` }]
   })
 }

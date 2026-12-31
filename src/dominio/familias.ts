@@ -39,6 +39,7 @@ export interface Casilla {
   marcada: boolean
   /** No es de la familia: sale porque la definición ya es suya. */
   aparte: boolean
+  /** Está en la papelera: la definición ya es suya, y por eso sale. Se enseña sin poder tocarla. */
   enUso: boolean
 }
 
@@ -60,7 +61,7 @@ export interface Familias {
   /**
    * Las casillas de una definición, en su orden: el término desde el que se trabaja, los demás de su familia y, al corregir, los de fuera
    * que ya la tienen. Al empezar va marcado solo el primero; al corregir, los que ya la tienen. Si no se viene de ningún término, se parte
-   * de los que ya la tienen.
+   * de los que ya la tienen. Uno que está «en uso» solo sale si ya la tiene, aunque se venga de él.
    */
   casillas(desde: Id | null, definicionId?: Id): Casilla[]
   /** Sus definiciones y, aparte, las «De su familia», que no cuentan como suyas. */
@@ -113,7 +114,8 @@ export function crearFamilias(consultas: ConsultasDeFamilias, verTermino: (id: I
     const deSuFamilia = new Map<Id, Id[]>()
     for (const pariente of losDemas(id)) {
       for (const cosa of loQueTiene(pariente)) {
-        if (suyas.has(cosa)) continue
+        // En una familia mezclada, la expresión de una palabra puede ser ese mismo término.
+        if (suyas.has(cosa) || cosa === id) continue
         const de = deSuFamilia.get(cosa)
         if (de) de.push(pariente)
         else deSuFamilia.set(cosa, [pariente])
@@ -156,7 +158,8 @@ export function crearFamilias(consultas: ConsultasDeFamilias, verTermino: (id: I
       const casillas: Casilla[] = []
       for (const terminoId of new Set([...deLaFamilia, ...yaLaTienen])) {
         const termino = verTermino(terminoId)
-        if (termino) casillas.push({ terminoId, nombre: termino.nombre, marcada: marcadas.has(terminoId), aparte: !deLaFamilia.has(terminoId), enUso: termino.enUso })
+        if (!termino || (termino.enUso && !yaLaTienen.includes(terminoId))) continue
+        casillas.push({ terminoId, nombre: termino.nombre, marcada: marcadas.has(terminoId), aparte: !deLaFamilia.has(terminoId), enUso: termino.enUso })
       }
       return casillas
     },

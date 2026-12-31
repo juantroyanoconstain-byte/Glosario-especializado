@@ -72,6 +72,13 @@ describe('las casillas', () => {
   it('al corregir: los que ya la tienen y no son de su familia salen al final, marcados y aparte', () => {
     const familias = normal({ definiciones: [definicion('d1')], enlaces: [enlace('d1', 'testigo'), enlace('d1', 'solitaria'), enlace('d1', 'lago')] })
     expect(corto(familias, 'testigo', 'd1')).toEqual(['[x] testigo', '[ ] testiga', '[ ] testigos', '[x] lago +', '[x] solitaria +'])
+    // Por orden alfabético, no en el orden en que se enlazaron.
+    const alReves = familiasCon({
+      terminos: [termino('t1', { nombre: 'sapo' }), termino('t2', { nombre: 'lago' })],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 't1'), enlace('d1', 't2')],
+    })
+    expect(corto(alReves, null, 'd1')).toEqual(['[x] lago', '[x] sapo'])
   })
 
   it('al corregir sin venir de ningún término: primero los que la tienen, después los demás de sus familias', () => {
@@ -80,18 +87,21 @@ describe('las casillas', () => {
     expect(corto(familias, null)).toEqual([])
   })
 
-  it('el que está en la papelera hace de puente, pero no sale; el que está «en uso», solo si ya la tiene', () => {
+  it('el que está en la papelera hace de puente, pero no sale; el que está «en uso», solo donde ya la tiene, para que se vea', () => {
     const cosas = {
       terminos: [...palabras('testigos', 'testiga'), borrada(termino('testigo', { nombre: 'testigo' }), 20)],
       familias: [familia('testigos', 'testigo'), familia('testigo', 'testiga')],
-      definiciones: [definicion('d1')],
+      definiciones: [definicion('d1'), definicion('d2')],
     }
     expect(corto(familiasCon({ ...cosas, enlaces: [enlace('d1', 'testigos')] }), 'testigos', 'd1')).toEqual(['[x] testigos', '[ ] testiga'])
     // Se puso en «testigo» después de borrarlo: por ella se sigue viendo, sin entrar en la familia.
-    const conPrueba = familiasCon({ ...cosas, enlaces: [enlace('d1', 'testigo', { actualizadoEn: 30 })] })
+    const conPrueba = familiasCon({ ...cosas, enlaces: [enlace('d1', 'testigo', { actualizadoEn: 30 }), enlace('d2', 'testiga')] })
     expect(corto(conPrueba, 'testigos')).toEqual(['[x] testigos', '[ ] testiga'])
     expect(corto(conPrueba, 'testigos', 'd1')).toEqual(['[ ] testigos', '[ ] testiga', '[x] testigo + (en uso)'])
     expect(corto(conPrueba, 'testigo', 'd1')).toEqual(['[x] testigo (en uso)'])
+    // Ni aunque se venga de él: a algo que está en la papelera no se le ofrece otra definición.
+    expect(corto(conPrueba, 'testigo')).toEqual([])
+    expect(corto(conPrueba, 'testigo', 'd2')).toEqual(['[x] testiga +'])
   })
 
   it('desde uno que ya no se ve no se ofrece nada, salvo donde está ya la definición', () => {
@@ -191,6 +201,13 @@ describe('las expresiones', () => {
     expect(familias.expresionesDe('testigos')).toEqual({ suyas: ['testigos del lago', 'testigos oculares'], deSuFamilia: [{ id: 'buen testigo', de: ['testigo'] }] })
     expect(familias.expresionesDe('ocular')).toEqual({ suyas: ['testigos oculares'], deSuFamilia: [] })
     expect(familias.expresionesDe('solitaria')).toEqual({ suyas: [], deSuFamilia: [] })
+  })
+
+  it('una expresión no sale en su propia ficha, aunque otro aparato la metiera en la familia de una palabra suya', () => {
+    const familias = normal({ familias: [familia('testigos', 'testigo'), familia('testigos', 'testigos oculares')] })
+    expect(familias.expresionesDe('testigos oculares')).toEqual({ suyas: [], deSuFamilia: [] })
+    expect(familias.expresionesDe('testigos')).toEqual({ suyas: ['testigos oculares'], deSuFamilia: [] })
+    expect(familias.expresionesDe('testigo')).toEqual({ suyas: [], deSuFamilia: [{ id: 'testigos oculares', de: ['testigos'] }] })
   })
 
   it('las palabras que la forman, en el orden en que se leen en ella', () => {

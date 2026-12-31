@@ -1,14 +1,17 @@
 /**
  * Nombres que se parecen, para AVISAR de que algo quizá ya está: «Ya tienes «Papa Ficticio». ¿Es el mismo?». Aquí no se une nada: decide
- * el dueño. Sirve igual para términos, autores, documentos (con su autor) y tipos de documento escritos a mano.
+ * el dueño. Sirve igual para términos, autores, documentos y tipos de documento escritos a mano.
  *
  * - Es el mismo nombre si solo cambia en las mayúsculas o en algo que no se ve: lo que dice `claveDeTermino`.
+ * - Un documento, además, solo es el mismo si coinciden su autor, su tipo y su fecha, y no falta nada: un Papa puede tener muchas homilías con el
+ *   mismo título. Con dos fechas distintas son dos documentos.
  * - Se parecen, y puede que no sean el mismo, si cambian en las tildes («público», «publicó»), los espacios, los guiones o los signos.
  * - Y si parece una errata: una sola letra de más, de menos o cambiada, o dos seguidas cambiadas de sitio, en una palabra de 5 letras o más.
  *   Una en todo el nombre. No lo es si lo que cambia es un número, si son dos formas de la misma palabra («testigo», «testigos») o si las
  *   dos existen («oveja», «oreja»).
  */
 import { claveDeTermino, claveSinTildes, limpiarTermino } from './biblia/claves'
+import { fechaLarga } from './fechas'
 import { comparar, plegar } from './normalizar'
 import { partir } from './palabras'
 import type { Id } from './tipos'
@@ -61,6 +64,8 @@ interface Nombre {
   clave: string
   /** Las palabras y los números. */
   trozos: readonly { texto: string; plegado: string; esPalabra: boolean }[]
+  /** Como `clave`, pero sin los signos: igual para dos nombres que se parecen, menos si es por una errata. */
+  letras: string
 }
 
 function preparar(nombre: string): Nombre {
@@ -68,23 +73,24 @@ function preparar(nombre: string): Nombre {
   const trozos = partir(limpio)
     .filter((trozo) => trozo.clase !== 'signo')
     .map(({ texto, clase }) => ({ texto, plegado: plegar(texto), esPalabra: clase === 'palabra' }))
-  return { escrito: nombre.trim(), limpio, clave: claveDeParecido(limpio), trozos }
+  const clave = claveDeParecido(limpio)
+  return { escrito: nombre.trim(), limpio, clave, trozos, letras: sinSeparar(palabras(trozos)) || clave }
 }
+
+const palabras = (trozos: Nombre['trozos']): string => trozos.map((trozo) => trozo.plegado).join(' ')
 
 function compararNombres(a: Nombre, b: Nombre): Cambio[] | null {
   if (a.clave === '' || b.clave === '') return null
   if (a.limpio === b.limpio) return a.escrito === b.escrito ? [] : ['invisibles']
-  if (a.clave === b.clave) {
-    const separacion: Cambio[] = claveSinTildes(a.limpio) === claveSinTildes(b.limpio) ? [] : ['separacion']
-    return [...mayusculasYTildes(sinSeparar(a.limpio), sinSeparar(b.limpio)), ...separacion]
+  if (a.letras === b.letras) {
+    const juntas = ({ trozos }: Nombre) => trozos.map((trozo) => trozo.texto).join('')
+    const signos = a.clave !== b.clave
+    const separacion = signos ? palabras(a.trozos) !== palabras(b.trozos) : claveSinTildes(a.limpio) !== claveSinTildes(b.limpio)
+    return [...mayusculasYTildes(juntas(a), juntas(b)), ...(separacion ? (['separacion'] as const) : []), ...(signos ? (['signos'] as const) : [])]
   }
-  if (a.trozos.length !== b.trozos.length || a.trozos.length === 0) return null
+  if (a.trozos.length !== b.trozos.length) return null
   const [cual, otro] = a.trozos.flatMap((trozo, i) => (trozo.plegado === b.trozos[i]!.plegado ? [] : [i]))
-  if (cual === undefined) {
-    const juntos = (n: Nombre) => n.trozos.map((trozo) => trozo.texto).join(' ')
-    return [...mayusculasYTildes(juntos(a), juntos(b)), 'signos']
-  }
-  return otro === undefined && esErrata(a, b, cual) ? ['letra'] : null
+  return cual !== undefined && otro === undefined && esErrata(a, b, cual) ? ['letra'] : null
 }
 
 /** Dos textos con las mismas letras: ¿cambian en las mayúsculas?, ¿y en las tildes? */
@@ -134,53 +140,62 @@ function dondeCambia(a: string, b: string): number {
 
 /** La vocal que cambia en «testigo» y «testiga», en «monjes» y «monjas» o en «habla» y «hable», con lo que la sigue. */
 const VOCAL_DE_TERMINACION = /^[aeo](?:s|n|mos)?$/
-/** Lo que se añade, con la letra de antes: «testigo-s», «habla-n», «habla-r», «doctrina-l», «pastor-a», «primer-o». */
-const TERMINACION_AÑADIDA = /^(?:[aeiou]s|[aei][nr]|al|[^aeiou][ao])$/
+/** Con una letra más: «testigo-s», «habla-n», «habla-r», «salvado-r», «doctrina-l», «pastor-a», «primer-o». «Milagr-o» no: es una errata. */
+const TERMINACION_AÑADIDA = /(?:[aeiou]s|[aei][nr]|[ai]dor|al|[aeiou][lnrsz][ao])$/
 
 /** ¿Cambia solo la terminación, como del singular al plural, del masculino al femenino, entre dos formas de un verbo…? */
 function sonFormasDeLaMisma(a: string, b: string, donde: number): boolean {
   const [corta, larga] = a.length <= b.length ? [a, b] : [b, a]
   const [final, otroFinal] = [corta.slice(donde), larga.slice(donde)]
-  const antes = corta.charAt(donde - 1)
-  if (final === '') return TERMINACION_AÑADIDA.test(antes + otroFinal)
+  if (final === '') return TERMINACION_AÑADIDA.test(larga)
   if (VOCAL_DE_TERMINACION.test(final) && VOCAL_DE_TERMINACION.test(otroFinal)) return true
-  return /[aeiou]/.test(antes) && /^[snrd]$/.test(final) && /^[snrd]$/.test(otroFinal) // «hablas», «hablan», «hablar», «hablad»
+  return /[aeiou]/.test(corta.charAt(donde - 1)) && /^[snrd]$/.test(final) && /^[snrd]$/.test(otroFinal) // «hablas», «hablan», «hablar», «hablad»
 }
 
 /**
  * Palabras a una letra de otra que también existe: si se escriben las dos, no es una errata. Van sin tildes y, las que tienen singular de 5 letras o
- * más, en singular. No están todas: son las que se parecen entre sí de unas 2 000 palabras corrientes.
+ * más, en singular. No están todas: son las que se parecen entre sí de unas 2 700 palabras corrientes y del campo del glosario.
  */
 const EXISTEN: ReadonlySet<string> = new Set(`
-  abrazo acento acoger acusar adivino adulterio adultero afable afecto agosto agrado aliento alimento almas altar amable amado ancha ancla andar
-  andrea andres angosto animal animar aprender apuesta arado armas asiento astro atento autor ayudar ayunar banco barba barca barco barra barrio barro
-  bastar beber bello besar blanco brasa brazo brisa bulla burla burro caballo cabello callar calle calma calmar calor camello camilla campana campaña
-  cansado cantar canto capaz capilla capital capitan carga cargo caridad carro carta casado casas casco casto causa causar cedro cegar cenar centro
-  cerco cerdo cerrar cesar cesta cesto cetro ciego cielo cieno ciento cierto ciervo cinto clamar clamor claridad claro clavo cobrar cobre coche coger
-  collar color comer confesion confusion contar contento convento cortar corte cosas costa creado creador crear crecer creer criado cuadro cuarto
-  cuatro cuento cuerno cuero cuerpo cuervo cueva culto cumbre curar danza danzar deber decreto defecto digno dinero divino doble dolor domingo dominio
-  donar dudar duelo dueño durar dureza efecto eleccion elias elisa encender entender errar error espada espalda espejo espeso espiga espina esposo
+  aaron abrazo acaso acento acoger actor acusar adivino adorar adornar adulterio adultero afable afecto agosto agrado ahogar alegria alergia aliento
+  alimento almas altar alzar amable amado ancha ancla andar andrea andres angel angelus angosto animal animar anterior anunciacion aprender apuesta
+  arado armas asiento asiria astro atento autor ayudar ayunar banco barba barca barco baron barra barrio barro basta bastar beber bello bendito benito
+  besar blanco brasa brazo brisa bulla burla burro caballo cabello calidad callar calle calma calmar calor calvo camello camilla campana campaña
+  cansado cantar cantidad canto cantor capaz capilla capital capitan carga cargo caridad carisma carro carta casado casas casco casta castidad casto
+  causa causar cedro cegar cenar centro cerco cerdo cerrar certeza cesar cesta cesto cetro ciego cielo cieno ciento cierto cierva ciervo cinto cisma
+  clamar clamor claridad claro clase clave clavo clero cobrar cobre coche coger collar color comer comision concesion confesar confesion confeso
+  confesor confusion contar contento convenio convento correcto corrector cortar corte corteza cosas costa creacion creado crear crecer credo creer
+  cremacion criado crisma cuadro cuarto cuatro cuento cuerno cuero cuerpo cuervo cueva culto cumbre curacion curar danza danzar deber decreto
+  deduccion defecto denuncia detencion digno dimision dinero directo director divino division doble docto doctor dolor domingo dominio donar dudar
+  duelo dueño duracion durar dureza efecto eleccion electo elector elias elisa emision encender enero entender entero enunciacion ereccion eremita
+  ermita errar error escrito escritor esfera espada espalda espejo espera espeso espiga espina esposo estado estrado etereo eterno externo factor
   falda fallar falta faltar fecha feria fiera fiesta firma flaco flanco flecha fondo forma formar forzar frente fuego fuente fuera fuerte fuerza
-  funcion furia gallo ganar gastar gasto gente gesto girar gordo grado grano grasa grato grito gustar gusto hablar hacer hallar hambre harta harto
-  hecho hielo higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta huerto hueso huevo hurto impio infierno
-  invierno jarra jonas joyas judio juego jugar julio junco junio junta juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar
-  leccion lecho legion legua lengua lepra letra leyes limpio llaga llama llamar llano llanto llegar llenar lleno llevar luego lugar lumbre madera
-  madre magia magos malicia malos mancha manchar manco mandar mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea
-  maria marta martir marzo matrimonio medico medio medir mejor menor menos mente mentir merecer milicia minero mirada mirar mirra mision mojar moler
-  monje montar monte morada moral morar morir mortal mover mudar muerta muerte muerto mundo nacer nacion necio negar nieve noble noche nombre noria
-  norma norte notar novena noventa novia nuera nueva nueve nuevo obrar obras obscuro oculto opinar oracion oreja oscuro otras oveja paciente pacto
-  padre pagar palma paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor patrimonio pausa pecado pecador pecar
-  peces pecho pedido pedir pedro penar pensar perdido perecer pereza perro pesada pesado pesar pescado pescador pescar peste picar pilar pilato pinar
-  pintar pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar poder poema poeta poner portal portar posada poste prado
-  precio premio prender preparar presa prisa probar prodigio prodigo projimo proximo pudor puente puerco puerta puerto puesta puesto punto pureza
-  quejar quemar queso racion rapaz rastro raton razon recio recto redes regar region regir reina remar renta reparar resina resto reyes rezar riego
-  riesgo rigor robar roble rocio rodar rodear rogar rostro rubor ruego ruina rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar
-  salto salvar salvo sanar sanidad santidad santo secar secreto secta sedes segar sello senda sentar sentir separar sesenta setenta sexta sidon siento
-  sierra siervo siesta siglo signo simeon simon sobra sobrar sobre solar soltar sombra sonar soñar soplar sordo sudar sudor suelo suelto sueño suerte
-  sumar susto tallo tanto tarea tarro tarso techo tejer temblar temblor temer temor tender tener tentar tercero ternera ternero ternura terror tierra
-  timon tirar tocar tomar tonto torpe torre tradicion traicion trampa trato trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica
-  union untar vacio vagar valer valle valor vanidad vapor veces velar vencer venda vender venida venta verbo verso vicio viento vigor violar vision
-  voces volar votar vuelo yacer yelmo yermo yerno yerro yunta
+  funcion furia gallo ganar gastar gasto genero gente gesto girar gordo gracia grado grano grasa grato grecia griego grito guarda guardia gustar gusto
+  hablar hacer hallar hambre harta harto hecho hielo higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta
+  huerto hueso huevo humano hurto impio indicio inferior infierno inicio inmenso inmoral inmoralidad inmortal inmortalidad intencion intenso intento
+  interior invencion invento inventor invierno jacob jacobo jarra jonas joyas jubileo jubilo judea judia judio juego jugar julio junco junio junta
+  juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar leccion lecho lector legion legua lengua lepra letra leyes liberar librar
+  limpio llaga llama llamar llano llanto llave llegar llenar lleno llevar lucha lucia luego lugar lumbre madera madre maestra magia magos malicia
+  malos malvado mancha manchar manco mandado mandar mandato mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea maria
+  marido mario marta martir marzo maternal maternidad materno matrimonio mediacion medico medio medir meditacion mejor menor menos mente mentir
+  merecer milicia minero mirada mirar mirra mision mojar moler monje montar monte morada moral morar morir mortal mover mudar muerta muerte muerto
+  muestra mundo nacer nacion natan necio negar nieve noble noche nocion nombre noria norma norte notar novena noventa novia nuera nuestra nueva nueve
+  nuevo obrar obras obscuro ocaso oculto omision opinar opresion oracion oreja oscuro otras oveja paciente pacto padre pagado pagano pagar palma
+  paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor paternal paternidad paterno patrimonio pausa pecado
+  pecador pecadora pecar peces pecho pedido pedir pedro penar pensar pension perdido perecer pereza perro pesada pesado pesar pescado pescador
+  pescadora pescar peste picar pierna pilar pilato pinar pintar pintor pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar
+  poder poema poeta poner portal portar posada posar poste prado precio premio prender preparar presa presion primacia primicia prisa prision probar
+  procesion prodigio prodigo producto productor profesion projimo proximo publicado publicano pudor puente puerco puerta puerto puesta puesto punto
+  pureza quejar quemar queso racion rapaz rastro raton razon reaccion recio recto rector redaccion redencion redes reduccion regar region regir reina
+  remar remision renta renuncia reparar resina resto retencion reyes rezar riego riesgo rigor robar roble rocio rodar rodear rogar romano rostro rubor
+  ruego ruina rumano rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar salto salud saludo salvado salvar salvo sanar sanidad
+  santidad santo satan secar seccion secreto secta sector sedes seduccion segar seleccion sello senda sentar sentir separar servil servir sesenta
+  setenta sexta sidon siento sierra sierva siervo siesta siglo signo silla simeon simon siria sirvo sobra sobrar sobre solar soltar sombra sonar soñar
+  soplar sordo suceso sucesor sudar sudor suelo suelto sueño suerte sumar susto tallo tanto tarea tarro tarso techo tejer temblar temblor temer temor
+  tender tener tension tentar tercera tercero ternera ternero ternura terror tierna tierra timon tirar tocar tomar tonto torpe torre tradicion
+  traicion trampa trato trigo trino trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica unida unidad union untar vacio vagar valer
+  valle valor vanidad vapor varon veces velar vencedor vencer venda vendedor vender venida venta verbo verso vertido vestido vicio viento vigor villa
+  violar vision visita vista vocacion voces volar votacion votar vuelo vuestra yacer yelmo yermo yerno yerro yunta
 `.trim().split(/\s+/))
 
 /** También en plural: «hombres», «pecadores». */
@@ -194,63 +209,104 @@ const existe = (palabra: string): boolean => [palabra, palabra.replace(/s$/, '')
 export interface FichaConNombre {
   id: Id
   nombre: string
-  /** Solo en los documentos: el nombre de su autor, o '' si no lo tiene. */
+  /** Solo en los documentos, y los tres: el nombre de su autor, su tipo («Homilía») y su fecha como se ve (`fechaLarga`). O '' si falta. */
   autor?: string
+  tipo?: string
+  fecha?: string
 }
+
+/** Lo que distingue a dos documentos que se llaman igual. */
+interface Documento {
+  autor: Nombre
+  tipo: string
+  fecha: string
+}
+
+const FECHA_DESCONOCIDA = fechaLarga({ precision: 'desconocida' })
+
+const prepararDocumento = ({ autor = '', tipo = '', fecha = '' }: Pick<FichaConNombre, 'autor' | 'tipo' | 'fecha'>): Documento => ({
+  autor: preparar(autor),
+  tipo: claveDeTermino(tipo),
+  fecha: fecha === FECHA_DESCONOCIDA ? '' : claveDeTermino(fecha),
+})
+
+/** No le falta nada de lo que hace falta para saber si es el mismo que otro. */
+const estaCompleto = ({ autor, tipo, fecha }: Documento): boolean => autor.clave !== '' && tipo !== '' && fecha !== ''
+
+/** Dos fechas que se saben y son distintas. «1990» y «3 de mayo de 1990» pueden ser la misma: una es más exacta. */
+const sonFechasDistintas = (a: string, b: string): boolean => a !== '' && b !== '' && !` ${a}`.endsWith(` ${b}`) && !` ${b}`.endsWith(` ${a}`)
+
+interface Preparada {
+  ficha: FichaConNombre
+  nombre: Nombre
+  /** null si no es un documento. */
+  documento: Documento | null
+}
+
+const prepararFicha = (ficha: FichaConNombre): Preparada => ({
+  ficha,
+  nombre: preparar(ficha.nombre),
+  documento: ficha.autor === undefined ? null : prepararDocumento(ficha),
+})
 
 export interface Parecido extends FichaConNombre {
   cambia: readonly Cambio[]
   /** Es el mismo: no hay nada que preguntar. */
   seguro: boolean
-  /** «Ya tienes «Papa Ficticio». ¿Es el mismo?» */
+  /** «Ya tienes «Papa Ficticio». ¿Es el mismo?», «Ya tienes «Homilía ficticia», de Papa Ficticio (3 de mayo de 1990). ¿Es el mismo?» */
   frase: string
 }
 
-/** `autor`: el del documento que se escribe; si aún no se sabe, vale cualquiera. `salvo`: la ficha que se está cambiando. */
-export type BuscarParecidos = (nombre: string, ademas?: { autor?: string; salvo?: Id }) => Parecido[]
+/** `autor`, `tipo` y `fecha`: los del documento que se escribe, los que ya se sepan. `salvo`: la ficha que se está cambiando. */
+export type BuscarParecidos = (nombre: string, ademas?: { autor?: string; tipo?: string; fecha?: string; salvo?: Id }) => Parecido[]
 
 /**
  * Prepara las fichas una vez, al abrir el formulario, y después contesta en cada tecla. Una ficha puede venir varias veces, con otro nombre
- * suyo: sale una, por el que más se parezca. Primero lo más parecido.
+ * suyo: sale una, por el que más se parezca. Primero lo más parecido; al final, los documentos de otra fecha.
  */
 export function crearParecidos(fichas: Iterable<FichaConNombre>): BuscarParecidos {
-  interface Preparada {
-    ficha: FichaConNombre
-    nombre: Nombre
-    autor: Nombre | null
-  }
-  const porClave = new Map<string, Preparada[]>()
-  /** Las palabras de un nombre sin contar los signos; o, para las erratas, con el hueco de una de ellas. */
-  const porPalabras = new Map<string, Preparada[]>()
+  const porLetras = new Map<string, Preparada[]>()
+  /** Para las erratas: sus palabras, con un hueco en lugar de una. */
+  const conUnHueco = new Map<string, Preparada[]>()
   for (const ficha of fichas) {
-    const nombre = preparar(ficha.nombre)
-    if (nombre.clave === '') continue
-    const preparada = { ficha, nombre, autor: ficha.autor === undefined ? null : preparar(ficha.autor) }
-    apuntar(porClave, nombre.clave, preparada)
-    for (const clave of clavesDePalabras(nombre)) apuntar(porPalabras, clave, preparada)
+    const preparada = prepararFicha(ficha)
+    if (preparada.nombre.clave === '') continue
+    apuntar(porLetras, preparada.nombre.letras, preparada)
+    for (const clave of clavesConHueco(preparada.nombre)) apuntar(conUnHueco, clave, preparada)
   }
 
-  return (escrito, { autor = '', salvo } = {}) => {
+  return (escrito, { salvo, ...ademas } = {}) => {
     const nombre = preparar(escrito)
-    const suAutor = preparar(autor)
-    const candidatas = new Set([...(porClave.get(nombre.clave) ?? []), ...clavesDePalabras(nombre).flatMap((clave) => porPalabras.get(clave) ?? [])])
-    const parecidos: Parecido[] = []
-    for (const { ficha, nombre: otro, autor: otroAutor } of candidatas) {
+    const suyo = prepararDocumento(ademas)
+    const candidatas = new Set([...(porLetras.get(nombre.letras) ?? []), ...clavesConHueco(nombre).flatMap((clave) => conUnHueco.get(clave) ?? [])])
+    const hallados: { parecido: Parecido; orden: number[] }[] = []
+    for (const { ficha, nombre: otro, documento } of candidatas) {
       if (ficha.id === salvo) continue
-      const cambia = juntar(compararNombres(nombre, otro), otroAutor === null ? [] : compararAutores(suAutor, otroAutor))
+      const cambia = juntar(compararNombres(nombre, otro), documento === null ? [] : compararAutores(suyo.autor, documento.autor))
       if (cambia === null) continue
-      const mismoNombre = cambia.every((c) => c === 'invisibles' || c === 'mayusculas')
-      const seguro = mismoNombre && (otroAutor === null || (suAutor.clave === '') === (otroAutor.clave === ''))
-      const deQuien = ficha.autor === undefined ? '' : ficha.autor === '' ? ', sin autor' : `, de ${ficha.autor}`
-      parecidos.push({ ...ficha, cambia, seguro, frase: `Ya tienes «${ficha.nombre}»${deQuien}.${seguro ? '' : ' ¿Es el mismo?'}` })
+      const seguro = cambia.every((c) => c === 'invisibles' || c === 'mayusculas') && (documento === null || sonElMismo(suyo, documento))
+      const parecido = { ...ficha, cambia, seguro, frase: `Ya tienes «${ficha.nombre}»${deQuien(ficha)}.${seguro ? '' : ' ¿Es el mismo?'}` }
+      const deOtraFecha = documento !== null && sonFechasDistintas(suyo.fecha, documento.fecha)
+      const faltan = documento === null ? 0 : [documento.autor.clave, documento.fecha].filter((dato) => dato === '').length
+      hallados.push({ parecido, orden: [Number(!seguro), Number(deOtraFecha), loQueImporta(cambia), faltan] })
     }
-    parecidos.sort((a, b) => primeroLoSeguro(a, b) || loQueImporta(a.cambia) - loQueImporta(b.cambia) || comparar(a.nombre, b.nombre) || (a.id < b.id ? -1 : 1))
+    hallados.sort(
+      ({ parecido: a, orden }, { parecido: b, orden: otro }) =>
+        orden.reduce((dif, n, i) => dif || n - otro[i]!, 0) || comparar(a.nombre, b.nombre) || (a.id < b.id ? -1 : 1),
+    )
     const vistas = new Set<Id>()
-    return parecidos.filter(({ id }) => !vistas.has(id) && vistas.add(id))
+    return hallados.map(({ parecido }) => parecido).filter(({ id }) => !vistas.has(id) && vistas.add(id))
   }
 }
 
-const primeroLoSeguro = (a: { seguro: boolean }, b: { seguro: boolean }): number => Number(b.seguro) - Number(a.seguro)
+/** Dos documentos que se llaman igual y son del mismo autor, ¿seguro que son el mismo? */
+const sonElMismo = (a: Documento, b: Documento): boolean => estaCompleto(a) && estaCompleto(b) && a.tipo === b.tipo && a.fecha === b.fecha
+
+function deQuien({ autor, fecha }: FichaConNombre): string {
+  if (autor === undefined) return ''
+  if (fecha) return `${autor === '' ? ', sin autor' : `, de ${autor}`} (${fecha})`
+  return autor === '' ? ', sin autor ni fecha' : `, de ${autor}, sin fecha`
+}
 
 function apuntar<T>(indice: Map<string, T[]>, clave: string, cosa: T): void {
   const lista = indice.get(clave)
@@ -261,18 +317,16 @@ function apuntar<T>(indice: Map<string, T[]>, clave: string, cosa: T): void {
 const HUECO = '\u0000'
 
 /**
- * Dos nombres que solo cambian en los signos comparten la primera. Dos con una errata, una de las demás, que dejan un hueco donde está la palabra que
- * cambia. Cuando no hay más palabras, el hueco lo compartirían todos: se deja con las dos primeras letras de la palabra y con las dos últimas, porque
- * una errata, en 5 letras o más, nunca toca las dos cosas.
+ * Dos nombres con una errata comparten una: la que deja un hueco donde está la palabra que cambia. Cuando no hay más palabras, el hueco lo
+ * compartirían todos: se deja con las dos primeras letras de la palabra y con las dos últimas, porque una errata, en 5 letras o más, nunca toca las
+ * dos cosas.
  */
-function clavesDePalabras({ trozos }: Nombre): string[] {
-  if (trozos.length === 0) return []
+function clavesConHueco({ trozos }: Nombre): string[] {
   const plegados = trozos.map((trozo) => trozo.plegado)
   const huecosDe = (palabra: string) => (trozos.length > 1 ? [HUECO] : [palabra.slice(0, 2) + HUECO, HUECO + palabra.slice(-2)])
-  const conHueco = trozos.flatMap((trozo, i) =>
+  return trozos.flatMap((trozo, i) =>
     puedeLlevarErrata(trozo) ? huecosDe(trozo.plegado).map((hueco) => plegados.map((p, j) => (j === i ? hueco : p)).join(' ')) : [],
   )
-  return [plegados.join(' '), ...conHueco]
 }
 
 /** Si uno de los dos no tiene autor, no se sabe si es otro: no descarta nada. */
@@ -296,34 +350,83 @@ export interface Repetidas {
   nombre: string
   /** De la más antigua a la más nueva. */
   ids: Id[]
-  /** Se llaman igual. Si no, solo se parecen y pueden ser distintas, como «público» y «publicó». */
+  /** Se llaman igual (y, si son documentos, también coincide lo demás). Si no, pueden ser distintas, como «público» y «publicó». */
   seguro: boolean
-  /** «Solo cambian las tildes.» */
+  /** «Solo cambian las tildes.», «Se llaman igual. A alguno le falta la fecha.» */
   porque: string
 }
 
 /**
  * Los grupos de una lista (los términos que se ven, por ejemplo) que quizá están repetidos: primero los seguros. Las erratas no entran: se
- * avisan al escribir. Si unas se llaman igual y otras solo se parecen, salen aparte, y en el grupo de las parecidas va una de cada.
+ * avisan al escribir. Si unas son la misma y otras solo se parecen, salen aparte, y en el grupo de las parecidas va una de cada. Un documento al
+ * que le falta la fecha o el autor sale con cada uno de los que puede ser.
  */
 export function agruparRepetidas(fichas: Iterable<FichaConNombre & { creadoEn: number }>): Repetidas[] {
-  type Ficha = FichaConNombre & { creadoEn: number }
-  const clave = (de: (nombre: string) => string, { nombre, autor = '' }: Ficha): string => `${de(nombre)}\u0000${de(autor)}`
-  const agrupar = (lista: Iterable<Ficha>, de: (nombre: string) => string): Ficha[][] => {
-    const grupos = new Map<string, Ficha[]>()
-    for (const ficha of lista) apuntar(grupos, clave(de, ficha), ficha)
-    return [...grupos.values()]
-  }
-  const grupo = (lista: readonly Ficha[], seguro: boolean): Repetidas[] => {
-    const [primera, ...demas] = lista
-    if (!primera || demas.length === 0) return []
-    const suAutor = preparar(primera.autor ?? '')
-    const cambios = demas.flatMap(({ nombre, autor = '' }) => juntar(enQueCambian(primera.nombre, nombre), compararAutores(suAutor, preparar(autor))) ?? [])
-    return [{ nombre: primera.nombre, ids: lista.map((f) => f.id), seguro, porque: textoDeCambios(CAMBIOS.filter((c) => cambios.includes(c))) }]
-  }
+  const enOrden = [...fichas].sort((a, b) => a.creadoEn - b.creadoEn || (a.id < b.id ? -1 : 1)).map(prepararFicha)
+  const salen = enGrupos(enOrden.filter(({ nombre }) => nombre.clave !== ''), ({ nombre }) => nombre.letras).flatMap((parecidas) => {
+    const iguales = enGrupos(parecidas, claveDeLaMisma)
+    const posibles = lasQuePuedenSerLaMisma(iguales.map(([primera]) => primera!))
+    return [...iguales.flatMap((grupo) => repetidas(grupo, true)), ...posibles.flatMap((grupo) => repetidas(grupo, false))]
+  })
+  return salen.sort((a, b) => Number(b.seguro) - Number(a.seguro) || comparar(a.nombre, b.nombre) || (a.ids[0]! < b.ids[0]! ? -1 : 1))
+}
 
-  const enOrden = [...fichas].filter((f) => claveDeParecido(f.nombre) !== '').sort((a, b) => a.creadoEn - b.creadoEn || (a.id < b.id ? -1 : 1))
-  const parecidas = agrupar(enOrden, claveDeParecido).map((lista) => agrupar(lista, claveDeTermino))
-  const salen = parecidas.flatMap((formas) => [...formas.flatMap((iguales) => grupo(iguales, true)), ...grupo(formas.map((iguales) => iguales[0]!), false)])
-  return salen.sort((a, b) => primeroLoSeguro(a, b) || comparar(a.nombre, b.nombre) || (a.ids[0]! < b.ids[0]! ? -1 : 1))
+function enGrupos<T>(cosas: Iterable<T>, claveDe: (cosa: T) => string): T[][] {
+  const grupos = new Map<string, T[]>()
+  for (const cosa of cosas) apuntar(grupos, claveDe(cosa), cosa)
+  return [...grupos.values()]
+}
+
+/** Igual para las que son la misma seguro. */
+function claveDeLaMisma({ ficha, nombre, documento }: Preparada): string {
+  const clave = claveDeTermino(nombre.limpio)
+  if (documento === null) return clave
+  return estaCompleto(documento) ? [clave, claveDeTermino(documento.autor.limpio), documento.tipo, documento.fecha].join('\u0000') : `\u0000${ficha.id}`
+}
+
+/** Grupos en los que cualquiera puede ser la misma que cualquier otra. Cada una sale en uno, por lo menos, si hay otra que lo pueda ser. */
+function lasQuePuedenSerLaMisma(fichas: readonly Preparada[]): Preparada[][] {
+  const grupos: Preparada[][] = []
+  const yaSalen = new Set<Preparada>()
+  for (const una of fichas) {
+    if (yaSalen.has(una)) continue
+    const conElla = fichas.filter((otra) => otra !== una && puedenSerLaMisma(una, otra))
+    const grupo = new Set([una])
+    for (const otra of conElla) if ([...grupo].every((esta) => puedenSerLaMisma(esta, otra))) grupo.add(otra)
+    if (grupo.size === 1) continue
+    for (const esta of grupo) yaSalen.add(esta)
+    grupos.push(fichas.filter((ficha) => grupo.has(ficha)))
+  }
+  return grupos
+}
+
+/** Dos que se llaman igual, o casi. Dos documentos de otro autor o de otra fecha no pueden ser el mismo; si no se sabe, sí. */
+function puedenSerLaMisma({ documento: a }: Preparada, { documento: b }: Preparada): boolean {
+  if (a === null || b === null) return true
+  return (a.autor.clave === '' || b.autor.clave === '' || a.autor.letras === b.autor.letras) && !sonFechasDistintas(a.fecha, b.fecha)
+}
+
+function repetidas(grupo: readonly Preparada[], seguro: boolean): Repetidas[] {
+  const [primera, ...demas] = grupo
+  if (!primera || demas.length === 0) return []
+  const cambian = demas.flatMap(({ nombre, documento }) => {
+    const autores = primera.documento && documento ? compararAutores(primera.documento.autor, documento.autor) : []
+    return juntar(compararNombres(primera.nombre, nombre), autores) ?? []
+  })
+  const porque = [textoDeCambios(CAMBIOS.filter((c) => cambian.includes(c))), ...loQueNoSeSabe(grupo.flatMap((g) => g.documento ?? []))]
+  return [{ nombre: primera.ficha.nombre, ids: grupo.map(({ ficha }) => ficha.id), seguro, porque: porque.join(' ') }]
+}
+
+const cualquieraDe = new Intl.ListFormat('es', { type: 'disjunction' })
+
+/** Por qué no se sabe si unos documentos que se llaman igual son el mismo. */
+function loQueNoSeSabe(documentos: readonly Documento[]): string[] {
+  const falta = (de: (documento: Documento) => string, que: string) => (documentos.some((d) => de(d) === '') ? [que] : [])
+  const faltan = [...falta((d) => d.autor.clave, 'el autor'), ...falta((d) => d.tipo, 'el tipo'), ...falta((d) => d.fecha, 'la fecha')]
+  const cambia = (de: (documento: Documento) => string) => new Set(documentos.map(de).filter((dato) => dato !== '')).size > 1
+  return [
+    ...(faltan.length > 0 ? [`A alguno le falta ${cualquieraDe.format(faltan)}.`] : []),
+    ...(cambia((d) => d.tipo) ? ['No son del mismo tipo.'] : []),
+    ...(cambia((d) => d.fecha) ? ['Una fecha es más exacta que otra.'] : []),
+  ]
 }

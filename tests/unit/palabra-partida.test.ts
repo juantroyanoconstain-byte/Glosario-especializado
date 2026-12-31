@@ -10,6 +10,8 @@ const PARTIDAS = `
   pru-dencia elo-cuencia habi-tual filo-logías peca-do ha-ce ve-ces mayo-res san-tos mane-ras fue-ron ha-cía sa-bían princi-pio here-sía perso-nal
   gene-rales inte-rior ante-riores habla-ban vie-nen si-guen liber-tad mi-sión al-guna nin-guno es-critas capí-tulo temi-ble inconce-bibles
   habi-tación reve-laciones consa-gración verdade-ramente necesa-riamente proba-blemente constan-temente espiritual-mente plena-mente simple-mente
+  bo-ca bre-cha bre-chas dere-cho dere-chos bata-lla bata-llas casti-llo casti-llos vie-ne si-gue ma-dres cen-tros mar-cadas sangui-nario ora-torio
+  eléc-trico didác-tico
 `.trim().split(/\s+/)
 
 /** Las dos podrían ser palabras: lo dice otra cosa, y no basta si el guion puede ser el que cierra un inciso. */
@@ -25,7 +27,8 @@ const COMPUESTAS = `
   histórico-crítico lectura-oración así-así islam-política álbum-póster buque-escuela franco-español arte-vida causa-efecto mar-tierra autor-lector
   kilómetro-hora obispo-prior porte-clés déjà-vu garçon-ne vis-à dar-lo di-me rana-sol día-noche león-pez baúl-mundo país-isla CIA-soviética
   ONU-pública IBM-papel ONU-CIA BOE-TO el-ciencias la-rancia mi-tías no-sé qué-más pan-té rana-ñandú sopa-ñoquis
-  Abraham-preguntó Miriam-baila Fictum-propone huí-por huís-para fluído-que constituído-por jesuíta-que viúda-que él-cayó nó-volvió
+  Abraham-preguntó Miriam-baila Fictum-propone médium-vidente vademécum-ficticio huí-por huís-para fluído-que constituído-por jesuíta-que viúda-que él-cayó nó-volvió
+  aéreo-naval búho-rana
 `.trim().split(/\s+/)
 
 const mitades = (con: string): [string, string] => [con.split('-')[0]!, con.split('-')[1]!]
@@ -51,7 +54,7 @@ describe('las dos mitades', () => {
 const ENTERAS = `
   a á acercóse al algún allá añadir aquél así aun aún ay bar bien cable cada cal can casa ciencia ciencias cien cinco cual cuál cuales cuan cuatro cubre da
   dad dar dé decid del día días dio dió don dos drama déjale e edad él el eras es ese ésa eso ésto está éste fe fé feria fin fiel flor fue fué gas gen
-  gloria gran gris grito hombre hoy ir irá iré la lago lar las le les león libre lid lió lo los luz mal mar más me menos mes mi mí mía mías miento
+  gloria gran gris grito ha has he hombre hoy ir irá iré la lago lar las le les león libre lid lió lo los luz mal mar más me menos mes mi mí mía mías miento
   mil mis muy nada nido no nos noble o obra oír once oro os padre pan par país para pez pía pie pié píos por qué que quid quien quién raíz rana
   rancia real red ría ríe rey río rió roca saber sal se sé ser si sí sido sin sol son su sur tal tan té te tener tía tías tío todo tomo tras tres
   tí tu tú un una unidad uno va van vé ven ver vez vía vías vida vio vió voz y ya yo zar
@@ -85,9 +88,12 @@ describe('si el texto está en español', () => {
     'The frog jumps to the lake', // inglés
     'La grenouille est dans un lac très petit',
     'La rana salta nel lago che non è suo',
+    'La rana della luna salta nel lago',
     'Rana saltat et non est in lacu',
     'A rã salta do lago em paz',
     'Der Frosch ist im See und schläft',
     'El déjà vu',
+    'El de\u0301ja\u0300 vu',
+    'La rana canta the end en la orilla del lago azul y se va', // con una de cada catorce ya no es seguro
   ])('no: %s', (texto) => expect(estaEnEspañol(palabras(texto))).toBe(false))
 })

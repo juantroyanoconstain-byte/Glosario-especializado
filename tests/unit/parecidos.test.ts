@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { otraForma } from '../../src/dominio/biblia/formas'
+import { fechaLarga } from '../../src/dominio/fechas'
 import { agruparRepetidas, claveDeParecido, crearParecidos, enQueCambian, textoDeCambios, type Cambio, type FichaConNombre } from '../../src/dominio/parecidos'
 import { crearAzar } from './nucleo/banco/azar'
 
@@ -29,7 +30,8 @@ describe('la clave de parecido', () => {
 // ---------------------------------------------------------------------------
 
 type Pareja = readonly [string, string]
-const parejas = (texto: string): Pareja[] => texto.trim().split('\n').map((linea) => linea.trim().split(' / ') as [string, string])
+/** Una en cada renglón, o varias con un punto entre medias. */
+const parejas = (texto: string): Pareja[] => texto.trim().split(/\n| · /).map((pareja) => pareja.trim().split(' / ') as [string, string])
 
 /** Lo mismo escrito de otra manera: cambia algo que no son las letras. */
 const MISMAS_LETRAS: readonly Pareja[] = [
@@ -89,6 +91,9 @@ const ERRATAS = parejas(`
   Elena Ficticia / Helena Ficticia
   Pablo Ficticio / Paulo Ficticio
   CARTA FICTICIA / CARTA FICTCIA
+  Bautismo / Bautism · Sacramento / Sacrament · Milagro / Milagr · Evangelio / Evangeli · Homilía ficticia / Homilí ficticia
+  Redentor / Redento · Vencedor / Vencedo · Humildad / Humidad
+  Derecho civil ficticio / Derecho civill ficticio · CONCILIO ficticio / Concillo ficticio
 `)
 
 const DISTINTAS = parejas(`
@@ -163,6 +168,16 @@ const DISTINTAS = parejas(`
   médicos / medios
   pródigo / prodigio
   clamar / calmar
+  profesor / profesora · león / leona · español / española · francés / francesa · andaluz / andaluza · primer / primero · algún / alguno · perdonar / perdonará
+  salvado / salvador · sembrado / sembrador · perseguido / perseguidor · servido / servidor · tentado / tentador · acusado / acusador · consolado / consolador
+  cuidado / cuidador · predicado / predicador · mediado / mediador · fundado / fundador · gobernado / gobernador · trabajado / trabajador
+  vestido / vestidor · labrado / labrador · segado / segador · amado / amador · creado / creador
+  maternidad / paternidad · maternal / paternal · materno / paterno · inmoral / inmortal · inmoralidad / inmortalidad · profesión / procesión
+  vocación / votación · nación / noción · redención / retención · reducción / seducción · invención / intención · elección / erección · misión / omisión
+  anunciación / enunciación · mediación / meditación · interior / inferior · anterior / interior · externo / eterno · eterno / etéreo · vencedor / vendedor
+  adorar / adornar · tierra / tierna · salvo / calvo · sirvo / siervo · pecadora / pescadora · alegría / alergia · primacía / primicia
+  castidad / cantidad · santidad / cantidad · caridad / calidad · carisma / crisma · cisma / crisma · credo / cerdo · ermita / eremita · jubileo / júbilo
+  visita / vista · salud / saludo · gracia / Grecia · Ángelus / ángeles · Jacob / Jacobo · doctor / docto · publicano / publicado · mandato / mandado
 `)
 
 /** Lo que hoy sale mal. Si un día cambia, estas pruebas lo dirán, y habrá que corregir lo que se cuenta. */
@@ -175,6 +190,7 @@ const SILENCIOS = parejas(`
   mujer / muje
   Carlos Ficticio / Carlo Ficticio
   padre / pdre
+  publicano / publican
 `)
 
 describe('la tabla de parejas', () => {
@@ -199,12 +215,12 @@ describe('la tabla de parejas', () => {
     expect(enQueCambian(a, b)).toBeNull()
   })
 
-  it('son más de 80, mitad y mitad, sin ninguna repetida: 121 bien, 2 avisos falsos y 4 silencios', () => {
+  it('sin ninguna repetida: 200 bien, 2 avisos falsos y 5 silencios', () => {
     const [si, no] = [[...MISMAS_LETRAS, ...ERRATAS, ...SILENCIOS], [...DISTINTAS, ...AVISOS_FALSOS]]
     const todas = [...si, ...no].map((p) => [...p].sort().join(' / '))
     expect(new Set(todas).size).toBe(todas.length)
-    expect([si.length, no.length]).toEqual([54, 73])
-    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 71])
+    expect([si.length, no.length]).toEqual([65, 142])
+    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([60, 140])
   })
 
   it('una palabra y su otra forma no se avisan nunca', () => {
@@ -230,6 +246,10 @@ describe('en qué cambian', () => {
       ['Físico-Químico', 'fisico quimico', ['mayusculas', 'tildes', 'separacion'], 'Solo cambian las mayúsculas, las tildes y los espacios o los guiones.'],
       ['«Lago» azul', 'Lago azul', ['signos'], 'Solo cambian los signos.'],
       ['«Lago» azul', 'lago ázul', ['mayusculas', 'tildes', 'signos'], 'Solo cambian las mayúsculas, las tildes y los signos.'],
+      ['J. R. Ficticio', 'JR Ficticio', ['separacion', 'signos'], 'Solo cambian los espacios o los guiones y los signos.'],
+      ['sin fin.', 'Sinfín', ['mayusculas', 'tildes', 'separacion', 'signos'], 'Solo cambian las mayúsculas, las tildes, los espacios o los guiones y los signos.'],
+      ['¿?', '¿ ?', ['separacion'], 'Solo cambian los espacios o los guiones.'],
+      ['Carta 1.2', 'Carta 12', null, ''],
       ['testigo', 'tesitgo', ['letra'], 'Solo cambia una letra.'],
       ['testigo', 'lago', null, ''],
       ['', '', null, ''],
@@ -308,15 +328,46 @@ describe('lo que ya hay parecido a lo que se escribe', () => {
     expect(ids('Obra Fictizia', 'Autor Fictizio')).toEqual(['o3'])
   })
 
-  it('de un documento se dice de quién es, o que no lo tiene puesto; y solo es el mismo si también lo es su autor', () => {
-    const buscar = crearParecidos([{ id: 'o1', nombre: 'Obra Ficticia', autor: 'Autor Ficticio' }, { id: 'o3', nombre: 'Obra Ficticia', autor: '' }])
-    expect(buscar('obra ficticia', { autor: 'autor ficticio' }).map((p) => [p.seguro, p.frase])).toEqual([
-      [true, 'Ya tienes «Obra Ficticia», de Autor Ficticio.'],
-      [false, 'Ya tienes «Obra Ficticia», sin autor. ¿Es el mismo?'],
+  const HOMILIA = { id: 'h1', nombre: 'Homilía ficticia', autor: 'Papa Ficticio', tipo: 'Homilía', fecha: '3 de mayo de 1990' }
+
+  it('un documento solo es el mismo si coinciden también su autor, su tipo y su fecha, y no falta ninguno', () => {
+    const buscar = crearParecidos([HOMILIA])
+    const suyo = { autor: 'Papa Ficticio', tipo: 'Homilía', fecha: '3 de mayo de 1990' }
+    expect(buscar('homilía  ficticia', { autor: 'PAPA FICTICIO', tipo: 'homilía', fecha: '3 de mayo de 1990' })).toMatchObject([
+      { id: 'h1', tipo: 'Homilía', fecha: '3 de mayo de 1990', seguro: true, frase: 'Ya tienes «Homilía ficticia», de Papa Ficticio (3 de mayo de 1990).' },
     ])
-    expect(buscar('Obra Ficticia').map((p) => [p.seguro, p.frase])).toEqual([
-      [true, 'Ya tienes «Obra Ficticia», sin autor.'],
-      [false, 'Ya tienes «Obra Ficticia», de Autor Ficticio. ¿Es el mismo?'],
+    for (const cambio of [{ fecha: '5 de junio de 1990' }, { fecha: '1990' }, { fecha: '' }, { tipo: 'Discurso' }, { tipo: '' }, { autor: '' }, { autor: 'Papa Fictício' }]) {
+      expect(buscar('Homilía ficticia', { ...suyo, ...cambio }), JSON.stringify(cambio)).toMatchObject([
+        { seguro: false, frase: 'Ya tienes «Homilía ficticia», de Papa Ficticio (3 de mayo de 1990). ¿Es el mismo?' },
+      ])
+    }
+    // Tampoco si lo que falta le falta al que ya está, o a los dos.
+    for (const falta of [{ autor: '' }, { tipo: '' }, { fecha: '' }, { fecha: 'fecha desconocida' }]) {
+      const otro = crearParecidos([{ ...HOMILIA, ...falta }])
+      for (const escrito of [suyo, { ...suyo, ...falta }]) expect(otro('Homilía ficticia', escrito).map((p) => p.seguro), JSON.stringify(falta)).toEqual([false])
+    }
+  })
+
+  it('de un documento se dice de quién es y de cuándo, o que no lo tiene puesto', () => {
+    const frase = (de: { autor?: string; tipo?: string; fecha?: string }) => crearParecidos([{ ...HOMILIA, tipo: '', ...de }])('Homilía ficticia')[0]!.frase
+    expect(frase({ fecha: '1990' })).toBe('Ya tienes «Homilía ficticia», de Papa Ficticio (1990). ¿Es el mismo?')
+    expect(frase({ fecha: '' })).toBe('Ya tienes «Homilía ficticia», de Papa Ficticio, sin fecha. ¿Es el mismo?')
+    expect(frase({ fecha: fechaLarga({ precision: 'desconocida' }) })).toBe('Ya tienes «Homilía ficticia», de Papa Ficticio (fecha desconocida). ¿Es el mismo?')
+    expect(frase({ autor: '' })).toBe('Ya tienes «Homilía ficticia», sin autor (3 de mayo de 1990). ¿Es el mismo?')
+    expect(frase({ autor: '', fecha: '' })).toBe('Ya tienes «Homilía ficticia», sin autor ni fecha. ¿Es el mismo?')
+  })
+
+  it('de varios que se llaman igual, primero los que pueden ser el mismo y al final los de otra fecha', () => {
+    const buscar = crearParecidos([
+      { ...HOMILIA, id: 'otra-fecha', fecha: '5 de junio de 1990' },
+      { ...HOMILIA, id: 'errata', nombre: 'Homilía fictizia' },
+      { ...HOMILIA, id: 'sin-autor-ni-fecha', autor: '', fecha: '' },
+      { ...HOMILIA, id: 'sin-fecha', fecha: '' },
+      { ...HOMILIA, id: 'tipo-distinto', tipo: 'Discurso' },
+      { ...HOMILIA, id: 'la-misma', nombre: 'HOMILÍA FICTICIA' },
+    ])
+    expect(buscar('Homilía ficticia', { autor: 'Papa Ficticio', tipo: 'Homilía', fecha: '3 de mayo de 1990' }).map((p) => p.id)).toEqual([
+      'la-misma', 'tipo-distinto', 'sin-fecha', 'sin-autor-ni-fecha', 'errata', 'otra-fecha',
     ])
   })
 
@@ -389,12 +440,84 @@ describe('los grupos de repetidas', () => {
     expect(grupo).toMatchObject([{ nombre: 'Lago', ids: ['b', 'c', 'a'] }])
   })
 
-  it('un documento, con su autor: el mismo título de otro no es el mismo', () => {
-    expect(agruparRepetidas(lista(['Obra', 'Autor Ficticio'], ['obra', 'Autora Inventada'], ['Obra', ''], ['Obra', 'Autor Fictício'], ['Obra', 'autor ficticio'], ['Obra', '']))).toEqual([
-      { nombre: 'Obra', ids: ['x0', 'x4'], seguro: true, porque: 'Solo cambian las mayúsculas.' },
-      { nombre: 'Obra', ids: ['x2', 'x5'], seguro: true, porque: 'Se llaman igual.' },
-      { nombre: 'Obra', ids: ['x0', 'x3'], seguro: false, porque: 'Solo cambian las tildes.' },
+  it('también las que solo cambian en los signos, y no son seguras', () => {
+    expect(agruparRepetidas(lista('Lago azul', '«Lago» azul', 'lago azul', 'J. R. Ficticio', 'JR Ficticio'))).toEqual([
+      { nombre: 'Lago azul', ids: ['x0', 'x2'], seguro: true, porque: 'Solo cambian las mayúsculas.' },
+      { nombre: 'J. R. Ficticio', ids: ['x3', 'x4'], seguro: false, porque: 'Solo cambian los espacios o los guiones y los signos.' },
+      { nombre: 'Lago azul', ids: ['x0', 'x1'], seguro: false, porque: 'Solo cambian los signos.' },
     ])
+  })
+
+  it('por qué, de todas las del grupo y no solo de las dos primeras', () => {
+    expect(agruparRepetidas(lista('físico-químico', 'fisico-químico', 'físico químico'))).toMatchObject([
+      { ids: ['x0', 'x1', 'x2'], porque: 'Solo cambian las tildes y los espacios o los guiones.' },
+    ])
+  })
+
+  /** Documentos con el mismo título: su autor, su tipo y su fecha. */
+  const documentos = (...cuales: [autor: string, tipo: string, fecha: string, nombre?: string][]) =>
+    cuales.map(([autor, tipo, fecha, nombre = 'Homilía ficticia'], i) => ({ id: `d${i}`, nombre, autor, tipo, fecha, creadoEn: i }))
+  const grupos = (...cuales: Parameters<typeof documentos>) => agruparRepetidas(documentos(...cuales)).map(({ ids, seguro, porque }) => [ids.join(' '), seguro, porque])
+  const [PAPA, MAYO, JUNIO] = ['Papa Ficticio', '3 de mayo de 1990', '5 de junio de 1990']
+
+  it('un documento es seguro que está repetido si coinciden su autor, su tipo y su fecha; con otra fecha o de otro autor, es otro', () => {
+    expect(grupos([PAPA, 'Homilía', MAYO], ['papa ficticio', 'homilía', MAYO], [PAPA, 'Homilía', JUNIO], ['Autora Inventada', 'Homilía', MAYO])).toEqual([
+      ['d0 d1', true, 'Solo cambian las mayúsculas.'],
+    ])
+    expect(grupos([PAPA, 'Homilía', MAYO], [PAPA, 'Homilía', JUNIO], [PAPA, 'Homilía', '1991'], [PAPA, 'Homilía', `1${MAYO}`])).toEqual([])
+  })
+
+  it('si a un documento le falta algo, puede ser el mismo, y se dice qué falta', () => {
+    expect(grupos([PAPA, 'Homilía', MAYO], [PAPA, 'Homilía', ''])).toEqual([['d0 d1', false, 'Se llaman igual. A alguno le falta la fecha.']])
+    expect(grupos([PAPA, 'Homilía', ''], [PAPA, 'Homilía', ''])).toEqual([['d0 d1', false, 'Se llaman igual. A alguno le falta la fecha.']])
+    expect(grupos([PAPA, 'Homilía', 'fecha desconocida'], [PAPA, 'Homilía', 'fecha desconocida'])).toEqual([['d0 d1', false, 'Se llaman igual. A alguno le falta la fecha.']])
+    expect(grupos([PAPA, 'Homilía', MAYO], ['', 'Homilía', MAYO])).toEqual([['d0 d1', false, 'Se llaman igual. A alguno le falta el autor.']])
+    expect(grupos([PAPA, '', MAYO], [PAPA, 'Homilía', ''], ['', '', ''])).toEqual([['d0 d1 d2', false, 'Se llaman igual. A alguno le falta el autor, el tipo o la fecha.']])
+    expect(grupos([PAPA, 'Homilía', MAYO], [PAPA, 'Discurso', MAYO])).toEqual([['d0 d1', false, 'Se llaman igual. No son del mismo tipo.']])
+    expect(grupos([PAPA, 'Homilía', MAYO], [PAPA, 'Homilía', '1990'])).toEqual([['d0 d1', false, 'Se llaman igual. Una fecha es más exacta que otra.']])
+    expect(grupos([PAPA, 'Homilía', MAYO], [PAPA, 'Homilía', MAYO, 'Homilía ficticia.'])).toEqual([['d0 d1', false, 'Solo cambian los signos.']])
+  })
+
+  it('si puede ser cualquiera de varios documentos distintos, sale con cada uno: dos distintos no van nunca juntos', () => {
+    expect(grupos([PAPA, 'Homilía', ''], [PAPA, 'Homilía', MAYO], [PAPA, 'Homilía', JUNIO], [PAPA, 'Homilía', MAYO], ['', 'Homilía', JUNIO])).toEqual([
+      ['d1 d3', true, 'Se llaman igual.'],
+      ['d0 d1', false, 'Se llaman igual. A alguno le falta la fecha.'],
+      ['d0 d2 d4', false, 'Se llaman igual. A alguno le falta el autor o la fecha.'],
+    ])
+  })
+
+  it('se agrupa lo mismo que se avisa al escribir, menos las erratas; y dos documentos que son distintos no van nunca juntos', () => {
+    const sonOtra = (a: string, b: string) => /\d$/.test(a) && /\d$/.test(b) && (a.slice(-4) !== b.slice(-4) || (a !== b && a !== '1990' && b !== '1990'))
+    const az = crearAzar(4010)
+    const cuenta = { seguros: 0, posibles: 0, solos: 0 }
+    for (let vez = 0; vez < 300; vez++) {
+      const lote: ReturnType<typeof documentos> = []
+      for (let i = 0, cuantos = 2 + az.entero(9); i < cuantos; i++) {
+        const [nuevo] = documentos([
+          az.elige([PAPA, 'papa ficticio', 'Papa Fictício', 'Autora Inventada', '']),
+          az.elige(['Homilía', 'homilía', 'Discurso', '']),
+          az.elige([MAYO, JUNIO, '1990', '1991', '', 'fecha desconocida']),
+          az.elige(['Homilía ficticia', 'homilia ficticia', 'Homilía ficticia.', 'Homilía-ficticia', 'Homilía ficitcia', 'Discurso ficticio']),
+        ])
+        lote.push({ ...(lote.length > 0 && az.entero(3) === 0 ? az.elige(lote) : nuevo!), id: `d${i}`, creadoEn: az.entero(4) })
+      }
+      const salen = agruparRepetidas(lote)
+      const dicho = JSON.stringify([lote, salen])
+      const seAvisa = (a: (typeof lote)[number], b: (typeof lote)[number]) => crearParecidos([b])(a.nombre, a).filter((p) => !p.cambia.includes('letra'))[0]
+      for (const a of lote) {
+        for (const b of lote.filter((x) => x !== a)) {
+          const aviso = seAvisa(a, b)
+          const juntas = salen.filter(({ ids }) => ids.includes(a.id) && ids.includes(b.id))
+          // Juntas en un grupo seguro si es el mismo, y solo entonces; en uno posible, solo si puede serlo.
+          expect(juntas.filter((g) => g.seguro).length, dicho).toBe(aviso?.seguro ? 1 : 0)
+          if (aviso === undefined || sonOtra(a.fecha, b.fecha)) expect(juntas, dicho).toEqual([])
+          else expect(salen.some(({ ids }) => ids.includes(a.id)), `${a.id} ${dicho}`).toBe(true)
+        }
+        if (!salen.some(({ ids }) => ids.includes(a.id))) cuenta.solos++
+      }
+      for (const { seguro } of salen) cuenta[seguro ? 'seguros' : 'posibles']++
+    }
+    expect(Math.min(cuenta.seguros, cuenta.posibles, cuenta.solos), JSON.stringify(cuenta)).toBeGreaterThan(50)
   })
 
   it('no se agrupa lo que parece una errata, ni lo que no tiene nombre, ni dos números distintos', () => {

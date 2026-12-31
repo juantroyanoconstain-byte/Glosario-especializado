@@ -2,19 +2,20 @@
  * ¿Está ya guardada esta cita? Para avisar al escribirla, y ofrecer enlazar la que hay con otra palabra de su familia en vez de repetirla.
  *
  * Son la misma si tienen las mismas palabras y los mismos números, con sus tildes. No se mira lo que cambia al copiarla de otro sitio: espacios,
- * saltos, signos (las comillas, los guiones, «[…]» o «...»), mayúsculas ni lo que no se ve. El mismo texto en dos documentos distintos no es la
- * misma definición: se dice, y decide el dueño.
+ * saltos, signos (las comillas, los guiones, «[…]» o «...»), mayúsculas, lo que no se ve ni los números que pueden ser de una nota al pie. El mismo
+ * texto en dos documentos distintos no es la misma definición: se dice, y decide el dueño.
  */
-import { claveDeTermino } from './biblia/claves'
+import { claveDeTermino, limpiarTermino } from './biblia/claves'
 import { enumerar } from './enumerar'
 import type { ConsultasDeFamilias } from './familias'
 import { comparar } from './normalizar'
+import { numerosDeNota } from './numeros-de-nota'
 import { plegar, recorrer } from './palabras'
 import type { Id } from './tipos'
 
 /** Igual para dos citas con las mismas palabras y los mismos números. Vacía si no tiene ninguno. */
 export function claveDeCita(cita: string): string {
-  const texto = claveDeTermino(cita)
+  const texto = claveDeTermino(sinNotas(cita))
   let clave = ''
   recorrer(texto, (clase, inicio, fin) => {
     // Las palabras van seguidas, y así da igual un guion de corte. Los números, con un espacio delante: «1 2» no es «12».
@@ -22,6 +23,18 @@ export function claveDeCita(cita: string): string {
     if (clase === 'numero') clave += ` ${plegar(texto.slice(inicio, fin))}`
   })
   return clave
+}
+
+/** Sin los números que pueden ser de una nota: si se guardó la cita ya sin ellos, al volver a pegarla los trae. */
+function sinNotas(cita: string): string {
+  if (!/\p{N}/u.test(cita)) return cita // no hay ninguno: casi todas
+  const texto = limpiarTermino(cita)
+  let [sinEllos, desde] = ['', 0]
+  for (const { inicio, fin } of numerosDeNota(texto)) {
+    sinEllos += `${texto.slice(desde, inicio)} `
+    desde = fin
+  }
+  return sinEllos + texto.slice(desde)
 }
 
 /** Lo que se mira de una definición guardada. */
