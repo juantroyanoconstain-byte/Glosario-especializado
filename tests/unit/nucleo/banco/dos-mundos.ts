@@ -224,16 +224,20 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
 /**
  * Un gesto que toca algo vaciado puede no ser el mismo donde eso sigue en la papelera. Guardar otra vez el formulario que creó algo que se
  * vació con lo suyo: vaciado, crea otra ficha; sin vaciar, sigue siendo la misma (apartado 3). Escribir el nombre de un término vaciado, que
- * ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso». Y unir dos documentos: una definición suya sin URL cuenta para
- * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Lo que se hace con algo vaciado que se sigue viendo (pasa con
- * varios aparatos) es el mismo gesto en las dos, y se sigue comparando.
+ * ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso». Unir dos documentos: una definición suya sin URL cuenta para
+ * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Y dejar una preferida donde lo era una vaciada: sin vaciar, sigue
+ * en la papelera y le quita la marca, y si esa llevaba una fecha por delante de la hora (otro reloj adelantado), el gesto entero toma una
+ * posterior a ella. Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el mismo gesto en las dos, y se sigue
+ * comparando.
  */
 function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
   if (vaciando?.que !== 'gesto' || sinVaciar?.que !== 'gesto') return false
   const { pedido: p, antes, ensayo } = sinVaciar
   const alli = retrato(vaciando.antes.calculo)
   const suFormulario = p.op === 'crear' && vaciado.has(`${p.tabla}:${p.id}`) && comoEsta(antes.crudo, p.tabla, p.id) === 'viva'
-  const loRestaura = cambiosDe(antes.crudo, ensayo.crudo).some((x) => x.parte === 'existencia' && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
+  const cambios = cambiosDe(antes.crudo, ensayo.crudo)
+  const loRestaura = cambios.some((x) => x.parte === 'existencia' && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
+  const conOtraFecha = vaciando.T !== sinVaciar.T && cambios.some((x) => x.parte === 'preferida' && vaciado.has(`definiciones:${antes.crudo.enlaces.get(x.id)?.definicionId}`))
   const unidas = p.op === 'unir' && p.tabla === 'obras' ? [p.queda, ...p.otros] : []
-  return suFormulario || loRestaura || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
+  return suFormulario || loRestaura || conOtraFecha || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
 }

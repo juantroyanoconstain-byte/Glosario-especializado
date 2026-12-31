@@ -181,11 +181,12 @@ export function loQueSoloSeVePor(crudo: Crudo, esas: ReadonlySet<string>): Set<s
   return new Set([...con.keys(), ...sin.keys()].filter((k) => con.get(k) !== sin.get(k) && (vivo(con.get(k)) || vivo(sin.get(k)))))
 }
 
-/** Una definición marcada como preferida en lo guardado, en ese enlace. */
+/** Donde solo puede haber una preferida: el término en el que se ve lo de ese (el que queda, si se unió a otro) y la acepción. */
+export const grupoDe = (crudo: Crudo, definicion: Id, termino: Id): string => `${dondeAcaba(crudo, termino)} «${clave(crudo.definiciones.get(definicion)?.acepcion ?? '')}»`
+
+/** Una definición marcada como preferida en lo guardado, y dónde. */
 export interface Marcada {
   definicion: Id
-  enlace: string
-  /** El término en el que se ve lo de ese enlace (el que queda, si se unió a otro) y la acepción: ahí solo puede haber una. */
   grupo: string
 }
 
@@ -198,7 +199,7 @@ export function marcadasGuardadas(crudo: Crudo): Marcada[] {
   return [...crudo.enlaces.values()].flatMap((l) => {
     const d = crudo.definiciones.get(l.definicionId)
     if (!d || !l.preferida || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
-    return [{ definicion: d.id, enlace: l.id, grupo: `${dondeAcaba(crudo, l.terminoId)} «${clave(d.acepcion)}»` }]
+    return [{ definicion: d.id, grupo: grupoDe(crudo, d.id, l.terminoId) }]
   })
 }
 

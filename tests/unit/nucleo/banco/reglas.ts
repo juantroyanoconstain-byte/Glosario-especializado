@@ -13,8 +13,9 @@ import { cambiosDe, comoEsta, seVacioConLoSuyo, texto, type Cambio } from './gua
 import type { Paso } from './mundo'
 import { LA_USAN, NO_ESTA, SOBRE_LO_QUE_NO_SE_VE, type Pedido } from './pedidos'
 import { comparados, definicionesDe, distintas, loVivo, retrato, seVe, situacion, terminosDe, type Retrato } from './retrato'
-import { loQueSeVaciaSolo, loQueSeVaConLoSuyo } from './segun-las-reglas'
+import { grupoDe, loQueSeVaciaSolo, loQueSeVaConLoSuyo, marcadasGuardadas } from './segun-las-reglas'
 import type { Momento } from './sorpresas'
+import { dondeAcaba, unionesSegunLasReglas } from './uniones-segun-las-reglas'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
@@ -92,7 +93,28 @@ export function loQueLeFalta(elPaso: Gesto): string[] {
       ficha(p.tabla, p.queda)
       for (const otro of p.otros) ficha(p.tabla, otro, true, p.tabla === 'terminos' ? p.queda : undefined)
   }
-  return malos
+  return [...malos, ...lasQueSiguenMarcadas(paso)]
+}
+
+/**
+ * En lo guardado no queda otra marcada donde el gesto deja a la suya, se vea o no (apartado 3): la que marca, la que cambia de acepción o,
+ * al unir, la que vale. Al unir se quedan las que otro aparato había marcado a la vez que ella, en su mismo término: elige el dueño.
+ */
+function lasQueSiguenMarcadas(paso: Gesto): string[] {
+  const { pedido: p, antes, ensayo } = paso
+  const grupos = new Map<string, Set<Id>>()
+  for (const { grupo, definicion } of marcadasGuardadas(ensayo.crudo)) grupos.set(grupo, (grupos.get(grupo) ?? new Set()).add(definicion))
+  return [...grupos].flatMap(([grupo, suyas]) => {
+    if (suyas.size < 2) return []
+    const juntas = `en ${grupo} siguen marcadas a la vez ${[...suyas].sort().join(' y ')}`
+    if (p.op === 'unir') {
+      if (p.tabla !== 'terminos' || !grupo.startsWith(`${p.queda} `)) return []
+      const detrasDe = (vale: Id): boolean => [...suyas].every((x) => x === vale || [p.queda, ...p.otros].some((t) => antes.calculo.derivado.apagadas.get(`${x}~${t}`) === `${vale}~${t}`))
+      return [...suyas].some(detrasDe) ? [] : [juntas]
+    }
+    const suya = laDelGesto(paso)
+    return suya !== undefined && suyas.has(suya) && laDejaMarcada(paso, suya, grupo) ? [juntas] : []
+  })
 }
 
 function porQueNo(paso: Gesto, x: Cambio): string | null {
@@ -211,70 +233,107 @@ function apuntesDe(paso: Gesto): Set<string> {
 const conEseNombre = ({ antes }: Gesto, nombre: string): Id[] =>
   [...antes.calculo.visto.terminos.values()].filter((t) => t.borradoEn === null && clave(t.nombre) === clave(nombre)).map((t) => t.id)
 
+/** La definición de la que habla el gesto. */
+function laDelGesto(paso: Gesto): Id | undefined {
+  const { pedido: p } = paso
+  if ('tabla' in p && p.tabla !== 'definiciones') return undefined
+  return p.op === 'crear' ? nuevas(paso, 'definiciones')[0] : 'id' in p ? p.id : undefined
+}
+
+/** Lo que el dueño dice a mano de una definición en un término: ponerla, quitarla, o si es la preferida. Null, si no cambia nada de eso. */
+function loQueDiceDe(paso: Gesto, definicion: Id, termino: Id): { marca?: boolean } | null {
+  const { pedido: p, antes } = paso
+  if (definicion !== laDelGesto(paso)) return null
+  if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? {} : null
+  if (p.op === 'preferida') return termino === p.termino ? { marca: p.si } : null
+  if ((p.op !== 'crear' && p.op !== 'corregir') || !p.en) return null
+  const [era, queda] = [retrato(antes.calculo).get(`en:${definicion}~${termino}`), p.en[termino]]
+  if (era === (queda === undefined ? undefined : queda ? 'preferida' : 'sí')) return null
+  return queda || (queda === false && era === 'preferida') ? { marca: queda } : {}
+}
+
+const cambiaDeAcepcion = ({ antes, ensayo }: Gesto, definicion: Id): boolean => {
+  const [era, es] = [antes, ensayo].map((m) => m.calculo.visto.definiciones.get(definicion)?.acepcion)
+  return era !== undefined && es !== undefined && clave(era) !== clave(es)
+}
+/** ¿Deja el gesto marcada ahí a la suya? Porque la marca, o porque ya lo estaba y cambia de acepción. */
+const laDejaMarcada = (paso: Gesto, suya: Id, grupo: string): boolean =>
+  cambiaDeAcepcion(paso, suya) || [...paso.ensayo.crudo.enlaces.values()].some((l) => l.definicionId === suya && grupoDe(paso.ensayo.crudo, suya, l.terminoId) === grupo && loQueDiceDe(paso, suya, l.terminoId)?.marca)
+
+/**
+ * Un enlace son dos registros (apartado 3). Que esté puesto o quitado solo lo escribe lo que el dueño dice a mano de él, con la fecha del
+ * gesto; y si llega de un término unido se escribe entero, con lo que no ha dicho tal como se veía. La marca la quitan además, sin que él
+ * lo diga, los gestos que dejan a otra en su sitio: esos «no» son solo la mitad, y van en el enlace guardado que la llevaba.
+ */
 function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>): string | null {
   const { T, pedido: p, antes, ensayo } = paso
-  const { visto, derivado } = antes.calculo
   const [definicion, termino] = partirEnlace(x.id)
-  const seVeia = visto.enlaces.get(x.id)
-  const guardado = antes.crudo.enlaces.get(x.id)
-  /** Lo que se veía ahí venía de un término unido: al escribirlo, se escribe entero, con las fechas con que se veía o más uno. */
-  const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
-  /** Y si lo que llega ahí cambia con el gesto (une términos, o separa uno), con las del que llega después. */
-  const losQueLlegan = [...antes.crudo.enlaces.values()].filter((l) => l.definicionId === definicion && ensayo.calculo.derivado.destino.get(l.terminoId) === termino)
-  if (llegaba) losQueLlegan.push(seVeia)
-  const suya = 'id' in p && (p.op === 'crear' ? nuevas(paso, 'definiciones').includes(definicion) : p.id === definicion && (!('tabla' in p) || p.tabla === 'definiciones'))
+  const [guardado, seVeia] = [antes.crudo.enlaces.get(x.id), antes.calculo.visto.enlaces.get(x.id)]
+  const dice = loQueDiceDe(paso, definicion, termino)
 
   if (x.parte === 'existencia') {
-    if (d.actualizadoEn !== T) return losQueLlegan.some((l) => d.actualizadoEn === Math.max(l.actualizadoEn, guardado ? guardado.actualizadoEn + 1 : 0)) ? null : 'no lleva la fecha del gesto'
-    // Al cambiar un enlace de una definición, los que se le habían devuelto a la vista quedan puestos: también si solo pierde la marca.
-    const pierdeLaMarca = cambiosDe(antes.crudo, ensayo.crudo).some((y) => y.tabla === 'enlaces' && y.parte === 'preferida' && partirEnlace(y.id)[0] === definicion)
-    if (derivado.devueltos.has(x.id) && pierdeLaMarca) return null
-    if (!suya || p.op === 'mandar' || p.op === 'restaurar') return 'no le toca ese enlace'
-    if (derivado.devueltos.has(x.id)) return null
-    if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? null : 'no es de los términos que pone o quita'
-    if (p.op === 'preferida') return termino === p.termino ? null : 'no es el término en el que la marca'
-    if ((p.op === 'crear' || p.op === 'corregir') && p.en) {
-      const era = retrato(antes.calculo).get(`en:${x.id}`)
-      const queda = p.en[termino]
-      return (queda === undefined ? era !== undefined : era !== (queda ? 'preferida' : 'sí')) ? null : 'el formulario no cambiaba ese término'
-    }
-    return 'no le toca ese enlace'
+    if (d.actualizadoEn !== T) return 'no lleva la fecha del gesto'
+    // Al cambiar a mano un enlace de una definición, los que se le habían devuelto a la vista quedan puestos.
+    const cambiaOtro = [...ensayo.crudo.enlaces.values()].some((l) => l.definicionId === definicion && l.actualizadoEn === T && loQueDiceDe(paso, definicion, l.terminoId))
+    return dice || (antes.calculo.derivado.devueltos.has(x.id) && cambiaOtro) ? null : 'lo pone o lo quita, y de él no se ha dicho nada'
   }
 
   // Mandar un término a la papelera no dice nada de ninguna preferida: sus grupos se van enteros y vuelven igual.
   if (p.op === 'mandar' && p.tabla === 'terminos') return 'mandar un término a la papelera no escribe ninguna marca de preferida'
+  const aMano = ensayo.crudo.enlaces.get(x.id)!.actualizadoEn === T
+  const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
   if (d.preferidaEn !== T) {
-    // Un enlace nuevo que el dueño no marca nace sin fecha en la marca: de eso no se ha dicho nada.
-    if (!guardado && !llegaba && !d.preferida && d.preferidaEn === 0) return null
-    const comoLlega = (l: Enlace): boolean => d.preferida === l.preferida && d.preferidaEn === Math.max(l.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== l.preferida) : 0)
-    return losQueLlegan.some(comoLlega) ? null : 'la marca no lleva la fecha del gesto'
+    const nace = !guardado && !llegaba && !d.preferida && d.preferidaEn === 0
+    const comoSeVeia = llegaba && d.preferida === seVeia.preferida && d.preferidaEn === Math.max(seVeia.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== seVeia.preferida) : 0)
+    return aMano && (nace || comoSeVeia) ? null : 'la marca no lleva la fecha del gesto'
   }
-  const laPidio = (p.op === 'preferida' && suya && termino === p.termino && p.si) || ((p.op === 'crear' || p.op === 'corregir') && suya && p.en?.[termino] === true)
-  if (d.preferida) return laPidio || (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) ? null : 'la marca sin que nadie lo pida'
-  if (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) return null
-  if (suya && seVeia?.preferida) return null // la desmarca
-  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone por primera vez, o vuelve, solo si al quedar como queda la tendría.
-  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) {
+  if (d.preferida) {
+    // Al unir, la que ya se veía preferida en uno de ellos se vuelve a marcar, donde está, si al juntarse no fuera a serlo.
+    const sigueSiendolo = p.op === 'unir' && guardado?.preferida && retrato(antes.calculo).get(`en:${definicion}~${dondeAcaba(antes.crudo, termino)}`) === 'preferida'
+    return dice?.marca || sigueSiendolo ? null : 'la marca sin que nadie lo pida'
+  }
+  if (dice?.marca === false) return null
+  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría.
+  if (aMano) {
     if (saldriaMarcada(paso, x.id, guardado ?? seVeia)) return null
     return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
   }
-  // Le quita la marca la del gesto, si la deja marcada en ese mismo término y acepción: porque lo pide, o porque ya lo estaba y cambia de acepción.
-  if (!('id' in p) || p.op === 'mandar') return 'le quita la marca sin que nadie lo pida'
-  const laDelGesto = p.op === 'crear' ? nuevas(paso, 'definiciones')[0]! : p.id
-  const { visto: queda } = ensayo.calculo
-  const acepcionDe = (id: Id): string => clave(queda.definiciones.get(id)?.acepcion ?? '')
-  return queda.enlaces.get(`${laDelGesto}~${termino}`)?.preferida && acepcionDe(laDelGesto) === acepcionDe(definicion) ? null : 'le quita la marca sin que nadie lo pida'
+  if (!guardado?.preferida || guardado.borradoEn !== null) return 'le escribe un «no» y no llevaba la marca'
+  return pierdeLaMarca(paso, definicion, termino) ? null : 'le quita la marca sin que nadie lo pida'
+}
+
+/**
+ * ¿Pierde esa definición la marca sin que el dueño lo diga? Sí, si ahí queda otra que deja el gesto; si es ella la que llega o vuelve donde
+ * ya hay una; si al unir ahí queda la que vale, o fuera a salir una que no se veía marcada; y si la tapaba otra que ya no es la preferida.
+ */
+function pierdeLaMarca(paso: Gesto, definicion: Id, termino: Id): boolean {
+  const { pedido: p, antes, ensayo } = paso
+  const grupo = grupoDe(ensayo.crudo, definicion, termino)
+  const otras = new Set(marcadasGuardadas(ensayo.crudo).filter((m) => m.grupo === grupo && m.definicion !== definicion).map((m) => m.definicion))
+  const [seVeiaEn, queda] = [dondeAcaba(antes.crudo, termino), dondeAcaba(ensayo.crudo, termino)]
+  if (p.op === 'unir' && p.tabla === 'terminos' && queda === p.queda) {
+    const { a, puesto } = unionesSegunLasReglas(antes.crudo).enlacesDe(antes.crudo.definiciones.get(definicion)!).find((l) => l.terminos[0] === seVeiaEn)!
+    return otras.size > 0 || (!(puesto && a.preferida) && saldriaMarcada(paso, `${definicion}~${termino}`, undefined))
+  }
+  const suya = laDelGesto(paso)
+  if (suya !== undefined && otras.has(suya) && laDejaMarcada(paso, suya, grupo)) return true
+  const [seVeia, seVe] = [antes, ensayo].map((m) => retrato(m.calculo)) as [Retrato, Retrato]
+  if (definicion === suya && otras.size > 0 && (cambiaDeAcepcion(paso, definicion) || !seVeia.has(`en:${definicion}~${seVeiaEn}`))) return true
+  const laTapaba = antes.calculo.derivado.apagadas.get(`${definicion}~${seVeiaEn}`)
+  return laTapaba !== undefined && (seVe.get(`en:${laTapaba}`) !== 'preferida' || cambiaDeAcepcion(paso, definicion) || cambiaDeAcepcion(paso, partirEnlace(laTapaba)[0]))
 }
 
 /** Si el gesto no dijera nada de su marca, ¿la tendría al quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos. */
 function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, era: Enlace | undefined): boolean {
+  const [definicion, termino] = partirEnlace(id)
+  const donde = `${definicion}~${dondeAcaba(ensayo.crudo, termino)}`
   const enlaces = new Map(ensayo.crudo.enlaces)
   const ahora = enlaces.get(id)!
   if (ahora.actualizadoEn === T && era) enlaces.set(id, { ...ahora, preferida: era.preferida, preferidaEn: era.preferidaEn })
   else if (antes.crudo.enlaces.has(id)) enlaces.set(id, antes.crudo.enlaces.get(id)!)
   else enlaces.delete(id)
   const { visto, derivado } = vista({ ...ensayo.crudo, enlaces })
-  return Boolean(visto.enlaces.get(id)?.preferida) || derivado.apagadas.has(id)
+  return Boolean(visto.enlaces.get(donde)?.preferida) || derivado.apagadas.has(donde)
 }
 
 // ---------------------------------------------------------------------------
@@ -367,7 +426,6 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
       exigir(d.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí'), `en ${p.termino} queda ${d.get(`en:${p.id}~${p.termino}`) ?? 'fuera'}`)
       // Marcarla, también si ya era la que se veía, deja sin marca a las que lo estaban a la vez: así se quita el aviso de que hay dos.
       for (const [otra, gana] of ensayo.calculo.derivado.apagadas) exigir(!p.si || gana !== `${p.id}~${p.termino}`, `${otra} sigue marcada a la vez que ella`)
-      if (p.si && situacion(d, `terminos:${p.termino}`) === 'en uso') malos.push(...marcadasQueSiguenConEl(paso, p.id, p.termino))
       quedaEn(p.id, terminosDe(a, p.id), [p.termino])
       break
     case 'versiculo':
@@ -408,24 +466,6 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
   }
   malos.push(...preferidasQueNadieCambia(paso, a, d))
   return malos
-}
-
-/**
- * Marcar la preferida en un término «en uso» quita también la marca a las de esa acepción que siguen con él sin verse en él: las que están
- * en la papelera con él y las que él tiene ocultas (apartado 3, caso A2). Si no, al restaurarlo saldrían dos marcadas, y el aviso de que
- * hay dos, sin que con un solo aparato nadie lo hubiera hecho. Se mira como lo vería el dueño: con el término restaurado. Las que no se
- * veían en ningún sitio (vaciadas con él en un aparato, y él «en uso» por otro) no entran: de esas la regla no dice nada.
- */
-function marcadasQueSiguenConEl({ T, ensayo }: Gesto, definicion: Id, termino: Id): string[] {
-  const t = ensayo.crudo.terminos.get(termino)
-  if (!t || t.unidoA !== undefined) return []
-  const restaurado = vista({ ...ensayo.crudo, terminos: new Map(ensayo.crudo.terminos).set(termino, { ...t, existeEn: T + 1, borradoEn: null }) })
-  const suyo = `${definicion}~${termino}`
-  return [...restaurado.derivado.apagadas].flatMap(([otra, gana]) => {
-    const laOtra = otra === suyo ? gana : gana === suyo ? otra : undefined
-    const seVeia = laOtra !== undefined && ensayo.calculo.visto.definiciones.has(partirEnlace(laOtra)[0])
-    return seVeia ? [`${laOtra} sigue marcada sin verse en ${termino}: al restaurarlo saldrían dos preferidas`] : []
-  })
 }
 
 /**

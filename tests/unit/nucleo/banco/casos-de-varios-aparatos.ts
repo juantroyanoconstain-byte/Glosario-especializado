@@ -70,9 +70,33 @@ export const VACIADA_QUE_SE_SIGUE_VIENDO = historia('lo que se vació con un té
   hace(A, restaurar('definiciones', 'd1')),
 ])
 
+/**
+ * Marcar otra preferida donde lo era una vaciada no es el mismo gesto si la marca de esa lleva una fecha por delante de la hora (el reloj de
+ * A va tres días por delante). Sin vaciar, d1 sigue en la papelera y el gesto le quita la marca (apartado 3): para eso toma, entero, una
+ * fecha posterior a la suya. Vaciada d1, la de la hora. C había mandado t2 a la papelera con una fecha que queda entre las dos, y t2 se ve
+ * «en uso» por d3: d2, puesta en él a la vez, se ve ahí sin vaciar, y vaciando no. (choques-dias 150004)
+ */
+export const EN_EL_SITIO_DE_UNA_VACIADA = historia('la preferida que ocupa el sitio de una vaciada, con el reloj de otro aparato adelantado', [259_200_000, 0, 0], [
+  hace(A, termino('t1')),
+  hace(A, termino('t2')),
+  hace(A, definicion('d1', { t1: PREFERIDA })),
+  copia(A, '1'),
+  importa(C, '1'),
+  hace(C, aLaPapelera('terminos', 't2')),
+  copia(C, '2'),
+  hace(A, definicion('d3', { t2: false })),
+  copia(A, '3'),
+  importa(B, '3'),
+  hace(B, aLaPapelera('definiciones', 'd1')),
+  hace(B, VACIAR),
+  hace(B, definicion('d2', { t1: PREFERIDA, t2: false })),
+  importa(B, '2'),
+])
+
 export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
   VACIADA_CON_SU_TERMINO_EN_USO,
   VACIADA_QUE_SE_SIGUE_VIENDO,
+  EN_EL_SITIO_DE_UNA_VACIADA,
   // Apartado 2, c 2, caso A1, que también hace aparecer: si C vacía t1 y después se juntan, d2 no se ve en t1, porque tiene otra palabra en
   // la papelera; si antes de juntar B vacía la suya, todas las de d2 quedan vaciadas, y se ve en t1. El enlace es de algo vaciado: no
   // cuenta. (solo-nuevos-vaciados 110312, del generador de entonces; el reloj de B va tres días por delante)
