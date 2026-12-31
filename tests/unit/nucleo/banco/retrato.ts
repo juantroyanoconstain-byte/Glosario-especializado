@@ -152,13 +152,19 @@ export function enlacesDeLasQueNoSeVen(crudo: Crudo, { visto, derivado }: Calcul
   return [...sobran, ...faltan]
 }
 
+/** El círculo de términos unidos unos con otros en el que está ese, empezando por él; o nada, si no está en ninguno. */
+export function circuloDe(crudo: Crudo, t: Id): Id[] | null {
+  const seUnio = (x: Id): Id | undefined => (comoEsta(crudo, 'terminos', x) === 'viva' ? undefined : (crudo.terminos.get(x) ?? crudo.marcas.get(x))?.unidoA)
+  const camino = [t]
+  for (let s = seUnio(t); s !== undefined && !camino.includes(s); s = seUnio(s)) camino.push(s)
+  return seUnio(camino[camino.length - 1]!) === t ? camino : null
+}
+
 /** P6. De los términos que se unieron unos con otros, en círculo, se ve el de menor identificador, y ninguno más. */
 export function circulosMalCortados(crudo: Crudo, c: Calculo): string[] {
-  const seUnio = (t: Id): Id | undefined => (comoEsta(crudo, 'terminos', t) === 'viva' ? undefined : (crudo.terminos.get(t) ?? crudo.marcas.get(t))?.unidoA)
   return [...crudo.terminos.keys()].flatMap((t) => {
-    const camino = [t]
-    for (let s = seUnio(t); s !== undefined && !camino.includes(s); s = seUnio(s)) camino.push(s)
-    if (seUnio(camino[camino.length - 1]!) !== t) return []
+    const camino = circuloDe(crudo, t)
+    if (!camino) return []
     const [seVeEste, tocaba] = [c.visto.terminos.get(t)?.borradoEn === null, [...camino].sort()[0] === t]
     return seVeEste === tocaba ? [] : [`del círculo ${camino.join(' → ')} ${tocaba ? 'no se ve' : 'se ve'} ${t}`]
   })

@@ -9,7 +9,7 @@ import type { Fallo } from './inspector'
 
 /**
  * El tope, en tanto por ciento: en la P13, de las historias que sabe hacer la 1.0.0; en las demás, de todas. Es entre un tercio y la mitad más
- * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale. La del [31-12 b] lleva al lado su propia medida.
+ * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale. Las dos del [31-12 b] llevan al lado su propia medida.
  */
 const ADMITIDAS: Readonly<Record<string, number>> = {
   // Donde la 1 devolvía a la vista algo que el dueño había quitado, o la dejaba en un término del que la había quitado.
@@ -58,6 +58,12 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque su reloj iba por detrás de lo que ya había importado': 1,
   'P8 su propia copia de la versión 1 le cambia algo, por un empate exacto de fechas': 1,
   'P8 su propia copia de la versión 1 le cambia algo, porque ella, al vaciar, lo había borrado de verdad': 1,
+
+  // Solo con más de un aparato (apartado 12, [31-12 b]): dos unieron los mismos dos términos, cada uno en un sentido. Al restaurar uno, el
+  // círculo se deshace y vuelve a valer lo que se quitó en él. La definición no se pierde: el ensayo la nombra, y se restaura desde la
+  // papelera (lo comprueba el inspector antes de darle esta clase). Salió en 1 de 720 historias (0,14 %) y en ninguna de otras 10 600: el
+  // tope es aquello y la mitad más.
+  'P14c al deshacer un círculo de uniones, una definición se va a la papelera con otro término suyo': 0.2,
 }
 
 /** La clase, sin decir en qué tabla ha salido. */
