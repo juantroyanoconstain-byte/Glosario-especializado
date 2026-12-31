@@ -17,6 +17,7 @@
  * pestaña puede quedarse suspendida a mitad de una operación y terminarla horas después.
  */
 import Dexie, { type EntityTable } from 'dexie'
+import { EN_FIRME } from './bd'
 import { ErrorOperacion } from './error-operacion'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
 import { recuentos, type Estado } from './estado'
@@ -77,7 +78,7 @@ export function nombreBaseInstantaneas(nombreBD: string): string {
 }
 
 function crearBase(nombre: string): BaseInstantaneas {
-  const bd = new Dexie(nombre) as BaseInstantaneas
+  const bd = new Dexie(nombre, EN_FIRME) as BaseInstantaneas
   // Versión 1. Una versión publicada NUNCA se modifica: para cambiar algo, se añade otra.
   bd.version(1).stores({
     instantaneas: 'id, creadaEn',
