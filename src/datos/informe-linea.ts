@@ -50,8 +50,12 @@ export const CLASES_DE_LINEA = [
   'separada',
   /** Una definición que ya no está en uno de sus términos, y sigue en otro. */
   'palabras',
-  /** Un término sin uno de sus versículos o de su familia, o una expresión sin una de sus palabras. */
-  'apuntes',
+  /** Un término que ya no está en alguno de sus versículos. */
+  'versiculos',
+  /** Términos que ya no están en la misma familia. */
+  'familias',
+  /** Una expresión que ya no está enlazada con alguna de sus palabras. */
+  'expresiones',
   'preferida',
   /** Estaba en la papelera o no se veía, y ha vuelto. */
   'vuelve',
@@ -72,6 +76,8 @@ export interface Linea extends Nombrada {
   textos: readonly TextoCambiado[]
   /** Solo en la que ha pasado a Borradores: lo que le falta. */
   faltan: readonly Problema[]
+  /** Todo lo que la frase no llega a decir, en renglones: va detrás de un botón. Vacía: con la frase y con `con` está dicho. */
+  lista: readonly string[]
 }
 
 export type QueSeCuenta =
@@ -92,6 +98,35 @@ export interface Contado {
   frase: string
   /** Solo de los términos nuevos: los que nombra la frase, para enlazarlos. */
   terminos: readonly Nombrada[]
+  /** Todo lo que la frase no llega a decir, en renglones: va detrás de un botón. Vacía: la frase lo dice todo, o no se sabe más. */
+  lista: readonly string[]
+}
+
+/** Los capítulos que ya no están terminados. No son de ninguna ficha: por eso no tienen línea, aunque sean algo que se ha ido. */
+export interface Reabiertos extends Pick<Contado, 'frase' | 'lista'> {
+  capitulos: readonly { libro: string; capitulo: number }[]
+}
+
+export interface Informe {
+  /** Todas: primero lo que se ha perdido de vista, después lo que se ha sustituido y después lo demás. */
+  readonly lineas: readonly Linea[]
+  /** Si son muchas, por clases y solo las primeras de cada una: la lista entera va aparte. null: son pocas, y se enseñan todas. */
+  readonly grupos: readonly Grupo[] | null
+  /** null: ninguno. */
+  readonly reabiertos: Reabiertos | null
+  /** Lo que no quita nada de lo que había: lo nuevo, contado, y lo de la copia que no ha entrado. */
+  readonly contado: readonly Contado[]
+  /** Cómo se vuelve a tener lo que se ha ido y no lleva «Recuperar», entero, para el final. null: no hace falta decirlo. */
+  readonly comoVolver: string | null
+  /** Lo que se ve sigue igual: si ha cambiado algo, es de la papelera o de las listas de tipos. */
+  readonly seVeIgual: boolean
+}
+
+export interface Grupo {
+  clase: ClaseDeLinea
+  titulo: string
+  cuantas: number
+  primeras: readonly Linea[]
 }
 
 // ---------------------------------------------------------------------------
@@ -115,8 +150,7 @@ export interface Comparacion {
 /** Se sigue viendo porque algo la usa, o se quedó en la papelera sin lo suyo, que se vació. De cada ficha hay, como mucho, uno de estos. */
 const DICEN_DONDE_ESTA: ReadonlySet<ClaseDeAviso> = new Set(['por-necesidad', 'termino-vaciado', 'documento-vaciado'])
 
-export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean): Comparacion {
-  const efecto = efectoDe(antes.calculo, ahora.calculo)
+export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean, efecto: Efecto = efectoDe(antes.calculo, ahora.calculo)): Comparacion {
   const loExplican = ahora.calculo.derivado.avisos.filter(({ clase }) => DICEN_DONDE_ESTA.has(clase))
   return {
     antes,
@@ -204,8 +238,10 @@ export const HASTA = 10
 export const losPrimeros = (partes: readonly string[]): string =>
   partes.length > HASTA ? `${partes.slice(0, HASTA).join(', ')} y ${partes.length - HASTA} más` : lista(partes)
 /** «lago», «lagos» e «isla» */
+export const todosPorSuNombre = (fichas: readonly Pick<Nombrada, 'nombre'>[]): string => enumerar(fichas.map((f) => f.nombre))
+/** Lo mismo o, si son muchos, los primeros. */
 export const nombres = (fichas: readonly Pick<Nombrada, 'nombre'>[]): string =>
-  fichas.length > HASTA ? losPrimeros(fichas.map((f) => `«${f.nombre}»`)) : enumerar(fichas.map((f) => f.nombre))
+  fichas.length > HASTA ? losPrimeros(fichas.map((f) => `«${f.nombre}»`)) : todosPorSuNombre(fichas)
 
 /** Una línea sin lo que casi ninguna lleva. */
-export const linea = (l: Pick<Linea, 'clase' | 'frase'> & Nombrada & Partial<Linea>): Linea => ({ con: [], recuperar: null, textos: [], faltan: [], ...l })
+export const linea = (l: Pick<Linea, 'clase' | 'frase'> & Nombrada & Partial<Linea>): Linea => ({ con: [], recuperar: null, textos: [], faltan: [], lista: [], ...l })

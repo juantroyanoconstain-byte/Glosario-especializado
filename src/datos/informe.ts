@@ -1,9 +1,25 @@
-/** El informe de una importación (apartado 6 de DATOS-v2): qué ha cambiado de lo que ve el dueño, por su nombre y con una línea por causa. */
+/**
+ * El informe de una importación (apartado 6 de DATOS-v2): qué ha cambiado de lo que ve el dueño, por su nombre y con una línea por causa. Es el
+ * mismo al acabar de importar, al deshacer o restaurar, y cuando se vuelve a pedir después de recargar la app.
+ */
 import { comparar as porNombre } from '../dominio/normalizar'
-import { losApuntes } from './informe-apuntes'
+import type { Id } from '../dominio/tipos'
+import { losApuntes, losReabiertos } from './informe-apuntes'
 import { lasQuePasanABorradores } from './informe-borradores'
 import { fichasDe, lasUnidas, loQueVuelve, losAvisos, losSeparados } from './informe-cambios'
-import { comparar, CLASES_DE_LINEA, seVe, type ClaseDeLinea, type Comparacion, type Contado, type Linea } from './informe-linea'
+import { delCapitulo, deLaFicha, deQueHabla, type LoDicho } from './informe-dicho'
+import {
+  CLASES_DE_LINEA,
+  comparar,
+  nombrar,
+  seVe,
+  type ClaseDeLinea,
+  type Comparacion,
+  type Contado,
+  type Grupo,
+  type Informe,
+  type Linea,
+} from './informe-linea'
 import { lasNuevas, lasQueEstanEnOtroTermino, lasQueNoHanEntrado, lasQueTienenMasDatos } from './informe-novedades'
 import { lasPreferidas, lasQueCambianDePalabra } from './informe-palabras'
 import { lasPerdidas } from './informe-perdidas'
@@ -14,42 +30,52 @@ import type { Foto } from './nucleo/informe-union'
 import type { Crudo } from './nucleo/tipos'
 import { agrupar } from './nucleo/vista-comun'
 
-export type { ClaseDeLinea, Contado, Linea, Nombrada, QueSeCuenta, TextoCambiado } from './informe-linea'
-
-export interface Informe {
-  /** Todas: primero lo que se ha perdido de vista, después lo que se ha sustituido y después lo demás. */
-  readonly lineas: readonly Linea[]
-  /** Si son muchas, por clases y solo las primeras de cada una: la lista entera va aparte. null: son pocas, y se enseñan todas. */
-  readonly grupos: readonly Grupo[] | null
-  /** Lo que no quita nada de lo que había: lo nuevo, contado, y lo de la copia que no ha entrado. */
-  readonly contado: readonly Contado[]
-  /** Lo que se ve sigue igual: si ha cambiado algo, es de la papelera o de las listas de tipos. */
-  readonly seVeIgual: boolean
-}
-
-export interface Grupo {
-  clase: ClaseDeLinea
-  titulo: string
-  cuantas: number
-  primeras: readonly Linea[]
-}
+export { loDicho, type LoDicho } from './informe-dicho'
+export type { ClaseDeLinea, Contado, Grupo, Informe, Linea, Nombrada, QueSeCuenta, Reabiertos, TextoCambiado } from './informe-linea'
 
 /** `alJuntar`: lo que devolvió la fusión y la copia que se juntó. Al reemplazar no se junta nada: null. */
 export function informeDeImportar(antes: Foto, despues: Foto, alJuntar: { gano: Gano; copia: Crudo } | null): Informe {
   const c = comparar(antes, despues, true)
-  return informe(c, alJuntar ? lasQueNoHanEntrado(c, alJuntar) : [])
+  return informe(c, { noHanEntrado: alJuntar ? lasQueNoHanEntrado(c, alJuntar) : [], comoVolver: DESHACIENDO })
 }
 
-function informe(c: Comparacion, noHanEntrado: readonly Contado[]): Informe {
+/** Al deshacer una importación o restaurar una instantánea: lo mismo, sin hablar de ninguna copia. */
+export const informeDeRestaurar = (antes: Foto, despues: Foto): Informe =>
+  informe(comparar(antes, despues, false), { noHanEntrado: [], comoVolver: RESTAURANDO })
+
+/**
+ * El informe de una importación, otra vez y con lo de ahora: lo que el dueño ya ha recuperado no sale. `dicho`: lo que quedó apuntado al importar;
+ * no lo hay si se importó con la versión 1. `cambiosDespues`: ha cambiado algo desde entonces.
+ *
+ * Mientras no cambie nada, es el mismo. Después, solo habla de aquello de lo que ya habló, y sin decir quién lo hizo: lo que se fue con la copia
+ * ha podido volver, y habérselo llevado el dueño más tarde. Sin nada apuntado tampoco se sabe: lo dice todo, y no nombra la copia.
+ */
+export function informeDesdeLaInstantanea(antes: Foto, ahora: Foto, { dicho, cambiosDespues }: { dicho: LoDicho | undefined; cambiosDespues: boolean }): Informe {
+  const c = comparar(antes, ahora, dicho !== undefined && !cambiosDespues)
+  const noHanEntrado = dicho?.contado.filter((x) => x.que === 'no-han-entrado') ?? []
+  return informe(c, { noHanEntrado, comoVolver: DESHACIENDO, soloDe: cambiosDespues ? dicho : undefined })
+}
+
+interface Opciones {
+  noHanEntrado: readonly Contado[]
+  comoVolver: string
+  /** Solo de lo que ya se dijo. Si falta, de todo. */
+  soloDe?: LoDicho | undefined
+}
+
+function informe(c: Comparacion, { noHanEntrado, comoVolver, soloDe }: Opciones): Informe {
+  const dicho = new Set(soloDe?.deQue)
+  const seDijo = (que: string): boolean => soloDe === undefined || dicho.has(que)
+
   const uniones = lasUniones(c)
   const perdidas = lasPerdidas(c, uniones)
   const unidas = lasUnidas(c, uniones, fichasDe(perdidas))
   const separados = losSeparados(c, fichasDe(perdidas))
   const textos = losTextos(c, uniones)
   const apuntes = losApuntes(c)
-  const lineas = [
+  const todas = [
     ...perdidas,
-    ...lasQuePasanABorradores(c),
+    ...lasQuePasanABorradores(c, (id: Id) => seDijo(deLaFicha('borradores', { tabla: 'definiciones', id }))),
     ...textos.sustituidas,
     ...unidas,
     ...separados,
@@ -58,20 +84,35 @@ function informe(c: Comparacion, noHanEntrado: readonly Contado[]): Informe {
     ...lasPreferidas(c),
     ...loQueVuelve(c, fichasDe([...unidas, ...separados])),
   ]
-  lineas.push(...losAvisos(c, lineas))
+  todas.push(...losAvisos(c, todas))
+
   const puesto = (l: Linea) => CLASES_DE_LINEA.indexOf(l.clase)
-  lineas.sort((a, b) => puesto(a) - puesto(b) || porNombre(a.nombre, b.nombre))
+  const lineas = todas.filter((l) => deQueHabla(l).some(seDijo)).sort((a, b) => puesto(a) - puesto(b) || porNombre(a.nombre, b.nombre))
+  const reabiertos = losReabiertos(c, (x) => seDijo(delCapitulo(x)))
   return {
     lineas,
     grupos: lineas.length < MUCHAS ? null : enGrupos(lineas),
-    contado: [...lasNuevas(c), ...lasQueTienenMasDatos(textos.conMasDatos), ...lasQueEstanEnOtroTermino(c, lineas), ...apuntes.puestos, ...noHanEntrado],
-    seVeIgual: nadaDeLoQueSeVeHaCambiado(c) && !lineas.some((l) => seVe(l.donde)),
+    reabiertos,
+    contado: soloDe
+      ? soloDe.contado.map((x) => ({ ...x, terminos: x.terminos.map((t) => nombrar(c, t.tabla, t.id)) }))
+      : [...lasNuevas(c), ...lasQueTienenMasDatos(textos.conMasDatos), ...lasQueEstanEnOtroTermino(c, todas), ...apuntes.puestos, ...noHanEntrado],
+    comoVolver: reabiertos || lineas.some((l) => SE_HA_IDO.has(l.clase) && !l.recuperar) ? comoVolver : null,
+    seVeIgual: soloDe ? soloDe.seVeIgual : nadaDeLoQueSeVeHaCambiado(c) && !lineas.some((l) => seVe(l.donde)),
   }
 }
 
 function nadaDeLoQueSeVeHaCambiado({ efecto: { fichas, ...apuntes } }: Comparacion): boolean {
   return !fichas.some((f) => seVe(f.antes) || seVe(f.despues)) && Object.values(apuntes).every((cambios) => cambios.length === 0)
 }
+
+// ---------------------------------------------------------------------------
+// Cómo se vuelve
+// ---------------------------------------------------------------------------
+
+const SE_HA_IDO: ReadonlySet<ClaseDeLinea> = new Set(['no-se-ve', 'papelera', 'vaciada', 'palabras', 'versiculos', 'familias', 'expresiones'])
+const PONLO_OTRA_VEZ = 'Para volver a tener lo que no lleva «Recuperar», ponlo otra vez a mano o, si prefieres dejarlo todo como estaba'
+const DESHACIENDO = `${PONLO_OTRA_VEZ} antes de importar, usa «Deshacer la última importación».`
+const RESTAURANDO = `${PONLO_OTRA_VEZ} justo antes, restaura la instantánea más reciente.`
 
 // ---------------------------------------------------------------------------
 // Si son muchas
@@ -89,7 +130,9 @@ const TITULOS: Record<ClaseDeLinea, string> = {
   unida: 'Se ha unido a otro',
   separada: 'Ya no está unido a otro',
   palabras: 'Definiciones que ya no están en un término',
-  apuntes: 'Versículos, familias y expresiones que ya no están igual',
+  versiculos: 'Versículos que ya no están',
+  familias: 'Familias que ya no están igual',
+  expresiones: 'Expresiones que ya no están igual',
   preferida: 'Ha cambiado la preferida',
   vuelve: 'Ha vuelto',
   aviso: 'Para que lo revises',

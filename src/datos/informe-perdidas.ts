@@ -62,7 +62,7 @@ function seFueCon(c: Comparacion, ficha: ClaveDeFicha): ClaveDeFicha | null {
     if (documento !== undefined && haCaido(c, 'obras', documento) && seBorroSola(c, 'obras', documento)) return claveDeFicha('obras', documento)
     if (!c.ahora.crudo.ediciones.has(id)) {
       const suyo = c.antes.calculo.visto.ediciones.get(id)?.obraId ?? ''
-      return haCaido(c, 'obras', suyo) && !c.ahora.crudo.obras.has(suyo) ? claveDeFicha('obras', suyo) : null
+      return noLoTraeLaCopia(c, 'obras', suyo) ? claveDeFicha('obras', suyo) : null
     }
   }
   return quienLaUsaba(c, tabla, id)
@@ -101,8 +101,12 @@ function seVeriaEn({ antes, ahora: { crudo } }: Comparacion, definicion: Id, ter
 function elQueTampocoTraeLaCopia(c: Comparacion, definicion: Id): Id | undefined {
   if (c.ahora.crudo.definiciones.has(definicion)) return undefined
   const suyos = c.deAntes.enlacesDeDefinicion(definicion).map((l) => l.terminoId)
-  return suyos.find((t) => haCaido(c, 'terminos', t) && !c.ahora.crudo.terminos.has(t))
+  return suyos.find((t) => noLoTraeLaCopia(c, 'terminos', t))
 }
+
+/** De uno que no trae, una copia dañada puede traer el nombre, y seguirse viendo por él: ese no se ha ido. */
+const noLoTraeLaCopia = (c: Comparacion, tabla: 'terminos' | 'obras', id: Id): boolean =>
+  haCaido(c, tabla, id) && !c.ahora.crudo[tabla].has(id) && situacionDe(c.ahora.calculo, tabla, id) === 'no se ve'
 
 /** Lo que ya estaba borrado y se veía porque algo lo usaba. Si eso se ha ido y todavía apunta a ello, volverán juntos. */
 function quienLaUsaba(c: Comparacion, tabla: Tabla, id: Id): ClaveDeFicha | null {

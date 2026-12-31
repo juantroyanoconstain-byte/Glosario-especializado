@@ -22,7 +22,7 @@ import { claveDeFicha, partirClave } from './nucleo/crudo'
 import { estaALaVista } from './nucleo/efecto'
 
 /** Lo que un término o un documento lleva consigo. */
-const LO_SUYO: Partial<Record<Tabla, Tabla>> = { terminos: 'definiciones', obras: 'ediciones' }
+export const LO_SUYO: Partial<Record<Tabla, Tabla>> = { terminos: 'definiciones', obras: 'ediciones' }
 
 export function fraseDeLaPerdida(c: Comparacion, uniones: Uniones, clase: ClaseDeLinea, causa: Nombrada, con: readonly Nombrada[]): string {
   const union = uniones.get(claveDeFicha(causa.tabla, causa.id))
@@ -103,7 +103,7 @@ function loQueSoloSeVeiaPorEso(demas: readonly Nombrada[]): string[] {
 }
 
 /** Hasta tres, por su nombre; si son más, cuántas de cada: una lista larga no se lee. */
-function cualesOCuantas(fichas: readonly Nombrada[]): string {
+export function cualesOCuantas(fichas: readonly Nombrada[]): string {
   if (fichas.length <= 3) return lista(fichas.map(cual))
   return lista([...new Set(fichas.map((f) => f.tabla))].map((t) => cuantas(fichas.filter((f) => f.tabla === t).length, t)))
 }

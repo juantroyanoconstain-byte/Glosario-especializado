@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { loQuePasariaABorradores } from '../../src/datos/informe-borradores'
 import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, ponerVersiculo, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { unirAutores, unirObras, unirTerminos } from '../../src/datos/nucleo/unir'
-import { alImportar, corregir, crear, despuesDe, enTexto, foto, loQueDice, tras } from './ayudas-informe'
+import { alImportar, alReemplazar, corregir, crear, despuesDe, enTexto, foto, loQueDice, tras } from './ayudas-informe'
 import { autor, crudoCon, definicion, edicion, enlace, obra, termino } from './nucleo/ayudas'
 
 /** «lago» tiene dos definiciones, d1 y d2; «isla», una, d3; y «monte», ninguna. De los documentos, solo el primero está en uso. */
@@ -338,6 +338,42 @@ describe('las preferidas', () => {
     expect(loQueDice(una, otra)).toEqual([
       'aviso: En «lago» hay más de una definición marcada como preferida: se enseña «Cita dos.». También: «Cita uno.».',
     ])
+  })
+})
+
+describe('al reemplazarlo todo por una copia', () => {
+  /** Una copia de hace tiempo, hecha antes de que aquí se escribiera «lago» con sus definiciones. */
+  const sinLago = crudoCon({
+    terminos: [termino('t2', { nombre: 'isla' }), termino('t3', { nombre: 'monte' })],
+    autores: [...base.autores.values()],
+    obras: [...base.obras.values()],
+    ediciones: [...base.ediciones.values()],
+    definiciones: [definicion('d3', { cita: 'Cita tres.' })],
+    enlaces: [enlace('d3', 't2')],
+  })
+
+  it('lo que no trae ya no está: no hay nada que recuperar, y se dice cómo se vuelve', () => {
+    const { informe } = alReemplazar(base, sinLago)
+    expect(enTexto(informe)).toEqual(['no-se-ve: El término «lago» y 2 definiciones suyas no están en la copia.'])
+    expect(informe.lineas[0]).toMatchObject({ donde: 'no se ve', recuperar: null, con: [{ id: 'd1' }, { id: 'd2' }] })
+    expect(informe.comoVolver).toBe(
+      'Para volver a tener lo que no lleva «Recuperar», ponlo otra vez a mano o, si prefieres dejarlo todo como estaba antes de importar, usa «Deshacer la última importación».',
+    )
+    expect(informe.contado).toEqual([])
+  })
+
+  it('lo que trae en la papelera sí se puede recuperar', () => {
+    const { informe } = alReemplazar(base, tras(base, borrar('terminos', 't1')))
+    expect(enTexto(informe)).toEqual(['papelera: El término «lago» y 2 definiciones suyas están en la papelera: en la copia, el término estaba borrado.'])
+    expect(informe.lineas[0]?.recuperar).not.toBeNull()
+    expect(informe.comoVolver).toBeNull()
+  })
+
+  it('de una copia dañada, que nombra un término y no lo trae: lo que se veía en él no se ha ido con él, que se sigue viendo', () => {
+    const danada = crudoCon({ definiciones: [definicion('d2', { cita: 'Cita dos.' })], enlaces: [enlace('d2', 't1')] })
+    const dice = enTexto(alReemplazar(base, danada).informe)
+    expect(dice).toContain('no-se-ve: La definición «Cita uno.» no está en la copia.')
+    expect(dice).toContain('aviso: El término «palabra ficticia t1» no consta entre tus datos, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.')
   })
 })
 

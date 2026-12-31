@@ -27,13 +27,14 @@ export function dejanDeEstarDocumentadas(antes: Calculo, despues: Calculo): Pasa
 
 /** Lo que hay que decir antes de hacer una unión que ya se ha ensayado (`repo.preparar`). Vacío: ninguna pasaría a Borradores. */
 export const loQuePasariaABorradores = ({ antes, despues }: { antes: Foto; despues: Foto }): Linea[] =>
-  lasQuePasanABorradores(comparar(antes, despues, true), { una: 'pasaría', varias: 'pasarían' })
+  lasQuePasanABorradores(comparar(antes, despues, true), () => true, { una: 'pasaría', varias: 'pasarían' })
 
-/** Una línea por causa: a las de un mismo documento les suele faltar lo mismo, que era de él. */
-export function lasQuePasanABorradores(c: Comparacion, pasa = { una: 'ha pasado', varias: 'han pasado' }): Linea[] {
+/** Una línea por causa: a las de un mismo documento les suele faltar lo mismo, que era de él. `cuales`: las definiciones de las que hay que hablar. */
+export function lasQuePasanABorradores(c: Comparacion, cuales: (definicion: Id) => boolean, pasa = { una: 'ha pasado', varias: 'han pasado' }): Linea[] {
   const queFalta = ({ faltan }: PasaABorradores) => faltan.map((p) => p.mensaje).join(' ')
   const documentoDe = ({ id }: PasaABorradores) => c.ahora.calculo.visto.definiciones.get(id)?.obraId ?? null
-  const grupos = agrupar(dejanDeEstarDocumentadas(c.antes.calculo, c.ahora.calculo), (d) => `${documentoDe(d) ?? d.id} ${queFalta(d)}`)
+  const dejan = dejanDeEstarDocumentadas(c.antes.calculo, c.ahora.calculo).filter((d) => cuales(d.id))
+  const grupos = agrupar(dejan, (d) => `${documentoDe(d) ?? d.id} ${queFalta(d)}`)
   return [...grupos.values()].flatMap((suyas) => {
     const [una] = suyas
     if (!una) return []

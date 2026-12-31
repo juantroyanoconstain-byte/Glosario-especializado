@@ -32,12 +32,12 @@ export const lasNuevas = (c: Comparacion): Contado[] =>
     const terminos = tabla === 'terminos' ? suyas.map((f) => nombrar(c, tabla, f.id)).sort((a, b) => porNombre(a.nombre, b.nombre)) : []
     const cuales = terminos.length > 0 ? `: ${nombres(terminos)}` : ''
     const frase = `${conMayuscula(cuantas(n, tabla))} ${esFemenina(tabla) ? 'nueva' : 'nuevo'}${n === 1 ? '' : 's'}${cuales}.`
-    return [{ que: tabla, cuantas: n, frase, terminos: terminos.slice(0, HASTA) }]
+    return [{ que: tabla, cuantas: n, frase, terminos: terminos.slice(0, HASTA), lista: terminos.length > HASTA ? terminos.map((t) => t.nombre) : [] }]
   })
 
 /** A las que solo se les ha rellenado algo que no tenían (informe-textos.ts). */
 export const lasQueTienenMasDatos = (fichas: readonly Nombrada[]): Contado[] =>
-  contarPorTablas('mas-datos', fichas, (cuales) => `${cuales} ${fichas.length === 1 ? 'tiene' : 'tienen'} ahora algún dato más.`)
+  contarPorTablas('mas-datos', fichas, (cuales) => `${cuales} con algún dato que no ${fichas.length === 1 ? 'tenía' : 'tenían'}.`)
 
 /** Las definiciones que ya se veían y ahora se ven también en otro término. `lineas`: de la que ha cambiado de término ya hablan ellas. */
 export function lasQueEstanEnOtroTermino(c: Comparacion, lineas: readonly Linea[]): Contado[] {
@@ -49,8 +49,8 @@ export function lasQueEstanEnOtroTermino(c: Comparacion, lineas: readonly Linea[
       aparece && !dichas.has(definicionId) && estaALaVista(c.antes.calculo, 'definiciones', definicionId) && seVeSinHaberVuelto(c, 'terminos', terminoId),
   )
   const n = new Set(suyas.map((l) => l.definicionId)).size
-  const frase = `${conMayuscula(cuantas(n, 'definiciones'))} que ya tenías ${n === 1 ? 'se ve' : 'se ven'} ahora en otro término.`
-  return n > 0 ? [{ que: 'en-otro-termino', cuantas: n, frase, terminos: [] }] : []
+  const frase = `${conMayuscula(cuantas(n, 'definiciones'))} que ya tenías ${n === 1 ? 'se ha puesto' : 'se han puesto'} también en otro término.`
+  return n > 0 ? [{ que: 'en-otro-termino', cuantas: n, frase, terminos: [], lista: [] }] : []
 }
 
 /** Las que decían otra cosa en la copia, pero lo de aquí era más reciente. Que solo cambie la fecha no es decir otra cosa. */
@@ -71,5 +71,5 @@ function contarPorTablas(que: Contado['que'], fichas: readonly { tabla: Tabla }[
     const n = fichas.filter((f) => f.tabla === tabla).length
     return n > 0 ? [cuantas(n, tabla)] : []
   })
-  return fichas.length > 0 ? [{ que, cuantas: fichas.length, frase: conMayuscula(frase(lista(partes))), terminos: [] }] : []
+  return fichas.length > 0 ? [{ que, cuantas: fichas.length, frase: conMayuscula(frase(lista(partes))), terminos: [], lista: [] }] : []
 }

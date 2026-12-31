@@ -35,9 +35,19 @@ export interface Importado {
 export function alImportar(aqui: Crudo, copia: Crudo): Importado {
   const { crudo, gano } = fusionarCrudo(aqui, copia)
   const [antes, despues] = [foto(aqui), foto(crudo)]
-  const informe = informeDeImportar(antes, despues, { gano, copia })
+  return comprobado({ informe: informeDeImportar(antes, despues, { gano, copia }), antes, despues }, copia)
+}
+
+/** Lo deja todo como en la copia, como «Reemplazar». */
+export function alReemplazar(aqui: Crudo, copia: Crudo): Importado {
+  const [antes, despues] = [foto(aqui), foto(copia)]
+  return comprobado({ informe: informeDeImportar(antes, despues, null), antes, despues }, copia)
+}
+
+function comprobado(importado: Importado, copia: Crudo): Importado {
+  const { informe, antes, despues } = importado
   expect([...loQueElInformeDiceMal(informe, antes, despues), ...loQueElInformeCuentaMal(informe, antes, despues, copia)]).toEqual([])
-  return { informe, antes, despues }
+  return importado
 }
 
 /** «clase: frase», una por línea. */
