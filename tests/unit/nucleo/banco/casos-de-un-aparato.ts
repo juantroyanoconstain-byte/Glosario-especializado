@@ -179,6 +179,22 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     restaurar('definiciones', 'd1'),
     definicion('d1', { t1: false, t2: false }),
   ]),
+  // La edición cambia de documento mientras su definición está en la papelera: ella vuelve sin edición, pero la tiene guardada.
+  ...(['o1', 'o2'] as const).map((queda) =>
+    deUnAparato(`una edición vaciada vuelve a verse al unir su documento con el de una definición que la tenía guardada (queda ${queda})`, [
+      termino('t1'),
+      { op: 'crear', tabla: 'obras', id: 'o1', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia 1', url: 'https://fuentes.invalid/1' } },
+      { op: 'crear', tabla: 'obras', id: 'o2', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia 2', url: 'https://fuentes.invalid/2' } },
+      { op: 'crear', tabla: 'ediciones', id: 'e1', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 1', url: 'https://fuentes.invalid/3' } },
+      { op: 'crear', tabla: 'definiciones', id: 'd1', campos: { ...VACIAS.definiciones, cita: 'Cita ficticia 1.', obraId: 'o1', edicionId: 'e1' }, en: { t1: false } },
+      aLaPapelera('definiciones', 'd1'),
+      { op: 'corregir', tabla: 'ediciones', id: 'e1', campos: { obraId: 'o2' } },
+      restaurar('definiciones', 'd1'),
+      aLaPapelera('ediciones', 'e1'),
+      VACIAR,
+      { op: 'unir', tabla: 'obras', queda, otros: [queda === 'o1' ? 'o2' : 'o1'] },
+    ]),
+  ),
   // La expresión es posterior a su borrado, y lo mantiene «en uso» mientras el otro término esté vivo (apartado 2, c).
   deUnAparato('un término que solo se ve «en uso» por una expresión se va a la papelera con el otro, y vuelve con él', [
     termino('t1'),

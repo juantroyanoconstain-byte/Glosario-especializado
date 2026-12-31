@@ -8,13 +8,14 @@
  * P14. Vaciar la papelera solo quita lo vaciado: la misma historia sin vaciarla nunca enseña vivo lo mismo, sin contar lo que se vació.
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import type { Enlace } from '../../../../src/datos/nucleo/tipos'
+import type { Definicion, Enlace } from '../../../../src/datos/nucleo/tipos'
 import { crearAzar } from './azar'
 import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { cambiosDe, comoEsta, loVaciado } from './guardado'
 import type { Fallo } from './inspector'
 import { apuntarLoEscrito, loQueSeLeePeor, nadaEscrito, type Cuenta } from './lo-escrito'
 import { crearMundo, crudoDe, deAntesDeActualizarse, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
+import { seQuedaSinEdicion } from './reglas'
 import { comparados, distintas, retrato, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { grupoDe } from './segun-las-reglas'
 import { sinLoVaciado } from './vaciados'
@@ -232,10 +233,11 @@ const sinHaberVaciado = (s: Suceso): Suceso => (s.que === 'gesto' && s.pedido.op
  * Un gesto que toca algo vaciado puede no ser el mismo donde eso sigue en la papelera. Guardar otra vez el formulario que creó algo que se
  * vació con lo suyo: vaciado, crea otra ficha; sin vaciar, sigue siendo la misma (apartado 3). Escribir el nombre de un término vaciado, que
  * ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso». Unir dos documentos: una definición suya sin URL cuenta para
- * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Y decidir la preferida donde la tenía una vaciada: sin vaciar,
- * sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva ante la que llega al unir); vaciada, no cuenta, y si otro
- * aparato la devuelve, vuelve marcada (apartado 3). Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el
- * mismo gesto en las dos, y se sigue comparando. Y recuperar algo es restaurarlo, salvo que sin vaciar siga vivo: entonces no se escribe
+ * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve; y la que tenía guardada una edición de otro de ellos la vuelve a
+ * enseñar, con su dirección, salvo que esa edición se vaciara: entonces se queda sin ella. Y decidir la preferida donde la tenía una vaciada:
+ * sin vaciar, sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva ante la que llega al unir); vaciada, no cuenta, y
+ * si otro aparato la devuelve, vuelve marcada (apartado 3). Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es
+ * el mismo gesto en las dos, y se sigue comparando. Y recuperar algo es restaurarlo, salvo que sin vaciar siga vivo: entonces no se escribe
  * nada, y su existencia queda con la fecha de antes, por detrás de lo que otro aparato haya hecho con ello mientras tanto. O salvo que
  * vuelva marcada donde hay otra que no se ve: recuperada, cede; restaurada, no.
  */
@@ -254,5 +256,7 @@ function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado
   const dondeSeDecide = [...decide(sinVaciar), ...decide(vaciando)]
   const contabaParaLaPreferida = [...antes.crudo.enlaces.values()].some((l) => l.preferida && vaciado.has(`definiciones:${l.definicionId}`) && dondeSeDecide.includes(suGrupo(l)))
   const unidas = p.op === 'unir' && p.tabla === 'obras' ? [p.queda, ...p.otros] : []
-  return suFormulario || loRestaura || contabaParaLaPreferida || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
+  const suyaVaciada = (d: Definicion): boolean => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`)
+  const cambiaAlUnir = [...antes.crudo.definiciones.values()].some((d) => suyaVaciada(d) || seQuedaSinEdicion(vaciando, d.id))
+  return suFormulario || loRestaura || contabaParaLaPreferida || cambiaAlUnir
 }

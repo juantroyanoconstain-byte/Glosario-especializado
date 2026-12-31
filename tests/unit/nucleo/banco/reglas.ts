@@ -189,8 +189,22 @@ function camposDe(paso: Gesto, tabla: Tabla, id: Id): 'todos' | string[] | null 
   const usaba = (que: Id | null | undefined): boolean => typeof que === 'string' && p.otros.includes(que)
   if (tabla === p.tabla) return id === p.queda ? loQueRecibe(p.tabla, antes.calculo.visto[tabla].get(id)!) : null
   if (p.tabla === 'autores' && tabla === 'obras') return [...(usaba(guardada?.autorId) ? ['autorId'] : []), ...(usaba(guardada?.promulgadoPorId) ? ['promulgadoPorId'] : [])]
-  if (p.tabla !== 'obras' || !usaba(guardada?.obraId)) return null
-  return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+  if (p.tabla !== 'obras') return null
+  const laPierde = tabla === 'definiciones' && seQuedaSinEdicion(paso, id) ? ['edicionId'] : []
+  if (!usaba(guardada?.obraId)) return laPierde.length > 0 ? laPierde : null
+  return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...laPierde, ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+}
+
+/**
+ * Al unir documentos, la definición que tenía guardada una edición de otro de ellos la vuelve a enseñar; salvo que esa edición se vaciara y
+ * no se vea: entonces se queda sin ella (apartado 3), o lo vaciado volvería.
+ */
+export function seQuedaSinEdicion({ pedido: p, antes }: Pick<Gesto, 'pedido' | 'antes'>, id: Id): boolean {
+  if (p.op !== 'unir' || p.tabla !== 'obras') return false
+  const { obraId, edicionId } = antes.crudo.definiciones.get(id) ?? {}
+  const edicion = antes.crudo.ediciones.get(edicionId ?? '')
+  if (!obraId || !edicion || edicion.obraId === obraId || ![obraId, edicion.obraId].every((o) => [p.queda, ...p.otros].includes(o))) return false
+  return comoEsta(antes.crudo, 'ediciones', edicion.id) === 'tapada' && situacion(retrato(antes.calculo), `ediciones:${edicion.id}`) === 'no se ve'
 }
 
 /** Lo que cambia en un formulario al cambiar otra cosa: la edición, con su obra; y las variantes, si una se llama como el nombre nuevo. */

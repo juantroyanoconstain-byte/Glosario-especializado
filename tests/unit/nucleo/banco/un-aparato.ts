@@ -14,6 +14,7 @@ import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Calculo, ClaseDeAviso, ClaveDeFicha, Crudo } from '../../../../src/datos/nucleo/tipos'
 import { comoEsta, loVaciado } from './guardado'
 import type { Paso } from './mundo'
+import { seQuedaSinEdicion } from './reglas'
 import { comparados, distintas, gruposDe, retrato, situacion, terminosDe, type Retrato } from './retrato'
 import type { Momento } from './sorpresas'
 
@@ -240,7 +241,7 @@ export function loQueNadieDijo(paso: Gesto, haRecuperado = paso.pedido.op === 'r
     } else if (es === 'no se ve') {
       if (!seVePorLoRecuperado(ensayo.crudo, tabla, id)) mal(k, 'deja de verse, y no se ha vaciado la papelera')
     } else if (contenidoDe(a, k) !== contenidoDe(d, k)) {
-      if (!usabaAlAbsorbido(tabla, id) && !conReferenciaVacia(k)) mal(k, 'cambia por dentro sin que el gesto la nombre')
+      if (!usabaAlAbsorbido(tabla, id) && !conReferenciaVacia(k) && !(tabla === 'definiciones' && seQuedaSinEdicion(paso, id))) mal(k, 'cambia por dentro sin que el gesto la nombre')
     } else if ([era, es].includes('en uso')) {
       if (!cambiaAlgoSuyo(tabla, id)) mal(k, 'pasa a «en uso», o deja de estarlo, sin que cambie nada que la use')
     } else if (!loSuyo(tabla, id).some(tocada)) mal(k, 'pasa de viva a la papelera, o al revés, sin que cambie nada suyo')
