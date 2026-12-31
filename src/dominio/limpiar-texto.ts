@@ -220,6 +220,8 @@ function cambioDelHueco({ inicio, antes, despues, clase, palabra }: Hueco): Camb
 /** Una palabra, un número o un signo tal como va quedando (y sin lo que no se ve), con el hueco que lleva detrás. */
 interface Pieza extends Trozo {
   detras: Hueco
+  /** Venía partida entre dos renglones. */
+  partida?: boolean
 }
 
 function lasPiezas(trozos: readonly Trozo[], huecos: readonly Hueco[]): Pieza[] {
@@ -229,9 +231,10 @@ function lasPiezas(trozos: readonly Trozo[], huecos: readonly Hueco[]): Pieza[] 
     const ultima = piezas.at(-1)
     if (detras.inicio < trozo.fin) {
       // Es el guion de un corte, que ya va en su cambio: solo queda si era de la palabra.
-      if (detras.despues !== '') piezas.push({ ...trozo, texto: detras.despues, detras: { ...detras, despues: '', saltos: 0 } })
-    } else if (ultima && delante.clase === 'corte' && delante.despues === '') Object.assign(ultima, { texto: ultima.texto + trozo.texto, fin: trozo.fin, detras })
-    else piezas.push({ ...trozo, detras })
+      if (detras.despues !== '') piezas.push({ ...trozo, texto: detras.despues, detras: { ...detras, despues: '', saltos: 0 }, partida: detras.saltos > 0 })
+    } else if (ultima && delante.clase === 'corte' && delante.despues === '') {
+      Object.assign(ultima, { texto: ultima.texto + trozo.texto, fin: trozo.fin, detras, partida: ultima.partida || delante.saltos > 0 })
+    } else piezas.push({ ...trozo, detras })
   })
   return piezas
 }
@@ -345,7 +348,6 @@ function queEs({ a, guion, b, hueco, puedeCerrar }: Corte, conocidas: ReadonlySe
   return puedeCerrar ? 'otra cosa' : 'no se sabe'
 }
 
-
 // ---------------------------------------------------------------------------
 // Los saltos
 // ---------------------------------------------------------------------------
@@ -379,15 +381,14 @@ const EMPIEZA_EN_MINUSCULA = /^[^\p{L}\p{N}]*\p{Ll}/u
 const PUNTO_Y_SEGUIDO = /\p{L}{3}[.!?…]["»”’)\]]* ["«“‘(¿¡[]*\p{Lu}/u
 
 /**
- * Un salto a mitad de frase se cambia por un espacio si se ve que el texto viene de una página partida en renglones: hay palabras partidas, renglones
- * que acaban en «de», «la», «que»…, un punto y seguido en medio de alguno, o son largos y no cabía en ellos la palabra siguiente. Si no se ve, puede
- * ser un verso o una lista: se deja y se dice. Tampoco se quita el de un renglón corto. La primera vuelta mira los renglones como venían; las demás,
- * como van quedando, hasta que no hay más que unir: así, al limpiar lo que ya está limpio, no sale nada nuevo.
+ * Un salto a mitad de frase se cambia por un espacio si se ve que esa frase viene de una página partida en renglones: hay en ella una palabra
+ * partida, un renglón que acaba en «de», «la», «que»…, un punto y seguido en medio de alguno, o son largos y no cabía en ellos la palabra siguiente.
+ * Si no se ve, puede ser un verso o una lista: se deja y se dice. Tampoco se quita el de un renglón corto. La primera vuelta mira los renglones como
+ * venían; las demás, como van quedando, hasta que no hay más que unir: así, al limpiar lo que ya está limpio, no sale nada nuevo.
  */
 function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoVenian: readonly Renglon[]): void {
   const median = new Map(comoVenian.map((r) => [r.hueco, r.antes.length]))
-  const seCorto = comoVenian.some((r) => r.hueco.clase === 'corte')
-  let hayRenglones = seCorto || comoVenian.some((r) => r.hueco.duda)
+  let hayRenglones = comoVenian.some((r) => r.hueco.clase === 'corte' || r.hueco.duda)
   const eranCortos = new Set<Hueco>()
   for (let primera = true; ; primera = false) {
     const renglones = losRenglones(lasPiezas(trozos, huecos))
@@ -395,25 +396,22 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
     const largoDe = (r: Renglon) => (primera ? median.get(r.hueco)! : r.antes.length)
     /** ¿Cabía la palabra siguiente? Del primero no se sabe: puede venir a medias. */
     const cabia = (r: Renglon, parte: number) => r !== renglones[0] && largoDe(r) + 1 + r.despues.split(' ', 1)[0]!.length <= ancho * parte
-
-    const sueltos = renglones.filter(({ hueco }) => hueco.saltos === 1 && !hueco.duda)
-    const cuantos = (cumple: (r: Renglon) => boolean) => sueltos.filter(cumple).length
-    const vieneDeUnaPagina =
-      (primera && seCorto) ||
-      cuantos((r) => loCortaElAncho(r.antes)) >= sueltos.length / 5 ||
-      renglones.some((r) => PUNTO_Y_SEGUIDO.test(r.antes) || PUNTO_Y_SEGUIDO.test(r.despues)) ||
-      (ancho >= ANCHO_DE_PROSA &&
-        cuantos((r) => /[,;:]$/.test(r.antes)) <= Math.max(1, sueltos.length / 3) &&
-        cuantos((r) => !CIERRA_FRASE.test(r.antes) && cabia(r, 0.85)) <= sueltos.length / 5)
+    const esCorto = (r: Renglon) => cabia(r, 0.75) || largoDe(r) > RENGLON_MAS_LARGO
+    if (primera) for (const r of renglones) if (esCorto(r)) eranCortos.add(r.hueco)
 
     let seUnen = false
-    for (const renglon of renglones) {
-      const { antes, despues, hueco } = renglon
-      const esCorto = cabia(renglon, 0.75) || largoDe(renglon) > RENGLON_MAS_LARGO
-      if (primera && esCorto) eranCortos.add(hueco)
-      if (hueco.duda || hueco.saltos > 1 || esCorto || !vieneDeUnaPagina || !sigueLaFrase(antes, despues)) continue
-      Object.assign(hueco, { despues: ' ', clase: 'salto' })
-      seUnen = hayRenglones = true
+    for (const frase of porFrases(renglones)) {
+      const sueltos = frase.filter((r) => !r.hueco.duda)
+      const cuantos = (cumple: (r: Renglon) => boolean) => sueltos.filter(cumple).length
+      const vieneDeUnaPagina =
+        frase.some((r) => (primera && r.partida) || PUNTO_Y_SEGUIDO.test(r.antes) || PUNTO_Y_SEGUIDO.test(r.despues)) ||
+        cuantos((r) => loCortaElAncho(r.antes)) >= sueltos.length / 5 ||
+        (ancho >= ANCHO_DE_PROSA && cuantos((r) => r.antes.endsWith(',')) <= Math.max(1, sueltos.length / 3) && cuantos((r) => cabia(r, 0.85)) <= sueltos.length / 5)
+      for (const r of sueltos) {
+        if (!vieneDeUnaPagina || esCorto(r)) continue
+        Object.assign(r.hueco, { despues: ' ', clase: 'salto' })
+        seUnen = hayRenglones = true
+      }
     }
     if (seUnen || primera) continue
     for (const { hueco, antes, despues } of renglones) {
@@ -426,11 +424,21 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
   }
 }
 
+/** Los saltos a mitad de cada frase, juntos: de un renglón que cierra frase al siguiente que la cierra. */
+function porFrases(renglones: readonly Renglon[]): Renglon[][] {
+  const frases: Renglon[][] = [[]]
+  for (const r of renglones) {
+    if (r.hueco.saltos === 1 && sigueLaFrase(r.antes, r.despues)) frases.at(-1)!.push(r)
+    else frases.push([])
+  }
+  return frases
+}
+
 /** Lo que mide un renglón entero. El primero y el último de cada párrafo pueden venir a medias: solo se miran si no hay otros. */
 function anchoDe(renglones: readonly Renglon[]): number {
   const enteros = renglones.slice(1).filter((r) => r.hueco.saltos === 1)
   const largos = enteros.map((r) => r.antes.length).sort((a, b) => a - b)
-  return largos[Math.floor((largos.length * 2) / 3)] ?? Math.max(0, ...renglones.flatMap((r) => [r.antes.length, r.despues.length]))
+  return largos[Math.floor((largos.length * 2) / 3)] ?? renglones.reduce((mayor, r) => Math.max(mayor, r.antes.length, r.despues.length), 0)
 }
 
 /** Un salto, con el renglón que acaba en él y el siguiente. */
@@ -438,20 +446,28 @@ interface Renglon {
   antes: string
   despues: string
   hueco: Hueco
+  /** En uno de los dos hay una palabra que venía partida. */
+  partida: boolean
 }
 
 /** Los renglones tal como van quedando, menos el último. */
 function losRenglones(piezas: readonly Pieza[]): Renglon[] {
-  const textos = ['']
+  const renglon = () => ({ texto: '', partida: false })
+  const todos = [renglon()]
   const huecos: Hueco[] = []
-  for (const { texto, detras } of piezas) {
-    textos.push(textos.pop()! + texto)
+  for (const { texto, detras, partida } of piezas) {
+    const actual = todos.at(-1)!
+    actual.texto += texto
+    if (partida) actual.partida = true
     if (detras.saltos > 0 && detras.despues.startsWith('\n')) {
       huecos.push(detras)
-      textos.push('')
-    } else textos.push(textos.pop()! + detras.despues)
+      todos.push(renglon())
+    } else actual.texto += detras.despues
   }
-  return huecos.map((hueco, i) => ({ antes: textos[i]!, despues: textos[i + 1]!, hueco }))
+  return huecos.map((hueco, i) => {
+    const [este, siguiente] = [todos[i]!, todos[i + 1]!]
+    return { antes: este.texto, despues: siguiente.texto, hueco, partida: este.partida || siguiente.partida }
+  })
 }
 
 function dudaDeSalto({ inicio, antes }: Hueco, por: string, renglon: string, siguiente: string, aMitad: boolean): DudaSinSitio {

@@ -141,6 +141,7 @@ const CASOS: readonly Caso[] = [
   ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'espacio'],
   ['una lista con sus marcas', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', ''],
   ['una lista sin marcas', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', ''],
+  ['una lista sin marcas detrás de un punto y seguido', 'Se hace así. Primero:\nponer la lámpara\nllenar el lago\nesperar a la rana', 'Se hace así. Primero:\nponer la lámpara\nllenar el lago\nesperar a la rana', '', ['\n', '\n']],
   ['una lista con letras', 'a) una lámpara\nb) un lago\nc) una rana', 'a) una lámpara\nb) un lago\nc) una rana', ''],
   ['una lista sin puntuación', 'Hacen falta\n- Una lámpara\n- Un lago\n- Una rana', 'Hacen falta\n- Una lámpara\n- Un lago\n- Una rana', '', ['\n']],
   ['párrafos numerados', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', ''],
@@ -155,6 +156,8 @@ const CASOS: readonly Caso[] = [
   ['números de nota pegados', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', '', ['12', '3', '7', '45', '[8]', '9', '²³']],
   ['el número con que empieza una nota o un versículo', '12Cuentan que la rana salta. 13También el lago.', '12Cuentan que la rana salta. 13También el lago.', '', ['12', '13']],
   ['números que no son de nota', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; siglo XX, 2ª ed., A4 y 3D.', 'En el cap.3, p.12 y n.º 4 de 1998 (12), a 3 km2 del lago, 1,5 m² y 10²; Lucas 1,3-4; siglo XX, 2ª ed., A4 y 3D.', ''],
+  ['unos versos en una columna estrecha, tras un renglón que acaba en «de»', 'La rana de prueba salta de\nuna orilla a la otra, y su can-\nción inventada dice así:\nLámpara pequeña que alumbras\nla orilla del lago azul\nsin que nadie te haya visto.\nY después se calla.',
+    'La rana de prueba salta de una orilla a la otra, y su canción inventada dice así:\nLámpara pequeña que alumbras\nla orilla del lago azul\nsin que nadie te haya visto.\nY después se calla.', 'salto corte', ['\n', '\n', '\n', '\n']],
   // De un procesador de textos o de un teléfono
   ['dos espacios tras el punto y un tabulador', 'La rana salta.  El lago espera.\n\tNadie mira.', 'La rana salta. El lago espera.\nNadie mira.', 'espacio espacio'],
   ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'espacio espacio espacio'],
