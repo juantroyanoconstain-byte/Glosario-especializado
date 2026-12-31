@@ -6,8 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { ErrorCambioAjeno, ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
+import { guardarTerminoEn } from '../../src/datos/guardar-en'
 import { AlmacenInstantaneas } from '../../src/datos/instantaneas'
-import { guardarTerminoEn } from '../../src/datos/operaciones'
+import { unirTerminos } from '../../src/datos/nucleo/unir'
 import type { Repositorio } from '../../src/datos/repositorio'
 import { textoSiFalla } from '../../src/ui/textos-ajustes'
 import {
@@ -98,17 +99,18 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
   it('unir: sí se unieron; se pide mirar los datos antes de volver a intentarlo', async () => {
     const nombre = nombreNuevo('si-falla-unir')
     const repo = await abrir(nombre)
-    const { a, b } = await repo.modificar((e, reloj) => ({
-      a: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
-      b: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
+    const dosIguales = await repo.modificar((e) => ({
+      a: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }),
+      b: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }),
     }))
+    const { a, b } = dosIguales.resultado
     guardarYQuedarseSinConexion(conexion(nombre))
-    const error = await errorDe(repo.unir('terminos', a.id, [b.id]))
+    const error = await errorDe(repo.hacer(unirTerminos(a, [b])))
     expect(textoSiFalla('unir', error)).toBe(
       'No se sabe si se llegaron a unir: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
     )
     const tras = await recargar(repo, nombre)
-    expect(tras.estado.terminos.get(b.id)?.borradoEn).not.toBeNull()
+    expect(tras.estado.terminos.get(b)?.borradoEn).toBeGreaterThan(0)
   })
 
   it('importar, si además mientras tanto otra pestaña abrió una versión nueva de la app: sí se importó; se dice que no se sabe', async () => {
