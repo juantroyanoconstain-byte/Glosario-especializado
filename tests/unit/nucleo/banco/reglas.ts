@@ -256,9 +256,21 @@ const cambiaDeAcepcion = ({ antes, ensayo }: Gesto, definicion: Id): boolean => 
   const [era, es] = [antes, ensayo].map((m) => m.calculo.visto.definiciones.get(definicion)?.acepcion)
   return era !== undefined && es !== undefined && clave(era) !== clave(es)
 }
-/** ¿Deja el gesto marcada ahí a la suya? Porque la marca, o porque ya lo estaba y cambia de acepción. */
+/** ¿Deja el gesto marcada ahí a la suya? Porque la marca, porque ya lo estaba y cambia de acepción, o porque vuelve y es la única que vale. */
 const laDejaMarcada = (paso: Gesto, suya: Id, grupo: string): boolean =>
-  cambiaDeAcepcion(paso, suya) || [...paso.ensayo.crudo.enlaces.values()].some((l) => l.definicionId === suya && grupoDe(paso.ensayo.crudo, suya, l.terminoId) === grupo && loQueDiceDe(paso, suya, l.terminoId)?.marca)
+  cambiaDeAcepcion(paso, suya) || vuelveConLaDeLaV1(paso, suya, grupo) || [...paso.ensayo.crudo.enlaces.values()].some((l) => l.definicionId === suya && grupoDe(paso.ensayo.crudo, suya, l.terminoId) === grupo && loQueDiceDe(paso, suya, l.terminoId)?.marca)
+
+/**
+ * ¿Vuelve sola, y se queda siendo ahí la preferida, donde no se veía ninguna y todas las marcas las traía la versión 1? La 1.0.0, al marcar
+ * otra, no se la quitaba a la que estaba en la papelera: al actualizarse puede haber dos, y no las ha puesto ningún otro aparato.
+ */
+function vuelveConLaDeLaV1({ pedido: p, antes, ensayo }: Gesto, suya: Id, grupo: string): boolean {
+  if (p.op !== 'restaurar') return false
+  const termino = grupo.slice(0, grupo.indexOf(' «'))
+  const habia = marcadasGuardadas(antes.crudo).filter((m) => m.grupo === grupo)
+  const preferida = (m: Momento, d: Id): boolean => retrato(m.calculo).get(`en:${d}~${termino}`) === 'preferida'
+  return habia.every((m) => m.soloEnLaV1 && !preferida(antes, m.definicion)) && preferida(ensayo, suya)
+}
 
 /**
  * Un enlace son dos registros (apartado 3). Que esté puesto o quitado solo lo escribe lo que el dueño dice a mano de él, con la fecha del

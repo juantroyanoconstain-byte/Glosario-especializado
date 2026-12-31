@@ -136,6 +136,17 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     { op: 'terminos', id: 'd1', poner: ['t1'], quitar: [] },
     'importar',
   ]),
+  // La versión 1, al marcar otra, no le quitaba la marca a la que estaba en la papelera: al actualizarse hay dos en el mismo sitio.
+  deUnAparato('dos preferidas: las dos marcas las traía la versión 1, y una vuelve sola mientras su término sigue en la papelera', [
+    termino('t1'),
+    definicion('d1', { t1: PREFERIDA }),
+    aLaPapelera('definiciones', 'd1'),
+    definicion('d2', { t1: PREFERIDA }),
+    'actualizar',
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
   // La expresión no cuenta mientras su otro término no está vivo: la papelera enseña la palabra, se vacía, y al restaurar el otro, cuenta.
   deUnAparato('un término vaciado vuelve «en uso»: lo pide una expresión con otro, que se restaura después', [
     termino('t1'),

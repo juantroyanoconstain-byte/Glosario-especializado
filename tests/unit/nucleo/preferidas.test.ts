@@ -255,6 +255,31 @@ describe('La marca que puso la versión 1 en un término del que ella misma sac�
   })
 })
 
+describe('Dos marcas que ya traía la versión 1, que al marcar otra no se la quitaba a la que estaba en la papelera', () => {
+  const alActualizar = (deD2: { preferidaEn: number; segunV1?: number }): Crudo =>
+    crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1', { borradoEn: 30 }), definicion('d2')],
+      enlaces: [enlace('d1', 't1', { preferida: true, preferidaEn: 0, segunV1: 20 }), enlace('d2', 't1', { preferida: true, ...deD2 })],
+    })
+
+  it('la que vuelve sola mientras su término está en la papelera es la que se queda, como en la 1.0.0', () => {
+    const c = conUnAparato(alActualizar({ preferidaEn: 0, segunV1: 40 }), mandar('t1'), volver('d1'))
+    expect([marcadas(c), donde(c, 'd1', 'd2')]).toEqual([['d1~t1'], ['d1: t1*', 'd2: papelera']])
+    expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd2')).toEqual(['d1: t1*', 'd2: t1'])
+  })
+
+  it('si se restaura donde la otra se ve, vuelve sin la marca, también como en la 1.0.0', () => {
+    expect(donde(conUnAparato(alActualizar({ preferidaEn: 0, segunV1: 40 }), volver('d1')), 'd1', 'd2')).toEqual(['d1: t1', 'd2: t1*'])
+  })
+
+  it('si una de las dos se marcó ya en la 2, son de dos aparatos: no se toca, y sale el aviso', () => {
+    const c = [mandar('t1'), volver('d1'), volver('t1')].reduce((crudo, gesto) => hacer(crudo, gesto, fechaMasAlta(crudo) + 10).crudo, alActualizar({ preferidaEn: 50 }))
+    expect([marcadas(c), donde(c, 'd1', 'd2')]).toEqual([['d1~t1', 'd2~t1'], ['d1: t1', 'd2: t1*']])
+    expect(ver(c).derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+  })
+})
+
 describe('Con varios aparatos pueden llegar dos, y elige el dueño', () => {
   it.each<[string, Gesto[], string]>([
     ['se ve', [], 'd3: t1*'],
