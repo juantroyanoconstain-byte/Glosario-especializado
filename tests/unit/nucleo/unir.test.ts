@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Id } from '../../../src/dominio/tipos'
 import { crearConsultas } from '../../../src/datos/nucleo/consultas'
 import { cambiarTerminosDe, fijarPreferida, quitarExpresion, restaurar, sacarDeFamilia } from '../../../src/datos/nucleo/gestos'
 import type { Crudo, Marca } from '../../../src/datos/nucleo/tipos'
@@ -285,20 +286,37 @@ describe('Unir obras', () => {
     expect(situacion(y.calculo, 'obras', 'o2')).toBe('papelera')
   })
 
-  it.each([['o1', 'o2'], ['o2', 'o1']])('una edición vaciada que una definición tenía guardada, y era de la otra, no vuelve con ella (queda %s)', (queda, otra) => {
-    // Cambió de obra mientras la definición estaba en la papelera, y después se vació: la definición se ve sin edición, y así se queda.
-    const crudo = crudoCon({
-      terminos: [termino('t1')],
-      obras: [obra('o1'), obra('o2')],
-      ediciones: [borrada(edicion('e1', 'o2'), 50)],
-      definiciones: [definicion('d1', { obraId: 'o1', edicionId: 'e1' })],
-      enlaces: [enlace('d1', 't1')],
-      marcas: [marca('ediciones', 'e1', 50)],
+  describe('una edición que una definición de otra obra tiene guardada, porque cambió de obra mientras ella estaba en la papelera', () => {
+    /** La definición, de o1, se ve sin edición: la suya está borrada, y es de la obra que se dice. */
+    const conLaEdicionDe = (suObra: Id, ...marcas: Marca[]) =>
+      crudoCon({
+        terminos: [termino('t1')],
+        obras: [obra('o1'), obra('o2'), obra('o3')],
+        ediciones: [borrada(edicion('e1', suObra), 50)],
+        definiciones: [definicion('d1', { obraId: 'o1', edicionId: 'e1' })],
+        enlaces: [enlace('d1', 't1')],
+        marcas,
+      })
+    const VACIADA = marca('ediciones', 'e1', 50)
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si se vació, no vuelve al unir las dos (queda %s): ella se queda sin edición', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o2', VACIADA), unirObras(queda, [otra]))
+      expect(situacion(x.calculo, 'ediciones', 'e1')).toBe('no se ve')
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: null, contenidoEn: 10 })
+      expect(x.efecto.fichas.filter((f) => f.id === 'e1')).toEqual([])
     })
-    const x = hacer(crudo, unirObras(queda, [otra]))
-    expect(situacion(x.calculo, 'ediciones', 'e1')).toBe('no se ve')
-    expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: null, contenidoEn: 10 })
-    expect(x.efecto.fichas.filter((f) => f.id === 'e1')).toEqual([])
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si está en la papelera sin vaciar, vuelve a verse con ella (queda %s), «en uso», y se dice', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o2'), unirObras(queda, [otra]))
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: 'e1' })
+      expect(x.efecto.fichas).toContainEqual(expect.objectContaining({ id: 'e1', antes: 'papelera', despues: 'en uso' }))
+    })
+
+    it.each([['o1', 'o2'], ['o2', 'o1']])('si se vació y es de una que no se une, sigue guardada como estaba (queda %s)', (queda, otra) => {
+      const x = hacer(conLaEdicionDe('o3', VACIADA), unirObras(queda, [otra]))
+      expect(x.crudo.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: 'e1' })
+      expect(x.calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: queda, edicionId: null })
+    })
   })
 
   it('cuándo cambió lo que se coteja se conserva también si ya constaba', () => {
