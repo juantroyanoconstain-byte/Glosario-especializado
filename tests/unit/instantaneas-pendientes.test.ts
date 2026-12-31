@@ -220,6 +220,23 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
     expect(await almacen.existe(hecha.id)).toBe(true)
   })
 
+  it('la que esperaba y se va a usar ahora se renueva: aguanta como si se acabara de guardar y, al contar, es la última; la que ya cuenta no se toca', async () => {
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('renovar')))
+    const T = 100 * PLAZO_PENDIENTE
+    const { id } = await almacen.guardar('vaciar', 'la que esperaba', { n: 0 }, SIN_NADA, T, { pendiente: true, revisionBase: 5 })
+    for (const n of [1, 2, 3]) await almacen.guardar('importar', `después ${n}`, { n }, SIN_NADA, T + n)
+    expect(await almacen.renovar(id, 9)).toMatchObject({ id, pendiente: true, revisionBase: 9 })
+    await almacen.podar([], { revisionActual: 9 })
+    expect(await almacen.contenido(id)).toEqual({ n: 0 })
+    await almacen.podar([id], { revisionActual: 10 })
+    const lista = await almacen.listar()
+    expect(lista.map((i) => i.detalle)).toEqual(['la que esperaba', 'después 3', 'después 2'])
+
+    expect(await almacen.renovar(id, 11)).toBeNull()
+    expect(await almacen.renovar('una que no está', 11)).toBeNull()
+    expect(await almacen.listar()).toEqual(lista)
+  })
+
   it('«migrar»: con los mismos datos y el mismo detalle se reutiliza la que ya hay; si cambia algo, se guarda otra', async () => {
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('migrar-repetida')))
     const copia = (termino: string, listas: unknown = null) => ({ schemaVersion: 1, listas, datos: { terminos: [{ id: 't1', nombre: termino }] } })

@@ -193,7 +193,7 @@ export class AlmacenInstantaneas {
   /**
    * Una pendiente que se guardó un rato antes de hacer su operación (al vaciar el glosario se espera al dueño), y que se va a usar ahora: se le
    * pone la revisión de la que parte la operación de verdad. Con la de entonces, quien pusiera orden mientras tanto la daría por perdida.
-   * Devuelve null si ya no está.
+   * Y si después se guardó otra, pasa a ser la última: solo se conservan las más recientes. Devuelve null si ya no está o si ya cuenta.
    */
   async renovar(id: string, revisionBase: number): Promise<Instantanea | null> {
     const bd = this.#bd
@@ -201,7 +201,8 @@ export class AlmacenInstantaneas {
       bd.transaction('rw', bd.instantaneas, async () => {
         const guardada = await bd.instantaneas.get(id)
         if (!guardada?.pendiente) return null
-        const renovada = { ...guardada, revisionBase }
+        const { creadaEn } = (await bd.instantaneas.orderBy('creadaEn').last())!
+        const renovada = { ...guardada, revisionBase, creadaEn: creadaEn > guardada.creadaEn ? creadaEn + 1 : creadaEn }
         await bd.instantaneas.put(renovada)
         return renovada
       }),

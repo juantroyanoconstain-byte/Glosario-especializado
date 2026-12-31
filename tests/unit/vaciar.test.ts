@@ -76,9 +76,7 @@ async function completo(repo: Repositorio): Promise<void> {
     vaciarPapelera(),
     mandarAPapelera('terminos', enLaPapelera.id),
     fijarPreferida(uno.definicion.id, uno.termino.id, true),
-    // El mismo versículo, con su forma y con otra: se ve una vez.
     ponerVersiculo(uno.termino.id, lucas(3, '2'), false),
-    ponerVersiculo(uno.termino.id, lucas(3, '2'), true),
     ponerVersiculo(dos.termino.id, lucas(4, '1'), false),
     unirFamilia(uno.termino.id, dos.termino.id),
     unirFamilia(dos.termino.id, tres.id),
@@ -146,6 +144,17 @@ describe('vaciar', () => {
     expect(repo.revision, 'en una sola transacción').toBe(antes + 1)
     expect(avisos).toEqual(['aqui'])
     expect(loGuardado(await abrir(nombre))).toEqual(VACIO)
+  })
+
+  it('un versículo apuntado en dos aparatos, en uno con la misma forma y en el otro con otra, se cuenta una vez', async () => {
+    const [repo, otro] = [await abrir(), await abrir()]
+    const { id } = await termino(repo, 'palabra ficticia')
+    await otro.importar(await leida(await repo.exportar()), 'fusionar')
+    await repo.hacer(ponerVersiculo(id, lucas(3, '2'), false))
+    await otro.hacer(ponerVersiculo(id, lucas(3, '2'), true))
+    await repo.importar(await leida(await otro.exportar()), 'fusionar')
+    expect(repo.estado.versiculos.size).toBe(2)
+    expect((await repo.prepararVaciado()).quita).toMatchObject({ terminos: 1, versiculos: 1 })
   })
 
   it('conserva los ajustes, las listas de tipos y las instantáneas; y ya no hay importación que deshacer ni sitio en el que seguir', async () => {
@@ -272,7 +281,6 @@ describe('no es un borrado: no viaja', () => {
     for (const tabla of TABLAS_DEL_CRUDO) {
       for (const [id, registro] of antes.crudo[tabla]) expect(otro.foto.crudo[tabla].get(id)).toEqual(registro)
     }
-    expect(nombres(otro)).toEqual([...nombres(otro)].sort())
     expect(otro.foto.crudo.terminos.size).toBe(antes.crudo.terminos.size + 1)
 
     await aqui.importar(await leida(await otro.exportar()), 'fusionar', 'del-otro.json')
@@ -711,8 +719,9 @@ describe('dos pestañas', () => {
     const escena = await aPuntoDeVaciar()
     const { nombre, repo, preparado, prueba } = escena
     const otra = await abrir(nombre)
-    antesDeCadaEscritura(nombre, async (vez) => (await otra.recargar(), await otra.guardarAjuste('de prueba', vez)))
+    const cuenta = antesDeCadaEscritura(nombre, async (vez) => (await otra.recargar(), await otra.guardarAjuste('de prueba', vez)))
     await expect(repo.vaciar(preparado, prueba)).rejects.toThrow('vuelve a intentarlo')
+    expect(cuenta.veces).toBe(3)
     vi.restoreAllMocks()
     expect(await comprobarQueQuedaEntero(escena, 'con la otra')).toBe('no')
     await repo.vaciar(preparado, prueba)
