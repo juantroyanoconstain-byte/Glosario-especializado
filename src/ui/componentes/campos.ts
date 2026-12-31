@@ -425,14 +425,14 @@ export function campoFecha(op: {
         vaciarYPoner(detalles, mes(), conEra('Año', 'anio', 'ac'))
         break
       case 'anio':
-        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'), marca('Aproximada (c.)', 'aprox'))
+        vaciarYPoner(detalles, conEra('Año', 'anio', 'ac'), marca('Fecha aproximada', 'aprox'))
         break
       case 'intervalo':
         vaciarYPoner(
           detalles,
           conEra('Desde el año', 'anio', 'ac'),
           conEra('hasta el año', 'anioFin', 'acFin'),
-          marca('Aproximado (c.)', 'aprox'),
+          marca('Fecha aproximada', 'aprox'),
         )
         break
       case 'antes':

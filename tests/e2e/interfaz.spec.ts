@@ -120,6 +120,33 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await expect(termino).toHaveValue('obediencia ficticia y algo más')
   })
 
+  test('un fallo que la app no esperaba dice qué hacer, y lo del navegador, al final; si el navegador solo avisa de una medida, no se dice nada', async ({ page }) => {
+    await irA(page, 'nueva')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+    const errores = page.locator('.avisos .aviso-error')
+    // Un aviso de los de verdad: la caja crece cada vez que se mide, y el navegador deja la última para el siguiente dibujo.
+    const avisoDelNavegador = await page.evaluate(
+      () =>
+        new Promise<string>((resolver) => {
+          window.addEventListener('error', (ev) => window.setTimeout(() => resolver(ev.message)), { once: true })
+          const caja = document.createElement('div')
+          document.body.append(caja)
+          const vigia = new ResizeObserver(() => {
+            if (caja.childElementCount > 2) vigia.disconnect()
+            else caja.append(Object.assign(document.createElement('p'), { textContent: 'más alta' }))
+          })
+          vigia.observe(caja)
+        }),
+    )
+    expect(avisoDelNavegador).toMatch(/^ResizeObserver loop/)
+    await expect(errores).toHaveCount(0)
+
+    await page.evaluate(() => window.setTimeout(() => { throw new Error('fallo inesperado ficticio') }))
+    await expect(errores).toContainText([
+      /^Algo ha fallado\. Si la app deja de ir bien, ciérrala y vuelve a abrirla: lo que estés escribiendo en «Añadir definición».* se conserva\. \(Error inesperado: .*fallo inesperado ficticio\)/,
+    ])
+  })
+
   // Con los datos del sitio borrados, el aviso de arriba es alto: lo explica y tiene los botones para hacer la copia.
   for (const { width, height } of [
     { width: 390, height: 844 },

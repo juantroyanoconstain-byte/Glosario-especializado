@@ -188,6 +188,8 @@ test('sin fecha propia, la cita dice de dónde sale la que se verá; a la obra s
   await propia.getByLabel('Precisión').selectOption('anio')
   await propia.getByRole('textbox', { name: 'Año' }).fill('1900')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «1900».')
+  await propia.getByLabel('Fecha aproximada').check()
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «c. 1900».')
   await propia.getByLabel('Precisión').selectOption('')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
 })
