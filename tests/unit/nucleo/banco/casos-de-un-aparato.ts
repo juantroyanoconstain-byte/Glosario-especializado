@@ -1,7 +1,7 @@
 /**
  * Historias cortas de un solo aparato, escritas a mano. Son lo mínimo que hace falta para llegar, con gestos corrientes y sin ningún
  * otro aparato, a algo que P21 (apartado 12 de DATOS-v2.md) dice que no sale nunca: dos preferidas a la vez en un término, con su aviso,
- * un término ya vaciado que vuelve a verse «en uso», o una copia del propio aparato que cambia algo.
+ * una que deja de serlo sin que se diga, un término ya vaciado que vuelve a verse «en uso», o una copia del propio aparato que cambia algo.
  *
  * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
  * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3).
@@ -69,6 +69,17 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     definicion('d2', { t1: PREFERIDA }, 'una'),
     aLaPapelera('terminos', 't1'),
     otraAcepcion('d1', 'una'),
+    restaurar('terminos', 't1'),
+  ]),
+  // El término está «en uso» por d2, y no enseña a d1, que se corrige viéndola en el otro: quien se ve en él es la que lo sigue siendo.
+  deUnAparato('la preferida de un término «en uso» deja de serlo: cambia de acepción otra que sigue en él y ahí no se ve', [
+    termino('t1'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA, t3: false }, 'otra'),
+    definicion('d2', { t1: PREFERIDA }),
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd2'),
+    otraAcepcion('d1', ''),
     restaurar('terminos', 't1'),
   ]),
   deUnAparato('dos preferidas: una cambia de acepción mientras su término está unido a otro', [

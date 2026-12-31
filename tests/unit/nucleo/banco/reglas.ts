@@ -489,7 +489,8 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
     const [definicion, t] = partirEnlace(k.slice('en:'.length))
     if (seMueve(t) || dicho(definicion, t) === (d.get(k) === 'preferida')) continue
     // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción.
-    const otra = id !== undefined && acepcionDe(id) === acepcionDe(definicion) && d.get(`en:${id}~${t}`) === 'preferida'
+    const suya = `en:${id}~${t}`
+    const otra = id !== undefined && acepcionDe(id) === acepcionDe(definicion) && d.get(suya) === 'preferida' && (dicho(id, t) === true || a.get(suya) === 'preferida')
     // O una que no se veía en él, y vuelve con la marca que tenía porque vuelve o se va otro término suyo: de eso solo se escribe el término.
     const vuelve = deUnTermino && definicionesDe(d, t).some((x) => !a.has(`en:${x}~${t}`) && d.get(`en:${x}~${t}`) === 'preferida' && acepcionDe(x) === acepcionDe(definicion))
     if (como !== 'preferida' || !(otra || vuelve)) malos.push(`${definicion} ${como === 'preferida' ? 'deja de ser' : 'pasa a ser'} la preferida de ${t}, y nadie lo ha dicho`)
