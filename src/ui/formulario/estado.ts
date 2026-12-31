@@ -199,7 +199,7 @@ function juntar(base: EstadoFormulario, s: EstadoFormulario, ahora: EstadoFormul
  * campo a campo (ver combinar). Lo que se cambió en el formulario respecto a `base` (cómo estaba guardada al empezar
  * a escribir) queda como se escribió; lo demás, como está guardado ahora. Así no se deshace lo que se cambió por otro
  * lado mientras tanto: en esta definición (en otra pestaña o ventana, al importar o al unir), el nombre de su término
- * o el título de su obra (también con «Editar término» o «Editar obra»). Si la definición ya no está o está en la
+ * o el título de su obra (también con «Editar término» o «Editar documento»). Si la definición ya no está o está en la
  * papelera, ErrorOperacion.
  */
 export function conLoGuardado(e: Estado, idDefinicion: Id, base: EstadoFormulario, s: EstadoFormulario): EstadoFormulario {

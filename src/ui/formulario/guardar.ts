@@ -54,11 +54,11 @@ type ResolucionObra =
 
 /**
  * Qué obra es la del título escrito. La ya elegida (o reconocida por su título) se sigue reconociendo por su
- * identificador, aunque después se le corrija el título (con «Editar los datos de la obra», en otra pestaña o al
+ * identificador, aunque después se le corrija el título (con «Editar los datos del documento», en otra pestaña o al
  * importar): así no se pide crearla otra vez con el título de antes. La obra nueva de este formulario, si ya se
  * guardó (p. ej., se cortó la conexión justo después), no es otra «ya registrada» con ese título: sigue siendo la
  * nueva, y al guardar se le guarda lo que haya escrito en sus datos (también lo que se corrigió después). Si
- * entretanto se registró otra con el mismo título, no se toma esa sin más: se pregunta («Ninguna: es otra obra» es la
+ * entretanto se registró otra con el mismo título, no se toma esa sin más: se pregunta («Ninguno: es otro documento» es la
  * nueva de este formulario).
  */
 export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {
@@ -120,7 +120,7 @@ export function aplicarFormulario(
   let obraId: Id | null = null
   const r = resolverObra(e, s)
   if (r.tipo === 'existente') obraId = r.obra.id
-  else if (r.tipo === 'varias') throw new ErrorValidacion([{ campo: 'obra', mensaje: 'Hay varias obras con ese título: elige cuál es.' }])
+  else if (r.tipo === 'varias') throw new ErrorValidacion([{ campo: 'obra', mensaje: 'Hay varios documentos con ese título: elige cuál es.' }])
   else if (r.tipo === 'nueva') {
     const fechaObra = fechaDeEstado(s.fechaObra)
     if (fechaObra.error) throw new ErrorValidacion([{ campo: 'fechaObra', mensaje: fechaObra.error }])

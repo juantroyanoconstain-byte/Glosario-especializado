@@ -8,7 +8,7 @@ import { enumerar } from './textos-ajustes'
  */
 const NOMBRES: Partial<Record<Problema['campo'], string>> = {
   termino: 'el término',
-  obra: 'la obra',
+  obra: 'el documento',
   autor: 'el autor',
   tipoDocumento: 'el tipo de documento',
   cita: 'la cita literal',
@@ -20,5 +20,5 @@ const NOMBRES: Partial<Record<Problema['campo'], string>> = {
   pagina: 'la página',
 }
 
-/** «la obra, la localización exacta y dónde consultarla»; de un dato sin nombre corto, su mensaje entero. */
+/** «el documento, la localización exacta y dónde consultarla»; de un dato sin nombre corto, su mensaje entero. */
 export const loQueFalta = (faltan: Problema[]): string => enumerar(faltan.map((p) => NOMBRES[p.campo] ?? p.mensaje))
