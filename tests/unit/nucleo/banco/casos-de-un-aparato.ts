@@ -90,6 +90,18 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     definicion('d1', { t1: PREFERIDA, t2: PREFERIDA }),
     restaurar('terminos', 't1'),
   ]),
+  // Quitarla de un término al que llega de otro escribe allí lo que se veía, marca incluida; volver a ponerla no puede traer esa marca.
+  deUnAparato('dos preferidas: una vuelve a ponerse en el término al que se unió el suyo, después de quitarla de él', [
+    termino('t1'),
+    termino('t2'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA }),
+    unir('t1', 't2'),
+    { op: 'terminos', id: 'd1', poner: ['t3'], quitar: ['t2'] },
+    definicion('d2', { t2: PREFERIDA }),
+    { op: 'terminos', id: 'd1', poner: ['t2'], quitar: [] },
+    restaurar('terminos', 't1'),
+  ]),
   // La versión 1 solo sabía de un término por definición: al pasarla a otro, dejó de ser la preferida del primero, aunque no lo apuntara.
   deUnAparato('su propia copia de la versión 1 trae la marca de preferida de un término en el que ya no lo era', [
     termino('t1'),

@@ -293,9 +293,10 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
     return dice?.marca || sigueSiendolo ? null : 'la marca sin que nadie lo pida'
   }
   if (dice?.marca === false) return null
-  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría.
+  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría, o si lo guardado
+  // la llevaba de cuando estuvo ahí, aunque hoy la tape un «no» dicho en un término unido.
   if (aMano) {
-    if (saldriaMarcada(paso, x.id, guardado ?? seVeia)) return null
+    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id, guardado ?? seVeia)) return null
     return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
   }
   if (!guardado?.preferida || guardado.borradoEn !== null) return 'le escribe un «no» y no llevaba la marca'
