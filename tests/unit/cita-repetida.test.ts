@@ -1,6 +1,7 @@
 /** Si una cita ya está guardada, y dónde. Con las consultas de verdad del núcleo; las citas son frases inventadas. */
 import { describe, expect, it } from 'vitest'
 import { claveDeCita, crearCitasRepetidas, type CitaGuardada } from '../../src/dominio/cita-repetida'
+import { limpiarTexto } from '../../src/dominio/limpiar-texto'
 import { crearConsultas } from '../../src/datos/nucleo/consultas'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, enlace, familia, obra, termino } from './nucleo/ayudas'
@@ -26,11 +27,27 @@ describe('la clave de una cita', () => {
   it('sí mira las palabras, los números y las tildes', () => {
     const distintas = [
       BASE.replace('lago', 'lagos'), BASE.replace('prueba', 'pruebas'), BASE.replace('12', '13'), BASE.replace('12', '1 2'), BASE.replace('ningún', 'ningun'),
-      BASE.replace('decía', 'decia'), BASE.replace('El lago', 'Lago el'), BASE.replace(' y ningún pez', ''), `${BASE} Fin`, BASE.replace('orillas', 'orillas3'),
+      BASE.replace('decía', 'decia'), BASE.replace('El lago', 'Lago el'), BASE.replace(' y ningún pez', ''), `${BASE} Fin`, BASE.replace('orillas', 'orillas 3'),
     ]
     expect(new Set([BASE, ...distintas].map(claveDeCita)).size).toBe(distintas.length + 1)
     expect(claveDeCita('1.º, 2 y 34')).not.toBe(claveDeCita('1.º, 23 y 4'))
     expect(claveDeCita('año')).not.toBe(claveDeCita('ano'))
+  })
+
+  it('no mira los números que pueden ser de una nota al pie: una se pudo guardar con ellos y la otra, no', () => {
+    const CITA = 'La canción del lago tiene 12 versos, y así acaba.'
+    const conNotas = [
+      'La canción1 del lago tiene 12 versos2, y así3 acaba.4',
+      'La canción¹ del lago tiene 12 versos,² y así acaba³.',
+      'La canción [1] del lago tiene 12 versos[2], y así acaba.',
+      // El de un versículo que se quedó pegado a su primera palabra.
+      '7La canción del lago tiene 12 versos, y así acaba.',
+    ]
+    for (const conNota of conNotas.flatMap((c) => [c, c.normalize('NFD'), limpiarTexto(c).limpio])) expect(claveDeCita(conNota), conNota).toBe(claveDeCita(CITA))
+    // Los demás cuentan: van sueltos, tras una abreviatura, o son de una cita o una medida.
+    const numeros = ['tiene 1 pez', 'tiene 2 peces', 'cap.1', 'cap.2', 'versículo1,2', 'versículo1,3', '4 m²', '4 m³']
+    expect(new Set(numeros.map((n) => claveDeCita(`El lago, ${n}`))).size).toBe(numeros.length)
+    expect(claveDeCita('entre 1[7]2 y 3')).toBe(claveDeCita('entre 1 2 y 3'))
   })
 
   it('sin palabras ni números no hay nada que comparar', () => {
