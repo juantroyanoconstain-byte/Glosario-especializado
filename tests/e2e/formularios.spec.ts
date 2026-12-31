@@ -1,7 +1,7 @@
 /**
  * Formularios: lo escrito se conserva en este dispositivo (borrador local) si la app se recarga, se cierra o se
- * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
- * definitivamente y ya no puede volver (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite
+ * sale de la pantalla, y se borra al guardar, al cancelar o al descartarlo, pero no porque lo que se editaba se
+ * vaciara de la papelera, que puede volver (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite
  * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se
  * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); si hay
  * varios documentos con el mismo título, se pregunta cuál es; y los tipos nuevos que se escriben en «Editar…» entran
@@ -495,8 +495,13 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
   })
 })
 
+/** Lo que se dice de lo escrito si lo que se editaba se vació de la papelera, según haya o no una importación que deshacer. */
+const vaciada = (ejemplo = '') =>
+  `Se vació de la papelera. Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos${ejemplo}, lo recuperarás al volver a «Editar».`
+const VACIADA_Y_SE_PUEDE_DESHACER = vaciada(' (por ejemplo, al deshacer la última importación)')
+
 test.describe('Una definición que ya no está: qué pasa con lo escrito sin guardar', () => {
-  test('en la papelera se conserva y vuelve al restaurarla; borrada definitivamente (sin importación que deshacer), se dice y se descarta', async ({ page }) => {
+  test('en la papelera se conserva y vuelve al restaurarla; vaciada de ella, se dice y también se conserva', async ({ page }) => {
     await crearDocumentada(page)
     const editar = await abrirEditarDefinicion(page)
     const anotado = () => page.evaluate((k) => localStorage.getItem(k), `glosario-espiritual:formulario:${editar.definicion}`)
@@ -518,23 +523,19 @@ test.describe('Una definición que ya no está: qué pasa con lo escrito sin gua
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(localizacion(page)).toHaveValue('cap. 9')
 
-    // Otra vez a la papelera, sin guardar, y se vacía la papelera: como no hay importación que deshacer, ya no puede
-    // volver.
+    // Otra vez a la papelera, sin guardar, y se vacía la papelera: sigue guardada sin verse, y puede volver.
     await borrarDefinicionDe(page, SLUG)
+    const escrito = await anotado()
+    expect(escrito).toContain('cap. 9')
     await vaciarPapelera(page)
     await abrir(page, editar, 'No encontrado')
-    await expect(page.getByText('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')).toBeVisible()
-    expect(await anotado()).toBeNull()
-    // Ya no queda nada de lo que avisar.
+    await expect(page.getByText(vaciada())).toBeVisible()
     await page.reload()
     await expect(titulo(page)).toHaveText('No encontrado')
-    await expect(page.getByText('lo que estabas escribiendo')).toHaveCount(0)
+    await expect(page.getByText(vaciada())).toBeVisible()
+    expect(await anotado()).toBe(escrito)
   })
 })
-
-/** Lo que se dice de lo escrito si se borró definitivamente y hay una importación que deshacer. */
-const BORRADA_AL_IMPORTAR =
-  'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
 
 type Editar = Extract<Destino, { editar: string }>
 /** Lo que tiene anotado en este dispositivo esa pantalla «Editar…» (null si nada). */
@@ -705,7 +706,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.getByLabel('Editorial', { exact: true })).toHaveValue('Otra Editorial Inventada')
   })
 
-  test('si lo que se editaba se borró definitivamente, no se promete la papelera; si hay una importación que deshacer, lo escrito se conserva por si llegó así', async ({ page }) => {
+  test('si lo que se editaba se vació de la papelera, no se promete la papelera, y lo escrito se conserva; si hay una importación que deshacer, se dice', async ({ page }) => {
     await importarFusionando(page, copiaParaEditar())
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
@@ -717,17 +718,15 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
     await vaciarPapelera(page)
 
-    // Los datos llegaron al importar, y esa importación se puede deshacer: no se da por perdido, por si se borró en
-    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver «Una definición que ya no está»).
+    // Los datos llegaron al importar, y esa importación se puede deshacer: es una manera de que vuelva (ver la prueba siguiente).
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
-    await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
+    await expect(page.getByText(VACIADA_Y_SE_PUEDE_DESHACER)).toBeVisible()
     await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
-    await expect(page.getByText('ya no se puede recuperar')).toHaveCount(0)
     expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
   })
 
-  test('si se borró definitivamente en otro dispositivo y llegó así al importar, lo escrito se conserva y vuelve al deshacer la importación', async ({ page }) => {
+  test('si se vació de la papelera de otro aparato y llegó así al importar, lo escrito se conserva y vuelve al deshacer la importación', async ({ page }) => {
     await importarFusionando(page, copiaParaEditar())
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await page.getByLabel('Lugar', { exact: true }).fill('Lugar Ficticio')
@@ -744,8 +743,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await importarFusionando(page, JSON.stringify(copia))
 
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
-    await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
-    await expect(page.getByText('ya no se puede recuperar')).toHaveCount(0)
+    await expect(page.getByText(VACIADA_Y_SE_PUEDE_DESHACER)).toBeVisible()
 
     // Al deshacer la importación vuelve, y con ella lo escrito.
     await irA(page, 'copias')
