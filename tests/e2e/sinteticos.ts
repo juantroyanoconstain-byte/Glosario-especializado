@@ -2,8 +2,9 @@
  * Copias de prueba generadas al vuelo, con datos CLARAMENTE FICTICIOS: palabras inventadas,
  * «Autor Sintético n», «Obra Sintética n», dominios .invalid. Nunca se usan como contenido real.
  */
-import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../../src/datos/copias'
-import type { Autor, Datos, Definicion, Edicion, Fecha, Obra, Termino } from '../../src/dominio/tipos'
+// Son copias de la versión 1, hechas con el código de la 1.0.0 tal como se publicó: la app tiene que seguir leyéndolas.
+import { FORMATO, VERSION_ESQUEMA, recuentosDe, textoCopia, type Copia } from '../datos/v1/codigo/datos/copias'
+import type { Autor, Datos, Definicion, Edicion, Fecha, Obra, Termino } from '../datos/v1/codigo/dominio/tipos'
 
 const T0 = Date.UTC(2026, 0, 1)
 

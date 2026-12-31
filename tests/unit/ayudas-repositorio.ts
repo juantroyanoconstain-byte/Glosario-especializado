@@ -5,9 +5,11 @@
  */
 import Dexie from 'dexie'
 import { expect, vi } from 'vitest'
-import { leerCopia, type Copia } from '../../src/datos/copias'
-import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { leerCopia, leerCopiaObjeto, type Copia } from '../../src/datos/formato2'
+import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/guardar-en'
+import type { CopiaLeida } from '../../src/datos/importacion'
 import { Repositorio } from '../../src/datos/repositorio'
+import type { Definicion, Termino } from '../../src/dominio/tipos'
 import { copiaCuatroFuentes } from '../e2e/sinteticos'
 import { definicionVacia, obraFicticia } from './ayudas'
 
@@ -41,28 +43,34 @@ export async function abrir(nombre = nombreNuevo('repo')): Promise<Repositorio> 
 }
 
 /** Un término con una definición documentada, todo ficticio. */
-export async function conDatos(repo: Repositorio, nombre = 'término de prueba') {
-  return repo.modificar((e, reloj) => {
-    const termino = guardarTerminoEn(e, null, { nombre, variantes: [] }, reloj)
-    const autor = guardarAutorEn(e, null, { nombre: `Autor Ficticio de ${nombre}`, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-    const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Tratado Inventado de ${nombre}` }), reloj)
-    const def = { ...definicionVacia(termino.id), obraId: obra.id, cita: `Cita inventada sobre ${nombre}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
-    return { termino, definicion: guardarDefinicionEn(e, null, def, reloj) }
+export async function conDatos(repo: Repositorio, nombre = 'término de prueba'): Promise<{ termino: Termino; definicion: Definicion }> {
+  const { resultado } = await repo.modificar((e) => {
+    const terminoId = guardarTerminoEn(e, null, { nombre, variantes: [] })
+    const autorId = guardarAutorEn(e, null, { nombre: `Autor Ficticio de ${nombre}`, clase: 'persona', tipos: [], notaFechas: '' })
+    const obraId = guardarObraEn(e, null, obraFicticia(autorId, { titulo: `Tratado Inventado de ${nombre}` }))
+    const def = { ...definicionVacia(terminoId), obraId, cita: `Cita inventada sobre ${nombre}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
+    return { terminoId, definicionId: guardarDefinicionEn(e, null, def) }
   })
+  return { termino: repo.estado.terminos.get(resultado.terminoId)!, definicion: repo.estado.definiciones.get(resultado.definicionId)! }
+}
+
+/** Lo que lee la app del texto o del objeto de una copia que tiene que ser buena. */
+export async function leida(copia: string | Copia): Promise<CopiaLeida> {
+  const lectura = await (typeof copia === 'string' ? leerCopia(copia) : leerCopiaObjeto(copia))
+  if (!lectura.ok) throw new Error(lectura.error)
+  return lectura
 }
 
 /** Importa las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes, en tests/e2e/sinteticos.ts). */
 export async function cargarCuatroFuentes(repo: Repositorio): Promise<void> {
-  const lectura = leerCopia(copiaCuatroFuentes())
-  if (!lectura.ok) throw new Error(lectura.error)
-  await repo.importar(lectura.copia, 'fusionar', 'cuatro-fuentes.json')
+  await repo.importar(await leida(copiaCuatroFuentes()), 'fusionar', 'cuatro-fuentes.json')
 }
 
-/** Una copia hecha en otro «dispositivo» (otra base de datos). */
-export async function copiaDeOtro(nombreTermino: string): Promise<Copia> {
+/** Una copia hecha en otro «dispositivo» (otra base de datos), ya leída. */
+export async function copiaDeOtro(nombreTermino: string): Promise<CopiaLeida> {
   const otro = await abrir()
   await conDatos(otro, nombreTermino)
-  return otro.exportar()
+  return leida(await otro.exportar())
 }
 
 /** Error como el de Safari en iPhone y iPad al volver del segundo plano. */
