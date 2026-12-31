@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mandarAPapelera, restaurar } from '../../src/datos/nucleo/gestos'
 import type { Hecho, Plan, Repositorio } from '../../src/datos/repositorio'
-import { anunciarYHacer } from '../../src/ui/anunciar'
+import { anunciarYHacer, preguntarConLoDeAhora } from '../../src/ui/anunciar'
 import { dondeSeHaceUnPlan, pantallasQueHacenUnPlan } from './ayudas-planes'
 import { abrir, conDatos, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
@@ -102,6 +102,61 @@ describe('anunciarYHacer', () => {
     await expect(intento).rejects.toThrow(/No se puede borrar/)
     expect(veces).toBe(1)
     expect(esta.estado.obras.get(definicion.obraId!)!.borradoEn).toBeNull()
+  })
+})
+
+describe('preguntarConLoDeAhora (lo que lo cambia todo de una vez: «Reemplazar», una instantánea)', () => {
+  it('se pregunta una vez, y vale lo que se conteste', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const preguntar = vi.fn(async () => true)
+    expect(await preguntarConLoDeAhora(repo, preguntar)).toBe(true)
+    expect(preguntar.mock.calls).toEqual([[false]])
+    expect(await preguntarConLoDeAhora(repo, async () => false)).toBe(false)
+  })
+
+  it('si mientras lee llega algo de otra pestaña, se pregunta otra vez, diciéndolo: lo que se quitaría ya es otra cosa', async () => {
+    const [esta, otra] = await dosPestanas()
+    await conDatos(otra)
+    await esta.recargar()
+    const vistos: [number, boolean][] = []
+    const ok = await preguntarConLoDeAhora(esta, async (haCambiado) => {
+      vistos.push([esta.estado.terminos.size, haCambiado])
+      if (!haCambiado) {
+        await conDatos(otra, 'otro término de prueba')
+        await esta.recargar()
+      }
+      return true
+    })
+    expect(ok).toBe(true)
+    expect(vistos).toEqual([
+      [1, false],
+      [2, true],
+    ])
+  })
+
+  it('si dice que no, no se vuelve a preguntar, aunque haya cambiado', async () => {
+    const [esta, otra] = await dosPestanas()
+    const preguntar = vi.fn(async () => {
+      await conDatos(otra)
+      await esta.recargar()
+      return false
+    })
+    expect(await preguntarConLoDeAhora(esta, preguntar)).toBe(false)
+    expect(preguntar).toHaveBeenCalledTimes(1)
+  })
+
+  it('que se anote una copia en otra pestaña no cambia los datos: no se vuelve a preguntar', async () => {
+    const [esta, otra] = await dosPestanas()
+    await conDatos(otra)
+    await esta.recargar()
+    const preguntar = vi.fn(async () => {
+      await otra.anotarCopia(Date.now(), otra.ultimoCambio)
+      await esta.recargar()
+      return true
+    })
+    expect(await preguntarConLoDeAhora(esta, preguntar)).toBe(true)
+    expect(preguntar).toHaveBeenCalledTimes(1)
   })
 })
 

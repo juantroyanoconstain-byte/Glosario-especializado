@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { informeDeUnion } from '../../src/datos/nucleo/informe-union'
 import { unirAutores } from '../../src/datos/nucleo/unir'
-import { lineasImportacion, textoAyudaUnion, textoCopiaElegida, textoTipos, textoUnion, type CuentasDeImportar } from '../../src/ui/textos-ajustes'
+import { apuntados, lineasImportacion, textoAyudaUnion, textoCopiaElegida, textoTipos, textoUnion, type CuentasDeImportar } from '../../src/ui/textos-ajustes'
 import { Aparato, obraFicticia } from './ayudas'
 
 describe('copia elegida para importar: su fecha', () => {
@@ -68,6 +68,36 @@ describe('informe de una importación: concuerda con los números', () => {
     expect(varios).toBe('Fusión terminada: 2 nuevos, 3 restaurados y 4 borrados (porque el borrado era más reciente).')
     expect(conservados).toBe('5 elementos se quedaron como estaban porque tu versión era igual o más reciente.')
   })
+
+  it('con todos los números a cero, «lo que ves sigue igual» solo si se sabe que es así: un capítulo terminado no sale en ellos', () => {
+    const igual = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
+    expect(lineasImportacion(informe({}), true)).toEqual([`Fusión terminada. ${igual}`])
+    expect(lineasImportacion(informe({}), false)).toEqual(['Fusión terminada.'])
+    expect(lineasImportacion(informe({ modo: 'reemplazar' }), true)).toEqual(['Datos reemplazados por los de la copia.', igual])
+    expect(lineasImportacion(informe({ modo: 'reemplazar' }), false)).toEqual(['Datos reemplazados por los de la copia.'])
+    // Si no se ha podido hacer la lista de lo que cambió, no se sabe: no se dice.
+    expect(lineasImportacion(informe({}))).toEqual(['Fusión terminada.'])
+  })
+})
+
+describe('lo que hay apuntado en una copia o en una instantánea', () => {
+  it('cada cosa con su número; lo que no hay no se dice, y lo que no se sabe, tampoco', () => {
+    expect(apuntados({ versiculos: 1, familias: 2, expresiones: 1, capitulos: 3 })).toEqual([
+      '1 versículo',
+      '2 familias de palabras',
+      '1 expresión enlazada',
+      '3 capítulos terminados',
+    ])
+    expect(apuntados({ versiculos: 2, familias: 1, expresiones: 2, capitulos: 1 })).toEqual([
+      '2 versículos',
+      '1 familia de palabras',
+      '2 expresiones enlazadas',
+      '1 capítulo terminado',
+    ])
+    expect(apuntados({ versiculos: 0, familias: 0, expresiones: 0, capitulos: 1 })).toEqual(['1 capítulo terminado'])
+    // Las instantáneas que guardó la versión 1 no lo llevan contado.
+    expect(apuntados({})).toEqual([])
+  })
 })
 
 describe('«Unir»: lo que se puede restaurar concuerda con lo que se une', () => {
@@ -110,5 +140,12 @@ describe('«Unir» autores: los tipos que recibe el que se queda no se añaden e
     expect(sinNuevos.tipos).toEqual([])
     expect(textoTipos(sinNuevos.tipos, 'recibe')).toBe('')
     expect(textoUnion('autores', 'Autora Ficticia', sinNuevos, 0)).toBe('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera.')
+  })
+
+  it('al terminar, se dice cuántas definiciones han pasado a Borradores, si ha pasado alguna', () => {
+    const informe = dosAutores([], [])
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 1)).toMatch(/Ojo: 1 definición ha pasado a Borradores: ya no sale en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 2)).toMatch(/Ojo: 2 definiciones han pasado a Borradores: ya no salen en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 0)).not.toContain('Borradores')
   })
 })

@@ -3,6 +3,7 @@
  * probar sin navegador. (Se llama así porque en la versión 1 todo eso estaba en Ajustes.)
  */
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
+import type { RecuentosDeApuntes } from '../datos/estado'
 import { momentoDeCopia } from '../datos/formato2'
 import type { InformeUnion } from '../datos/nucleo/informe-union'
 import type { TablaUnible } from '../datos/nucleo/unir'
@@ -60,6 +61,17 @@ export function textoCopiaElegida(exportedAt: string, appVersion: string): strin
   return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
 }
 
+/**
+ * Lo que hay apuntado en los términos de una copia o de una instantánea, sin lo que no hay. De lo que no se sabe (una instantánea que guardó
+ * la versión 1) no se dice nada, que no es lo mismo que decir que no hay.
+ */
+export const apuntados = ({ versiculos = 0, familias = 0, expresiones = 0, capitulos = 0 }: Partial<RecuentosDeApuntes>): string[] => [
+  ...(versiculos ? [plural(versiculos, 'versículo', 'versículos')] : []),
+  ...(familias ? [plural(familias, 'familia de palabras', 'familias de palabras')] : []),
+  ...(expresiones ? [plural(expresiones, 'expresión enlazada', 'expresiones enlazadas')] : []),
+  ...(capitulos ? [plural(capitulos, 'capítulo terminado', 'capítulos terminados')] : []),
+]
+
 /** Si lo que trae el archivo no es lo que la app escribió en él. No se rechaza (puede ser la única copia que quede): se dice y se pregunta. */
 export const ARCHIVO_CAMBIADO =
   'Este archivo se ha dañado, o alguien lo ha cambiado a mano: lo que trae no es lo que la app escribió en él. Si tienes otra copia, trae mejor esa.'
@@ -80,20 +92,20 @@ export function textoHoraMalPuesta({ que, cuando }: { que: 'hecha' | 'cambios'; 
 /** Lo último de un informe: el botón está justo debajo. */
 export const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación», aquí debajo.'
 
-/** Si cambió algo pero nada de lo que cuentan los números: lo borrado, o los tipos de autor y de documento de las listas. */
-const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
+/** Solo si de verdad es así: que los números sean 0 no basta, porque no cuentan los versículos, las familias ni los capítulos terminados. */
+export const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
 
 /** Los números de un informe, sin los que son 0; si lo son todos, vacío. */
 const contados = (partes: [cuantos: number, texto: string][]): string => enumerar(partes.filter(([n]) => n).map(([, texto]) => texto))
 
-/** Lo que se cuenta de una importación, sin los datos de los que sale. */
-export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano'>
+/** Lo que se cuenta de una importación, sin los datos de los que sale ni lo que se dice por su nombre (secciones/informe.ts). */
+export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano' | 'informe'>
 
 /**
- * Las líneas del informe de una importación. La primera dice lo que ha pasado; con los avisos, los posibles duplicados y
- * PUEDES_DESHACER, que van aparte, se completa.
+ * Lo primero del informe de una importación: qué ha pasado, en números. Detrás van, aparte, lo que ha cambiado por su nombre, los posibles
+ * duplicados y PUEDES_DESHACER. `seVeIgual`: se sabe que nada de lo que se ve ha cambiado. Si no se sabe, no se dice.
  */
-export function lineasImportacion(inf: CuentasDeImportar): string[] {
+export function lineasImportacion(inf: CuentasDeImportar, seVeIgual = false): string[] {
   if (!inf.cambios)
     return [
       inf.modo === 'reemplazar'
@@ -106,7 +118,7 @@ export function lineasImportacion(inf: CuentasDeImportar): string[] {
       [inf.actualizados, `${inf.actualizados} con otro contenido`],
       [inf.borrados, plural(inf.borrados, 'que ya no está', 'que ya no están')],
     ])
-    return ['Datos reemplazados por los de la copia.', cambios ? `${cambios}.` : NADA_A_LA_VISTA]
+    return ['Datos reemplazados por los de la copia.', ...(cambios ? [`${cambios}.`] : seVeIgual ? [NADA_A_LA_VISTA] : [])]
   }
   const cambios = contados([
     [inf.anadidos, plural(inf.anadidos, 'nuevo', 'nuevos')],
@@ -115,7 +127,7 @@ export function lineasImportacion(inf: CuentasDeImportar): string[] {
     [inf.borrados, `${plural(inf.borrados, 'borrado', 'borrados')} (porque el borrado era más reciente)`],
   ])
   return [
-    cambios ? `Fusión terminada: ${cambios}.` : `Fusión terminada. ${NADA_A_LA_VISTA}`,
+    cambios ? `Fusión terminada: ${cambios}.` : `Fusión terminada.${seVeIgual ? ` ${NADA_A_LA_VISTA}` : ''}`,
     ...(inf.conservados
       ? [`${plural(inf.conservados, 'elemento se quedó como estaba', 'elementos se quedaron como estaban')} porque tu versión era igual o más reciente.`]
       : []),
@@ -169,14 +181,8 @@ export function textoTipos(tipos: string[], tiempo: Tiempo): string {
   return `También ${tiempo} ${tipos.length === 1 ? 'el tipo' : 'los tipos'}: ${enumerar(tipos)}.`
 }
 
-/** Aviso (no debería hacer falta nunca) si alguna definición documentada dejara de estarlo al unir. */
-export function textoDesdocumentadas(n: number): string {
-  if (!n) return ''
-  return `Ojo: ${plural(n, 'definición documentada pasa', 'definiciones documentadas pasan')} a «Borradores» (dejarían de salir en la ficha).`
-}
-
-/** Lo que se dice al terminar de unir. `desdocumentadas`: las que han dejado de estar documentadas. */
-export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, desdocumentadas: number): string {
+/** Lo que se dice al terminar de unir. `aBorradores`: cuántas definiciones han dejado de estar documentadas (casi nunca hay ninguna). */
+export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, aBorradores: number): string {
   let texto: string
   switch (tabla) {
     case 'terminos':
@@ -194,7 +200,7 @@ export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion
     textoCompletados(inf.completados, 'recibió'),
     textoTipos(inf.tipos, 'recibió'),
     ...inf.avisos,
-    textoDesdocumentadas(desdocumentadas),
+    aBorradores ? `Ojo: ${plural(aBorradores, 'definición ha pasado', 'definiciones han pasado')} a Borradores: ya no ${aBorradores === 1 ? 'sale' : 'salen'} en la ficha.` : '',
   ]
     .filter(Boolean)
     .join(' ')

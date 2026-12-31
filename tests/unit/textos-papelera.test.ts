@@ -5,6 +5,7 @@ import { ensayarAhora, type Gesto } from '../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
 import { mandarAPapelera, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { unirTerminos } from '../../src/datos/nucleo/unir'
+import { vista } from '../../src/datos/nucleo/vista'
 import type { Id, Tabla } from '../../src/dominio/tipos'
 import { conQueSeFue, enUso, letrerosDe, loQueQuita, loQueRecupera, loQueVuelve, seVacio } from '../../src/ui/textos-papelera'
 import { Aparato, crearBasicos, definicionVacia, obraFicticia } from './ayudas'
@@ -43,12 +44,13 @@ describe('restaurar: se pregunta solo si vuelve algo más que lo que se restaura
     expect(alRestaurar(a, 'definiciones', b.definicion.id)).toEqual([])
   })
 
-  it('un término trae sus definiciones, por su nombre', () => {
-    const { a, b } = conDefiniciones('Otra cita inventada.')
+  it('un término trae sus definiciones, por su nombre y de la A a la Z', () => {
+    // Los identificadores son al azar: el orden no puede salir de ellos.
+    const { a, b } = conDefiniciones('Una cita inventada.', 'Otra cita inventada.', 'Breve cita inventada.', 'Ánfora inventada.')
     hacer(a, mandarAPapelera('terminos', b.termino.id))
     expect(alRestaurar(a, 'terminos', b.termino.id)).toEqual([
-      'Vuelven también 2 definiciones:',
-      expect.arrayContaining(['«Cita inventada para las pruebas.»', '«Otra cita inventada.»']),
+      'Vuelven también 5 definiciones:',
+      ['«Ánfora inventada.»', '«Breve cita inventada.»', '«Cita inventada para las pruebas.»', '«Otra cita inventada.»', '«Una cita inventada.»'],
     ])
   })
 
@@ -105,6 +107,8 @@ describe('restaurar: se pregunta solo si vuelve algo más que lo que se restaura
     hacer(a, restaurar('definiciones', deLosDos.id))
     a.avanzar()
     expect(alRestaurar(a, 'terminos', b.termino.id)).toEqual(['Dejará de verse el término «isla inventada»: solo se veía porque hacía falta.'])
+    // La definición ya se veía en él: no la recupera del otro.
+    expect(loQueRecupera(ensayar(a, restaurar('terminos', b.termino.id)), b.termino.id)).toEqual([])
   })
 
   it('lo que se vació con un término, y vuelve con él, se nombra antes', () => {
@@ -194,20 +198,22 @@ describe('vaciar', () => {
 describe('lo que dice cada línea', () => {
   it('con qué se fue: su término, sus términos o su documento', () => {
     const { a, b } = conDefiniciones()
-    const isla = a.guardar('terminos', null, { nombre: 'isla inventada', variantes: [] })
-    const deLosDos = a.guardar('definiciones', null, {
+    const otros = ['monte inventado', 'arroyo inventado', 'isla inventada'].map((nombre) => a.guardar('terminos', null, { nombre, variantes: [] }).id)
+    const deVarios = a.guardar('definiciones', null, {
       ...definicionVacia(b.termino.id),
-      terminos: [b.termino.id, isla.id].map((id) => ({ id, preferida: false })),
+      terminos: [b.termino.id, ...otros].map((id) => ({ id, preferida: false })),
       obraId: b.obra.id,
-      cita: 'Cita inventada de los dos.',
+      cita: 'Cita inventada de varios.',
     })
     const sola = a.guardar('definiciones', null, { ...definicionVacia(b.termino.id), obraId: b.obra.id, cita: 'Cita inventada, borrada aparte.' })
     hacer(a, mandarAPapelera('definiciones', sola.id))
-    hacer(a, mandarAPapelera('terminos', b.termino.id))
-    hacer(a, mandarAPapelera('terminos', isla.id))
+    for (const id of [b.termino.id, ...otros]) hacer(a, mandarAPapelera('terminos', id))
     hacer(a, mandarAPapelera('obras', b.obra.id))
     expect(conQueSeFue(a.calculo, 'definiciones', b.definicion.id)).toBe('con su término «lago inventado»')
-    expect(conQueSeFue(a.calculo, 'definiciones', deLosDos.id)).toMatch(/^con sus términos «(lago|isla) inventad[oa]» [ye] «(lago|isla) inventad[oa]»$/)
+    // De la A a la Z, y no según se crearon.
+    expect(conQueSeFue(a.calculo, 'definiciones', deVarios.id)).toBe(
+      'con sus términos «arroyo inventado», «isla inventada», «lago inventado» y «monte inventado»',
+    )
     expect(conQueSeFue(a.calculo, 'ediciones', b.edicion.id)).toBe('con su documento «Tratado Inventado de Pruebas»')
     expect(conQueSeFue(a.calculo, 'definiciones', sola.id)).toBe('')
     expect(conQueSeFue(a.calculo, 'terminos', b.termino.id)).toBe('')
@@ -229,6 +235,8 @@ describe('lo que dice cada línea', () => {
       'La definición «Cita inventada de aquí.» se ha quedado sin su palabra, «lago inventado», que se vació de la papelera: está en la papelera.',
     ])
     expect(conQueSeFue(juntos.calculo, 'definiciones', suya.id)).toBe('')
+    // Ese letrero es solo suyo.
+    expect(letrerosDe(juntos.calculo, 'definiciones', b.definicion.id)).toEqual([])
   })
 
   it('lo que está en uso va aparte, cada cosa con su porqué', () => {
@@ -240,6 +248,35 @@ describe('lo que dice cada línea', () => {
         tabla: 'terminos',
         id: b.termino.id,
         porque: ['El término «lago inventado» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'],
+      },
+    ])
+  })
+
+  it('lo que está en uso va por clases, y en cada una de la A a la Z', () => {
+    const { a, b } = conDefiniciones()
+    const isla = crearBasicos(a, 'isla inventada')
+    const cosas: [Tabla, Id][] = [['terminos', b.termino.id], ['terminos', isla.termino.id], ['obras', b.obra.id], ['autores', b.autor.id]]
+    for (const [tabla, id] of cosas) hacer(a, mandarAPapelera(tabla, id))
+    for (const d of [b.definicion, isla.definicion]) hacer(a, restaurar('definiciones', d.id))
+    expect(enUso(a.calculo).map(({ tabla, id }) => [tabla, id])).toEqual([
+      ['terminos', isla.termino.id],
+      ['terminos', b.termino.id],
+      ['autores', b.autor.id],
+      ['obras', b.obra.id],
+    ])
+  })
+
+  it('de un término del que no queda ni el nombre, lo dice la definición que se enseña en él', () => {
+    // Así quedaba una definición de la 1.0.0 cuyo término se había vaciado: en sus copias no iba el nombre.
+    const { a, b } = conDefiniciones()
+    const enlaces = new Map([...a.crudo.enlaces].map(([id, l]) => [id, { ...l, nombre: '' }]))
+    expect(enUso(vista({ ...a.crudo, terminos: new Map(), enlaces }))).toEqual([
+      {
+        tabla: 'terminos',
+        id: b.termino.id,
+        porque: [
+          'La definición «Cita inventada para las pruebas.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+        ],
       },
     ])
   })

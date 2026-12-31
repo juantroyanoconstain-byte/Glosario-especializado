@@ -33,3 +33,20 @@ export async function anunciarYHacer(
   }
   return null
 }
+
+/**
+ * Para lo que lo cambia todo de una vez y no es un gesto (quedarse solo con una copia, volver a una instantánea). Ahí no hay plan que caduque:
+ * si mientras el dueño lee la pregunta otra pestaña guarda algo, se haría igual, y lo que decía la pregunta ya no sería verdad.
+ *
+ * `preguntar` dice lo que pasaría con los datos de ahora. Si al contestar ya son otros, se pregunta otra vez. Devuelve si hay que hacerlo.
+ */
+export async function preguntarConLoDeAhora(
+  repo: Pick<Repositorio, 'foto'>,
+  preguntar: (haCambiado: boolean) => boolean | Promise<boolean>,
+): Promise<boolean> {
+  for (let haCambiado = false; ; haCambiado = true) {
+    const { foto } = repo
+    if (!(await preguntar(haCambiado))) return false
+    if (repo.foto === foto) return true
+  }
+}

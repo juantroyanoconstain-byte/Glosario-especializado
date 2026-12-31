@@ -11,7 +11,8 @@ import { claveDeFicha, partirClave } from '../datos/nucleo/crudo'
 import type { CambioDeFicha, Situacion } from '../datos/nucleo/efecto'
 import type { Calculo, ClaveDeFicha } from '../datos/nucleo/tipos'
 import type { Plan } from '../datos/repositorio'
-import type { Parrafo } from './componentes/parrafos'
+import type { Dicho } from './componentes/parrafos'
+import { porNombre } from './por-nombre'
 import { plural } from './texto'
 
 /** Lo que haría algo, o lo que ya se ha hecho. */
@@ -47,15 +48,15 @@ const VARIAS: Record<Tabla, [una: string, varias: string]> = {
  * falta para verlo aunque siga en la papelera: el término de una definición, su documento… Y al revés: lo que solo se veía porque
  * hacía falta puede dejar de verse.
  */
-export function loQueVuelve({ efecto }: Pick<Ensayado, 'efecto'>, id: Id): Parrafo[] {
-  const otras = efecto.fichas.filter((f) => f.id !== id && seVe(f.antes) !== seVe(f.despues))
+export function loQueVuelve({ efecto }: Pick<Ensayado, 'efecto'>, id: Id): Dicho[] {
+  const otras = porNombre(efecto.fichas.filter((f) => f.id !== id && seVe(f.antes) !== seVe(f.despues)))
   const vuelven = otras.filter((f) => f.despues === 'viva')
   const hacenFalta = otras.filter((f) => f.despues === 'en uso')
   const seVan = otras.filter((f) => !seVe(f.despues))
   const nombres = (fichas: readonly CambioDeFicha[]) => todas(fichas.map((f) => cual(f.tabla, f.nombre)))
   const una = (fichas: readonly CambioDeFicha[]) => fichas.length === 1
 
-  const parrafos: Parrafo[] = []
+  const parrafos: Dicho[] = []
   for (const tabla of TABLAS) {
     const suyas = vuelven.filter((f) => f.tabla === tabla)
     if (suyas.length === 0) continue
@@ -112,10 +113,10 @@ export function seVacio(ensayado: Pick<Ensayado, 'efecto'>): string {
 /** En la línea de lo que nadie borró por sí solo: «con su término «lago»», «con su documento «Tratado»». */
 export function conQueSeFue({ visto, derivado }: Calculo, tabla: Tabla, id: Id): string {
   if (tabla === 'definiciones') {
-    const terminos = (derivado.conSuTermino.get(id) ?? []).map((t) => nombreDe(visto, 'terminos', t))
+    const terminos = (derivado.conSuTermino.get(id) ?? []).map((t) => nombreDe(visto, 'terminos', t)).sort(comparar)
     return terminos.length === 0 ? '' : `con ${terminos.length === 1 ? 'su término' : 'sus términos'} ${enumerar(terminos)}`
   }
-  const documento = tabla === 'ediciones' ? derivado.conSuDocumento.get(id) : undefined
+  const documento = derivado.conSuDocumento.get(id)
   return documento === undefined ? '' : `con su documento «${nombreDe(visto, 'obras', documento)}»`
 }
 

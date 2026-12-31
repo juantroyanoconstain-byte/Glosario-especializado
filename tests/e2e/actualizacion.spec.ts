@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { RUTA_BASE } from '../../ruta-base.ts'
+import { aparatoDe, apuntar, copiaDe } from './aparatos'
 import { borrarDefinicionDe, campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, vaciarPapelera } from './ayudas'
 import { copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, TERMINO_FUENTES } from './sinteticos'
 
@@ -273,11 +274,16 @@ function volcar(page: Page): Promise<Volcado> {
   })
 }
 
+const FICHAS = ['autores', 'definiciones', 'ediciones', 'marcas', 'obras', 'terminos']
+const APUNTES = ['capitulos', 'enlaces', 'expresiones', 'familias', 'versiculos']
+/** Para lo que se está escribiendo. Todavía no la usa ninguna pantalla: lo escrito se anota en localStorage. */
+const SIN_ESTRENAR = 'formularios'
+
 /** El volcado tiene de todo: así no se comparan tablas vacías. */
 function comprobarQueHayDeTodo(v: Volcado): void {
   const datos = v.bases['glosario-espiritual']?.almacenes ?? {}
-  expect(Object.keys(datos).sort()).toEqual(['ajustes', 'autores', 'definiciones', 'ediciones', 'marcas', 'obras', 'terminos'])
-  for (const [tabla, { valores }] of Object.entries(datos)) expect(valores.length, `filas de «${tabla}»`).toBeGreaterThan(0)
+  expect(Object.keys(datos).sort()).toEqual(['ajustes', ...FICHAS, ...APUNTES, SIN_ESTRENAR].sort())
+  for (const [tabla, { valores }] of Object.entries(datos)) if (tabla !== SIN_ESTRENAR) expect(valores.length, `filas de «${tabla}»`).toBeGreaterThan(0)
   const terminos = (datos['terminos']?.valores ?? []).map((t) => (t as { nombre: string }).nombre)
   expect(terminos).toEqual(expect.arrayContaining([TERMINO_FUENTES, TERMINO_PROPIO, TERMINO_PAPELERA, TERMINO_IMPORTADO]))
   // La instantánea que guardó la importación, en la base local aparte.
@@ -408,9 +414,11 @@ test.describe('Interruptor de emergencia (versión C, con DESACTIVAR_SIN_CONEXIO
     })
     await borrarDefinicionDe(page, 'termino-de-prueba-para-la-papelera')
     await vaciarPapelera(page)
-    // Una copia de otro aparato, con las cuatro fuentes ficticias y un término más. Antes de importarla, la app guarda
-    // una instantánea en su base local aparte.
-    await importarFusionando(page, juntarCopias(copiaCuatroFuentes(), copiaConTerminos([TERMINO_IMPORTADO])))
+    // Una copia de otro aparato, con las cuatro fuentes ficticias, un término más y un apunte de cada clase. Antes de
+    // importarla, la app guarda una instantánea en su base local aparte.
+    const otro = await aparatoDe(juntarCopias(copiaCuatroFuentes(), copiaConTerminos([TERMINO_IMPORTADO])))
+    apuntar(otro, TERMINO_FUENTES, TERMINO_IMPORTADO)
+    await importarFusionando(page, await copiaDe(otro))
     // El aviso de instalar, plegado con su botón, y el recordatorio de copia, pospuesto con «Ahora no» (ese botón solo
     // sale a los 7 días: se anota como lo haría él, un día más tarde).
     await page.getByRole('button', { name: 'Plegar aviso' }).click()

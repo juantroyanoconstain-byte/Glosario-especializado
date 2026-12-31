@@ -53,6 +53,12 @@ export function seVeSuPrincipio(el: HTMLElement): boolean {
   return top >= (parseFloat(scrollPaddingTop) || 0) && top + Math.min(height, SU_PRINCIPIO) <= fondo
 }
 
+/** Pasa el foco a algo entero (una tarjeta, una fila), nunca a uno de sus botones; si no se ve por dónde empieza, lo pone a la vista. */
+export function pasarA(el: HTMLElement): void {
+  el.focus({ preventScroll: true })
+  if (!seVeSuPrincipio(el)) el.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+}
+
 const laDe = (id: Id): string => `#contenido :is(article, li):is([data-definicion="${id}"], [data-registro="${id}"])`
 
 /** La misma, en la pantalla de ahora: al cambiar los datos se pintan todas otra vez. */
@@ -72,9 +78,6 @@ export async function alQuitar<T>(id: Id, quitar: () => Promise<T>): Promise<T> 
   const resultado = await quitar()
   // Si sigue ahí (no se quitó), el foco también.
   const queda = !suFoco || document.querySelector(laDe(id)) ? undefined : candidatas.map(nuevaDe).find((el) => el !== null)
-  if (queda) {
-    queda.focus({ preventScroll: true })
-    if (!seVeSuPrincipio(queda)) queda.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  }
+  if (queda) pasarA(queda)
   return resultado
 }

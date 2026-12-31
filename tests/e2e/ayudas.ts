@@ -316,6 +316,24 @@ export async function vaciarPapelera(page: Page): Promise<void> {
 }
 
 /**
+ * Desde la próxima página que se abra, en el almacén de las instantáneas no cabe nada, hasta que se libera espacio (liberarEspacio): la app
+ * no puede actualizar los datos de una versión anterior.
+ */
+export async function sinEspacioParaLaInstantanea(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    for (const como of ['add', 'put'] as const) {
+      const original = IDBObjectStore.prototype[como]
+      IDBObjectStore.prototype[como] = function (this: IDBObjectStore, ...args: [unknown, IDBValidKey?]) {
+        if (this.transaction.db.name.endsWith('-instantaneas') && !localStorage.getItem('prueba-hay-espacio')) throw new DOMException('Sin espacio', 'QuotaExceededError')
+        return original.apply(this, args)
+      }
+    }
+  })
+}
+
+export const liberarEspacio = (page: Page) => page.evaluate(() => localStorage.setItem('prueba-hay-espacio', 'sí'))
+
+/**
  * Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela, falla o se queda
  * esperando (el menú de compartir sigue abierto) hasta que la prueba llama a terminarShare.
  */

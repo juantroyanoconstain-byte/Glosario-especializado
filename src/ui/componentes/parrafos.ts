@@ -2,8 +2,10 @@ import { HA_CAMBIADO } from '../anunciar'
 import { h } from '../h'
 import { sinPartir } from './sin-partir'
 
-/** Una frase, una lista de nombres que va debajo de la anterior, o algo ya hecho. Una frase vacía no se pone. */
-export type Parrafo = string | string[] | HTMLElement
+/** Una frase, o una lista de nombres que va debajo de la anterior. */
+export type Dicho = string | string[]
+/** Lo que se dice, o algo ya hecho. Una frase vacía no se pone. */
+export type Parrafo = Dicho | HTMLElement
 
 /**
  * Lo que se lee en una pregunta (`confirmar`): frases y listas, una debajo de otra. `haCambiado`, de `anunciarYHacer`: los datos ya no son

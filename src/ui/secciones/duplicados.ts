@@ -3,6 +3,7 @@ import { fechaCorta } from '../../dominio/fechas'
 import type { Definicion, Id } from '../../dominio/tipos'
 import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados'
 import { enPapelera as enPapeleraDe, vivos } from '../../datos/estado'
+import { dejanDeEstarDocumentadas, loQuePasariaABorradores } from '../../datos/informe-borradores'
 import { nombreDe } from '../../datos/nucleo/avisos'
 import type { Gesto } from '../../datos/nucleo/escritura'
 import { informeDeUnion, propuestaConservar, type Foto } from '../../datos/nucleo/informe-union'
@@ -17,7 +18,7 @@ import { sinPartir } from '../componentes/sin-partir'
 import { consultas, indice, terminosDeDefinicion } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
-import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
+import { textoAyudaUnion, textoCompletados, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
 import type { Seccion } from './tipos'
 
@@ -38,12 +39,6 @@ function recortarLista(lineas: string[], maximo = 3): string[] {
 const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Documento' }
 const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'documentos' }
 const UNIR: Record<TablaUnible, (queda: Id, otros: readonly Id[]) => Gesto> = { terminos: unirTerminos, autores: unirAutores, obras: unirObras }
-
-/** Las que estaban documentadas y, con ese cambio, pasan a Borradores. */
-function dejanDeEstarDocumentadas({ antes, despues }: Pick<Plan, 'antes' | 'despues'>): Id[] {
-  const { documentadas } = indice({ foto: despues })
-  return [...indice({ foto: antes }).documentadas.keys()].filter((id) => !documentadas.has(id))
-}
 
 /** Posibles duplicados, con «Unir». */
 export function seccionDuplicados({ repo }: Contexto): Seccion {
@@ -144,7 +139,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       preguntado = true
       const nombre = nombreEn(plan.antes)
       const { completados, tipos, avisos } = informe(plan)
-      const desdocumentadas = textoDesdocumentadas(dejanDeEstarDocumentadas(plan).length)
+      const aBorradores = recortarLista(loQuePasariaABorradores(plan).map((l) => l.frase))
       return confirmar({
         titulo: '¿Unir estos duplicados?',
         texto: parrafos(
@@ -154,7 +149,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
             textoCompletados(completados, 'recibe'),
             textoTipos(tipos, 'recibe'),
             ...avisos,
-            desdocumentadas && h('p', null, h('strong', null, desdocumentadas)),
+            ...aBorradores.map((frase) => h('p', null, h('strong', null, sinPartir(`Ojo: ${frase}`)))),
             h('p', { class: 'ayuda' }, textoAyudaUnion(g.tabla, otros.length)),
           ],
           haCambiado,
@@ -166,7 +161,8 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       const hecho = await anunciarYHacer(repo, UNIR[g.tabla](elegido, otros), preguntar)
       if (!hecho) return
       elegidos.delete(claveGrupo)
-      avisar(textoUnion(g.tabla, nombreEn(hecho.despues), informe(hecho), dejanDeEstarDocumentadas(hecho).length), 'exito')
+      const aBorradores = dejanDeEstarDocumentadas(hecho.antes.calculo, hecho.despues.calculo).length
+      avisar(textoUnion(g.tabla, nombreEn(hecho.despues), informe(hecho), aBorradores), 'exito')
       duplicados.enfocar()
     } catch (err) {
       const mensaje = textoSiFalla('unir', err)
