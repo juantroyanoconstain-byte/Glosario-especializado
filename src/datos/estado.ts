@@ -8,8 +8,9 @@
 import { TABLAS, type FichaPorTabla, type Id, type Tabla } from '../dominio/tipos'
 import type { Fuentes } from '../dominio/validacion'
 import type { TablaGuardada } from './cambios'
-import { TABLAS_DEL_CRUDO } from './nucleo/crudo'
-import type { Crudo, Estado } from './nucleo/tipos'
+import { idVersiculo, TABLAS_DEL_CRUDO } from './nucleo/crudo'
+import type { Apunte, Crudo, Estado, EnlaceFamilia } from './nucleo/tipos'
+import { agrupar } from './nucleo/vista-comun'
 
 export type { Crudo, Estado } from './nucleo/tipos'
 
@@ -39,6 +40,41 @@ export function recuentos(e: Estado): Recuentos {
   const n: Recuentos = { terminos: 0, autores: 0, obras: 0, ediciones: 0, definiciones: 0, enPapelera: 0 }
   for (const tabla of TABLAS) for (const r of e[tabla].values()) n[r.borradoEn === null ? tabla : 'enPapelera']++
   return n
+}
+
+export interface RecuentosDeApuntes {
+  versiculos: number
+  familias: number
+  /** Las que están enlazadas con alguna de sus palabras. */
+  expresiones: number
+  /** Los terminados. */
+  capitulos: number
+}
+
+/** Cuánto se ve de lo que el dueño ha apuntado y no son fichas. De un término que no se ve, nada. */
+export function recuentosDeApuntes(e: Estado): RecuentosDeApuntes {
+  const puestos = <A extends Apunte>(apuntes: ReadonlyMap<string, A>): A[] => [...apuntes.values()].filter((a) => a.borradoEn === null)
+  const seVe = (termino: Id): boolean => esVivo(e.terminos.get(termino))
+  return {
+    // Un término puede estar en el mismo versículo tal cual y en otra forma: es uno.
+    versiculos: new Set(puestos(e.versiculos).filter((v) => seVe(v.terminoId)).map((v) => idVersiculo(v.terminoId, v, false))).size,
+    familias: cuantasFamilias(puestos(e.familias), seVe),
+    expresiones: new Set(puestos(e.expresiones).filter((x) => seVe(x.expresionId) && seVe(x.palabraId)).map((x) => x.expresionId)).size,
+    capitulos: puestos(e.capitulos).length,
+  }
+}
+
+/** Una palabra que no se ve no cuenta, pero sigue uniendo a las demás. */
+function cuantasFamilias(lazos: readonly EnlaceFamilia[], seVe: (termino: Id) => boolean): number {
+  const vecinas = agrupar(lazos.flatMap(({ a, b }) => [{ de: a, a: b }, { de: b, a }]), (v) => v.de)
+  const contadas = new Set<Id>()
+  return [...vecinas.keys()].filter((t) => {
+    if (contadas.has(t)) return false
+    const suya = new Set([t])
+    for (const x of suya) for (const v of vecinas.get(x) ?? []) suya.add(v.a)
+    for (const x of suya) contadas.add(x)
+    return [...suya].filter(seVe).length > 1
+  }).length
 }
 
 /** Lo guardado, con los registros de cada tabla tal como salen de la base de datos. */
