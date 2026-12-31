@@ -5,9 +5,10 @@
  *
  * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
  * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3). Las últimas son de «Recuperar»:
- * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver. En cuatro, lo que faltaba era del
+ * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver. En cinco, lo que faltaba era del
  * banco, que tomaba por sorpresa lo que dicen las reglas: la del término que se va a la papelera con el otro de su expresión, las dos de la
- * dirección que enseña una definición al unir documentos, y la del formulario que no nombra un término que se vació.
+ * dirección que enseña una definición al unir documentos, la del formulario que no nombra un término que se vació, y la del que cambia de
+ * acepción una definición y a la vez la pone en el término al que se unió el suyo.
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
@@ -267,6 +268,19 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
       ponerEn('d1', 't2'),
     ]),
   ),
+  // Traería la marca de t1, y ahí ya hay otra marcada, que no se ve porque t2 está «en uso». No la trae a t2, y en t1 también la pierde.
+  deUnAparato('con el mismo formulario, una definición cambia de acepción y se pone en el término al que se unió uno en el que era la preferida', [
+    termino('t1'),
+    termino('t2'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA }),
+    definicion('d2', { t1: PREFERIDA, t3: false }, 'una'),
+    definicion('d3', { t1: false }),
+    unir('t1', 't2'),
+    aLaPapelera('terminos', 't2'),
+    restaurar('definiciones', 'd3'),
+    { op: 'corregir', tabla: 'definiciones', id: 'd2', campos: { acepcion: '' }, en: { t2: false, t3: false } },
+  ]),
   // La otra está en la papelera con su término cuando vuelve la vaciada: no se ve ninguna de las dos marcas, y al restaurar el término saldrían las dos.
   deUnAparato('dos preferidas: se recupera una que se vació mientras la otra está en la papelera con su término', [
     termino('t1'),
