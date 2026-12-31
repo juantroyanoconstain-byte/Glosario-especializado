@@ -45,6 +45,34 @@ test('cada borrador dice en dos palabras qué le falta, y sus botones, de cuál 
   await expect(page.locator('.item-borrador')).toHaveCount(2)
 })
 
+test('en cada borrador solo destaca «Completar»: mandarlo a la papelera va en «···», como en la ficha, y no se borra sin preguntar', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos([], PALABRAS))
+  await irA(page, 'borradores')
+  const fila = page.locator('.item-borrador', { hasText: PALABRAS[0]! })
+  await expect(page.locator('.item-borrador .peligro')).toHaveCount(0)
+  await expect(fila.getByRole('link')).toHaveText(['Completar'])
+  const mas = fila.getByRole('button')
+  await expect(mas).toHaveAccessibleName(`Más acciones de la definición de «${PALABRAS[0]}»`)
+  // Uno al lado del otro, también en el teléfono más estrecho: suelto debajo, no se sabría de qué es.
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    const [completar, masAcciones] = [await fila.getByRole('link').boundingBox(), await mas.boundingBox()]
+    expect(Math.abs(completar!.y + completar!.height / 2 - (masAcciones!.y + masAcciones!.height / 2)), `a ${width} px`).toBeLessThanOrEqual(1)
+  }
+
+  await mas.click()
+  const menu = page.getByRole('dialog', { name: `Definición a medias de «${PALABRAS[0]}»` })
+  await expect(menu.getByRole('button')).toHaveText(['Ver la ficha del término', 'Mandar a la papelera', 'Cerrar'])
+  await menu.getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.locator('.item-borrador')).toHaveCount(PALABRAS.length)
+  await expect(mas).toBeFocused()
+
+  await mas.click()
+  await menu.getByRole('button', { name: 'Ver la ficha del término' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: PALABRAS[0] })).toBeVisible()
+})
+
 test('en la papelera se ve qué es cada cosa, de dónde y desde cuándo está, y cada botón dice qué restaura', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-03-10T09:00:00') })
   await importarFusionando(page, copiaConTerminos([], PALABRAS))

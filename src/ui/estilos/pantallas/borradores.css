@@ -5,20 +5,6 @@
   margin-top: var(--e2);
 }
 
-/* Al lado, los dos botones van uno encima de otro: así queda más sitio para la cita. */
-@container (min-width: 36rem) {
-  .item-borrador > .acciones {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  /* Uno encima de otro, los dos van centrados. */
-  .item-borrador > .acciones > .boton {
-    margin-left: 0;
-  }
-}
-
 /* Un término del que no hay nada más ocupa poco: su botón le cabe al lado también en casi todos los teléfonos. */
 .sin-definiciones .registro {
   column-gap: var(--e3);
