@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mandarAPapelera, restaurar } from '../../src/datos/nucleo/gestos'
 import type { Hecho, Plan, Repositorio } from '../../src/datos/repositorio'
 import { anunciarYHacer } from '../../src/ui/anunciar'
+import { dondeSeHaceUnPlan, pantallasQueHacenUnPlan } from './ayudas-planes'
 import { abrir, conDatos, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
@@ -101,5 +102,26 @@ describe('anunciarYHacer', () => {
     await expect(intento).rejects.toThrow(/No se puede borrar/)
     expect(veces).toBe(1)
     expect(esta.estado.obras.get(definicion.obraId!)!.borradoEn).toBeNull()
+  })
+})
+
+describe('ninguna pantalla hace un plan por su cuenta', () => {
+  it('lo hace anunciarYHacer, y nadie más', () => {
+    const sitios = pantallasQueHacenUnPlan().filter((s) => !s.startsWith('src/ui/anunciar.ts:'))
+    expect(sitios, 'Usa anunciarYHacer; si no se pregunta nada, repo.hacer(gesto(…)), con el gesto hecho ahí mismo').toEqual([])
+    // Y se mira donde hay que mirar.
+    expect(pantallasQueHacenUnPlan()).toHaveLength(1)
+  })
+
+  it.each([
+    ['el plan, en una variable', 'const plan = repo.preparar(g)\nawait repo.hacer(plan)', [2]],
+    ['el plan, sin más', 'void repo.hacer(repo.preparar(g))', [1]],
+    ['según el caso', 'await repo.hacer(va ? plan : fijar(a, b))', [1]],
+    ['la función, para llamarla en otro sitio', 'const h = repo.hacer.bind(repo)\nconst { hacer } = repo\nplanes.map(repo.hacer)', [1, 2, 3]],
+    ['con otro nombre de repositorio, dentro de una función', "const f = async () => {\n  if ((await ctx.repo['hacer'](x)).hecho) avisar('Hecho.')\n}", [2]],
+    ['un gesto, hecho ahí mismo', 'await repo.hacer(fijarPreferida(d.id, t, true))\nawait repo.hacer(gestos.restaurar(tabla, id))', []],
+    ['lo que hace un botón', "avisar('Hecho.', 'exito', { accion: { texto: 'Deshacer', hacer: () => void 0 } })\nopcion.hacer()", []],
+  ])('%s', (_nombre, codigo, lineas) => {
+    expect(dondeSeHaceUnPlan('pantalla.ts', codigo)).toEqual(lineas)
   })
 })
