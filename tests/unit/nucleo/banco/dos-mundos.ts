@@ -14,7 +14,7 @@ import { cambiosDe, comoEsta, loVaciado } from './guardado'
 import type { Fallo } from './inspector'
 import { apuntarLoEscrito, loQueSeLeePeor, nadaEscrito, type Cuenta } from './lo-escrito'
 import { crearMundo, crudoDe, deAntesDeActualizarse, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
-import { comparados, distintas, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { comparados, distintas, retrato, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { sinLoVaciado } from './vaciados'
 
 /** Cuánto se ha comparado: una historia se deja a medias si una versión no deja hacer lo que la otra sí, porque ya no es la misma. */
@@ -209,8 +209,8 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
     const vaciado = loVaciado(crudoDe(vaciando.aparatos[suceso.aparato]!))
     const uno = suceder(vaciando, suceso, n)
     const otro = vacia(suceso) ? uno : suceder(sinVaciar, suceso, n)
-    // Aquí se separan, y ya no son la misma historia: lo que se pide no se puede hacer en una sola, o toca algo vaciado.
-    if ((uno?.que === 'negado') !== (otro?.que === 'negado') || (otro !== uno && tocaLoVaciado(otro, vaciado))) return []
+    // Aquí se separan, y ya no son la misma historia: lo que se pide no se puede hacer en una sola, o no es el mismo gesto en las dos.
+    if ((uno?.que === 'negado') !== (otro?.que === 'negado') || (otro !== uno && noEsElMismoGesto(uno, otro, vaciado))) return []
     const [con, sin] = [vaciando.aparatos[suceso.aparato]!, sinVaciar.aparatos[suceso.aparato]!]
     if (con.version !== 2 || sin.version !== 2) continue
     const [a, b] = sinLoVaciado(con, sin)
@@ -222,15 +222,18 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
 }
 
 /**
- * Un gesto que toca algo vaciado no hace lo mismo donde eso sigue en la papelera. Guardar otra vez el formulario que lo creó: vaciado, crea
- * otra ficha; sin vaciar, es la misma (apartado 3). Escribir el nombre de un término: vaciado, crea otro; sin vaciar, lo restaura. Y unir
- * dos documentos: una definición suya sin URL cuenta para decidir cuál se queda la dirección mientras se vea, y vaciada no se ve.
+ * Un gesto que toca algo vaciado puede no ser el mismo donde eso sigue en la papelera. Guardar otra vez el formulario que creó algo que se
+ * vació con lo suyo: vaciado, crea otra ficha; sin vaciar, sigue siendo la misma (apartado 3). Escribir el nombre de un término vaciado, que
+ * ya no se ve: crea otro; sin vaciar, restaura el que estaba «en uso». Y unir dos documentos: una definición suya sin URL cuenta para
+ * decidir cuál se queda la dirección mientras se vea, y vaciada no se ve. Lo que se hace con algo vaciado que se sigue viendo (pasa con
+ * varios aparatos) es el mismo gesto en las dos, y se sigue comparando.
  */
-function tocaLoVaciado(sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
-  if (sinVaciar?.que !== 'gesto') return false
+function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
+  if (vaciando?.que !== 'gesto' || sinVaciar?.que !== 'gesto') return false
   const { pedido: p, antes, ensayo } = sinVaciar
-  const suFormulario = p.op === 'crear' && vaciado.has(`${p.tabla}:${p.id}`)
-  const loRestaura = cambiosDe(antes.crudo, ensayo.crudo).some((x) => x.parte === 'existencia' && vaciado.has(`${x.tabla}:${x.id}`))
+  const alli = retrato(vaciando.antes.calculo)
+  const suFormulario = p.op === 'crear' && vaciado.has(`${p.tabla}:${p.id}`) && comoEsta(antes.crudo, p.tabla, p.id) === 'viva'
+  const loRestaura = cambiosDe(antes.crudo, ensayo.crudo).some((x) => x.parte === 'existencia' && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
   const unidas = p.op === 'unir' && p.tabla === 'obras' ? [p.queda, ...p.otros] : []
   return suFormulario || loRestaura || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
 }

@@ -20,7 +20,8 @@
 import { describe, expect, it } from 'vitest'
 import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
 import { CASOS_DE_UN_APARATO } from './banco/casos-de-un-aparato'
-import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, VACIADA_CON_SU_TERMINO_EN_USO } from './banco/casos-de-varios-aparatos'
+import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, VACIADA_CON_SU_TERMINO_EN_USO, VACIADA_QUE_SE_SIGUE_VIENDO } from './banco/casos-de-varios-aparatos'
+import { cambiaPorVaciar, nadaComparado } from './banco/dos-mundos'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
 import { PROPIEDADES, type Fallo } from './banco/inspector'
@@ -97,6 +98,13 @@ describe('el banco de historias', () => {
     const fallos = comprobar(VACIADA_CON_SU_TERMINO_EN_USO, 'P13')
     expect(fallos.map((f) => `${f.clase}: ${f.detalle.split(': ')[0]}`)).toEqual(['volvía sola: lo último fue vaciarla, viéndola en la papelera con algo «en uso» (definiciones): definiciones:d1'])
     expect(fallos.filter((f) => !seAdmite(f))).toEqual([])
+  })
+
+  // La historia vaciando y la misma sin vaciar se dejan de comparar cuando un gesto ya no es el mismo en las dos (dos-mundos.ts). Este lo es.
+  it.skipIf(HISTORIAS || PERFIL)('lo que se hace con algo vaciado que se sigue viendo es el mismo gesto: P14 lo compara hasta el final', () => {
+    const comparado = nadaComparado()
+    expect(cambiaPorVaciar(VACIADA_QUE_SE_SIGUE_VIENDO, comparado)).toEqual([])
+    expect(comparado).toMatchObject({ historias: 1, hastaElFinal: 1 })
   })
 
   it.skipIf(HISTORIAS || PERFIL)('un círculo de uniones se deshace al restaurar uno de sus términos: es lo único que P14c admite, el ensayo nombra la definición que se va a la papelera, y de allí vuelve', () => {

@@ -4,7 +4,10 @@
  * lo demás: de los dos lados se quita lo vaciado en cualquiera de ellos, con lo que lo une a otras cosas, y lo que solo se ve por ello.
  *
  * Qué está vaciado se lee de lo guardado (guardado.ts), y qué se ve solo por ello lo dicen las reglas (segun-las-reglas.ts). Al núcleo no
- * se le pregunta: si tapara de más, se descontaría solo. Que «Vaciar» no tapa nada que la papelera no enseñara lo comprueba P20.
+ * se le pregunta: si su vista tapara de más, se descontaría solo. Lo que sí se descuenta es lo que él deje mal escrito en lo guardado, y
+ * eso lo miran otras: que «Vaciar» no marca nada que la papelera no enseñara, P5 (cada marca y cada lista) y P20 (lo que deja de verse);
+ * que al juntar no se cambia ni se pierde ninguna marca, P5 y PM; y que todo lo que no se ve se vació a sabiendas, con esa existencia o
+ * una posterior, P7b. Sembrando esos fallos en el núcleo, de uno en uno, los cazan ellas.
  */
 import { TABLAS, type Id } from '../../../../src/dominio/tipos'
 import { ensayar } from '../../../../src/datos/nucleo/escritura'

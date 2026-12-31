@@ -49,8 +49,30 @@ export const VACIADA_CON_SU_TERMINO_EN_USO = historia('lo que se vació viéndol
   importa(A, '2'),
 ])
 
+/**
+ * Lo que se hace con algo vaciado que se sigue viendo es el mismo gesto, se haya vaciado o no. A vacía t1 y t2 viendo d1 en la papelera con
+ * ellos; B, sin saberlo, había restaurado t2. Al juntar, d1 se ve en t2 aunque siga en la lista de la marca de t1 (apartado 3: cuenta como
+ * vaciada), y A la manda a la papelera y la restaura. P14 lo compara hasta el final.
+ */
+export const VACIADA_QUE_SE_SIGUE_VIENDO = historia('lo que se vació con un término y se sigue viendo en otro, mandado a la papelera y restaurado', [0, 0], [
+  hace(A, termino('t1')),
+  hace(A, termino('t2')),
+  hace(A, definicion('d1', { t1: false, t2: false })),
+  hace(A, aLaPapelera('terminos', 't2')),
+  copia(A, '1'),
+  importa(B, '1'),
+  hace(A, aLaPapelera('terminos', 't1')),
+  hace(A, VACIAR),
+  hace(B, restaurar('terminos', 't2')),
+  copia(B, '2'),
+  importa(A, '2'),
+  hace(A, aLaPapelera('definiciones', 'd1')),
+  hace(A, restaurar('definiciones', 'd1')),
+])
+
 export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
   VACIADA_CON_SU_TERMINO_EN_USO,
+  VACIADA_QUE_SE_SIGUE_VIENDO,
   // Apartado 2, c 2, caso A1, que también hace aparecer: si C vacía t1 y después se juntan, d2 no se ve en t1, porque tiene otra palabra en
   // la papelera; si antes de juntar B vacía la suya, todas las de d2 quedan vaciadas, y se ve en t1. El enlace es de algo vaciado: no
   // cuenta. (solo-nuevos-vaciados 110312, del generador de entonces; el reloj de B va tres días por delante)
