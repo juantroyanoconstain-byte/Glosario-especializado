@@ -356,7 +356,7 @@ describe('lo nuevo que ya se guardó sigue siendo lo nuevo de este formulario: l
   it('si entretanto se registró otra obra con el mismo título, no se toma esa sin más: se pregunta', async () => {
     const s = escrito()
     const { tras, r } = await corregidoTrasElCorte('otra-con-el-mismo-titulo', s, () => {})
-    // En otra pestaña, otra definición con otra obra del mismo título («Es otro documento con el mismo título»).
+    // En otra pestaña, otra definición con otra obra del mismo título («Es otro con el mismo título»).
     const otra = await guardarFormulario(tras, { ...escrito(), obraElegida: 'nueva', autor: 'Otro Autor Ficticio', cita: 'Otra cita inventada.', edicion: '' })
     expect(otra.obraId).not.toBe(s.ids.obra)
     // La de este formulario no sale entre las registradas: es «Ninguno: es otro documento».
