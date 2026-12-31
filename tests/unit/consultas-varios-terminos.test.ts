@@ -7,6 +7,7 @@ import { alReves, autor, borrada, crudoCon, definicion, enlace, expresion, famil
 import { Aparato, definicionVacia } from './ayudas'
 import { con, conCrudo, DOCUMENTO, documentada, ids, nombres, palabras } from './ayudas-consultas'
 import { abrir, conDatos, limpiarTrasPrueba } from './ayudas-repositorio'
+import { gestoDeFormulario, guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/guardar-en'
 import { cambiarTerminosDe, mandarAPapelera, ponerVersiculo } from '../../src/datos/nucleo/gestos'
 import type { Definicion, Id } from '../../src/dominio/tipos'
 import {
@@ -21,6 +22,7 @@ import {
   familiaDe,
   familias,
   indice,
+  ordenarDefiniciones,
   parecidos,
   pendientes,
   preferidasDe,
@@ -41,7 +43,7 @@ const deBorradores = (bs: readonly { definicion: Definicion }[] | undefined) => 
 
 describe('una definición que está en varios términos', () => {
   const datos = con({
-    terminos: palabras('lagos', 'lago', 'charca'),
+    terminos: palabras('lagos', 'lago', 'ánfora'),
     definiciones: [
       documentada('de 1900'),
       documentada('de 1800', { fecha: { precision: 'anio', anio: 1800 } }),
@@ -56,7 +58,7 @@ describe('una definición que está en varios términos', () => {
       enlace('de 1700', 'lago'),
       enlace('de 1700', 'lagos', { borradoEn: 20, actualizadoEn: 20 }),
       enlace('a medias', 'lagos'),
-      enlace('a medias', 'charca'),
+      enlace('a medias', 'ánfora'),
     ],
   })
 
@@ -70,10 +72,10 @@ describe('una definición que está en varios términos', () => {
   it('se recorre, se cuenta y sale en Borradores una sola vez, con todos sus términos', () => {
     const { documentadas, borradores, borradoresPor } = indice(datos)
     expect([...documentadas.keys()].sort()).toEqual(['de 1700', 'de 1800', 'de 1900'])
-    expect(borradores.map((b) => [b.definicion.id, ...nombres(b.terminos)])).toEqual([['a medias', 'charca', 'lagos']])
+    expect(borradores.map((b) => [b.definicion.id, ...nombres(b.terminos)])).toEqual([['a medias', 'ánfora', 'lagos']])
     expect(borradores[0]?.faltan.map((p) => p.campo)).toEqual(['obra', 'localizacion', 'fecha', 'consulta'])
     // Cada término sabe cuáles son los suyos.
-    expect(['charca', 'lago', 'lagos'].map((id) => deBorradores(borradoresPor.get(id)))).toEqual([['a medias'], [], ['a medias']])
+    expect(['ánfora', 'lago', 'lagos'].map((id) => deBorradores(borradoresPor.get(id)))).toEqual([['a medias'], [], ['a medias']])
     expect(cuentaPendientes(indice(datos))).toBe(1)
     expect(deBorradores(pendientes(datos).borradores)).toEqual(['a medias'])
   })
@@ -83,11 +85,16 @@ describe('una definición que está en varios términos', () => {
     expect(nombres(terminosDeDefinicion('de 1700', datos))).toEqual(['lago'])
     expect(terminosDeDefinicion('no-existe', datos)).toEqual([])
     const enLaPapelera = con({
-      terminos: palabras('lagos', 'lago'),
+      terminos: palabras('lagos', 'ánfora'),
       definiciones: [borrada(documentada('d'), 20)],
-      enlaces: [enlace('d', 'lagos'), enlace('d', 'lago')],
+      enlaces: [enlace('d', 'lagos'), enlace('d', 'ánfora')],
     })
-    expect(nombres(terminosDeDefinicion('d', enLaPapelera))).toEqual(['lago', 'lagos'])
+    expect(nombres(terminosDeDefinicion('d', enLaPapelera))).toEqual(['ánfora', 'lagos'])
+  })
+  it('dos con la misma fecha, del mismo autor y creadas a la vez van siempre igual, lleguen como lleguen', () => {
+    const iguales = [documentada('una'), documentada('otra')]
+    const datos = con({ terminos: palabras('lago'), definiciones: iguales, enlaces: iguales.map((d) => enlace(d.id, 'lago')) })
+    for (const defs of [iguales, [...iguales].reverse()]) expect(ids(ordenarDefiniciones(defs, 'lago', datos))).toEqual(['otra', 'una'])
   })
 })
 
@@ -96,16 +103,23 @@ describe('Borradores', () => {
     const aMedias = (id: Id, actualizadoEn: number, existeEn: number) => definicion(id, { actualizadoEn, existeEn })
     const datos = con({
       terminos: palabras('lagos', 'árbol', 'lago'),
-      definiciones: [aMedias('cambiado en 30', 30, 10), aMedias('restaurado en 40', 20, 40), aMedias('cambiado en 35', 35, 10), aMedias('de otros', 90, 10), aMedias('de árbol', 5, 5)],
+      definiciones: [
+        aMedias('cambiado en 30', 30, 10),
+        aMedias('creado en 30', 30, 30),
+        aMedias('restaurado en 40', 20, 40),
+        aMedias('cambiado en 35', 35, 10),
+        aMedias('de otros', 90, 10),
+        aMedias('de árbol', 5, 5),
+      ],
       enlaces: [
-        ...['cambiado en 30', 'restaurado en 40', 'cambiado en 35'].map((id) => enlace(id, 'lago')),
+        ...['creado en 30', 'cambiado en 30', 'restaurado en 40', 'cambiado en 35'].map((id) => enlace(id, 'lago')),
         enlace('de otros', 'lagos'),
         enlace('de árbol', 'árbol'),
         // También está en «lagos», pero ya ha salido en el primero de los suyos.
         enlace('cambiado en 30', 'lagos'),
       ],
     })
-    const esperado = ['de árbol', 'restaurado en 40', 'cambiado en 35', 'cambiado en 30', 'de otros']
+    const esperado = ['de árbol', 'restaurado en 40', 'cambiado en 35', 'cambiado en 30', 'creado en 30', 'de otros']
     expect(deBorradores(indice(datos).borradores)).toEqual(esperado)
     expect(deBorradores(indice(conCrudo(alReves(datos.foto.crudo))).borradores)).toEqual(esperado)
     expect(deBorradores(indice(datos).borradoresPor.get('lagos'))).toEqual(['cambiado en 30', 'de otros'])
@@ -164,9 +178,9 @@ describe('los dos datos de un término', () => {
 
 describe('quién está con quién', () => {
   const datos = con({
-    terminos: palabras('testigos oculares', 'testigos', 'árbol', 'testigo', 'Testiga', 'ocular', 'los testigos'),
-    familias: [familia('testigo', 'testigos'), familia('testigos', 'Testiga')],
-    expresiones: [expresion('testigos oculares', 'testigos'), expresion('los testigos', 'testigos'), expresion('testigos oculares', 'ocular')],
+    terminos: palabras('testigos oculares', 'testigos', 'árbol', 'testigo', 'Testiga', 'ocular', 'los testigos', 'ámbito de los testigos', 'ex testigo'),
+    familias: [familia('testigo', 'testigos'), familia('testigos', 'Testiga'), familia('Testiga', 'ex testigo')],
+    expresiones: ['testigos oculares', 'los testigos', 'ámbito de los testigos'].map((x) => expresion(x, 'testigos')).concat(expresion('testigos oculares', 'ocular')),
     versiculos: [
       versiculo('testigos', '2'),
       versiculo('ocular', '2', { otraForma: true }),
@@ -178,9 +192,9 @@ describe('quién está con quién', () => {
   })
 
   it('la familia y las expresiones, de la A a la Z', () => {
-    expect(nombres(familiaDe('testigos', datos))).toEqual(['Testiga', 'testigo'])
+    expect(nombres(familiaDe('testigos', datos))).toEqual(['ex testigo', 'Testiga', 'testigo'])
     expect(familiaDe('árbol', datos)).toEqual([])
-    expect(nombres(expresionesDe('testigos', datos))).toEqual(['los testigos', 'testigos oculares'])
+    expect(nombres(expresionesDe('testigos', datos))).toEqual(['ámbito de los testigos', 'los testigos', 'testigos oculares'])
     expect(expresionesDe('testigo', datos)).toEqual([])
   })
 
@@ -234,6 +248,8 @@ describe('lo pendiente', () => {
     expect(nombres(pendientes(datos).sinDefinir)).toEqual(['árbol', 'charca'])
     expect(nombres(terminosQueFaltan(datos))).toEqual(['árbol', 'charca'])
     expect(nombres(indice(datos).terminosSinDefiniciones)).toEqual(['árbol'])
+    // Lo que cuenta la pantalla de Borradores: el borrador y el término que no tiene nada.
+    expect(cuentaPendientes(indice(datos))).toBe(2)
   })
 
   it('sin versículo, los que no tienen ninguno puesto; en otra forma también vale', () => {
@@ -349,6 +365,14 @@ describe('qué términos dejan de estar definidos con un cambio', () => {
 
   it('un término que se manda a la papelera no «queda sin definir»: ya no está', () => {
     expect(conElCambio((a) => a.hacer(mandarAPapelera('terminos', 'lago')))).toEqual([])
+  })
+
+  it('se nombran como quedan', () => {
+    const cambio = gestoDeFormulario((e) => {
+      guardarTerminoEn(e, 'lago', { nombre: 'laguna', variantes: [] })
+      guardarDefinicionEn(e, 'común', { ...definicionVacia('lago'), cita: 'Cita ficticia.' })
+    })
+    expect(conElCambio((a) => a.hacer(cambio))).toEqual(['charca', 'laguna'])
   })
 })
 
