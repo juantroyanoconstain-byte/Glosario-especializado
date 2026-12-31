@@ -84,13 +84,13 @@ export function tolerancia(palabra: string): number | false {
   return palabra.length >= 5 ? 0.2 : false
 }
 
-const nuevoMotor = () =>
+const nuevoMotor = (alIndexar: typeof procesarPalabra) =>
   new MiniSearch<DocumentoBusqueda>({
     fields: [...CAMPOS],
     // Los campos que un documento no lleva se le dan vacíos: MiniSearch no los cuenta al calcular lo que mide de media cada campo, y al
     // quitar documentos esa media, que entra en la relevancia, dejaría de ser la suya.
     extractField: (documento, campo) => documento[campo as keyof DocumentoBusqueda] ?? '',
-    processTerm: procesarPalabra,
+    processTerm: alIndexar,
     searchOptions: {
       processTerm: procesarPalabra,
       boost: PESOS,
@@ -103,7 +103,14 @@ const nuevoMotor = () =>
 const dicenLoMismo = (a: DocumentoBusqueda, b: DocumentoBusqueda): boolean => CAMPOS.every((campo) => a[campo] === b[campo])
 
 export function crearBuscador(documentos: Iterable<DocumentoBusqueda>): Buscador {
-  let motor = nuevoMotor()
+  // Las mismas palabras salen una y otra vez en las citas: mientras se indexa, cada una se pliega una sola vez.
+  const plegadas = new Map<string, string | null>()
+  const alIndexar = (palabra: string): string | null => {
+    let plegada = plegadas.get(palabra)
+    if (plegada === undefined) plegadas.set(palabra, (plegada = procesarPalabra(palabra)))
+    return plegada
+  }
+  let motor = nuevoMotor(alIndexar)
   /** Lo que hay en el índice, y en qué lugar se dio. */
   let puestos = new Map<string, { documento: DocumentoBusqueda; lugar: number }>()
 
@@ -122,10 +129,11 @@ export function crearBuscador(documentos: Iterable<DocumentoBusqueda>): Buscador
       let faltan = [...ahora.values()].filter((p) => !sigueIgual(p.documento, puestos))
       // Quitar cuesta como poner: si cambia más de la mitad, se tarda menos empezando de nuevo.
       if (sobran.length > ahora.size / 2) {
-        motor = nuevoMotor()
+        motor = nuevoMotor(alIndexar)
         faltan = [...ahora.values()]
       } else for (const p of sobran) motor.remove(p.documento)
       motor.addAll(faltan.map((p) => p.documento))
+      plegadas.clear()
       puestos = ahora
     },
     buscar(consulta) {
