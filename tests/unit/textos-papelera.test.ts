@@ -44,12 +44,13 @@ describe('restaurar: se pregunta solo si vuelve algo más que lo que se restaura
     expect(alRestaurar(a, 'definiciones', b.definicion.id)).toEqual([])
   })
 
-  it('un término trae sus definiciones, por su nombre', () => {
-    const { a, b } = conDefiniciones('Otra cita inventada.')
+  it('un término trae sus definiciones, por su nombre y de la A a la Z', () => {
+    // Los identificadores son al azar: el orden no puede salir de ellos.
+    const { a, b } = conDefiniciones('Una cita inventada.', 'Otra cita inventada.', 'Breve cita inventada.', 'Ánfora inventada.')
     hacer(a, mandarAPapelera('terminos', b.termino.id))
     expect(alRestaurar(a, 'terminos', b.termino.id)).toEqual([
-      'Vuelven también 2 definiciones:',
-      expect.arrayContaining(['«Cita inventada para las pruebas.»', '«Otra cita inventada.»']),
+      'Vuelven también 5 definiciones:',
+      ['«Ánfora inventada.»', '«Breve cita inventada.»', '«Cita inventada para las pruebas.»', '«Otra cita inventada.»', '«Una cita inventada.»'],
     ])
   })
 

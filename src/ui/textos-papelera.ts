@@ -12,6 +12,7 @@ import type { CambioDeFicha, Situacion } from '../datos/nucleo/efecto'
 import type { Calculo, ClaveDeFicha } from '../datos/nucleo/tipos'
 import type { Plan } from '../datos/repositorio'
 import type { Dicho } from './componentes/parrafos'
+import { porNombre } from './por-nombre'
 import { plural } from './texto'
 
 /** Lo que haría algo, o lo que ya se ha hecho. */
@@ -48,7 +49,7 @@ const VARIAS: Record<Tabla, [una: string, varias: string]> = {
  * hacía falta puede dejar de verse.
  */
 export function loQueVuelve({ efecto }: Pick<Ensayado, 'efecto'>, id: Id): Dicho[] {
-  const otras = efecto.fichas.filter((f) => f.id !== id && seVe(f.antes) !== seVe(f.despues))
+  const otras = porNombre(efecto.fichas.filter((f) => f.id !== id && seVe(f.antes) !== seVe(f.despues)))
   const vuelven = otras.filter((f) => f.despues === 'viva')
   const hacenFalta = otras.filter((f) => f.despues === 'en uso')
   const seVan = otras.filter((f) => !seVe(f.despues))
