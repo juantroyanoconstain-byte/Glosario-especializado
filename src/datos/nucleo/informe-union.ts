@@ -68,7 +68,7 @@ function loQueRecibe(a: Obra, b: Obra): string[] {
   if (!iguales(a.fecha, b.fecha)) recibe.push('fecha')
   else if (a.notaFecha !== b.notaFecha) recibe.push('nota sobre la fecha')
   if (a.idiomaOriginal !== b.idiomaOriginal) recibe.push('idioma original')
-  if (a.url !== b.url) recibe.push('URL')
+  if (a.url !== b.url) recibe.push('enlace')
   if (a.promulgadoPorId !== b.promulgadoPorId) recibe.push('promulgado por')
   return recibe
 }
@@ -79,8 +79,8 @@ function porQueNoRecibeLaUrl(queda: Id, demas: readonly Id[], antes: Foto, despu
   const sinUrl = definicionesSinUrl(antes.crudo, antes.calculo, [queda, ...demas])
   const una = sinUrl.total === 1
   return [
-    `No recibe la URL ${deLaOtra(demas.length)}: ${plural(sinUrl.total, 'definición no tiene', 'definiciones no tienen')} URL${enLaPapelera(sinUrl)} ` +
-      `y parecería que ${una ? 'se consultó' : 'se consultaron'} en ella. Las definiciones que usaban esa URL la conservan.`,
+    `No recibe el enlace ${deLaOtra(demas.length)}: ${plural(sinUrl.total, 'definición no tiene', 'definiciones no tienen')} enlace${enLaPapelera(sinUrl)} ` +
+      `y parecería que ${una ? 'se consultó' : 'se consultaron'} en él. Las definiciones que usaban ese enlace lo conservan.`,
   ]
 }
 

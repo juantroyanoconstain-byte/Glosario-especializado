@@ -100,7 +100,7 @@ describe('papelera', () => {
   it('no deja borrar un autor ni una obra en uso', () => {
     const { a, b } = conBasicos()
     expect(() => a.hacer(mandarAPapelera('autores', b.autor.id))).toThrow(/No se puede borrar este autor/)
-    expect(() => a.hacer(mandarAPapelera('obras', b.obra.id))).toThrow(/No se puede borrar esta obra/)
+    expect(() => a.hacer(mandarAPapelera('obras', b.obra.id))).toThrow(/No se puede borrar este documento/)
   })
 
   it('borrar un término se lleva sus definiciones, y restaurarlo las devuelve', () => {

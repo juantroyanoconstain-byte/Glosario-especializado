@@ -78,10 +78,10 @@ export function faltantes(def: Definicion, f: Fuentes): Problema[] {
 
   const obra = obraDe(def, f)
   if (!obra) {
-    p.push({ campo: 'obra', mensaje: 'Falta la obra de donde sale la cita.' })
+    p.push({ campo: 'obra', mensaje: 'Falta el documento de donde sale la cita.' })
   } else {
     if (!autorDe(def, f)) p.push({ campo: 'autor', mensaje: 'Falta el autor (persona u organización).' })
-    if (!obra.tipoDocumento.trim()) p.push({ campo: 'tipoDocumento', mensaje: 'Falta el tipo de documento de la obra.' })
+    if (!obra.tipoDocumento.trim()) p.push({ campo: 'tipoDocumento', mensaje: 'Falta el tipo de documento.' })
   }
 
   if (!def.cita.trim()) p.push({ campo: 'cita', mensaje: 'Falta la cita literal.' })
@@ -91,19 +91,19 @@ export function faltantes(def: Definicion, f: Fuentes): Problema[] {
   if (!fechaEfectiva(def, f))
     p.push({
       campo: 'fecha',
-      mensaje: 'Falta la fecha del texto (en la definición o en su obra). Si no se sabe, márcala como «desconocida».',
+      mensaje: 'Falta la fecha del texto (en la definición o en su documento). Si no se sabe, márcala como «desconocida».',
     })
 
   const url = urlEfectiva(def, f)
   if (url) {
-    if (!esFechaISO(def.fechaConsulta)) p.push({ campo: 'fechaConsulta', mensaje: 'Falta la fecha de consulta de la URL.' })
+    if (!esFechaISO(def.fechaConsulta)) p.push({ campo: 'fechaConsulta', mensaje: 'Falta la fecha de consulta del enlace.' })
   } else {
     const edicion = edicionDe(def, f)
     if (!edicion) {
       p.push({
         campo: 'consulta',
         mensaje:
-          'Falta dónde consultarla: una URL que lleve al texto citado (con fecha de consulta) o una edición identificada (editorial y año) con la página.',
+          'Falta dónde consultarla: un enlace que lleve al texto citado (con fecha de consulta) o una edición identificada (editorial y año) con la página.',
       })
     } else {
       if (!edicion.editorial.trim() || !edicion.anio.trim())
@@ -124,7 +124,7 @@ export function erroresDefinicion(
   def: Pick<Definicion, 'url' | 'fechaConsulta' | 'fecha' | 'estado' | 'fechaVerificacion' | 'cotejadaCon' | 'tomadaDe'>,
 ): Problema[] {
   const p: Problema[] = []
-  if (!urlSegura(def.url)) p.push({ campo: 'url', mensaje: 'La URL debe empezar por http:// o https://.' })
+  if (!urlSegura(def.url)) p.push({ campo: 'url', mensaje: 'El enlace debe empezar por http:// o https://.' })
   if (def.fechaConsulta && !esFechaISO(def.fechaConsulta))
     p.push({ campo: 'fechaConsulta', mensaje: 'La fecha de consulta no es válida.' })
   const errorFecha = validarFecha(def.fecha)
@@ -155,8 +155,8 @@ export function erroresAutor(a: Pick<Autor, 'nombre'>): Problema[] {
 
 export function erroresObra(o: Pick<Obra, 'titulo' | 'url' | 'fecha'>): Problema[] {
   const p: Problema[] = []
-  if (!o.titulo.trim()) p.push({ campo: 'titulo', mensaje: 'Escribe el título de la obra.' })
-  if (!urlSegura(o.url)) p.push({ campo: 'urlObra', mensaje: 'La URL debe empezar por http:// o https://.' })
+  if (!o.titulo.trim()) p.push({ campo: 'titulo', mensaje: 'Escribe el título del documento.' })
+  if (!urlSegura(o.url)) p.push({ campo: 'urlObra', mensaje: 'El enlace debe empezar por http:// o https://.' })
   const e = validarFecha(o.fecha)
   if (e) p.push({ campo: 'fechaObra', mensaje: e })
   return p
@@ -166,6 +166,6 @@ export function erroresEdicion(e: Pick<Edicion, 'titulo' | 'traductor' | 'editor
   const p: Problema[] = []
   if (!e.titulo.trim() && !e.traductor.trim() && !e.editorial.trim())
     p.push({ campo: 'edicion', mensaje: 'Indica al menos el título, el traductor o la editorial de la edición.' })
-  if (!urlSegura(e.url)) p.push({ campo: 'urlEdicion', mensaje: 'La URL debe empezar por http:// o https://.' })
+  if (!urlSegura(e.url)) p.push({ campo: 'urlEdicion', mensaje: 'El enlace debe empezar por http:// o https://.' })
   return p
 }

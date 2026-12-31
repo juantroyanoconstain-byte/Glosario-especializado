@@ -13,7 +13,7 @@ import { claveDeTermino, limpiarTermino } from '../../dominio/biblia/claves'
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
 import { ErrorOperacion } from '../error-operacion'
-import { nombreDe } from './avisos'
+import { nombreDe, QUE } from './avisos'
 import { crearConsultas } from './consultas'
 import {
   claveDeApunte,
@@ -87,7 +87,7 @@ export const mandarAPapelera = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
   return e
 }
 
-const ESTA: Partial<Record<Tabla, string>> = { autores: 'este autor: lo', obras: 'esta obra: la', ediciones: 'esta edición: la' }
+const ESTA: Partial<Record<Tabla, string>> = { autores: 'este autor: lo', obras: 'este documento: lo', ediciones: 'esta edición: la' }
 
 /** Un autor, un documento o una edición no se borran si se ve algo que los usa. */
 function exigirSinUso(c: Calculo, tabla: Tabla, id: Id): void {
@@ -101,12 +101,11 @@ function exigirSinUso(c: Calculo, tabla: Tabla, id: Id): void {
       : [...definiciones.values()].filter((d) => d.borradoEn === null && (tabla === 'obras' ? d.obraId : d.edicionId) === id)
   if (loUsan.length === 0) return
   const uno = loUsan.length === 1
-  const cual = quien === 'obras' ? (uno ? 'la obra' : 'las obras') : uno ? 'la definición' : 'las definiciones'
+  const cual = quien === 'obras' ? (uno ? 'el documento' : 'los documentos') : uno ? 'la definición' : 'las definiciones'
   const nombres = loUsan.slice(0, 3).map((r) => `«${nombreDe(c.visto, quien, r.id)}»`).join(', ')
   const resto = loUsan.length > 3 ? ` y ${loUsan.length - 3} más` : ''
-  throw new ErrorOperacion(
-    `No se puede borrar ${que} ${uno ? 'usa' : 'usan'} ${cual} ${nombres}${resto}. ${uno ? 'Cámbiala o bórrala' : 'Cámbialas o bórralas'} antes.`,
-  )
+  const lo = `l${QUE[quien].o}${uno ? '' : 's'}`
+  throw new ErrorOperacion(`No se puede borrar ${que} ${uno ? 'usa' : 'usan'} ${cual} ${nombres}${resto}. Cámbia${lo} o bórra${lo} antes.`)
 }
 
 export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
@@ -122,7 +121,7 @@ export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
 /** Una edición no se ve sin su documento: si de él no queda nada guardado, no puede volver. */
 function exigirSuObra(crudo: Crudo, tabla: Tabla, id: Id): void {
   if (tabla !== 'ediciones' || crudo.obras.has(crudo.ediciones.get(id)?.obraId ?? '')) return
-  throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
+  throw new ErrorOperacion('No se puede restaurar esta edición: su documento ya no existe, y una edición no se puede ver sin él.')
 }
 
 const YA_SE_VE: Record<Exclude<Situacion, 'no se ve'>, string> = {

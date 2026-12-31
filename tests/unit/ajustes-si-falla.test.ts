@@ -163,10 +163,10 @@ describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito�
     const { repo, masAntigua } = await tresImportaciones(nombre)
     vi.spyOn(AlmacenInstantaneas.prototype, 'contenido').mockRejectedValue(new ErrorConexion())
     expect(textoSiFalla('deshacer', await errorDe(repo.deshacerUltimaImportacion()))).toBe(
-      'No se deshizo nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+      'No se deshizo nada. No se pudo leer la instantánea. La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar».',
     )
     expect(textoSiFalla('restaurar', await errorDe(repo.restaurarInstantanea(masAntigua.id)))).toBe(
-      'No se restauró nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+      'No se restauró nada. No se pudo leer la instantánea. La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar».',
     )
     expect(nombres(await recargar(repo, nombre))).toEqual(['término tres ficticio'])
   })

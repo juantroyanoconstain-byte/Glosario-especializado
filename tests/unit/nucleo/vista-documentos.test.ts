@@ -92,7 +92,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['obras:o1'],
-        frase: 'La definición «Cita ficticia d1.» apunta a una obra que ya no existe: queda en Borradores, sin obra.',
+        frase: 'La definición «Cita ficticia d1.» apunta a un documento que ya no existe: queda en Borradores, sin documento.',
       },
     ])
   })
@@ -128,7 +128,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['ediciones:e2'],
-        frase: 'La definición «Cita ficticia d1.» apunta a una edición de otra obra: se ve sin edición.',
+        frase: 'La definición «Cita ficticia d1.» apunta a una edición de otro documento: se ve sin edición.',
       },
     ])
   })
@@ -151,10 +151,10 @@ describe('d) Referencias a algo que no existe', () => {
         'sin-autor',
         'o1',
         ['autores:a1'],
-        'La obra «Obra Ficticia o1» apunta a un autor que ya no existe: se ve sin autor (sus definiciones quedan en Borradores).',
+        'El documento «Obra Ficticia o1» apunta a un autor que ya no existe: se ve sin autor (sus definiciones quedan en Borradores).',
       ],
-      ['sin-promulgador', 'o1', ['autores:a2'], 'La obra «Obra Ficticia o1» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
-      ['sin-promulgador', 'o2', ['autores:a2'], 'La obra «Obra Ficticia o2» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
+      ['sin-promulgador', 'o1', ['autores:a2'], 'El documento «Obra Ficticia o1» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
+      ['sin-promulgador', 'o2', ['autores:a2'], 'El documento «Obra Ficticia o2» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
     ])
   })
 })
@@ -239,7 +239,7 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
           tabla: 'ediciones',
           id: 'e1',
           con: ['obras:o1'],
-          frase: 'La edición «Edición Ficticia e1» se ha quedado sin su obra, «Obra Ficticia o1», que se vació de la papelera: está en la papelera.',
+          frase: 'La edición «Edición Ficticia e1» se ha quedado sin su documento, «Obra Ficticia o1», que se vació de la papelera: está en la papelera.',
         },
       ])
     }
@@ -259,7 +259,7 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
     expect(situacion(c, 'ediciones', 'e1')).toBe('papelera')
     expect(c.visto.ediciones.get('e1')?.borradoEn).toBe(30)
     expect(c.derivado.avisos.map((a) => [a.clase, a.frase])).toEqual([
-      ['documento-vaciado', 'La edición «Edición Ficticia e1» es de una obra que ya no existe: está en la papelera.'],
+      ['documento-vaciado', 'La edición «Edición Ficticia e1» es de un documento que ya no existe: está en la papelera.'],
     ])
   })
 

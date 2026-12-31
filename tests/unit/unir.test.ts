@@ -174,7 +174,7 @@ describe('unir obras', () => {
     const [grupo] = posiblesDuplicados(ap.calculo)
     expect(proponer(ap, grupo!)).toBe(rapida.id)
     expect(() => unir(ap, 'obras', completa.id, [rapida.id])).toThrow(
-      /^No se puede conservar la que tiene URL: 2 definiciones de la otra obra no tienen URL y, al pasar a esta, parecería que se consultaron en su URL\. Elige conservar la que no tiene URL/,
+      /^No se puede conservar el que tiene enlace: 2 definiciones del otro documento no tienen enlace y, al pasar a este, parecería que se consultaron en su enlace\. Elige conservar el que no tiene enlace/,
     )
 
     // La rápida recibe todo lo que le faltaba, salvo la URL (se explica); la definición que la usaba la conserva.
@@ -186,7 +186,7 @@ describe('unir obras', () => {
       aPapelera: 1,
       completados: ['tipo de documento', 'fecha', 'idioma original', 'promulgado por'],
       tipos: [],
-      avisos: [expect.stringContaining('No recibe la URL de la otra obra: 2 definiciones no tienen URL')],
+      avisos: [expect.stringContaining('No recibe el enlace del otro documento: 2 definiciones no tienen enlace')],
     })
     const queda = nuevo.e.obras.get(rapida.id)!
     const deCompleta = ap.e.obras.get(completa.id)!
@@ -281,8 +281,8 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     expect(estaDocumentada(impresa, fuentesDe(ap.e))).toBe(true)
     expect(citaCompleta(impresa, fuentesDe(ap.e))).not.toContain('consultado')
     const { nuevo, informe } = unir(ap, 'obras', queda.id, [otra.id])
-    expect(informe.completados).not.toContain('URL')
-    expect(informe.avisos).toEqual([expect.stringContaining('No recibe la URL de la otra obra: 1 definición no tiene URL')])
+    expect(informe.completados).not.toContain('enlace')
+    expect(informe.avisos).toEqual([expect.stringContaining('No recibe el enlace del otro documento: 1 definición no tiene enlace')])
     expect(nuevo.e.obras.get(queda.id)!.url).toBe('')
     expect(estaDocumentada(nuevo.e.definiciones.get(impresa.id)!, fuentesDe(nuevo.e))).toBe(true)
     // Nada pasa a decir que se consultó https://otra.invalid/tratado.
@@ -295,7 +295,7 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     const t = [...ap.e.terminos.values()][0]!
     const enLinea = ap.guardar('definiciones', null, { ...definicionVacia(t.id), obraId: queda.id, cita: 'Otra cita inventada.', localizacion: 'cap. 2', fechaConsulta: '2026-01-02' })
     expect(() => unir(ap, 'obras', queda.id, [otra.id])).toThrow(ErrorOperacion)
-    expect(() => unir(ap, 'obras', queda.id, [otra.id])).toThrow(/Elige conservar la que no tiene URL/)
+    expect(() => unir(ap, 'obras', queda.id, [otra.id])).toThrow(/Elige conservar el que no tiene enlace/)
     const [grupo] = posiblesDuplicados(ap.calculo)
     expect(proponer(ap, grupo!)).toBe(otra.id)
 
@@ -310,7 +310,7 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     const { ap, queda, otra, impresa } = obrasConEdicionImpresa('', 'https://otra.invalid/tratado', 'queda')
     ap.hacer(mandarAPapelera('definiciones', impresa.id))
     const { nuevo, informe } = unir(ap, 'obras', queda.id, [otra.id])
-    expect(informe.completados).not.toContain('URL')
+    expect(informe.completados).not.toContain('enlace')
     mismasFuentes(ap, nuevo)
   })
 
@@ -363,7 +363,7 @@ describe('unir obras: ninguna definición cambia la URL que muestra como fuente'
     const otra = ap.guardar('obras', null, obraFicticia(autor.id, { url: 'https://otra.invalid/tratado' }))
     ap.guardar('definiciones', null, { ...definicionVacia(t.id), obraId: otra.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' })
     const { nuevo, informe } = unir(ap, 'obras', queda.id, [otra.id])
-    expect(informe.completados).toContain('URL')
+    expect(informe.completados).toContain('enlace')
     expect(informe.avisos).toEqual([])
     expect(nuevo.e.obras.get(queda.id)!.url).toBe('https://otra.invalid/tratado')
     mismasFuentes(ap, nuevo)
@@ -394,11 +394,11 @@ describe('unir obras: si la fuente de las definiciones que llegan va a mostrar o
         { fecha: { precision: 'intervalo', anio: 1800, anioFin: 1810, aprox: true }, notaFecha: 'Datación ficticia según una fuente secundaria' },
       ),
     ).toEqual([
-      '1 definición de la otra obra pasa a mostrar su fecha (c. 1800–1810) como propia de la cita, sin la nota «Datación ficticia según una fuente secundaria».',
+      '1 definición del otro documento pasa a mostrar su fecha (c. 1800–1810) como propia de la cita, sin la nota «Datación ficticia según una fuente secundaria».',
     ])
     // Sin nota, también se dice (se verá «propia de esta cita»).
     expect(dosObras({ fecha: { precision: 'anio', anio: 1900 } }, { fecha: { precision: 'anio', anio: 1901 } }, 2)).toEqual([
-      '2 definiciones de la otra obra pasan a mostrar su fecha (1901) como propia de la cita.',
+      '2 definiciones del otro documento pasan a mostrar su fecha (1901) como propia de la cita.',
     ])
   })
 
@@ -408,14 +408,14 @@ describe('unir obras: si la fuente de las definiciones que llegan va a mostrar o
         { fecha: { precision: 'anio', anio: 1900 }, notaFecha: 'Nota ficticia A' },
         { fecha: { precision: 'anio', anio: 1900 }, notaFecha: 'Nota ficticia B' },
       ),
-    ).toEqual(['1 definición de la otra obra pasa a mostrar la nota de la fecha «Nota ficticia A» en vez de «Nota ficticia B».'])
+    ).toEqual(['1 definición del otro documento pasa a mostrar la nota de la fecha «Nota ficticia A» en vez de «Nota ficticia B».'])
   })
 
   it('tipo de documento e idioma distintos; cuántas de esas definiciones están en la papelera', () => {
     const avisos = dosObras({ tipoDocumento: 'Carta', idiomaOriginal: 'latín' }, { tipoDocumento: 'Decreto', idiomaOriginal: 'griego' }, 3, 1)
     expect(avisos).toEqual([
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».',
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el idioma original «latín» en vez de «griego».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar el idioma original «latín» en vez de «griego».',
     ])
   })
 
@@ -428,7 +428,7 @@ describe('unir obras: si la fuente de las definiciones que llegan va a mostrar o
     const a = ap.guardar('obras', null, obraFicticia(autor.id, { promulgadoPorId: uno.id }))
     const b = ap.guardar('obras', null, obraFicticia(autor.id, { promulgadoPorId: dos.id }))
     ap.guardar('definiciones', null, { ...definicionVacia(t.id), obraId: b.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' })
-    const seDice = ['1 definición de la otra obra pasa a mostrar como «Promulgado por» a «Promulgador Ficticio Uno» en vez de «Promulgadora Ficticia Dos».']
+    const seDice = ['1 definición del otro documento pasa a mostrar como «Promulgado por» a «Promulgador Ficticio Uno» en vez de «Promulgadora Ficticia Dos».']
     expect(unir(ap, 'obras', a.id, [b.id]).informe.avisos).toEqual(seDice)
     // Dos estados que la app no deja crear, pero que pueden llegar de otro aparato. En la papelera: se ve porque la obra lo usa.
     const conAutores = (autores: Aparato['crudo']['autores']) => new Aparato({ ...ap.crudo, autores }, ap.hora)
@@ -481,29 +481,29 @@ describe('unir obras: el rechazo y los avisos dicen cuál y cuántas', () => {
     const [grupo] = posiblesDuplicados(ap.calculo)
     expect(proponer(ap, grupo!)).toBe(c)
     expect(motivo(() => unir(ap, 'obras', a, [c]))).toBe(
-      'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL (1 está en la papelera) y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+      'No se puede conservar el que tiene enlace: 1 definición del otro documento no tiene enlace (1 está en la papelera) y, al pasar a este, parecería que se consultó en su enlace. Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.',
     )
   })
 
   it('con más de dos obras: «las otras obras», el verbo según cuántas definiciones y a cuál cambiar', () => {
     const tres = obras([{ url: 'https://a.invalid/obra' }, { url: '', definiciones: 2, enPapelera: 1 }, { url: '' }])
     expect(motivo(() => unir(tres.ap, 'obras', tres.ids[0]!, tres.ids.slice(1)))).toBe(
-      'No se puede conservar la que tiene URL: 2 definiciones de las otras obras no tienen URL (1 está en la papelera) y, al pasar a esta, parecería que se consultaron en su URL. Elige conservar una de las que no tienen URL: las definiciones que usan una URL la conservarán.',
+      'No se puede conservar el que tiene enlace: 2 definiciones de los otros documentos no tienen enlace (1 está en la papelera) y, al pasar a este, parecería que se consultaron en su enlace. Elige conservar uno de los que no tienen enlace: las definiciones que usan un enlace lo conservarán.',
     )
     const dosConUrl = obras([{ url: 'https://a.invalid/obra' }, { url: 'https://b.invalid/obra' }, { url: '', definiciones: 1 }])
     expect(motivo(() => unir(dosConUrl.ap, 'obras', dosConUrl.ids[0]!, dosConUrl.ids.slice(1)))).toBe(
-      'No se puede conservar una obra con URL: 1 definición de las otras obras no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+      'No se puede conservar un documento con enlace: 1 definición de los otros documentos no tiene enlace y, al pasar a este, parecería que se consultó en su enlace. Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.',
     )
   })
 
   it('«No recibe la URL»: de la otra obra o de las otras, y el verbo según cuántas definiciones', () => {
     const dos = obras([{ url: '', definiciones: 1 }, { url: 'https://b.invalid/obra' }])
     expect(unir(dos.ap, 'obras', dos.ids[0]!, [dos.ids[1]!]).informe.avisos).toEqual([
-      'No recibe la URL de la otra obra: 1 definición no tiene URL y parecería que se consultó en ella. Las definiciones que usaban esa URL la conservan.',
+      'No recibe el enlace del otro documento: 1 definición no tiene enlace y parecería que se consultó en él. Las definiciones que usaban ese enlace lo conservan.',
     ])
     const tres = obras([{ url: '', definiciones: 3, enPapelera: 2 }, { url: 'https://b.invalid/obra' }, { url: '' }])
     expect(unir(tres.ap, 'obras', tres.ids[0]!, tres.ids.slice(1)).informe.avisos).toEqual([
-      'No recibe la URL de las otras obras: 3 definiciones no tienen URL (2 están en la papelera) y parecería que se consultaron en ella. Las definiciones que usaban esa URL la conservan.',
+      'No recibe el enlace de los otros documentos: 3 definiciones no tienen enlace (2 están en la papelera) y parecería que se consultaron en él. Las definiciones que usaban ese enlace lo conservan.',
     ])
   })
 })

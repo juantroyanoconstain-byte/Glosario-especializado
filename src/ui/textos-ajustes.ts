@@ -140,7 +140,7 @@ export function textoAyudaUnion(_tabla: TablaUnible, otros: number): string {
 
 export type Tiempo = 'recibe' | 'recibió'
 
-/** «También recibe los datos que le faltan: fecha y URL.» (vacío si no recibe ninguno). */
+/** «También recibe los datos que le faltan: fecha y enlace.» (vacío si no recibe ninguno). */
 export function textoCompletados(completados: string[], tiempo: Tiempo): string {
   if (!completados.length) return ''
   return tiempo === 'recibe'

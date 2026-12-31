@@ -176,7 +176,7 @@ function escribir<T extends Tabla>(e: Clon, tabla: T, id: Id, previa: FichaPorTa
 const LO_ELEGIDO: Record<Exclude<Tabla, 'definiciones'>, readonly [cual: string, restauralo: string, otro: string]> = {
   terminos: ['El término elegido', 'restáuralo', 'otro'],
   autores: ['El autor elegido', 'restáuralo', 'otro'],
-  obras: ['La obra elegida', 'restáurala', 'otra'],
+  obras: ['El documento elegido', 'restáuralo', 'otro'],
   ediciones: ['La edición elegida', 'restáurala', 'otra'],
 }
 
@@ -233,7 +233,7 @@ export function guardarEdicionEn(e: Clon, destino: Destino, entrada: EntradaEdic
   exigirElegido(e, 'obras', campos.obraId, previa?.obraId)
   const cambiaDeObra = previa !== undefined && previa.obraId !== campos.obraId
   if (cambiaDeObra && [...e.definiciones.values()].some((d) => d.borradoEn === null && d.edicionId === id))
-    throw new ErrorOperacion('Esta edición la usan definiciones de su obra: no se puede pasar a otra obra.')
+    throw new ErrorOperacion('Esta edición la usan definiciones de su documento: no se puede pasar a otro.')
   escribir(e, 'ediciones', id, previa, campos)
   return id
 }
@@ -247,7 +247,7 @@ export function guardarDefinicionEn(e: Clon, destino: Destino, entrada: EntradaD
   exigirElegido(e, 'obras', campos.obraId, previa?.obraId)
   exigirElegido(e, 'ediciones', campos.edicionId, previa?.edicionId)
   if (campos.edicionId !== null && e.ediciones.get(campos.edicionId)?.obraId !== campos.obraId)
-    throw new ErrorValidacion([{ campo: 'edicion', mensaje: 'La edición tiene que ser de la obra elegida.' }])
+    throw new ErrorValidacion([{ campo: 'edicion', mensaje: 'La edición tiene que ser del documento elegido.' }])
   escribir(e, 'definiciones', id, previa, campos)
   dejarEn(e, id, entrada.terminos)
   return id

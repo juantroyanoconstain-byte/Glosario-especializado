@@ -119,7 +119,7 @@ describe('un archivo estropeado no entra como si nada', () => {
     for (let hasta = 0; hasta < texto.length - 1; hasta++) {
       const leida = await leerCopia(texto.slice(0, hasta))
       if (leida.ok) throw new Error(`Cortado en la letra ${hasta} de ${texto.length}, se leyó`)
-      expect(leida.error).toBe('El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.')
+      expect(leida.error).toBe('El archivo no se puede leer: no es una copia del glosario o está incompleto.')
     }
     // Sin el salto de línea del final no le falta nada.
     esperarLoMismo(buena(await leerCopia(texto.slice(0, -1))), crudo, listas)

@@ -52,20 +52,20 @@ export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'
   }
   for (const [id, obraId] of d.conDocumentoVaciado) {
     const porque = marcaDe(crudo, 'obras', obraId)
-      ? `se ha quedado sin su obra, «${nombreDe(crudo, 'obras', obraId)}», que se vació de la papelera`
-      : 'es de una obra que ya no existe'
+      ? `se ha quedado sin su documento, «${nombreDe(crudo, 'obras', obraId)}», que se vació de la papelera`
+      : 'es de un documento que ya no existe'
     avisar('documento-vaciado', 'ediciones', id, [claveDeFicha('obras', obraId)], `${cual('ediciones', id)} ${porque}: está en la papelera.`)
   }
 
   for (const [clave, { obraId, edicionId, autorId, promulgadoPorId }] of d.referenciasVacias) {
     const { tabla, id } = partirClave(clave)
     if (obraId !== undefined) {
-      const frase = `${cual(tabla, id)} apunta a una obra que ya no existe: queda en Borradores, sin obra.`
+      const frase = `${cual(tabla, id)} apunta a un documento que ya no existe: queda en Borradores, sin documento.`
       avisar('sin-obra', tabla, id, [claveDeFicha('obras', obraId)], frase)
     } else if (edicionId !== undefined) {
       const con = [claveDeFicha('ediciones', edicionId)]
       const deOtra = crudo.ediciones.has(edicionId)
-      const frase = `${cual(tabla, id)} apunta a una edición ${deOtra ? 'de otra obra' : 'que ya no existe'}: se ve sin edición.`
+      const frase = `${cual(tabla, id)} apunta a una edición ${deOtra ? 'de otro documento' : 'que ya no existe'}: se ve sin edición.`
       avisar(deOtra ? 'edicion-de-otra-obra' : 'sin-edicion', tabla, id, con, frase)
     }
     if (autorId !== undefined) {
@@ -130,7 +130,7 @@ function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, nombre:
 export const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
   terminos: { que: 'El término', o: 'o' },
   autores: { que: 'El autor', o: 'o' },
-  obras: { que: 'La obra', o: 'a' },
+  obras: { que: 'El documento', o: 'o' },
   ediciones: { que: 'La edición', o: 'a' },
   definiciones: { que: 'La definición', o: 'a' },
 }
@@ -138,7 +138,7 @@ export const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
 function motivo(visto: Estado, tabla: Tabla, id: Id, por: Necesidad['por']): string {
   if (por.definiciones.length > 0) return `l${QUE[tabla].o} usa una definición`
   if (tabla === 'obras') return 'se guardó o se restauró después una edición suya'
-  if (tabla === 'autores') return por.obras.some((o) => visto.obras.get(o)?.autorId === id) ? 'es el autor de una obra' : 'promulgó una obra'
+  if (tabla === 'autores') return por.obras.some((o) => visto.obras.get(o)?.autorId === id) ? 'es el autor de un documento' : 'promulgó un documento'
   return por.apuntes.some((a) => a.startsWith('versiculos:')) ? 'se le puso un versículo después' : 'se usó después en una expresión'
 }
 

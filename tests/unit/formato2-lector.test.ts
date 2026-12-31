@@ -27,6 +27,21 @@ const REPETIDOS = 'El archivo tiene identificadores repetidos: parece dañado.'
 const RECUENTOS = 'Los recuentos del archivo no coinciden con su contenido: puede estar incompleto o dañado.'
 const SIN_VERSION = 'La copia no indica una versión de formato válida.'
 
+/** Cómo se dice cada lista cuando falta. */
+const SE_LLAMA: Record<Lista, string> = {
+  terminos: 'términos',
+  autores: 'autores',
+  obras: 'documentos',
+  ediciones: 'ediciones',
+  definiciones: 'definiciones',
+  enlaces: 'relaciones entre definiciones y términos',
+  versiculos: 'versículos',
+  familias: 'familias',
+  expresiones: 'expresiones',
+  capitulos: 'capítulos',
+  marcas: 'marcas de borrado',
+}
+
 /** Un glosario pequeño con una cosa de cada clase. En cada lista del archivo van por orden: t1, t2, t3; las marcas, t9, o9, a9. */
 const MUESTRA: Crudo = crudoCon({
   terminos: [termino('t1'), borrada(termino('t2'), 20, 't1'), termino('t3')],
@@ -153,8 +168,8 @@ describe('así es el archivo', () => {
 
 describe('lo que no es una copia de hoy', () => {
   it.each([
-    ['', 'El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.'],
-    ['{"formato":"glosario-espiritual","schemaVersion":2', 'El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.'],
+    ['', 'El archivo no se puede leer: no es una copia del glosario o está incompleto.'],
+    ['{"formato":"glosario-espiritual","schemaVersion":2', 'El archivo no se puede leer: no es una copia del glosario o está incompleto.'],
     ['null', 'El archivo: no tiene el formato esperado.'],
     ['[]', 'El archivo: no tiene el formato esperado.'],
     ['7', 'El archivo: no tiene el formato esperado.'],
@@ -168,7 +183,7 @@ describe('lo que no es una copia de hoy', () => {
     ['{"formato":"glosario-espiritual","schemaVersion":"2"}', SIN_VERSION],
     ['{"formato":"glosario-espiritual","schemaVersion":2}', 'Los datos: no tiene el formato esperado.'],
     ['{"formato":"glosario-espiritual","schemaVersion":2,"datos":[]}', 'Los datos: no tiene el formato esperado.'],
-    ['{"formato":"glosario-espiritual","schemaVersion":2,"datos":{}}', 'Falta la lista «terminos»: el archivo parece incompleto o dañado.'],
+    ['{"formato":"glosario-espiritual","schemaVersion":2,"datos":{}}', 'Falta la lista de términos: el archivo parece incompleto o dañado.'],
   ])('%s', async (texto, frase) => {
     expect(await leerCopia(texto)).toEqual({ ok: false, error: frase })
   })
@@ -204,10 +219,10 @@ describe('lo que no es una copia de hoy', () => {
 
 describe('listas y recuentos', () => {
   rechaza([
-    ...TABLAS_DEL_CRUDO.map((lista): Caso => [`sin la lista «${lista}»`, (c) => void delete (c.datos as Partial<Copia['datos']>)[lista], `Falta la lista «${lista}»: el archivo parece incompleto o dañado.`]),
+    ...TABLAS_DEL_CRUDO.map((lista): Caso => [`sin la lista «${lista}»`, (c) => void delete (c.datos as Partial<Copia['datos']>)[lista], `Falta la lista de ${SE_LLAMA[lista]}: el archivo parece incompleto o dañado.`]),
     ...TABLAS_DEL_CRUDO.map((lista): Caso => [`con un «${lista}» de más en los recuentos`, (c) => void c.recuentos[lista]++, RECUENTOS]),
     ...TABLAS_DEL_CRUDO.map((lista): Caso => [`sin el último registro de «${lista}»`, (c) => void c.datos[lista].pop(), RECUENTOS]),
-    ['una lista que no es una lista', (c) => void ((c.datos as Record<string, unknown>)['familias'] = {}), 'Falta la lista «familias»: el archivo parece incompleto o dañado.'],
+    ['una lista que no es una lista', (c) => void ((c.datos as Record<string, unknown>)['familias'] = {}), 'Falta la lista de familias: el archivo parece incompleto o dañado.'],
     ['sin recuentos', (c) => void delete (c as Partial<Copia>).recuentos, 'Los recuentos: no tiene el formato esperado.'],
     ['un recuento escrito como texto', (c) => void ((c.recuentos as Record<string, unknown>)['marcas'] = '3'), RECUENTOS],
     ['sin el recuento de una lista de apuntes', (c) => void delete (c.recuentos as Partial<Copia['recuentos']>).capitulos, RECUENTOS],
@@ -227,7 +242,7 @@ describe('fichas', () => {
   const FICHAS = [
     ['terminos', 'Término'],
     ['autores', 'Autor'],
-    ['obras', 'Obra'],
+    ['obras', 'Documento'],
     ['ediciones', 'Edición'],
     ['definiciones', 'Definición'],
   ] as const
@@ -245,7 +260,7 @@ describe('fichas', () => {
       (['creadoEn', 'actualizadoEn', 'existeEn'] as const).map((campo): Caso => [`«${campo}»: ${String(JSON.stringify(valor))} (${typeof valor})`, (c) => void (reg(c, 'terminos', 3)[campo] = valor), `Término n.º 3: el campo «${campo}» no es válido.`]),
     ),
     ['«creadoEn» nulo', (c) => void (reg(c, 'autores').creadoEn = null), 'Autor n.º 1: el campo «creadoEn» no es válido.'],
-    ...([1.5, -1, 'ayer', true, FECHA_INTERNA_MAXIMA + 1, {}] as unknown[]).map((valor): Caso => [`«borradoEn»: ${String(JSON.stringify(valor))}`, (c) => void (reg(c, 'obras').borradoEn = valor), 'Obra n.º 1: la fecha de borrado no es válida.']),
+    ...([1.5, -1, 'ayer', true, FECHA_INTERNA_MAXIMA + 1, {}] as unknown[]).map((valor): Caso => [`«borradoEn»: ${String(JSON.stringify(valor))}`, (c) => void (reg(c, 'obras').borradoEn = valor), 'Documento n.º 1: la fecha de borrado no es válida.']),
     ['«contenidoEn» con decimales', (c) => void (reg(c, 'definiciones').contenidoEn = 1.5), 'Definición n.º 1: el campo «contenidoEn» no es válido.'],
 
     // Identificadores.
@@ -254,8 +269,8 @@ describe('fichas', () => {
     ),
     ['edición sin obra', (c) => void delete reg(c, 'ediciones').obraId, 'Edición n.º 1: el identificador «obraId» no es válido.'],
     ['edición con una obra mal escrita', (c) => void (reg(c, 'ediciones').obraId = 'no vale!'), 'Edición n.º 1: el identificador «obraId» no es válido.'],
-    ['obra con un autor mal escrito', (c) => void (reg(c, 'obras').autorId = 'no vale!'), 'Obra n.º 1: el identificador «autorId» no es válido.'],
-    ['obra con un «promulgado por» que no es texto', (c) => void (reg(c, 'obras').promulgadoPorId = 7), 'Obra n.º 1: el identificador «promulgadoPorId» no es válido.'],
+    ['obra con un autor mal escrito', (c) => void (reg(c, 'obras').autorId = 'no vale!'), 'Documento n.º 1: el identificador «autorId» no es válido.'],
+    ['obra con un «promulgado por» que no es texto', (c) => void (reg(c, 'obras').promulgadoPorId = 7), 'Documento n.º 1: el identificador «promulgadoPorId» no es válido.'],
     ['definición con una edición mal escrita', (c) => void (reg(c, 'definiciones').edicionId = 'e 1'), 'Definición n.º 1: el identificador «edicionId» no es válido.'],
     ['definición con el término de la versión 1 mal escrito', (c) => void (reg(c, 'definiciones', 2).terminoId = ''), 'Definición n.º 2: el identificador «terminoId» no es válido.'],
 
@@ -272,7 +287,7 @@ describe('fichas', () => {
     ['autor sin nombre', (c) => void (reg(c, 'autores').nombre = ''), 'Autor n.º 1: Escribe el nombre del autor u organización.'],
     ['autor sin clase', (c) => void delete reg(c, 'autores').clase, 'Autor n.º 1: debe ser persona u organización.'],
     ['autor de una clase que no existe', (c) => void (reg(c, 'autores').clase = 'robot'), 'Autor n.º 1: debe ser persona u organización.'],
-    ['obra sin título', (c) => void delete reg(c, 'obras').titulo, 'Obra n.º 1: Escribe el título de la obra.'],
+    ['obra sin título', (c) => void delete reg(c, 'obras').titulo, 'Documento n.º 1: Escribe el título del documento.'],
     ['edición sin título, traductor ni editorial', (c) => void delete reg(c, 'ediciones').titulo, 'Edición n.º 1: Indica al menos el título, el traductor o la editorial de la edición.'],
     ['definición de una clase que no existe', (c) => void (reg(c, 'definiciones').clase = 'rara'), 'Definición n.º 1: la clase no es válida.'],
     ['definición en un estado que no existe', (c) => void (reg(c, 'definiciones').estado = 'casi'), 'Definición n.º 1: el estado no es válido.'],
@@ -293,17 +308,17 @@ describe('fichas', () => {
     // Direcciones: solo http y https.
     ...(['obras', 'ediciones', 'definiciones'] as const).flatMap((lista, i): Caso[] =>
       ['javascript:alert(1)', 'data:text/html,hola', 'ftp://fuentes.invalid/x', 'fuentes.invalid/sin-protocolo'].map(
-        (url): Caso => [`dirección ${url} en ${lista}`, (c) => void (reg(c, lista).url = url), `${['Obra', 'Edición', 'Definición'][i]} n.º 1: tiene un enlace no permitido (solo se aceptan enlaces http:// o https://).`],
+        (url): Caso => [`dirección ${url} en ${lista}`, (c) => void (reg(c, lista).url = url), `${['Documento', 'Edición', 'Definición'][i]} n.º 1: tiene un enlace no permitido (solo se aceptan enlaces http:// o https://).`],
       ),
     ),
-    ['dirección que no es texto', (c) => void (reg(c, 'obras').url = 7), 'Obra n.º 1: el campo «url» debería ser texto.'],
+    ['dirección que no es texto', (c) => void (reg(c, 'obras').url = 7), 'Documento n.º 1: el campo «url» debería ser texto.'],
 
     // La fecha de un texto.
-    ['fecha que no es un objeto', (c) => void (reg(c, 'obras').fecha = '1999'), 'Obra n.º 1 (fecha): no tiene el formato esperado.'],
-    ['fecha de una precisión que no existe', (c) => void (reg(c, 'obras').fecha = { precision: 'rara' }), 'Obra n.º 1: la fecha no es válida (Precisión de fecha desconocida.)'],
+    ['fecha que no es un objeto', (c) => void (reg(c, 'obras').fecha = '1999'), 'Documento n.º 1 (fecha): no tiene el formato esperado.'],
+    ['fecha de una precisión que no existe', (c) => void (reg(c, 'obras').fecha = { precision: 'rara' }), 'Documento n.º 1: la fecha no es válida (Precisión de fecha desconocida.)'],
     ['fecha sin año', (c) => void (reg(c, 'definiciones').fecha = { precision: 'anio' }), 'Definición n.º 1: la fecha no es válida (Falta el año.)'],
     ['fecha con un día que no existe', (c) => void (reg(c, 'definiciones').fecha = { precision: 'dia', anio: 2026, mes: 2, dia: 30 }), 'Definición n.º 1: la fecha no es válida (Revisa el día: no existe en ese mes.)'],
-    ['intervalo al revés', (c) => void (reg(c, 'obras').fecha = { precision: 'intervalo', anio: 1300, anioFin: 1200 }), 'Obra n.º 1: la fecha no es válida (El año final debe ser posterior al inicial.)'],
+    ['intervalo al revés', (c) => void (reg(c, 'obras').fecha = { precision: 'intervalo', anio: 1300, anioFin: 1200 }), 'Documento n.º 1: la fecha no es válida (El año final debe ser posterior al inicial.)'],
 
     // Unir manda el término a la papelera: una ficha viva no puede decir que está unida.
     ['término VIVO con «unidoA»', (c) => void (reg(c, 'terminos', 3).unidoA = 't1'), 'Término n.º 3: el campo «unidoA» no es válido.'],
@@ -362,13 +377,13 @@ describe('fichas', () => {
     // Si una definición se pudiera llamar así, el de su término recuperado tendría 104 y ya no se podría volver a leer.
     rechaza([
       ['en un autor, no', (c) => void (reg(c, 'autores').id = cientoDos), 'Autor n.º 1: el identificador «id» no es válido.'],
-      ['en una obra, no', (c) => void (reg(c, 'obras').id = cientoDos), 'Obra n.º 1: el identificador «id» no es válido.'],
+      ['en una obra, no', (c) => void (reg(c, 'obras').id = cientoDos), 'Documento n.º 1: el identificador «id» no es válido.'],
       ['en una edición, no', (c) => void (reg(c, 'ediciones').id = cientoDos), 'Edición n.º 1: el identificador «id» no es válido.'],
       ['en una definición, no', (c) => void (reg(c, 'definiciones').id = cientoDos), 'Definición n.º 1: el identificador «id» no es válido.'],
-      ['en la definición de un enlace, no', (c) => void (reg(c, 'enlaces').definicionId = cientoDos), 'Enlace de definición n.º 1: el identificador «definicionId» no es válido.'],
+      ['en la definición de un enlace, no', (c) => void (reg(c, 'enlaces').definicionId = cientoDos), 'Relación «definición y término» n.º 1: el identificador «definicionId» no es válido.'],
       ['en la marca de algo que no es un término, no', (c) => void (reg(c, 'marcas', 3).id = cientoDos), 'Marca de borrado n.º 3: el identificador «id» no es válido.'],
       ['en la lista de una marca, no', (c) => void (reg(c, 'marcas').con = { [cientoDos]: 10 }), 'Marca de borrado n.º 1: el campo «con» no es válido.'],
-      ['en el autor de una obra, no', (c) => void (reg(c, 'obras').autorId = cientoDos), 'Obra n.º 1: el identificador «autorId» no es válido.'],
+      ['en el autor de una obra, no', (c) => void (reg(c, 'obras').autorId = cientoDos), 'Documento n.º 1: el identificador «autorId» no es válido.'],
     ])
   })
 
@@ -429,7 +444,7 @@ describe('fichas', () => {
 describe('apuntes', () => {
   rechaza([
     ...(['enlaces', 'versiculos', 'familias', 'expresiones', 'capitulos'] as const).flatMap((lista, i): Caso[] => {
-      const nombre = ['Enlace de definición', 'Versículo', 'Familia', 'Expresión', 'Capítulo'][i]!
+      const nombre = ['Relación «definición y término»', 'Versículo', 'Familia', 'Expresión', 'Capítulo'][i]!
       return [
         [`${nombre} repetido`, (c) => anadir(c, lista, { ...reg(c, lista) }), REPETIDOS],
         [`${nombre} repetido, uno quitado y otro no`, (c) => anadir(c, lista, { ...reg(c, lista), borradoEn: 50, actualizadoEn: 50 }), REPETIDOS],
@@ -443,14 +458,14 @@ describe('apuntes', () => {
       ]
     }),
 
-    ['enlace sin definición', (c) => void delete reg(c, 'enlaces').definicionId, 'Enlace de definición n.º 1: el identificador «definicionId» no es válido.'],
-    ['enlace sin término', (c) => void delete reg(c, 'enlaces').terminoId, 'Enlace de definición n.º 1: el identificador «terminoId» no es válido.'],
-    ['enlace con un término mal escrito', (c) => void (reg(c, 'enlaces', 2).terminoId = 't 1'), 'Enlace de definición n.º 2: el identificador «terminoId» no es válido.'],
-    ['enlace con un nombre que no es texto', (c) => void (reg(c, 'enlaces').nombre = 3), 'Enlace de definición n.º 1: el campo «nombre» debería ser texto.'],
-    ['enlace con «preferida» que no es sí o no', (c) => void (reg(c, 'enlaces').preferida = 1), 'Enlace de definición n.º 1: «preferida» no es válido.'],
-    ['enlace sin «preferidaEn»', (c) => void delete reg(c, 'enlaces').preferidaEn, 'Enlace de definición n.º 1: el campo «preferidaEn» no es válido.'],
-    ['enlace con «preferidaEn» negativa', (c) => void (reg(c, 'enlaces').preferidaEn = -1), 'Enlace de definición n.º 1: el campo «preferidaEn» no es válido.'],
-    ['enlace con «segunV1» con decimales', (c) => void (reg(c, 'enlaces', 2).segunV1 = 0.5), 'Enlace de definición n.º 2: el campo «segunV1» no es válido.'],
+    ['enlace sin definición', (c) => void delete reg(c, 'enlaces').definicionId, 'Relación «definición y término» n.º 1: el identificador «definicionId» no es válido.'],
+    ['enlace sin término', (c) => void delete reg(c, 'enlaces').terminoId, 'Relación «definición y término» n.º 1: el identificador «terminoId» no es válido.'],
+    ['enlace con un término mal escrito', (c) => void (reg(c, 'enlaces', 2).terminoId = 't 1'), 'Relación «definición y término» n.º 2: el identificador «terminoId» no es válido.'],
+    ['enlace con un nombre que no es texto', (c) => void (reg(c, 'enlaces').nombre = 3), 'Relación «definición y término» n.º 1: el campo «nombre» debería ser texto.'],
+    ['enlace con «preferida» que no es sí o no', (c) => void (reg(c, 'enlaces').preferida = 1), 'Relación «definición y término» n.º 1: «preferida» no es válido.'],
+    ['enlace sin «preferidaEn»', (c) => void delete reg(c, 'enlaces').preferidaEn, 'Relación «definición y término» n.º 1: el campo «preferidaEn» no es válido.'],
+    ['enlace con «preferidaEn» negativa', (c) => void (reg(c, 'enlaces').preferidaEn = -1), 'Relación «definición y término» n.º 1: el campo «preferidaEn» no es válido.'],
+    ['enlace con «segunV1» con decimales', (c) => void (reg(c, 'enlaces', 2).segunV1 = 0.5), 'Relación «definición y término» n.º 2: el campo «segunV1» no es válido.'],
 
     ['versículo sin término', (c) => void delete reg(c, 'versiculos').terminoId, 'Versículo n.º 1: el identificador «terminoId» no es válido.'],
     ...([0, -1, 1.5, '1', null, Number.MAX_SAFE_INTEGER + 1] as unknown[]).map((valor): Caso => [`versículo del capítulo ${String(JSON.stringify(valor))}`, (c) => void (reg(c, 'versiculos').capitulo = valor), 'Versículo n.º 1: el campo «capitulo» no es válido.']),

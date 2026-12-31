@@ -56,7 +56,7 @@ describe('copias', () => {
   it('rechaza archivos dañados o ajenos sin tocar nada', async () => {
     const { texto } = await copiaDePrueba()
     const casos: [string, RegExp][] = [
-      [texto.slice(0, texto.length / 2), /no es un JSON válido|incompleto/],
+      [texto.slice(0, texto.length / 2), /no es una copia del glosario o está incompleto/],
       ['{"hola": 1}', /no es una copia del glosario/],
       [modificar(texto, (d) => (d['schemaVersion'] = VERSION_ESQUEMA + 1)), /versión más nueva/],
       [modificar(texto, (d) => (d['schemaVersion'] = 'uno')), /versión de formato/],

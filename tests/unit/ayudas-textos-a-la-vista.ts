@@ -11,11 +11,16 @@ import { argv } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseSync } from 'vite'
 
-/**
- * Lo que se vigila. Los mensajes que salen de los datos dicen aún «obra» y «URL»: cuando se cambien, se añaden aquí
- * 'src/datos' y 'src/dominio' y se dejan fuera, con su porqué, los sitios de allí que no se leen o que no pueden cambiar.
- */
-const LO_QUE_SE_VIGILA = ['index.html', 'src/main.ts', 'src/configuracion.ts', 'src/pwa', 'src/ui']
+/** Lo que se vigila. */
+const LO_QUE_SE_VIGILA = ['index.html', 'src/main.ts', 'src/configuracion.ts', 'src/datos', 'src/dominio', 'src/pwa', 'src/ui']
+
+/** Y lo que de ahí se deja fuera. */
+const SE_DEJA_FUERA: readonly { archivo: string; sitio?: string }[] = [
+  // El lector de la 1.0.0 no puede cambiar. Lo que dice se pasa a las palabras de hoy al salir de él: `conPalabrasDeHoy`, en formato2.ts.
+  { archivo: 'src/datos/v1/lector.ts' },
+  // Las palabras corrientes con las que se comparan los nombres («obrar, obras…»): no salen en ninguna pantalla.
+  { archivo: 'src/dominio/parecidos.ts', sitio: 'Set(0)' },
+]
 
 /** Lo que no se dice en ninguna pantalla, y qué se dice en su lugar. */
 const NO_SE_DICE: readonly { palabra: RegExp; mejor: string }[] = [
@@ -210,7 +215,7 @@ export function textosDe(archivo: string, codigo: string): Texto[] {
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 
-/** Los que se leen en esos archivos y en los de esas carpetas, con todas las que tengan dentro. */
+/** Los que se leen en esos archivos y en los de esas carpetas, con todas las que tengan dentro, menos lo que se deja fuera. */
 export function textosALaVista(rutas: readonly string[] = LO_QUE_SE_VIGILA): Texto[] {
   const archivos = rutas.flatMap((ruta) =>
     statSync(RAIZ + ruta).isFile()
@@ -220,7 +225,9 @@ export function textosALaVista(rutas: readonly string[] = LO_QUE_SE_VIGILA): Tex
           .map((a) => `${ruta}/${a.replaceAll('\\', '/')}`)
           .sort(),
   )
-  return archivos.flatMap((a) => textosDe(a, readFileSync(RAIZ + a, 'utf8')))
+  return archivos
+    .flatMap((a) => textosDe(a, readFileSync(RAIZ + a, 'utf8')))
+    .filter((t) => !SE_DEJA_FUERA.some(({ archivo, sitio }) => t.archivo === archivo && (sitio ?? t.sitio) === t.sitio))
 }
 
 /** De esos textos, los que dicen lo que no se dice: dónde está cada uno y qué poner en su lugar. */

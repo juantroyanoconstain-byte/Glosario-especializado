@@ -28,15 +28,15 @@ const REVISA = 'No se guardó: revisa estos datos'
  */
 const FALTA = {
   termino: 'Escribe el término (es lo único imprescindible para guardar un borrador).',
-  obra: 'Falta la obra de donde sale la cita.',
+  obra: 'Falta el documento de donde sale la cita.',
   autor: 'Falta el autor (persona u organización).',
-  tipoDocumento: 'Falta el tipo de documento de la obra.',
+  tipoDocumento: 'Falta el tipo de documento.',
   cita: 'Falta la cita literal.',
   localizacion: 'Falta la localización exacta (número, capítulo, cuestión y artículo, canon, página…).',
-  fecha: 'Falta la fecha del texto (en la definición o en su obra). Si no se sabe, márcala como «desconocida».',
+  fecha: 'Falta la fecha del texto (en la definición o en su documento). Si no se sabe, márcala como «desconocida».',
   consulta:
-    'Falta dónde consultarla: una URL que lleve al texto citado (con fecha de consulta) o una edición identificada (editorial y año) con la página.',
-  fechaConsulta: 'Falta la fecha de consulta de la URL.',
+    'Falta dónde consultarla: un enlace que lleve al texto citado (con fecha de consulta) o una edición identificada (editorial y año) con la página.',
+  fechaConsulta: 'Falta la fecha de consulta del enlace.',
   edicion: 'La edición necesita editorial y año.',
   pagina: 'Falta la página (si no hay páginas fijas, el capítulo, la sección o la posición; en audio o video, el minuto).',
 }

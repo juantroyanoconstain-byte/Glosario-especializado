@@ -155,7 +155,7 @@ describe('Avisos de lo que se ve por necesidad', () => {
 
   it('dicen dónde está, qué la usa y qué hacer, con su género', () => {
     expect(frase({ ...unaDefinicion, definiciones: [definicion('d1', { obraId: 'o1' })], obras: [borrada(obra('o1'), 50)] }, 'obras')).toBe(
-      'La obra «Obra Ficticia o1» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Obra Ficticia o1» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     )
     const puestaDespues = { terminos: [borrada(termino('t1'), 50)], enlaces: [enlace('d1', 't1', { actualizadoEn: 60 })] }
     expect(frase({ ...puestaDespues, definiciones: [definicion('d1')] }, 'terminos')).toBe(
@@ -167,14 +167,14 @@ describe('Avisos de lo que se ve por necesidad', () => {
       'La edición «Editorial Ficticia» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
     )
     expect(frase({ obras: [obra('o1', { autorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe(
-      'El autor «Autor Ficticio a1» está en la papelera, pero se sigue viendo porque es el autor de una obra. Restáuralo si quieres conservarlo.',
+      'El autor «Autor Ficticio a1» está en la papelera, pero se sigue viendo porque es el autor de un documento. Restáuralo si quieres conservarlo.',
     )
   })
 
   it('si se vació, lo dicen', () => {
     const vaciada = { obras: [borrada(obra('o1'), 50)], marcas: [marca('obras', 'o1', 50)] }
     expect(frase({ ...unaDefinicion, ...vaciada, definiciones: [definicion('d1', { obraId: 'o1' })] }, 'obras')).toBe(
-      'La obra «Obra Ficticia o1» se vació de la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Obra Ficticia o1» se vació de la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     )
   })
 
@@ -191,7 +191,7 @@ describe('Avisos de lo que se ve por necesidad', () => {
     const enUnaExpresion = { terminos: [t1, termino('t2')], expresiones: [expresion('t2', 't1', { actualizadoEn: 60 })] }
     expect(porque(enUnaExpresion, 'terminos')).toBe('se usó después en una expresión')
     expect(porque({ obras: [borrada(obra('o1'), 50)], ediciones: [edicion('e1', 'o1', { existeEn: 60 })] }, 'obras')).toBe('se guardó o se restauró después una edición suya')
-    expect(porque({ obras: [obra('o1', { promulgadoPorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe('promulgó una obra')
+    expect(porque({ obras: [obra('o1', { promulgadoPorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe('promulgó un documento')
   })
 
   it('llevan también los datos: de qué ficha se habla y quién la necesita', () => {

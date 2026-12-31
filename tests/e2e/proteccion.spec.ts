@@ -254,13 +254,13 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await conUrl.check()
     await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveText(
-      'No se unió nada. No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+      'No se unió nada. No se puede conservar el que tiene enlace: 1 definición del otro documento no tiene enlace y, al pasar a este, parecería que se consultó en su enlace. Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.',
     )
     await expect(page.getByRole('dialog')).toHaveCount(0)
     // Pulsar «Unir» otra vez no lo repite ni abre el diálogo.
     await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveCount(1)
-    await expect(grupo.getByRole('alert')).toContainText('No se puede conservar la que tiene URL')
+    await expect(grupo.getByRole('alert')).toContainText('No se puede conservar el que tiene enlace')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     // No es un aviso que se cierre solo: está en el grupo hasta que se elige otra.
     await expect(page.locator('.avisos')).not.toContainText('No se puede conservar')
@@ -268,7 +268,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await expect(grupo.getByRole('alert')).toHaveCount(0)
     // Con la que no tiene URL sí se puede: se pide confirmación.
     await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
-    await expect(page.getByRole('dialog')).toContainText('No recibe la URL de la otra obra: 1 definición no tiene URL')
+    await expect(page.getByRole('dialog')).toContainText('No recibe el enlace del otro documento: 1 definición no tiene enlace')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
@@ -849,7 +849,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await guardar(page)
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso).toContainText(
-      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+      'La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
     )
     // Lo que pasó sale dentro del aviso: tras cortarse la conexión, no se sabe si se llegó a guardar.
     await avisoIncidenciaALaVista(page, 'No se sabe si se llegó a guardar.')
@@ -882,7 +882,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await expect(zona.getByText('Importando…')).toHaveCount(0)
     await expect(page.locator('input[type="file"]')).toBeEnabled()
     expect(await intentos(page)).toBeGreaterThan(1)
-    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(page.locator('.aviso-incidencia')).toContainText('La app perdió el acceso a los datos guardados en este navegador.')
   })
 
   // Lo mismo tras confirmar «Deshacer la última importación», «Restaurar» o «Unir»: puede que sí se hiciera.
@@ -897,7 +897,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
       'No se sabe si se llegó a deshacer la importación: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
-    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(page.locator('.aviso-incidencia')).toContainText('La app perdió el acceso a los datos guardados en este navegador.')
   })
 
   test('en Copias, si se pierde al restaurar una instantánea, no asegura que no se restauró: dice que no se sabe y qué hacer', async ({ page }) => {
@@ -911,7 +911,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
       'No se sabe si se llegó a restaurar la instantánea: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
     )
     expect(await intentos(page)).toBeGreaterThan(1)
-    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(page.locator('.aviso-incidencia')).toContainText('La app perdió el acceso a los datos guardados en este navegador.')
   })
 
   test('en Copias, si se pierde al unir duplicados, no asegura que no se unieron: lo dice en el aviso de arriba, con «Recargar»', async ({ page }) => {
@@ -946,7 +946,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     await soltarInstantaneas(page)
     const aviso = page.locator('.aviso-incidencia')
-    await expect(aviso).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(aviso).toContainText('La app perdió el acceso a los datos guardados en este navegador.')
     await expect(aviso).toHaveAttribute('role', 'alert')
     await expect(aviso.locator('.error-incidencia')).toHaveText(
       'No se sabe si se llegó a importar: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
@@ -965,7 +965,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
     const conexion =
-      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.'
+      'La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.'
     const aviso = page.locator('.aviso-incidencia')
     await expect(aviso.locator('> p')).toHaveText(conexion)
     // La copia se descargó; lo que no se pudo es anotar su fecha.
@@ -980,7 +980,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await cortarConexion(page, 1000)
     await irA(page, 'copias')
     await expect(page.locator('.zona-instantaneas')).toHaveText(
-      'No se pudieron leer las instantáneas. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+      'No se pudieron leer las instantáneas. La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar».',
     )
   })
 
@@ -990,7 +990,7 @@ test.describe('Se pierde la conexión con el almacenamiento (iPhone o iPad al vo
     await rellenarDefinicion(page, { ...FICTICIA, termino: 'guardado cuando volvió la conexión', cita })
     await cortarConexion(page, 1000)
     await guardar(page)
-    await expect(page.locator('.aviso-incidencia')).toContainText('Se perdió la conexión con el almacenamiento del navegador.')
+    await expect(page.locator('.aviso-incidencia')).toContainText('La app perdió el acceso a los datos guardados en este navegador.')
     await cortarConexion(page, 0)
     await guardar(page)
     await expect(page).toHaveURL(EN_UNA_FICHA)

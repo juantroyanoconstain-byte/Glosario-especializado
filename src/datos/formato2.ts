@@ -278,15 +278,30 @@ const SOLO_EN_SU_SITIO = ['unidoA', 'con', 'contenidoEn']
 const NOMBRES: Record<Lista, string> = {
   terminos: 'Término',
   autores: 'Autor',
-  obras: 'Obra',
+  obras: 'Documento',
   ediciones: 'Edición',
   definiciones: 'Definición',
-  enlaces: 'Enlace de definición',
+  enlaces: 'Relación «definición y término»',
   versiculos: 'Versículo',
   familias: 'Familia',
   expresiones: 'Expresión',
   capitulos: 'Capítulo',
   marcas: 'Marca de borrado',
+}
+
+/** Y cada lista, si falta en el archivo: «la lista de documentos». */
+const LISTAS: Record<Lista, string> = {
+  terminos: 'términos',
+  autores: 'autores',
+  obras: 'documentos',
+  ediciones: 'ediciones',
+  definiciones: 'definiciones',
+  enlaces: 'relaciones entre definiciones y términos',
+  versiculos: 'versículos',
+  familias: 'familias',
+  expresiones: 'expresiones',
+  capitulos: 'capítulos',
+  marcas: 'marcas de borrado',
 }
 
 function sinErrores(problemas: readonly Problema[], donde: string): void {
@@ -441,7 +456,7 @@ function leerRegistro<L extends Lista>(lista: L, x: unknown, i: number): Escrito
 
 function leerLista<L extends Lista>(datos: Obj, lista: L): Escrito[L][] {
   const v = datos[lista]
-  if (!Array.isArray(v)) return rechazar(`Falta la lista «${lista}»: el archivo parece incompleto o dañado.`)
+  if (!Array.isArray(v)) return rechazar(`Falta la lista de ${LISTAS[lista]}: el archivo parece incompleto o dañado.`)
   return v.map((x: unknown, i) => leerRegistro(lista, x, i))
 }
 
@@ -496,6 +511,15 @@ function leerFormato2(o: Obj): { crudo: Crudo; listas: Listas | null } {
   return { crudo, listas: leerListas(o['listas']) }
 }
 
+/** Lo que dice el lector de entonces, que no cambia, con las palabras de hoy. */
+export function conPalabrasDeHoy(frase: string): string {
+  return frase
+    .replace(/^Obra n\.º/, 'Documento n.º')
+    .replace(/Escribe el título de la obra\./, 'Escribe el título del documento.')
+    .replace(/La URL debe empezar/, 'El enlace debe empezar')
+    .replace(/^Falta la lista «(\w+)»/, (_, lista: Lista) => `Falta la lista de ${LISTAS[lista]}`)
+}
+
 /**
  * Una copia de formato 1: la lee el lector de entonces, que no cambia, y después se convierte. Lo único que se mira antes es
  * que lo sea: con cambiar un 2 por un 1 en un archivo de hoy, aquel lector lo daría por bueno y se dejaría fuera los apuntes.
@@ -504,7 +528,7 @@ function leerFormato1(o: Obj): { crudo: Crudo; listas: Listas | null } {
   const datos = o['datos']
   if (o['huella'] !== undefined || (esObjeto(datos) && APUNTES.some((tabla) => datos[tabla] !== undefined))) rechazar(SIN_VERSION)
   const leida = leerCopiaV1Objeto(o)
-  return leida.ok ? { crudo: convertirV1(leida.copia.datos), listas: leida.copia.listas } : rechazar(leida.error)
+  return leida.ok ? { crudo: convertirV1(leida.copia.datos), listas: leida.copia.listas } : rechazar(conPalabrasDeHoy(leida.error))
 }
 
 /** Si la huella escrita no es la de lo que trae, el archivo está dañado o se tocó a mano. No se rechaza: puede ser la única copia. */
@@ -538,7 +562,7 @@ export async function leerCopia(textoArchivo: string): Promise<Lectura> {
   try {
     doc = JSON.parse(textoArchivo.replace(/^\uFEFF/, ''))
   } catch {
-    return { ok: false, error: 'El archivo no se puede leer como copia del glosario: no es un JSON válido o está incompleto.' }
+    return { ok: false, error: 'El archivo no se puede leer: no es una copia del glosario o está incompleto.' }
   }
   return leerCopiaObjeto(doc)
 }

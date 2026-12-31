@@ -124,7 +124,7 @@ describe('errores del almacenamiento', () => {
     // Estos avisos salen en todas las pantallas (Copias, Inicio…), y lo escrito solo se conserva en «Añadir
     // definición» y en las pantallas «Editar…»: no se habla de «el formulario».
     expect(MENSAJE_CONEXION_PERDIDA).toBe(
-      'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
+      'La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar»: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',
     )
     expect(MENSAJE_VERSION_NUEVA).toBe(
       'La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva.',

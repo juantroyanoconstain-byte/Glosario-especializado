@@ -93,13 +93,13 @@ describe('Mandar a la papelera', () => {
       enlaces: ['d1', 'd2', 'd3', 'd4'].map((d) => enlace(d, 't1')),
     })
     it.each<[Tabla, string, string]>([
-      ['autores', 'a1', 'No se puede borrar este autor: lo usa la obra «Obra Ficticia o1». Cámbiala o bórrala antes.'],
-      ['autores', 'a2', 'No se puede borrar este autor: lo usan las obras «Obra Ficticia o2», «Obra Ficticia o3». Cámbialas o bórralas antes.'],
+      ['autores', 'a1', 'No se puede borrar este autor: lo usa el documento «Obra Ficticia o1». Cámbialo o bórralo antes.'],
+      ['autores', 'a2', 'No se puede borrar este autor: lo usan los documentos «Obra Ficticia o2», «Obra Ficticia o3». Cámbialos o bórralos antes.'],
       ['ediciones', 'e1', 'No se puede borrar esta edición: la usa la definición «Cita ficticia d1.». Cámbiala o bórrala antes.'],
       [
         'obras',
         'o1',
-        'No se puede borrar esta obra: la usan las definiciones «Cita ficticia d1.», «Cita ficticia d2.», «Cita ficticia d3.» y 1 más. Cámbialas o bórralas antes.',
+        'No se puede borrar este documento: lo usan las definiciones «Cita ficticia d1.», «Cita ficticia d2.», «Cita ficticia d3.» y 1 más. Cámbialas o bórralas antes.',
       ],
     ])('%s:%s', (tabla, id, frase) => seNiega(enUso, mandarAPapelera(tabla, id), frase))
 
@@ -274,7 +274,7 @@ describe('Restaurar', () => {
     })
 
     it('una edición cuyo documento no existe no se puede ver: lo dice', () => {
-      const frase = 'No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.'
+      const frase = 'No se puede restaurar esta edición: su documento ya no existe, y una edición no se puede ver sin él.'
       seNiega(crudoCon({ ediciones: [edicion('e1', 'o9')] }), restaurar('ediciones', 'e1'), frase)
       seNiega(crudoCon({ ediciones: [borrada(edicion('e1', 'o9'), 50)], marcas: [marca('obras', 'o9', 40)] }), restaurar('ediciones', 'e1'), frase)
     })

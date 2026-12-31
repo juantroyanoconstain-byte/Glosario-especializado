@@ -104,7 +104,7 @@ const RECUPERADO = 'Término sin nombre (recuperado)'
 const COMO_SE_DICE: Record<Tabla, readonly [que: string, o: string]> = {
   terminos: ['El término', 'o'],
   autores: ['El autor', 'o'],
-  obras: ['La obra', 'a'],
+  obras: ['El documento', 'o'],
   ediciones: ['La edición', 'a'],
   definiciones: ['La definición', 'a'],
 }
@@ -152,7 +152,7 @@ export function losTextosQueNoSon({ crudo, calculo: { visto, derivado } }: Momen
     }
   }
   for (const [e, obraId] of derivado.conDocumentoVaciado) {
-    if (!crudo.marcas.has(obraId)) exigir('documento-vaciado', `La edición «${nombreDe(visto, 'ediciones', e)}» es de una obra que ya no existe: está en la papelera.`)
+    if (!crudo.marcas.has(obraId)) exigir('documento-vaciado', `La edición «${nombreDe(visto, 'ediciones', e)}» es de un documento que ya no existe: está en la papelera.`)
   }
 
   const ganadores = new Set(derivado.apagadas.values())

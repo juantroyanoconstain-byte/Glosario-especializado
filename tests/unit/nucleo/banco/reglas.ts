@@ -713,7 +713,7 @@ function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string;
 // P5. Lo que no se deja hacer
 // ---------------------------------------------------------------------------
 
-const AL_UNIR: Record<TablaUnible, readonly [el: string, o: 'o' | 'a']> = { terminos: ['El término', 'o'], autores: ['El autor', 'o'], obras: ['La obra', 'a'] }
+const AL_UNIR: Record<TablaUnible, readonly [el: string, o: 'o' | 'a']> = { terminos: ['El término', 'o'], autores: ['El autor', 'o'], obras: ['El documento', 'o'] }
 
 /**
  * Una negativa que no toca, o que no dice qué hacer (apartado 3). Lo que se ve se puede mandar a la papelera: un término, también si está
@@ -765,7 +765,7 @@ function loQueNoSeRecuperaMal(p: Extract<Pedido, { op: 'recuperar' }>, motivo: s
     viva: ['ya se ve'],
     'en uso': ['se sigue viendo', 'Restáuralo'],
     papelera: ['está en la papelera', 'Restáuralo'],
-    'no se ve': crudo[p.tabla].has(p.id) ? (sinDocumento ? ['su obra ya no existe'] : null) : ['no queda nada guardado'],
+    'no se ve': crudo[p.tabla].has(p.id) ? (sinDocumento ? ['su documento ya no existe'] : null) : ['no queda nada guardado'],
   }[se as 'viva' | 'en uso' | 'papelera' | 'no se ve']
   if (esperado === null) return [`${p.tabla}:${p.id} no se ve, sigue en lo guardado y no se deja recuperar: «${motivo}»`]
   return esperado.every((x) => motivo.includes(x)) ? [] : [`${p.tabla}:${p.id} ${se === 'no se ve' ? 'no se ve' : `se ve ${se}`}, y el error de «Recuperar» no lo dice: «${motivo}»`]

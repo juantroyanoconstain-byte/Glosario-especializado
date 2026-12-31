@@ -124,7 +124,7 @@ describe('Anunciar y hacer', () => {
     const { foto } = repo
     const noSePuede = mandarAPapelera('obras', definicion.obraId!)
     expect(() => repo.preparar(noSePuede)).toThrow(ErrorOperacion)
-    await expect(repo.hacer(noSePuede)).rejects.toThrow(/^No se puede borrar esta obra/)
+    await expect(repo.hacer(noSePuede)).rejects.toThrow(/^No se puede borrar este documento/)
     expect(repo.foto).toBe(foto)
   })
 })
@@ -165,7 +165,7 @@ describe('Un plan vale mientras no cambien los datos', () => {
     const obra = await repo.guardar('obras', null, obraFicticia(null, { titulo: 'Otro Tratado Inventado' }))
     const plan = repo.preparar(mandarAPapelera('obras', obra.id))
     await repo.guardar('definiciones', null, { ...definicionVacia(t.id), obraId: obra.id, cita: 'Otra cita inventada.' })
-    await expect(repo.hacer(plan)).rejects.toThrow(/^No se puede borrar esta obra/)
+    await expect(repo.hacer(plan)).rejects.toThrow(/^No se puede borrar este documento/)
   })
 
   it('anotar una copia o cambiar un ajuste no cambia los datos: el plan sigue valiendo', async () => {

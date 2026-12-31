@@ -132,7 +132,7 @@ describe('fusionar', () => {
     const { nuevo, informe } = fusionar(a, b.crudo)
     expect(nuevo.e.obras.get(basicos.obra.id)?.borradoEn).toBeNull()
     expect(informe.avisos).toEqual([
-      'La obra «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     ])
   })
 
@@ -218,7 +218,7 @@ describe('fusionar: el informe cuenta lo que se ve', () => {
     expect(nuevo.e.obras.get(ids.obra)?.borradoEn).toBeNull()
     expect(informe).toMatchObject({ anadidos: 4, actualizados: 0, restaurados: 0, borrados: 0, otros: 0, conservados: 0 })
     expect(informe.avisos).toEqual([
-      'La obra «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     ])
     expect(lineasImportacion(informe)[0]).toBe('Fusión terminada: 4 nuevos.')
   })
@@ -274,7 +274,7 @@ describe('fusionar: el informe cuenta lo que se ve', () => {
     const llega: Crudo = { ...crudoVacio(), ediciones: new Map([[b.edicion.id, { ...b.edicion, obraId: 'obra-que-no-existe-ficticia' }]]) }
     const { nuevo, informe } = fusionar(new Aparato(), llega)
     expect(nuevo.e.ediciones.get(b.edicion.id)?.borradoEn).not.toBeNull()
-    expect(informe.avisos).toEqual(['La edición «Edición de prueba» es de una obra que ya no existe: está en la papelera.'])
+    expect(informe.avisos).toEqual(['La edición «Edición de prueba» es de un documento que ya no existe: está en la papelera.'])
     expect(informe).toMatchObject({ anadidos: 0, actualizados: 0, restaurados: 0, borrados: 0, otros: 1, conservados: 0 })
   })
 
@@ -284,7 +284,7 @@ describe('fusionar: el informe cuenta lo que se ve', () => {
     const llega: Crudo = { ...a.crudo, ediciones: new Map([[b.edicion.id, { ...b.edicion, obraId: 'obra-que-no-existe-ficticia', actualizadoEn: t }]]) }
     const { nuevo, informe } = fusionar(a, llega)
     expect(nuevo.e.ediciones.get(b.edicion.id)?.borradoEn).not.toBeNull()
-    expect(informe.avisos).toEqual(['La edición «Edición de prueba» es de una obra que ya no existe: está en la papelera.'])
+    expect(informe.avisos).toEqual(['La edición «Edición de prueba» es de un documento que ya no existe: está en la papelera.'])
     expect(informe).toMatchObject({ anadidos: 0, actualizados: 0, restaurados: 0, borrados: 1, otros: 0, conservados: 4 })
   })
 })

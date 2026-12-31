@@ -5,7 +5,7 @@
  * volver igual: nunca se guarda nada que no se pueda exportar y volver a leer. Todos los datos son ficticios.
  */
 import { describe, expect, it } from 'vitest'
-import { crearCopia, leerCopia, leerCopiaObjeto, textoCopia, type Lectura } from '../../src/datos/formato2'
+import { conPalabrasDeHoy, crearCopia, leerCopia, leerCopiaObjeto, textoCopia, type Lectura } from '../../src/datos/formato2'
 import { fechaMasAlta, mismoCrudo } from '../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../src/datos/nucleo/desde-v1'
 import { ensayarAhora } from '../../src/datos/nucleo/escritura'
@@ -17,6 +17,7 @@ import { TABLAS } from '../../src/dominio/tipos'
 import { FOTOS_V1, textoCopiaV1 } from '../datos/v1/cargar'
 import { leerCopia as leerCopia100, leerCopiaObjeto as leerCopiaObjeto100, type Copia as Copia100 } from '../datos/v1/codigo/datos/copias'
 import { estadoDesdeDatos as estadoDesdeDatos100 } from '../datos/v1/codigo/datos/estado'
+import { loQueNoSeDice } from './ayudas-textos-a-la-vista'
 import { BASURA, CAMPOS, copias, LISTAS, poner, type Obj } from './ayudas-v1'
 import { crearAzar } from './nucleo/banco/azar'
 
@@ -66,12 +67,16 @@ interface Cuenta {
   rechazadas: number
 }
 
-/** La misma copia, con el lector de la 1.0.0 y con el de hoy: o la rechazan los dos, con la misma frase, o ninguno. */
+/** La misma copia, con el lector de la 1.0.0 y con el de hoy: o la rechazan los dos, por lo mismo, o ninguno. */
 async function comparar(doc: unknown, cuenta: Cuenta): Promise<void> {
   const entonces = leerCopiaObjeto100(doc)
   const hoy = await leerCopiaObjeto(doc)
   if (!entonces.ok) {
-    expect(hoy).toEqual(entonces)
+    const error = conPalabrasDeHoy(entonces.error)
+    expect(hoy).toEqual({ ok: false, error })
+    // Ninguna dice lo que hoy no se dice. El nombre de un campo, sí: es el que hay que buscar en el archivo.
+    const texto = error.replace(/(?:campo|identificador) «\w+»/, '')
+    expect(loQueNoSeDice([{ archivo: 'una copia de la 1.0.0', linea: 0, sitio: 'el rechazo', texto }])).toEqual([])
     cuenta.rechazadas++
     return
   }
@@ -124,7 +129,7 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
     expect(deHoy).toMatchObject({ ok: true, migradaDesde: null, huella: 'coincide' })
   })
 
-  it('la cabecera estropeada: se rechaza con la misma frase que entonces', async () => {
+  it('la cabecera estropeada: se rechaza por lo mismo que entonces', async () => {
     const cuenta = cuentaNueva()
     for (const doc of copias()) {
       for (const campo of ['formato', 'exportedAt', 'appVersion', 'recuentos', 'listas', 'datos']) {
@@ -189,6 +194,17 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
     expect(cuenta.rechazadas).toBeGreaterThan(200)
     expect(docs).toEqual(copias())
   })
+})
+
+it.each([
+  ['Obra n.º 3: Escribe el título de la obra. La URL debe empezar por http:// o https://.', 'Documento n.º 3: Escribe el título del documento. El enlace debe empezar por http:// o https://.'],
+  ['Edición n.º 1: La URL debe empezar por http:// o https://.', 'Edición n.º 1: El enlace debe empezar por http:// o https://.'],
+  ['Falta la lista «obras»: el archivo parece incompleto o dañado.', 'Falta la lista de documentos: el archivo parece incompleto o dañado.'],
+  // El nombre de un campo es el que hay que buscar en el archivo: se queda.
+  ['Obra n.º 2: el identificador «autorId» no es válido.', 'Documento n.º 2: el identificador «autorId» no es válido.'],
+  ['Edición n.º 1: el identificador «obraId» no es válido.', 'Edición n.º 1: el identificador «obraId» no es válido.'],
+])('lo que decía entonces, con las palabras de hoy: «%s»', (entonces, hoy) => {
+  expect(conPalabrasDeHoy(entonces)).toBe(hoy)
 })
 
 describe('lo que el lector de entonces no miraba', () => {

@@ -25,7 +25,7 @@ import { agrupar } from './vista-comun'
 
 export type TablaUnible = 'terminos' | 'autores' | 'obras'
 
-const UNO: Record<TablaUnible, string> = { terminos: 'Un término', autores: 'Un autor', obras: 'Una obra' }
+const UNO: Record<TablaUnible, string> = { terminos: 'Un término', autores: 'Un autor', obras: 'Un documento' }
 
 interface Grupo<F> {
   queda: F
@@ -218,10 +218,10 @@ export function motivoParaNoConservarObra(crudo: Crudo, c: Calculo, queda: Id, o
   const cuantasSinUrl = todas.length - cuantasConUrl
   const una = sinUrl.total === 1
   return (
-    `No se puede conservar ${cuantasConUrl === 1 ? 'la que tiene URL' : 'una obra con URL'}: ` +
-    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(todas.length - 1)} ${una ? 'no tiene' : 'no tienen'} URL${enLaPapelera(sinUrl)} ` +
-    `y, al pasar a esta, parecería que ${una ? 'se consultó' : 'se consultaron'} en su URL. ` +
-    `Elige conservar ${cuantasSinUrl === 1 ? 'la que no tiene URL' : 'una de las que no tienen URL'}: las definiciones que usan una URL la conservarán.`
+    `No se puede conservar ${cuantasConUrl === 1 ? 'el que tiene enlace' : 'un documento con enlace'}: ` +
+    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(todas.length - 1)} ${una ? 'no tiene' : 'no tienen'} enlace${enLaPapelera(sinUrl)} ` +
+    `y, al pasar a este, parecería que ${una ? 'se consultó' : 'se consultaron'} en su enlace. ` +
+    `Elige conservar ${cuantasSinUrl === 1 ? 'el que no tiene enlace' : 'uno de los que no tienen enlace'}: las definiciones que usan un enlace lo conservarán.`
   )
 }
 
@@ -266,8 +266,8 @@ function pierdeSuEdicion(crudo: Crudo, c: Calculo, d: Definicion, seUnen: readon
 
 export const plural = (n: number, uno: string, varios: string): string => `${n} ${n === 1 ? uno : varios}`
 
-/** Las obras repetidas se llaman igual: «de la otra obra» o «de las otras obras». */
-export const deLaOtra = (otras: number): string => (otras === 1 ? 'de la otra obra' : 'de las otras obras')
+/** Los documentos repetidos se llaman igual: «del otro documento» o «de los otros documentos». */
+export const deLaOtra = (otras: number): string => (otras === 1 ? 'del otro documento' : 'de los otros documentos')
 
 /** « (1 está en la papelera)» o nada: así se entiende un recuento que no se ve en la lista. */
 export const enLaPapelera = ({ enPapelera }: Recuento): string =>

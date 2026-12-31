@@ -159,7 +159,7 @@ describe('Recuperar', () => {
 
     it('si es una edición de un documento que no existe, como «Restaurar»', () => {
       const base = crudoCon({ ediciones: [borrada(edicion('e1', 'o9'), 50)], marcas: [marca('ediciones', 'e1', 50)] })
-      seNiega(base, recuperar('ediciones', 'e1'), 'No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
+      seNiega(base, recuperar('ediciones', 'e1'), 'No se puede restaurar esta edición: su documento ya no existe, y una edición no se puede ver sin él.')
     })
   })
 })

@@ -33,14 +33,14 @@ describe('Unir: qué se puede unir', () => {
     seNiega(base, unirTerminos('t1', ['t9']), frase('Un término'))
     seNiega(base, unirTerminos('t9', ['t1']), frase('Un término'))
     seNiega(base, unirAutores('a1', ['a9']), frase('Un autor'))
-    seNiega(base, unirObras('o1', ['o9']), frase('Una obra'))
+    seNiega(base, unirObras('o1', ['o9']), frase('Un documento'))
   })
 
   it('y no en la papelera', () => {
     const frase = (uno: string, restauralo: string) => `${uno} de este grupo está en la papelera: ${restauralo} o vuelve a mirar los duplicados.`
     seNiega(base, unirTerminos('t1', ['t2', 't3']), frase('Un término', 'restáuralo'))
     seNiega(base, unirAutores('a1', ['a2']), frase('Un autor', 'restáuralo'))
-    seNiega(base, unirObras('o1', ['o2']), frase('Una obra', 'restáurala'))
+    seNiega(base, unirObras('o1', ['o2']), frase('Un documento', 'restáuralo'))
   })
 
   it('si uno se ve porque algo lo usa, se dice cuál es y qué hacer; da igual que sea el que queda o uno de los otros', () => {
@@ -57,7 +57,7 @@ describe('Unir: qué se puede unir', () => {
     const autor2 = 'El autor «Autor Ficticio a2» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
     seNiega(enUso, unirAutores('a1', ['a2']), autor2)
     seNiega(enUso, unirAutores('a2', ['a1']), autor2)
-    const obra2 = 'La obra «Obra Ficticia o2» está en la papelera, y se ve porque algo la usa. Restáurala antes de unirla.'
+    const obra2 = 'El documento «Obra Ficticia o2» está en la papelera, y se ve porque algo lo usa. Restáuralo antes de unirlo.'
     seNiega(enUso, unirObras('o1', ['o2']), obra2)
     seNiega(enUso, unirObras('o2', ['o1']), obra2)
   })
@@ -423,21 +423,21 @@ describe('Unir obras', () => {
         seNiega(
           obras([{ url: URL_1 }, { definiciones: 1, enPapelera: 1 }]),
           unirObras('o1', laOtra),
-          'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL (1 está en la papelera) y, al pasar a esta, parecería que se consultó en su URL. ' +
-            'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+          'No se puede conservar el que tiene enlace: 1 definición del otro documento no tiene enlace (1 está en la papelera) y, al pasar a este, parecería que se consultó en su enlace. ' +
+            'Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.',
         )
       }
       seNiega(
         obras([{ url: URL_1 }, { definiciones: 3, enPapelera: 2 }, {}]),
         unirObras('o1', ['o2', 'o3']),
-        'No se puede conservar la que tiene URL: 3 definiciones de las otras obras no tienen URL (2 están en la papelera) y, al pasar a esta, parecería que se consultaron en su URL. ' +
-          'Elige conservar una de las que no tienen URL: las definiciones que usan una URL la conservarán.',
+        'No se puede conservar el que tiene enlace: 3 definiciones de los otros documentos no tienen enlace (2 están en la papelera) y, al pasar a este, parecería que se consultaron en su enlace. ' +
+          'Elige conservar uno de los que no tienen enlace: las definiciones que usan un enlace lo conservarán.',
       )
       seNiega(
         obras([{ url: URL_1 }, { url: URL_2 }, { definiciones: 1 }]),
         unirObras('o1', ['o2', 'o3']),
-        'No se puede conservar una obra con URL: 1 definición de las otras obras no tiene URL y, al pasar a esta, parecería que se consultó en su URL. ' +
-          'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
+        'No se puede conservar un documento con enlace: 1 definición de los otros documentos no tiene enlace y, al pasar a este, parecería que se consultó en su enlace. ' +
+          'Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.',
       )
     })
 
@@ -452,8 +452,8 @@ describe('Unir obras', () => {
       })
       expect(hacer(con(edicion('e1', 'o2', { url: URL_3 })), unirObras('o1', ['o2'])).calculo.visto.definiciones.get('d1')).toMatchObject({ obraId: 'o1', edicionId: 'e1', url: '' })
       const frase =
-        'No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. ' +
-        'Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.'
+        'No se puede conservar el que tiene enlace: 1 definición del otro documento no tiene enlace y, al pasar a este, parecería que se consultó en su enlace. ' +
+        'Elige conservar el que no tiene enlace: las definiciones que usan un enlace lo conservarán.'
       seNiega(con(edicion('e1', 'o3', { url: URL_3 })), unirObras('o1', ['o2']), frase)
       seNiega(con(edicion('e1', 'o2')), unirObras('o1', ['o2']), frase)
       const deLaQueQueda = edicion('e1', 'o1', { url: URL_3 })

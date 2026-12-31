@@ -88,7 +88,7 @@ describe('Lo que no se puede guardar', () => {
     expect(noValida(enUnFormulario((e) => guardarTerminoEn(e, 't1', { nombre: ' ', variantes: [] }))).map((p) => p.campo)).toEqual(['nombre'])
     expect(noValida(enUnFormulario((e) => guardarDefinicionEn(e, null, deDefinicion([]))))).toEqual([{ campo: 'termino', mensaje: 'Elige o escribe el término.' }])
     expect(noValida(enUnFormulario((e) => guardarDefinicionEn(e, 'd1', deDefinicion(en('t1'), { obraId: 'o2', edicionId: 'e1' }))))).toEqual([
-      { campo: 'edicion', mensaje: 'La edición tiene que ser de la obra elegida.' },
+      { campo: 'edicion', mensaje: 'La edición tiene que ser del documento elegido.' },
     ])
   })
 
@@ -102,12 +102,12 @@ describe('Lo que no se puede guardar', () => {
     const define = (terminos: string[], cambios: Partial<EntradaDefinicion> = {}) => enUnFormulario((e) => guardarDefinicionEn(e, null, deDefinicion(en(...terminos), cambios)))
     seNiega(conBorradas, define(['t1', 't2']), 'El término elegido está en la papelera: restáuralo o elige otro.')
     seNiega(conBorradas, define(['t9']), 'El término elegido ya no existe: quizá se borró en otra pestaña. Elige otro.')
-    seNiega(conBorradas, define(['t1'], { obraId: 'o2' }), 'La obra elegida está en la papelera: restáurala o elige otra.')
-    seNiega(conBorradas, define(['t1'], { obraId: 'o9' }), 'La obra elegida ya no existe: quizá se borró en otra pestaña. Elige otra.')
+    seNiega(conBorradas, define(['t1'], { obraId: 'o2' }), 'El documento elegido está en la papelera: restáuralo o elige otro.')
+    seNiega(conBorradas, define(['t1'], { obraId: 'o9' }), 'El documento elegido ya no existe: quizá se borró en otra pestaña. Elige otro.')
     seNiega(conBorradas, define(['t1'], { obraId: 'o1', edicionId: 'e1' }), 'La edición elegida está en la papelera: restáurala o elige otra.')
     seNiega(conBorradas, enUnFormulario((e) => guardarObraEn(e, null, deObra({ autorId: 'a1' }))), 'El autor elegido está en la papelera: restáuralo o elige otro.')
     seNiega(conBorradas, enUnFormulario((e) => guardarObraEn(e, null, deObra({ promulgadoPorId: 'a9' }))), 'El autor elegido ya no existe: quizá se borró en otra pestaña. Elige otro.')
-    seNiega(conBorradas, enUnFormulario((e) => guardarEdicionEn(e, null, edicion('x', 'o2'))), 'La obra elegida está en la papelera: restáurala o elige otra.')
+    seNiega(conBorradas, enUnFormulario((e) => guardarEdicionEn(e, null, edicion('x', 'o2'))), 'El documento elegido está en la papelera: restáuralo o elige otro.')
   })
 
   it('una ficha que ya no está, o que está en la papelera', () => {
@@ -120,7 +120,7 @@ describe('Lo que no se puede guardar', () => {
 
   it('mudar de obra una edición que usa una definición; si no la usa ninguna, sí', () => {
     const mudar = (id: string) => enUnFormulario((e) => guardarEdicionEn(e, id, { ...e.ediciones.get(id)!, obraId: 'o2' }))
-    seNiega(base, mudar('e1'), 'Esta edición la usan definiciones de su obra: no se puede pasar a otra obra.')
+    seNiega(base, mudar('e1'), 'Esta edición la usan definiciones de su documento: no se puede pasar a otro.')
     expect(hacer(base, mudar('e2')).cambios).toEqual({ 'ediciones:e2': { obraId: 'o2', actualizadoEn: T, ...SIGUE_VIVA } })
     const soloEnLaPapelera = hacer(base, mandarAPapelera('definiciones', 'd1'), 50).crudo
     expect(Object.keys(hacer(soloEnLaPapelera, mudar('e1')).cambios)).toEqual(['ediciones:e1'])
