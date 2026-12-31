@@ -63,11 +63,11 @@ function definicionNoEncontrada(repo: Repositorio, idDefinicion: Id): Vista {
  * Dónde se ve una definición guardada: si está documentada, en la ficha de su término; si no, en «Borradores». Si está en varios términos,
  * en la del primero de `preferidos` en el que esté.
  */
-function dondeEsta(repo: Repositorio, id: Id, ...preferidos: (Id | undefined)[]): { ruta: Ruta; documentada: boolean } {
+function dondeEsta(repo: Repositorio, id: Id, ...preferidos: (Id | undefined)[]): { ruta: Ruta; documentada: boolean; terminoId?: Id } {
   const suyos = terminosDeDefinicion(id, repo)
   const termino = preferidos.flatMap((p) => suyos.find((t) => t.id === p) ?? [])[0] ?? suyos[0]
   if (!termino || !indice(repo).documentadas.has(id)) return { ruta: { vista: 'borradores' }, documentada: false }
-  return { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada: true }
+  return { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada: true, terminoId: termino.id }
 }
 
 /** Adónde lleva «Cancelar» si no hay ninguna pantalla anterior de la app a la que volver. */
@@ -114,6 +114,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
 
   // De dónde se viene, si es de la ficha: el término puede cambiar de nombre en otra pestaña mientras se escribe.
   const alEntrar = aDondeSalir(repo, idDefinicion, terminoInicial)
+  const deCualSeViene = (idDefinicion && dondeEsta(repo, idDefinicion, terminoInicial).terminoId) || terminoInicial
 
   const claveBorrador = idDefinicion ?? 'nueva'
   const leido = recuperarFormulario(leerBorradorLocal(claveBorrador), repo.estado, idDefinicion)
@@ -218,15 +219,17 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       }
       borrador.borrar()
       const suyo = terminoEscrito(repo.estado, s)?.id
-      const { ruta, documentada } = dondeEsta(repo, id, terminoInicial, suyo)
+      const { ruta, documentada, terminoId } = dondeEsta(repo, id, terminoInicial, suyo)
       const dicho = !documentada
         ? 'Guardada como borrador: está en «Borradores» y saldrá en la ficha cuando la completes.'
         : modo === 'borrador'
           ? 'Guardada. No le faltaba nada, así que ya sale en la ficha.'
           : 'Definición guardada.'
       avisar([dicho, ...loNoPedido(hecho, { definicionId: id, terminos: [s.suTermino.id, suyo] })].join(' '), 'exito')
+      // Si se le ha cambiado el término, la ficha de la que se venía no es la suya con otro nombre: es la de otro, y sigue ahí.
+      const esDeOtro = terminoId !== deCualSeViene && repo.estado.terminos.get(deCualSeViene ?? '')?.borradoEn === null
       // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
-      if (form.isConnected) terminarEn(ruta, alEntrar, documentada ? id : undefined)
+      if (form.isConnected) terminarEn(ruta, esDeOtro ? undefined : alEntrar, documentada ? id : undefined)
     } catch (err) {
       const id = idDefinicion ?? s.ids.definicion
       if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)

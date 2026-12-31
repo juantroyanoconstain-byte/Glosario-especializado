@@ -497,6 +497,22 @@ test.describe('Al salir de un formulario', () => {
     await expect(titulo(page)).toHaveText(actual.nombre)
   })
 
+  test('si a una definición se le cambia el término, se va a la ficha del nuevo, que es donde está; atrás, a la de antes', async ({ page }) => {
+    await crearDocumentada(page)
+    await irA(page, 'glosario')
+    await terminos(page).click()
+    await enElMenuDe(page.locator('.tarjeta'), 'Editar')
+    await campo(page, 'termino').getByRole('combobox').fill('otra palabra ficticia')
+    const antes = await entradas(page)
+    await guardar(page)
+    await esperarPrincipio(page, 'otra palabra ficticia')
+    await expect(page.locator('.tarjeta')).toContainText(FICTICIA.cita)
+    expect(await entradas(page)).toBe(antes)
+    await page.goBack()
+    await expect(titulo(page)).toHaveText(FICTICIA.termino)
+    await expect(page.locator('.tarjeta')).toHaveCount(0)
+  })
+
   test('al mandar un término a la papelera se vuelve a donde se estaba antes de su ficha', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaConTerminos(Array.from({ length: 60 }, (_, i) => `palabra inventada ${i + 10}`)))
