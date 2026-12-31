@@ -38,6 +38,9 @@ async function loQueSeVe(page: Page): Promise<string[]> {
   return dichas
 }
 
+/** Lo que cuenta de cada cosa, por su nombre, el informe que se acaba de hacer. */
+const loQueCuenta = (page: Page) => page.locator('.zona-importacion .lo-que-cambio :is(li, .lo-que-cambio > p) > span')
+
 /** En uno: se borra un término y se vacía la papelera; y se corrige la cita de otro. */
 async function loDelPrimero(page: Page, isla: string): Promise<void> {
   await irA(page, { editar: 'terminos', id: isla })
@@ -68,6 +71,21 @@ test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copi
   // Cruzadas: cada uno trae la que el otro hizo antes de traer nada.
   await importarFusionando(primero, delSegundo)
   await importarFusionando(segundo, delPrimero)
+
+  // El informe de cada uno dice lo que ha cambiado en él, y no lo que ya había hecho allí el dueño.
+  const SIGUE_LA_ISLA = 'El término «isla de mentira» se vació de la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'
+  await expect(loQueCuenta(primero)).toHaveText([
+    'La definición «Cita inventada para las pruebas.» está en la papelera: en la copia estaba borrada.',
+    'La definición «Cita del monte, corregida después en el segundo.» ha cambiado por lo que traía la copia: cita literal.',
+    SIGUE_LA_ISLA,
+    'Una definición nueva.',
+    'Un documento nuevo.',
+    'Un autor nuevo.',
+  ])
+  await expect(loQueCuenta(segundo)).toHaveText([
+    `${SIGUE_LA_ISLA} Una definición suya ya no se ve: se vació con él.`,
+    'Una definición decía otra cosa en la copia: se ha quedado lo de aquí, que era más reciente.',
+  ])
 
   // De lo que han cambiado los dos vale lo último; y lo que uno añadió se sigue viendo, aunque el otro hubiera vaciado su término.
   await irA(primero, { termino: MONTE! })
@@ -100,4 +118,5 @@ test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copi
   // Y ya no queda nada que pasarse.
   await importarFusionando(primero, await copia(segundo))
   await expect(primero.locator('.informe')).toContainText('la copia no cambiaba nada')
+  await expect(loQueCuenta(primero)).toHaveCount(0)
 })

@@ -4,9 +4,11 @@
  */
 import { crearCopia, leerCopia, textoCopia } from '../../src/datos/formato2'
 import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
-import { mandarAPapelera, ponerExpresion, ponerVersiculo, terminarCapitulo, unirFamilia, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { mandarAPapelera, ponerExpresion, ponerVersiculo, quitarVersiculo, terminarCapitulo, unirFamilia, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { unirTerminos } from '../../src/datos/nucleo/unir'
 import type { Listas } from '../../src/dominio/tipos'
 import { Aparato, crearBasicos, definicionVacia, obraFicticia } from '../unit/ayudas'
+import { copiaConTerminos } from './sinteticos'
 
 const DIA = 24 * 60 * 60 * 1000
 
@@ -92,4 +94,48 @@ export function papeleraConDeTodo(): Aparato {
   definicion(valle.id, 'Una cita inventada del valle.')
   definicion(arroyo.id, 'Una cita inventada del arroyo.', libro.id)
   return juntos(a, otro)
+}
+
+/** Lo de este aparato y, en el otro, 25 de sus términos borrados y otro con el nombre cambiado: para un informe largo. */
+export async function conMuchosCambios(): Promise<{ aqui: Aparato; otro: Aparato }> {
+  const aqui = await aparatoDe(copiaConTerminos(Array.from({ length: 30 }, (_, i) => `palabra de cartón ${i + 1}`)))
+  const otro = aqui.otro()
+  otro.avanzar()
+  for (let i = 1; i <= 25; i++) otro.hacer(mandarAPapelera('terminos', terminoDe(otro, `palabra de cartón ${i}`)))
+  otro.guardar('terminos', terminoDe(otro, 'palabra de cartón 30'), { nombre: 'palabra de lata', variantes: [] })
+  return { aqui, otro }
+}
+
+/** La cita que `queSeCruzan` cambia: cómo era en este aparato y cómo queda. */
+export const CITA_CAMBIADA = {
+  antes: 'Cita inventada de la isla, tal como se copió la primera vez.\nTiene dos renglones, para que se vea que se conservan.',
+  ahora: 'Cita inventada de la isla, corregida en el otro aparato.',
+} as const
+
+/**
+ * Lo de este aparato y lo que hizo mientras tanto el otro, con algo de cada clase para el informe de juntarlos: un término borrado con su
+ * definición, una cita que ya no es la que se escribió aquí, dos términos unidos, un versículo quitado y, de nuevo, un término y un capítulo terminado.
+ */
+export function queSeCruzan(): { aqui: Aparato; otro: Aparato } {
+  const aqui = deLosDosAparatos()
+  const obra = [...aqui.e.obras.values()][0]!.id
+  const conCita = (terminoId: string, cita: string) => ({ ...definicionVacia(terminoId), obraId: obra, cita, localizacion: 'cap. 3', fechaConsulta: '2026-01-01' })
+  const [lago, isla, monte] = ['lago inventado', 'isla de mentira', 'monte ficticio'].map((nombre) => terminoDe(aqui, nombre)) as [string, string, string]
+  const colina = aqui.guardar('terminos', null, { nombre: 'colina de juguete', variantes: [] }).id
+  aqui.guardar('definiciones', null, conCita(colina, 'Cita inventada de la colina.'))
+  const sitio = { libro: 'lucas', capitulo: 1, versiculo: '5' } as const
+  aqui.hacer(ponerVersiculo(isla, sitio, false))
+  aqui.avanzar(DIA)
+
+  const otro = aqui.otro()
+  const deLaIsla = [...aqui.e.definiciones.values()].find((d) => aqui.terminosDe(d.id).some((t) => t.id === isla))!.id
+  aqui.guardar('definiciones', deLaIsla, conCita(isla, CITA_CAMBIADA.antes))
+  otro.avanzar(DIA)
+  otro.guardar('definiciones', deLaIsla, conCita(isla, CITA_CAMBIADA.ahora))
+  otro.hacer(mandarAPapelera('terminos', lago))
+  otro.hacer(unirTerminos(monte, [colina]))
+  otro.hacer(quitarVersiculo(isla, sitio))
+  otro.guardar('terminos', null, { nombre: 'cueva de papel', variantes: [] })
+  otro.hacer(terminarCapitulo('lucas', 3))
+  return { aqui, otro }
 }

@@ -8,7 +8,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import axe from 'axe-core'
 import { ponerLoDeLaV1 } from '../datos/v1/cargar'
-import { copiaDe, PAPELERA, papeleraConDeTodo } from './aparatos'
+import type { Aparato } from '../unit/ayudas'
+import { conMuchosCambios, copiaDe, PAPELERA, papeleraConDeTodo, queSeCruzan } from './aparatos'
 import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, sinEspacioParaLaInstantanea, type Destino } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, SLUG_FUENTES } from './sinteticos'
 
@@ -102,7 +103,37 @@ const PANTALLAS: Vista[] = [
       await expect(page.getByText('No está como la hizo la app')).toBeVisible()
     },
   ],
+  [
+    'Copias, con el informe de una copia, abierto entero',
+    async (page) => {
+      await importarLoDelOtro(page, queSeCruzan())
+      await page.locator('.informe details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
+      await expect(page.locator('.texto-cambiado')).toBeVisible()
+    },
+  ],
+  [
+    'Copias, con el informe de una copia que lo cambia casi todo',
+    async (page) => {
+      await importarLoDelOtro(page, await conMuchosCambios())
+      await expect(page.locator('.informe h4').first()).toBeVisible()
+    },
+  ],
+  [
+    'Copias, con lo que cambió al importar la última',
+    async (page) => {
+      await irA(page, 'inicio')
+      await irA(page, 'copias')
+      await page.getByText('Qué cambió al importarla').click()
+      await expect(page.locator('.que-cambio .lo-que-cambio')).toBeVisible()
+    },
+  ],
 ]
+
+/** Primero lo de este aparato y, encima, la copia del otro. */
+async function importarLoDelOtro(page: Page, { aqui, otro }: { aqui: Aparato; otro: Aparato }): Promise<void> {
+  await importarFusionando(page, await copiaDe(aqui))
+  await importarFusionando(page, await copiaDe(otro))
+}
 
 /** Una copia que alguien ha cambiado a mano. */
 const copiaTocada = async () => (await copiaDe(papeleraConDeTodo())).replace(PAPELERA.documento, 'Carta cambiada a mano')
@@ -165,6 +196,21 @@ const DIALOGOS: Vista[] = [
     async (page) => {
       await elegirCopia(page, await copiaTocada())
       await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
+    },
+  ],
+  [
+    'Deshacer la última importación',
+    async (page) => {
+      await irA(page, 'copias')
+      await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    },
+  ],
+  [
+    'Restaurar una instantánea',
+    async (page) => {
+      await irA(page, 'copias')
+      await abrirInstantaneas(page)
+      await page.getByRole('button', { name: /^Restaurar la instantánea del / }).first().click()
     },
   ],
 ]
