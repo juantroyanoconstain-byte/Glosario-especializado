@@ -4,7 +4,8 @@
  */
 import { clave, limpiar } from '../../dominio/normalizar'
 import type { Definicion, Id } from '../../dominio/tipos'
-import { ErrorOperacion, ErrorValidacion, igual } from '../../datos/operaciones'
+import { ErrorOperacion, ErrorValidacion } from '../../datos/error-operacion'
+import { iguales as igual } from '../../datos/nucleo/crudo'
 import { AJUSTE, type Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
 import {
@@ -14,7 +15,7 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { indice, slugDe } from '../consultas'
+import { indice, slugDe, terminosDeDefinicion } from '../consultas'
 import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
 import { seccionConsulta } from '../formulario/consulta'
@@ -54,8 +55,8 @@ function definicionNoEncontrada(repo: Repositorio, idDefinicion: Id): Vista {
 
 /** Dónde se ve una definición guardada: en la ficha de su término si está documentada; si no, en «Borradores». */
 function dondeEsta(repo: Repositorio, def: Definicion): { ruta: Ruta; documentada: boolean } {
-  const termino = repo.estado.terminos.get(def.terminoId)
-  const documentada = indice(repo).documentadasPor.get(def.terminoId)?.some((d) => d.id === def.id) ?? false
+  const termino = terminosDeDefinicion(def.id, repo)[0]
+  const documentada = indice(repo).documentadas.has(def.id)
   return documentada && termino ? { ruta: { vista: 'termino', slug: slugDe(termino, repo) }, documentada } : { ruta: { vista: 'borradores' }, documentada: false }
 }
 
@@ -162,8 +163,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     borrador.anotarYa()
     try {
       // En «Editar definición», junto con lo que haya guardado ahora (por si se cambió por otro lado: ver conLoGuardado).
-      const def = await repo.modificar((e, reloj) =>
-        aplicarFormulario(e, reloj, base && idDefinicion ? conLoGuardado(e, idDefinicion, base, s) : s, idDefinicion, modo),
+      const { resultado: def } = await repo.modificar((e) =>
+        aplicarFormulario(e, base && idDefinicion ? conLoGuardado(e, idDefinicion, base, s) : s, idDefinicion, modo),
       )
       borrador.borrar()
       const { ruta, documentada } = dondeEsta(repo, def)

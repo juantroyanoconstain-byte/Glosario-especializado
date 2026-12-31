@@ -85,7 +85,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
 
   let lista: ListaTerminos | null = null
   /** Los que faltan por definir, con los datos de ahora. */
-  let sinDefinir: Termino[] = []
+  let sinDefinir: readonly Termino[] = []
   /** Si lo que hay en la lista es lo de ahora: mientras no se ve, no se pinta. */
   let alDia = false
   /** El que se está viendo, si está en la lista solo por eso: aún no tiene definiciones. */
@@ -378,7 +378,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     )
 
   /** El término de una ficha: si se vuelve a ella, el mismo, aunque entretanto haya cambiado de nombre. */
-  const terminosDe = (r: RutaFicha, guardado: unknown): Termino[] => {
+  const terminosDe = (r: RutaFicha, guardado: unknown): readonly Termino[] => {
     const id = fichaGuardada(guardado)?.terminoId
     const elDeAntes = id === undefined ? undefined : repo.estado.terminos.get(id)
     return elDeAntes?.borradoEn === null ? [elDeAntes] : terminosDeSlug(r.slug, repo)
@@ -402,7 +402,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
         contenido = h('div', { class: 'hoja' }, yaNoEsta('Ese término'))
       } else if (suyos.length > 1) {
         titulo = '¿Cuál de ellos?'
-        contenido = elegirCual(suyos)
+        contenido = elegirCual([...suyos])
       } else {
         termino = suyo
         titulo = suyo.nombre

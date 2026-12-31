@@ -9,8 +9,8 @@ import { plegar } from '../../dominio/normalizar'
 import type { Autor, Definicion, Id, Termino } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
 import { atajoBuscar } from '../atajos'
-import { buscar, prepararBuscador, type Grupo, type ResultadoBorrador, type ResultadosBusqueda } from '../busqueda'
-import { cuentaDe, indice, slugDe } from '../consultas'
+import { buscar, prepararBuscador, type Grupo, type ResultadosBusqueda } from '../busqueda'
+import { cuentaDe, indice, slugDe, terminosDeDefinicion } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
@@ -60,12 +60,13 @@ function consultaGuardada(guardado: unknown): string | null {
 }
 
 /** Las definiciones de un mismo término, juntas y en su orden: van donde iba la primera. */
-export function porTermino(definiciones: readonly Definicion[]): Definicion[][] {
+export function porTermino(definiciones: readonly Definicion[], repo: Repositorio): Definicion[][] {
   const grupos = new Map<Id, Definicion[]>()
   for (const d of definiciones) {
-    const suyas = grupos.get(d.terminoId)
+    const terminoId = terminosDeDefinicion(d.id, repo)[0]?.id ?? ''
+    const suyas = grupos.get(terminoId)
     if (suyas) suyas.push(d)
-    else grupos.set(d.terminoId, [d])
+    else grupos.set(terminoId, [d])
   }
   return [...grupos.values()]
 }
@@ -110,7 +111,6 @@ function terminoHallado(repo: Repositorio, t: Termino, palabras: ReadonlySet<str
 function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
   const f = repo.fuentes
   const ind = indice(repo)
-  const e = repo.estado
   const palabrasDe = (id: Id): ReadonlySet<string> => r.palabras.get(id) ?? new Set()
   const nombre = (texto: string, palabras: ReadonlySet<string>) => h('span', { class: 'resultado-termino' }, conLoHallado(texto, palabras))
 
@@ -128,7 +128,7 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
 
   /** Las de un término, con su nombre encima de la primera. */
   const definicionesHalladas = (suyas: Definicion[]) => {
-    const t = e.terminos.get(suyas[0]!.terminoId)
+    const t = terminosDeDefinicion(suyas[0]!.id, repo)[0]
     const suNombre = t?.nombre ?? ''
     const todas = new Set(suyas.flatMap((d) => [...palabrasDe(d.id)]))
     const enElNombre = lasQueFaltan(todas, ...suyas.flatMap((d) => [d.cita, referenciaBreve(d, f)]))
@@ -149,10 +149,9 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
     )
   }
 
-  const borradorHallado = (b: ResultadoBorrador) => {
-    const t = b.tipo === 'termino' ? b.termino : e.terminos.get(b.definicion.terminoId)
-    const d = b.tipo === 'definicion' ? b.definicion : null
-    const palabras = palabrasDe(d?.id ?? t?.id ?? '')
+  const borradorHallado = (d: Definicion) => {
+    const t = terminosDeDefinicion(d.id, repo)[0]
+    const palabras = palabrasDe(d.id)
     return h(
       'li',
       { class: 'resultado-borrador' },
@@ -171,7 +170,7 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
   return [
     grupoResultados('terminos', 'Términos', r.terminos, r.terminos.elementos.map((t) => terminoHallado(repo, t, palabrasDe(t.id)))),
     grupoResultados('autores', 'Autores y organizaciones', r.autores, r.autores.elementos.map(autorHallado)),
-    grupoResultados('definiciones', 'Definiciones', r.definiciones, porTermino(r.definiciones.elementos).flatMap(definicionesHalladas)),
+    grupoResultados('definiciones', 'Definiciones', r.definiciones, porTermino(r.definiciones.elementos, repo).flatMap(definicionesHalladas)),
     grupoResultados('borradores', 'Borradores', r.borradores, r.borradores.elementos.map(borradorHallado)),
   ]
 }

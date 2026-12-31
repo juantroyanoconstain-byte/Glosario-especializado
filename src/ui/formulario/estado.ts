@@ -4,9 +4,10 @@
  */
 import { hoyISO } from '../../dominio/fechas'
 import type { ClaseAutor, ClaseDefinicion, Definicion, EstadoVerificacion, Id, Tabla } from '../../dominio/tipos'
-import { idValido } from '../../datos/copias'
 import type { Estado } from '../../datos/estado'
-import { igual, nuevoId, registroEditable } from '../../datos/operaciones'
+import { nuevoId, registroEditable } from '../../datos/guardar-en'
+import { iguales as igual } from '../../datos/nucleo/crudo'
+import { idValido } from '../../datos/nucleo/limites'
 import { combinar } from '../componentes/borrador-local'
 import { estadoFechaDe, estadoFechaVacio, type EstadoFecha } from '../componentes/campos'
 
@@ -126,9 +127,10 @@ export function formularioVacio(): EstadoFormulario {
 export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
   const s = formularioVacio()
   const obra = d.obraId ? e.obras.get(d.obraId) : undefined
+  const suyo = [...e.enlaces.values()].find((l) => l.definicionId === d.id && l.borradoEn === null && e.terminos.get(l.terminoId)?.borradoEn === null)
   return {
     ...s,
-    termino: e.terminos.get(d.terminoId)?.nombre ?? '',
+    termino: e.terminos.get(suyo?.terminoId ?? '')?.nombre ?? '',
     acepcion: d.acepcion,
     obra: obra?.titulo ?? '',
     obraElegida: obra?.id ?? '',
@@ -147,7 +149,7 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
     notaVerificacion: d.notaVerificacion,
     textoOriginal: d.textoOriginal,
     miNota: d.miNota,
-    preferida: d.preferida,
+    preferida: suyo?.preferida ?? false,
   }
 }
 

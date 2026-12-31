@@ -3,10 +3,10 @@ import { fechaCorta, fechaLarga, isoADma } from '../../dominio/fechas'
 import { urlSegura } from '../../dominio/normalizar'
 import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion, type EstadoVerificacion } from '../../dominio/tipos'
 import { autorDe, edicionDe, fechaEfectiva, obraDe, urlEfectiva } from '../../dominio/validacion'
-import { guardarDefinicionEn, registroEditable } from '../../datos/operaciones'
+import { fijarPreferida, mandarAPapelera } from '../../datos/nucleo/gestos'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar } from '../avisos'
-import { indice, slugDe } from '../consultas'
+import { indice, preferidasDe, slugDe, terminosDeDefinicion } from '../consultas'
 import { alQuitar } from '../foco'
 import { h, type Hijo } from '../h'
 import { ir } from '../navegacion'
@@ -89,9 +89,9 @@ function deDonde(d: Definicion, repo: Repositorio): string {
 
 /** Manda una definición a la papelera, avisando si es la última documentada de su término. */
 export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promise<boolean> {
-  const documentadas = indice(repo).documentadasPor.get(d.terminoId) ?? []
+  const termino = terminosDeDefinicion(d.id, repo)[0]
+  const documentadas = indice(repo).documentadasPor.get(termino?.id ?? '') ?? []
   const esUltima = documentadas.length === 1 && documentadas[0]?.id === d.id
-  const termino = repo.estado.terminos.get(d.terminoId)
   const ok = await confirmar({
     titulo: '¿Mandar esta definición a la papelera?',
     texto: esUltima
@@ -102,8 +102,8 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   })
   if (!ok) return false
   try {
-    await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
-    const queda = indice(repo).borradoresPor.get(d.terminoId) ? 'solo con borradores' : 'sin definir'
+    await alQuitar(d.id, () => repo.hacer(mandarAPapelera('definiciones', d.id)))
+    const queda = indice(repo).borradoresPor.get(termino?.id ?? '') ? 'solo con borradores' : 'sin definir'
     avisar(['Ya está en la papelera.', esUltima && `«${termino?.nombre ?? ''}» queda ${queda}.`].filter(Boolean).join(' '), 'exito', {
       accion: deshacerBorrado(repo, 'definiciones', d.id),
     })
@@ -117,7 +117,7 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
 /** Marca una definición como la preferida de su término (y acepción), o deja de serlo. La que lo era, se desmarca sola. */
 async function cambiarPreferida(d: Definicion, repo: Repositorio, preferida: boolean): Promise<void> {
   try {
-    await repo.modificar((e, reloj) => guardarDefinicionEn(e, d.id, { ...registroEditable(e, 'definiciones', d.id), preferida }, reloj))
+    await repo.hacer(fijarPreferida(d.id, terminosDeDefinicion(d.id, repo)[0]?.id ?? '', preferida))
     avisar(preferida ? 'Es la preferida: sale la primera.' : 'Ya no es la preferida.', 'exito')
   } catch (err) {
     avisar(mensajeDe(err), 'error')
@@ -144,7 +144,8 @@ export interface OpcionesTarjeta {
  */
 export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: OpcionesTarjeta = {}): HTMLElement {
   const f = repo.fuentes
-  const termino = f.termino(d.terminoId)
+  const termino = terminosDeDefinicion(d.id, repo)[0]
+  const preferida = termino !== undefined && preferidasDe(termino.id, repo).has(d.id)
   const obra = obraDe(d, f)
   const fecha = fechaCorta(fechaEfectiva(d, f))
   const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
@@ -154,8 +155,8 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
     { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
     {
       icono: 'estrella',
-      texto: d.preferida ? 'Quitar como preferida' : 'Marcar como preferida',
-      hacer: () => void cambiarPreferida(d, repo, !d.preferida),
+      texto: preferida ? 'Quitar como preferida' : 'Marcar como preferida',
+      hacer: () => void cambiarPreferida(d, repo, !preferida),
     },
     { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) },
   ]
@@ -180,7 +181,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       'ul',
       { class: 'marcas' },
       h('li', null, marca(...MARCA_ESTADO[d.estado])),
-      d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
+      preferida ? h('li', null, marca('estrella', 'preferida')) : '',
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
     d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota', h('span', { class: 'obligatorio' }, ' (no se copia con la cita)')), h('span', null, d.miNota)) : '',

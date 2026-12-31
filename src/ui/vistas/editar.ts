@@ -1,16 +1,9 @@
 import { clave, comparar, limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type Autor, type ClaseAutor, type Edicion, type Id, type Obra, type Termino } from '../../dominio/tipos'
 import { vivos, type Estado } from '../../datos/estado'
-import {
-  arrastrados,
-  ErrorValidacion,
-  guardarAutorEn,
-  guardarEdicionEn,
-  guardarObraEn,
-  guardarTerminoEn,
-  registroEditable,
-} from '../../datos/operaciones'
-import type { Reloj } from '../../datos/reloj'
+import { ErrorValidacion } from '../../datos/error-operacion'
+import { guardarAutorEn, guardarEdicionEn, guardarObraEn, guardarTerminoEn, registroEditable, type Clon } from '../../datos/guardar-en'
+import { mandarAPapelera as alaPapelera } from '../../datos/nucleo/gestos'
 import { AJUSTE, type Repositorio } from '../../datos/repositorio'
 import { describirEdicion } from '../../dominio/cita'
 import { avisar, confirmar } from '../avisos'
@@ -25,7 +18,7 @@ import {
   type Valores,
 } from '../componentes/borrador-local'
 import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, leyenda, resumenErrores, type Campo } from '../componentes/campos'
-import { sigueExistiendo, slugDe } from '../consultas'
+import { consultas, sigueExistiendo, slugDe } from '../consultas'
 import { tramo, tramoSinTitulo } from '../formulario/comun'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { volverDonde, volverO } from '../navegacion'
@@ -177,7 +170,7 @@ async function mandarAPapelera(
   const ok = await confirmar({ titulo, texto, aceptar: 'Mandar a la papelera', peligro: true })
   if (!ok) return false
   try {
-    await repo.mandarAPapelera(tabla, id)
+    await repo.hacer(alaPapelera(tabla, id))
     borrador.borrar()
     avisar('Ya está en la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
     return true
@@ -207,16 +200,16 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
       alCambiar: (v) => (s.variantes = v),
     }),
   )
-  const n = arrastrados(repo.estado, 'terminos', id).length
+  const n = consultas(repo).enlacesDeTermino(id).length
   return pantalla(repo, 'Editar término', {
     campos,
     escrito,
     dondeSeVe: () => ({ vista: 'termino', slug: slugDe(repo.estado.terminos.get(id) ?? t, repo) }),
     contenido: [tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
-      await repo.modificar((e, reloj) => {
+      await repo.modificar((e) => {
         const v = combinar(base, s, valoresTermino(registroEditable(e, 'terminos', id)))
-        guardarTerminoEn(e, id, { nombre: v.nombre, variantes: v.variantes.split('\n') }, reloj)
+        guardarTerminoEn(e, id, { nombre: v.nombre, variantes: v.variantes.split('\n') })
       })
     },
     borrar: () =>
@@ -297,10 +290,10 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
     ],
     guardar: async () => {
       await repo.modificar(
-        (e, reloj) => {
+        (e) => {
           const v = combinar(base, s, valoresAutor(registroEditable(e, 'autores', id)))
           const tiposFinal = limpiar(v.otroTipo) ? [...v.tipos, v.otroTipo] : v.tipos
-          guardarAutorEn(e, id, { nombre: v.nombre, clase: v.clase, tipos: tiposFinal, notaFechas: v.notaFechas }, reloj)
+          guardarAutorEn(e, id, { nombre: v.nombre, clase: v.clase, tipos: tiposFinal, notaFechas: v.notaFechas })
         },
         // El tipo nuevo se añade a la lista en la misma operación (con la lista al día, por si cambió en otra pestaña).
         { tiposAutor: [s.otroTipo] },
@@ -393,13 +386,13 @@ function editarObra(repo: Repositorio, id: Id): Vista {
     alSalir: repo.suscribir(pintarEdiciones),
     guardar: async () => {
       await repo.modificar(
-        (borrador: Estado, reloj: Reloj) => {
+        (borrador: Clon) => {
           const v = combinar(base, s, valoresObra(borrador, registroEditable(borrador, 'obras', id)))
           const fecha = fechaDeEstado(v.fecha)
           if (fecha.error) throw new ErrorValidacion([{ campo: 'fechaObra', mensaje: fecha.error }])
           const resolver = (nombre: string): Id | null => {
             if (!limpiar(nombre)) return null
-            return (autorPorNombre(borrador, nombre) ?? guardarAutorEn(borrador, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' }, reloj)).id
+            return autorPorNombre(borrador, nombre)?.id ?? guardarAutorEn(borrador, null, { nombre, clase: 'persona', tipos: [], notaFechas: '' })
           }
           guardarObraEn(
             borrador,
@@ -414,7 +407,6 @@ function editarObra(repo: Repositorio, id: Id): Vista {
               idiomaOriginal: v.idiomaOriginal,
               url: v.url,
             },
-            reloj,
           )
         },
         // El tipo de documento se añade a la lista en la misma operación.
@@ -460,10 +452,10 @@ function editarEdicion(repo: Repositorio, id: Id): Vista {
     dondeSeVe: () => ({ vista: 'inicio' }),
     contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
-      await repo.modificar((e, reloj) => {
+      await repo.modificar((e) => {
         const actual = registroEditable(e, 'ediciones', id)
         // La obra, la que tenga ahora (no se cambia aquí).
-        guardarEdicionEn(e, id, { obraId: actual.obraId, ...combinar(base, s, valoresEdicion(actual)) }, reloj)
+        guardarEdicionEn(e, id, { obraId: actual.obraId, ...combinar(base, s, valoresEdicion(actual)) })
       })
     },
     borrar: () => mandarAPapelera(repo, escrito.borrador, 'ediciones', id, '¿Mandar esta edición a la papelera?', 'Se mandará a la papelera.'),
