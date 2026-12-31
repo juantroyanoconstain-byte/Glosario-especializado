@@ -5,9 +5,9 @@
  *
  * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
  * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3). Las últimas son de «Recuperar»:
- * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver. En tres, lo que faltaba era del
- * banco, que tomaba por sorpresa lo que dicen las reglas: la del término que se va a la papelera con el otro de su expresión, la de la
- * definición que vuelve a enseñar su edición, y la del formulario que no nombra un término que se vació.
+ * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver. En cuatro, lo que faltaba era del
+ * banco, que tomaba por sorpresa lo que dicen las reglas: la del término que se va a la papelera con el otro de su expresión, las dos de la
+ * dirección que enseña una definición al unir documentos, y la del formulario que no nombra un término que se vació.
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
@@ -36,7 +36,7 @@ const deUnAparato = (titulo: string, hechos: readonly (Pedido | 'copiar' | 'actu
 })
 export const PREFERIDA = true
 
-/** La edición cambia de documento mientras su definición está en la papelera: ella vuelve sin edición, pero la tiene guardada. */
+/** La edición cambia de documento mientras su definición está en la papelera. Al restaurarla se ve sin edición, pero la tiene guardada. */
 const CON_LA_EDICION_EN_OTRO_DOCUMENTO: readonly Pedido[] = [
   termino('t1'),
   { op: 'crear', tabla: 'obras', id: 'o1', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia 1', url: 'https://fuentes.invalid/1' } },
@@ -45,7 +45,6 @@ const CON_LA_EDICION_EN_OTRO_DOCUMENTO: readonly Pedido[] = [
   { op: 'crear', tabla: 'definiciones', id: 'd1', campos: { ...VACIAS.definiciones, cita: 'Cita ficticia 1.', obraId: 'o1', edicionId: 'e1' }, en: { t1: false } },
   aLaPapelera('definiciones', 'd1'),
   { op: 'corregir', tabla: 'ediciones', id: 'e1', campos: { obraId: 'o2' } },
-  restaurar('definiciones', 'd1'),
 ]
 
 export const CASOS_DE_UN_APARATO: readonly Historia[] = [
@@ -195,14 +194,23 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
   ...(['o1', 'o2'] as const).map((queda) =>
     deUnAparato(`una edición vaciada vuelve a verse al unir su documento con el de una definición que la tenía guardada (queda ${queda})`, [
       ...CON_LA_EDICION_EN_OTRO_DOCUMENTO,
+      restaurar('definiciones', 'd1'),
       aLaPapelera('ediciones', 'e1'),
       VACIAR,
       { op: 'unir', tabla: 'obras', queda, otros: [queda === 'o1' ? 'o2' : 'o1'] },
     ]),
   ),
+  // En la papelera, la definición todavía nombra la edición. Al restaurarla se verá sin ella, con la dirección del documento que tenía.
+  deUnAparato('al unir su documento con un tercero, una definición de la papelera se queda la dirección que enseñará al restaurarla', [
+    ...CON_LA_EDICION_EN_OTRO_DOCUMENTO,
+    { op: 'crear', tabla: 'obras', id: 'o3', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia 3', url: 'https://fuentes.invalid/4' } },
+    { op: 'unir', tabla: 'obras', queda: 'o3', otros: ['o1'] },
+    restaurar('definiciones', 'd1'),
+  ]),
   // Si nadie la vació, la definición la vuelve a enseñar, con su dirección: es la edición que el dueño le puso.
   deUnAparato('al unir su documento con el de la edición que tenía guardada, una definición vuelve a enseñarla', [
     ...CON_LA_EDICION_EN_OTRO_DOCUMENTO,
+    restaurar('definiciones', 'd1'),
     { op: 'unir', tabla: 'obras', queda: 'o1', otros: ['o2'] },
   ]),
   // Al marcarla en t1, su enlace a él queda con fecha posterior a su borrado; y al quitarla de t3 ya no tiene ninguno vivo.

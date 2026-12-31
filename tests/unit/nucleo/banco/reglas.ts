@@ -6,7 +6,7 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Contenido } from '../../../../src/datos/nucleo/escritura'
-import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo, Edicion, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import type { TablaUnible } from '../../../../src/datos/nucleo/unir'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import { cambiosDe, comoEsta, seVacioConLoSuyo, texto, type Cambio } from './guardado'
@@ -648,7 +648,7 @@ function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir'
     // enseñar la edición que tenía guardada, que era de otra de las que se unen, muestra la de esa edición.
     for (const f of antes.calculo.visto.definiciones.values()) {
       const [era, es] = [loQueMuestra(antes.calculo, f.id), loQueMuestra(ensayo.calculo, f.id)]
-      const vuelve = f.edicionId === null ? visto.ediciones.get(visto.definiciones.get(f.id)!.edicionId ?? '') : undefined
+      const vuelve = era.edicion ? undefined : es.edicion
       exigir(es.url === (f.url || vuelve?.url || era.url), `definiciones:${f.id} mostraba la URL «${era.url}» y ahora «${es.url}»`)
       exigir(era.fecha === 'null' || era.fecha === es.fecha, `definiciones:${f.id} mostraba la fecha ${era.fecha} y ahora ${es.fecha}`)
     }
@@ -685,11 +685,15 @@ function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir'
   return malos
 }
 
-/** La URL y la fecha con las que se ve una definición: las suyas o, si no tiene, las de su edición o las de su obra. */
-function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string } {
+/**
+ * La URL y la fecha con las que se ve una definición: las suyas o, si no tiene, las de su edición o las de su obra. Una de la papelera puede
+ * nombrar todavía una edición que ha pasado a otra obra: no cuenta, porque al restaurarla se vería sin ella.
+ */
+function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string; edicion: Edicion | undefined } {
   const f = visto.definiciones.get(id)!
-  const [edicion, obra] = [visto.ediciones.get(f.edicionId ?? ''), visto.obras.get(f.obraId ?? '')]
-  return { url: f.url || edicion?.url || obra?.url || '', fecha: texto(f.fecha ?? obra?.fecha ?? null) }
+  const [suya, obra] = [visto.ediciones.get(f.edicionId ?? ''), visto.obras.get(f.obraId ?? '')]
+  const edicion = suya?.obraId === f.obraId ? suya : undefined
+  return { url: f.url || edicion?.url || obra?.url || '', fecha: texto(f.fecha ?? obra?.fecha ?? null), edicion }
 }
 
 // ---------------------------------------------------------------------------
