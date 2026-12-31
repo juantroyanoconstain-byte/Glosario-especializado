@@ -163,6 +163,8 @@ interface Memoria {
   uniones: { queda: Id; otro: Id }[]
   /** Lo que algún aparato mandó a la papelera, vació o unió. */
   idos: Map<string, { tabla: Tabla; id: Id; aparato: number }>
+  /** Los formularios nuevos que se guardaron: el borrador de alguno puede seguir abierto en otra pestaña, y guardarse otra vez más tarde. */
+  guardados: { aparato: number; pedido: Extract<Pedido, { op: 'crear' | 'corregir' }> }[]
 }
 interface Mesa {
   az: Azar
@@ -360,6 +362,10 @@ function dirigida(mesa: Mesa): Pedido | null {
     ],
     // Marcar la que ya se ve como preferida quita el aviso de que hay dos.
     [m.conOtraMarcada.map(({ definicion: id, termino }): Pedido => ({ op: 'preferida', id, termino, si: true })), 3],
+    // Marcar otra en un término «en uso»: las que siguen con él, marcadas y sin verse, no pueden salir a la vez al restaurarlo.
+    [m.enlaces.filter((l) => !l.preferida && m.enUso.some((x) => x.tabla === 'terminos' && x.id === l.termino)).map((l): Pedido => ({ op: 'preferida', id: l.definicion, termino: l.termino, si: true })), 2],
+    // El mismo formulario nuevo, guardado otra vez más tarde: lo que creó puede estar ya en la papelera con lo suyo, o vaciado.
+    [memoria.guardados.filter((x) => x.aparato === aparato).slice(-6).map(({ pedido }): Pedido => (az.prob(0.6) ? pedido : { ...pedido, campos: { ...pedido.campos, ...OTRA_COSA[pedido.tabla](az) } })), 2.5],
     [[...conEdiciones.map((id): Pedido => ({ op: 'mandar', tabla: 'obras', id })), ...DOCUMENTOS.flatMap((tabla) => m.enLaPapelera[tabla].map((id): Pedido => ({ op: 'restaurar', tabla, id })))], 1.5],
     [
       memoria.uniones.flatMap(({ queda, otro }): (Pedido | null)[] => {
@@ -527,7 +533,7 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
   const sucesos: Suceso[] = []
   const historia: Historia = { titulo: `Perfil «${perfil}», semilla ${semilla}`, aparatos: Array.from({ length: cuantos }, () => ({ version, desfase: az.elige(RELOJES[clase]) })), sucesos }
   const mundo = crearMundo(historia)
-  const memoria: Memoria = { uniones: [], idos: new Map() }
+  const memoria: Memoria = { uniones: [], idos: new Map(), guardados: [] }
 
   const usados = new Set<Id>()
   const nuevo = (letra: string): Id => {
@@ -659,8 +665,9 @@ function unasFilas(az: Azar, de: Aparato, para: Aparato): [TablaGuardada, string
   })
 }
 
-function recordar({ uniones, idos }: Memoria, p: Pedido, aparato: number, antes: Aparato): void {
+function recordar({ uniones, idos, guardados }: Memoria, p: Pedido, aparato: number, antes: Aparato): void {
   const seFue = (tabla: Tabla, id: Id) => idos.set(`${tabla}:${id}`, { tabla, id, aparato })
+  if (p.op === 'crear' && !guardados.some((x) => x.pedido.id === p.id)) guardados.push({ aparato, pedido: p })
   if (p.op === 'mandar') seFue(p.tabla, p.id)
   if (p.op === 'unir') for (const otro of p.otros) {
     seFue(p.tabla, otro)

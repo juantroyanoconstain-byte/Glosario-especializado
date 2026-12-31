@@ -18,7 +18,7 @@ import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
 import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
-import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
+import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, seVacioConLoSuyo, texto, textoDe, type Parte } from './guardado'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
@@ -383,7 +383,7 @@ function enElLimbo({ crudo, calculo }: Momento): string[] {
 function repetirloEscribe({ pedido, ensayo, T, n }: PasoGesto): string[] {
   if (pedido.op === 'vaciarGlosario') return []
   // Un formulario nuevo guardado otra vez se guarda sobre lo que creó; si su identificador ya estaba usado, cada vez crea otra ficha.
-  if (pedido.op === 'crear' && comoEsta(ensayo.crudo, pedido.tabla, pedido.id) !== 'viva') return []
+  if (pedido.op === 'crear' && (comoEsta(ensayo.crudo, pedido.tabla, pedido.id) !== 'viva' || seVacioConLoSuyo(ensayo.crudo, pedido.tabla, pedido.id))) return []
   // Si al guardarla ha aparecido en un término «en uso», o ha dejado de verse en uno, el mismo formulario ya no dice lo mismo.
   const formulario = pedido.op === 'crear' || pedido.op === 'corregir' ? pedido : undefined
   if (formulario?.en && texto(terminosDe(retrato(ensayo.calculo), formulario.id).sort()) !== texto(Object.keys(formulario.en).sort())) return []

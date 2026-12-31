@@ -74,6 +74,15 @@ export const textoDe = unaVez((c: Crudo): string =>
   TODAS_LAS_TABLAS.map((tabla) => [...filas(c, tabla)].map(([id, fila]) => `${id} ${texto(fila)}`).sort().join('\n')).join('\n\n'),
 )
 
+/**
+ * ¿Se vació con su término o con su documento? Está en la lista de alguna marca con una fecha que no es anterior a la de su existencia
+ * (`marca.con[id] >= existeEn`, como en el apartado 2, c 4). Cuenta como vaciada aunque, con varios aparatos, se siga viendo.
+ */
+export function seVacioConLoSuyo(c: Crudo, tabla: Tabla, id: Id): boolean {
+  const ficha: Registro | undefined = c[tabla].get(id)
+  return ficha !== undefined && [...c.marcas.values()].some((m) => (m.con?.[id] ?? -Infinity) >= ficha.existeEn)
+}
+
 /** Cómo está una ficha en lo guardado, según el apartado 1 de DATOS-v2.md. */
 export function comoEsta(c: Crudo, tabla: Tabla, id: Id): 'viva' | 'papelera' | 'tapada' | 'vaciada' | 'ausente' {
   const ficha: Registro | undefined = c[tabla].get(id)
