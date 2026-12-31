@@ -7,7 +7,6 @@ import { enumerar } from './textos-ajustes'
  * dar faltantes() (src/dominio/validacion.ts).
  */
 const NOMBRES: Partial<Record<Problema['campo'], string>> = {
-  termino: 'el término',
   obra: 'el documento',
   autor: 'el autor',
   tipoDocumento: 'el tipo de documento',

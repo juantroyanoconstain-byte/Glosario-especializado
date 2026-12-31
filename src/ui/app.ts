@@ -40,7 +40,7 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'nueva':
       return vistaFormulario(ctx, null, ruta.terminoId, ruta.nombre)
     case 'definicion':
-      return vistaFormulario(ctx, ruta.id)
+      return vistaFormulario(ctx, ruta.id, ruta.terminoId)
     case 'borradores':
       return vistaBorradores(ctx)
     case 'copias':

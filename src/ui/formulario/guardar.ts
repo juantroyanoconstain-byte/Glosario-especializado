@@ -3,36 +3,43 @@
  * escritos (los ya registrados o unos nuevos) y cómo se guarda la definición con todo lo nuevo que lleve.
  */
 import { clave, limpiar } from '../../dominio/normalizar'
-import type { Autor, Definicion, Id, Obra, RegistroPorTabla, Tabla, Termino } from '../../dominio/tipos'
+import type { Autor, FichaPorTabla, Id, Obra, Tabla } from '../../dominio/tipos'
 import { faltantes, type Problema } from '../../dominio/validacion'
-import { clonarEstado, diferencias, fuentesDe, hayCambios, mapa, vivos, type Estado } from '../../datos/estado'
+import { ErrorValidacion } from '../../datos/error-operacion'
+import { fuentesDe, mapa, vivos, type Estado } from '../../datos/estado'
 import {
-  ErrorValidacion,
+  gestoDeFormulario,
   guardarAutorEn,
   guardarDefinicionEn,
   guardarEdicionEn,
   guardarObraEn,
   guardarTerminoEn,
+  nuevoId,
+  type Clon,
   type Destino,
   type EntradaAutor,
-} from '../../datos/operaciones'
-import { crearReloj, type Reloj } from '../../datos/reloj'
+} from '../../datos/guardar-en'
+import { noEscribeNada } from '../../datos/nucleo/escritura'
+import { idParaCrear } from '../../datos/nucleo/formularios'
+import type { Repositorio } from '../../datos/repositorio'
 import { fechaDeEstado } from '../componentes/campos'
 import type { EstadoFormulario } from './estado'
+import { elDelCampo, terminoEscrito, terminosDe } from './su-termino'
 
 // ---------------------------------------------------------------------------
-// Búsquedas por nombre (sin mayúsculas ni tildes)
+// Búsquedas por nombre
 // ---------------------------------------------------------------------------
 
-export function terminoPorNombre(e: Estado, nombre: string): Termino | undefined {
-  const k = clave(nombre)
-  return k ? vivos(e, 'terminos').find((t) => clave(t.nombre) === k) : undefined
-}
-
-/** Un autor ya registrado con ese nombre, sin contar el que tenga el identificador `salvo`. */
+/**
+ * Un autor ya registrado con ese nombre, sin contar el que tenga el identificador `salvo`: el que se llame exactamente así o, si no lo hay,
+ * uno que se escriba igual salvo en las mayúsculas y las tildes.
+ */
 export function autorPorNombre(e: Estado, nombre: string, salvo?: Id): Autor | undefined {
-  const k = clave(nombre)
-  return k ? vivos(e, 'autores').find((a) => a.id !== salvo && clave(a.nombre) === k) : undefined
+  const escrito = limpiar(nombre)
+  const k = clave(escrito)
+  if (!k) return undefined
+  const iguales = vivos(e, 'autores').filter((a) => a.id !== salvo && clave(a.nombre) === k)
+  return iguales.find((a) => a.nombre === escrito) ?? iguales[0]
 }
 
 function obrasPorTitulo(e: Estado, titulo: string): Obra[] {
@@ -41,7 +48,7 @@ function obrasPorTitulo(e: Estado, titulo: string): Obra[] {
 }
 
 /** Lo nuevo de este formulario (ver EstadoFormulario.ids) que ya se guardó, si sigue en los datos (fuera de la papelera). */
-export function yaGuardadoDe<T extends Tabla>(e: Estado, tabla: T, id: Id): RegistroPorTabla[T] | undefined {
+export function yaGuardadoDe<T extends Tabla>(e: Estado, tabla: T, id: Id): FichaPorTabla[T] | undefined {
   const r = mapa(e, tabla).get(id)
   return r && r.borradoEn === null ? r : undefined
 }
@@ -87,9 +94,9 @@ function conCampo(err: unknown, mapa: Record<string, string>): never {
  * registrado»: se le guarda lo escrito (también el nombre, si se corrigió). `resto`: sus demás datos, según cómo esté
  * guardado (`previo`, si ya lo está).
  */
-function autorDeLaObra(e: Estado, reloj: Reloj, id: Id, nombre: string, resto: (previo: Autor | undefined) => Omit<EntradaAutor, 'nombre'>): Id {
+function autorDeLaObra(e: Clon, id: Id, nombre: string, resto: (previo: Autor | undefined) => Omit<EntradaAutor, 'nombre'>): Id {
   const registrado = autorPorNombre(e, nombre, id)
-  return registrado ? registrado.id : guardarAutorEn(e, { nuevo: id }, { nombre, ...resto(e.autores.get(id)) }, reloj).id
+  return registrado ? registrado.id : guardarAutorEn(e, { nuevo: id }, { nombre, ...resto(e.autores.get(id)) })
 }
 
 /**
@@ -100,19 +107,20 @@ function autorDeLaObra(e: Estado, reloj: Reloj, id: Id, nombre: string, resto: (
 export class FaltanParaDocumentada extends ErrorValidacion {}
 
 /**
- * Aplica el formulario sobre `e` (una copia de los datos): crea lo que haga falta (término, autor, obra, edición)
- * y guarda la definición. Con modo «documentada», si falta algo lanza FaltanParaDocumentada y no se guarda nada.
+ * Aplica el formulario sobre `e` (un clon de los datos): crea lo que haga falta (término, autor, obra, edición) y guarda la definición, de la
+ * que devuelve el identificador. Con modo «documentada», si falta algo lanza FaltanParaDocumentada y no se guarda nada.
  */
-export function aplicarFormulario(
-  e: Estado,
-  reloj: Reloj,
-  s: EstadoFormulario,
-  idDefinicion: Id | null,
-  modo: 'documentada' | 'borrador',
-): Definicion {
+export function aplicarFormulario(e: Clon, s: EstadoFormulario, idDefinicion: Id | null, modo: 'documentada' | 'borrador'): Id {
   const nombreTermino = limpiar(s.termino)
   if (!nombreTermino) throw new ErrorValidacion([{ campo: 'termino', mensaje: 'Escribe el término (es lo único imprescindible para guardar un borrador).' }])
-  const termino = terminoPorNombre(e, nombreTermino) ?? guardarTerminoEn(e, null, { nombre: nombreTermino, variantes: [] }, reloj)
+  // La de este formulario, si ya se guardó: también en la papelera, si se fue con su término. Si no, el que tendrá.
+  const id = idDefinicion ?? idParaCrear(e.crudo, s.ids.definicion, e.nuevoId)
+  const suyos = terminosDe(e, id)
+  const terminoId = terminoEscrito(e, s, suyos)?.id ?? guardarTerminoEn(e, null, { nombre: nombreTermino, variantes: [] })
+  // El escrito sustituye al que enseñaba el campo; en los demás términos se queda. Si es una definición nueva que ya se había guardado sin
+  // que el formulario se enterara, el único que tiene se lo puso este mismo formulario.
+  const elQueDeja = elDelCampo(e, suyos, s.suTermino) ?? (!idDefinicion && suyos.length === 1 ? suyos[0] : undefined)
+  const losDemas = suyos.filter((x) => x !== elQueDeja && x.termino.id !== terminoId).map((x) => ({ id: x.termino.id, preferida: x.preferida }))
 
   const fechaPropia = fechaDeEstado(s.fechaPropia)
   if (fechaPropia.error) throw new ErrorValidacion([{ campo: 'fechaPropia', mensaje: fechaPropia.error }])
@@ -127,12 +135,12 @@ export function aplicarFormulario(
     const nombreAutor = limpiar(s.autor)
     // Del autor nuevo, lo que se marcó en el formulario; su nota de fechas no está en él (se deja como esté).
     const autorId = nombreAutor
-      ? autorDeLaObra(e, reloj, s.ids.autor, nombreAutor, (previo) => ({ clase: s.autorClase, tipos: s.autorTipos, notaFechas: previo?.notaFechas ?? '' }))
+      ? autorDeLaObra(e, s.ids.autor, nombreAutor, (previo) => ({ clase: s.autorClase, tipos: s.autorTipos, notaFechas: previo?.notaFechas ?? '' }))
       : null
     const nombrePromulgador = limpiar(s.promulgadoPor)
     // De quien la promulgó, el formulario solo tiene el nombre: lo demás se deja como esté.
     const promulgadoPorId = nombrePromulgador
-      ? autorDeLaObra(e, reloj, s.ids.promulgador, nombrePromulgador, (previo) => ({
+      ? autorDeLaObra(e, s.ids.promulgador, nombrePromulgador, (previo) => ({
           clase: previo?.clase ?? 'persona',
           tipos: previo?.tipos ?? [],
           notaFechas: previo?.notaFechas ?? '',
@@ -152,8 +160,7 @@ export function aplicarFormulario(
           idiomaOriginal: s.idiomaObra,
           url: s.urlObra,
         },
-        reloj,
-      ).id
+      )
     } catch (err) {
       conCampo(err, { titulo: 'obra' })
     }
@@ -166,7 +173,7 @@ export function aplicarFormulario(
       const previa = e.ediciones.get(s.ids.edicion)
       const destino: Destino = previa && previa.obraId !== obraId ? null : { nuevo: s.ids.edicion }
       try {
-        edicionId = guardarEdicionEn(e, destino, { obraId, ...s.edicionNueva }, reloj).id
+        edicionId = guardarEdicionEn(e, destino, { obraId, ...s.edicionNueva })
       } catch (err) {
         conCampo(err, { edicion: 'edicionNueva' })
       }
@@ -176,52 +183,45 @@ export function aplicarFormulario(
     }
   }
 
-  const def = guardarDefinicionEn(
-    e,
-    idDefinicion ?? { nuevo: s.ids.definicion },
-    {
-      terminoId: termino.id,
-      acepcion: s.acepcion,
-      obraId,
-      edicionId,
-      cita: s.cita,
-      textoOriginal: s.textoOriginal,
-      localizacion: s.localizacion,
-      pagina: s.pagina,
-      fecha: fechaPropia.fecha,
-      clase: s.clase,
-      url: s.url,
-      fechaConsulta: s.fechaConsulta,
-      tomadaDe: s.tomadaDe,
-      estado: s.estado,
-      fechaVerificacion: s.fechaVerificacion,
-      cotejadaCon: s.cotejadaCon,
-      notaVerificacion: s.notaVerificacion,
-      miNota: s.miNota,
-      preferida: s.preferida,
-    },
-    reloj,
-  )
+  guardarDefinicionEn(e, idDefinicion ?? { nuevo: id }, {
+    terminos: [...losDemas, { id: terminoId, preferida: s.preferida }],
+    acepcion: s.acepcion,
+    obraId,
+    edicionId,
+    cita: s.cita,
+    textoOriginal: s.textoOriginal,
+    localizacion: s.localizacion,
+    pagina: s.pagina,
+    fecha: fechaPropia.fecha,
+    clase: s.clase,
+    url: s.url,
+    fechaConsulta: s.fechaConsulta,
+    tomadaDe: s.tomadaDe,
+    estado: s.estado,
+    fechaVerificacion: s.fechaVerificacion,
+    cotejadaCon: s.cotejadaCon,
+    notaVerificacion: s.notaVerificacion,
+    miNota: s.miNota,
+  })
   if (modo === 'documentada') {
-    const faltan = faltantes(def, fuentesDe(e))
+    const faltan = faltantes(e.definiciones.get(id)!, fuentesDe(e))
     if (faltan.length > 0) throw new FaltanParaDocumentada(faltan)
   }
-  return def
+  return id
 }
 
 /**
- * La definición que guardaría el formulario, si ya está guardada tal cual: se guardó, pero el formulario no llegó a
- * enterarse (p. ej., se cortó la conexión justo después y se recargó). Se comprueba guardándolo en una copia de los
- * datos: si no cambia nada, ya estaba. Si no, null.
+ * La definición que guardaría el formulario (su identificador), si ya está guardada tal cual: se guardó, pero el formulario no llegó a
+ * enterarse (p. ej., se cortó la conexión justo después y se recargó). Se comprueba ensayándolo: si no escribiría nada, ya estaba. Si no,
+ * o si está en la papelera, null.
  */
-export function yaGuardado(e: Estado, s: EstadoFormulario, idDefinicion: Id | null): Definicion | null {
-  const def = e.definiciones.get(idDefinicion ?? s.ids.definicion)
-  if (!def || def.borradoEn !== null) return null
-  const copia = clonarEstado(e)
+export function yaGuardado({ crudo, calculo }: Repositorio['foto'], s: EstadoFormulario, idDefinicion: Id | null): Id | null {
+  const id = idDefinicion ?? s.ids.definicion
+  if (calculo.visto.definiciones.get(id)?.borradoEn !== null) return null
   try {
-    aplicarFormulario(copia, crearReloj(), s, idDefinicion, 'borrador')
+    const guardarlo = gestoDeFormulario((e) => void aplicarFormulario(e, s, idDefinicion, 'borrador'))
+    return noEscribeNada(guardarlo(crudo, calculo, nuevoId)) ? id : null
   } catch {
     return null
   }
-  return hayCambios(diferencias(e, copia)) ? null : def
 }

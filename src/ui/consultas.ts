@@ -14,12 +14,12 @@ import { crearFamilias, type Familias } from '../dominio/familias'
 import { esFechaISO, hoyISO, valorOrden } from '../dominio/fechas'
 import { comparar, slug } from '../dominio/normalizar'
 import { crearParecidos, type BuscarParecidos } from '../dominio/parecidos'
-import type { Definicion, Id, Listas, Termino } from '../dominio/tipos'
+import type { Definicion, Id, Listas, Tabla, Termino } from '../dominio/tipos'
 import { autorDe, faltantes, fechaEfectiva, type Problema } from '../dominio/validacion'
 import { fuentesDe, vivos } from '../datos/estado'
 import { crearConsultas, type Consultas } from '../datos/nucleo/consultas'
 import { claveDeFicha, porTexto } from '../datos/nucleo/crudo'
-import type { Calculo } from '../datos/nucleo/tipos'
+import type { Aviso, Calculo } from '../datos/nucleo/tipos'
 import { agrupar } from '../datos/nucleo/vista-comun'
 import type { Plan, Repositorio } from '../datos/repositorio'
 import type { Ruta } from './rutas'
@@ -98,6 +98,11 @@ export const familias = porFoto((repo): Familias => {
     return t && { nombre: t.nombre, enUso: derivado.porNecesidad.has(claveDeFicha('terminos', id)) }
   })
 })
+
+/** Lo que hay que decir de cada ficha, con la frase ya escrita: que se sigue viendo aunque está en la papelera, que tiene dos preferidas… */
+const porFicha = porFoto(({ foto }) => agrupar(foto.calculo.derivado.avisos, (a) => claveDeFicha(a.tabla, a.id)))
+
+export const avisosDe = (tabla: Tabla, id: Id, repo: ConFoto): readonly Aviso[] => porFicha(repo).get(claveDeFicha(tabla, id)) ?? []
 
 // ---------------------------------------------------------------------------
 // Qué está documentado

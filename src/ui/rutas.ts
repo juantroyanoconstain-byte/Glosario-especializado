@@ -19,7 +19,8 @@ export type Ruta =
   | { vista: 'termino'; slug: string; autor?: string; definicion?: string }
   /** `nombre`: el del término, ya escrito, cuando aún no existe («Añadir este término»). */
   | { vista: 'nueva'; terminoId?: string; nombre?: string }
-  | { vista: 'definicion'; id: string }
+  /** `terminoId`: el de la ficha de la que se viene. La definición puede estar en varios, y el formulario enseña ese. */
+  | { vista: 'definicion'; id: string; terminoId?: string }
   | { vista: 'autor'; id: string }
   | { vista: 'editar'; tabla: TablaEditable; id: string }
   | { vista: 'no-encontrada' }
@@ -57,7 +58,10 @@ export function leerRuta(hash: string): Ruta {
     const terminoId = params.get('termino')
     return { vista: 'nueva', ...(terminoId ? { terminoId } : con('nombre')) }
   }
-  if (a === 'definicion' && b && partes.length === 2) return { vista: 'definicion', id: b }
+  if (a === 'definicion' && b && partes.length === 2) {
+    const terminoId = params.get('termino')
+    return { vista: 'definicion', id: b, ...(terminoId ? { terminoId } : {}) }
+  }
   if (a === 'autor' && b && partes.length === 2) return { vista: 'autor', id: b }
   if (a === 'editar' && b && c && partes.length === 3 && TABLAS_EDITABLES.includes(b as TablaEditable))
     return { vista: 'editar', tabla: b as TablaEditable, id: c }
@@ -82,7 +86,7 @@ export function enlace(r: Ruta): string {
     case 'nueva':
       return `#/nueva${con(r.terminoId ? { termino: r.terminoId } : { nombre: r.nombre })}`
     case 'definicion':
-      return `#/definicion/${e(r.id)}`
+      return `#/definicion/${e(r.id)}${con({ termino: r.terminoId })}`
     case 'autor':
       return `#/autor/${e(r.id)}`
     case 'editar':
@@ -120,12 +124,20 @@ export function destinoDe(r: Ruta): Destino | null {
 
 /**
  * La misma pantalla sin lo que solo cambia cómo se ve: la ficha de un término, con la etiqueta que sea y se fuera a la
- * definición que se fuera; el Glosario, con los que faltan por definir o sin ellos. Dos direcciones abren la misma
- * pantalla si esto coincide (ver mismaPantalla).
+ * definición que se fuera; el Glosario, con los que faltan por definir o sin ellos; el formulario de una definición, se
+ * viniera de la ficha que se viniera. Dos direcciones abren la misma pantalla si esto coincide (ver mismaPantalla).
  */
 export function sinFiltros(r: Ruta): Ruta {
-  if (r.vista === 'termino') return { vista: 'termino', slug: r.slug }
-  return r.vista === 'glosario' ? { vista: 'glosario' } : r
+  switch (r.vista) {
+    case 'termino':
+      return { vista: 'termino', slug: r.slug }
+    case 'definicion':
+      return { vista: 'definicion', id: r.id }
+    case 'glosario':
+      return { vista: 'glosario' }
+    default:
+      return r
+  }
 }
 
 /** Si las dos abren la misma pantalla (la misma ficha, el mismo formulario…), aunque se vea con otro filtro. */
