@@ -461,7 +461,7 @@ test.describe('Los que faltan por definir', () => {
     await expect(page).toHaveURL(direccionDe('glosarioConLosQueFaltan'))
 
     await renglon(page, 'dedal ficticio').click()
-    await expect(page.getByRole('heading', { name: '«dedal ficticio» todavía no tiene definiciones' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '«dedal ficticio» está sin definir' })).toBeVisible()
     await page.goBack()
     await expect(interruptor(page)).toBeChecked()
     await expect(terminos(page)).toHaveCount(4)

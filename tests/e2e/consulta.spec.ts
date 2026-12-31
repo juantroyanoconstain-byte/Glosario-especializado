@@ -276,7 +276,7 @@ test.describe('Criterio 5: búsqueda', () => {
       useInnerText: true,
     })
     await expect(borradores.locator('.etiqueta.pendiente')).toHaveText(['Borrador', 'Borrador'])
-    await expect(borradores.locator('.etiqueta.sin-documentar')).toHaveText(['sin definiciones documentadas', 'sin definiciones documentadas'])
+    await expect(borradores.locator('.etiqueta.sin-documentar')).toHaveText(['sin definir', 'solo borradores'])
 
     // Índice A–Z: la ñ va después de la n.
     await page.getByLabel('Buscar').fill('')

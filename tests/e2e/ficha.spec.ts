@@ -348,7 +348,7 @@ test.describe('Lo que se hace con cada definición', () => {
     await expect(tarjetas(page)).toHaveCount(3)
     await expect(suya).toHaveCount(0)
     // Con las mismas palabras que al borrar un término o una obra desde su pantalla (avisos.spec.ts).
-    await page.locator('.avisos .aviso', { hasText: 'Enviado a la papelera.' }).getByRole('button', { name: 'Deshacer' }).click()
+    await page.locator('.avisos .aviso', { hasText: 'Ya está en la papelera.' }).getByRole('button', { name: 'Deshacer' }).click()
     await expect(page.locator('.avisos .aviso')).toContainText(['Restaurado.'])
     await expect(suya).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(4)
@@ -365,8 +365,8 @@ test.describe('Lo que se hace con cada definición', () => {
 
     await enElMenuDe(tarjetas(page), 'Mandar a la papelera')
     await dialogo.getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.getByRole('heading', { name: '«abrigo ficticio» todavía no tiene definiciones' })).toBeVisible()
-    await expect(page.locator('.avisos .aviso')).toContainText(['Enviado a la papelera. «abrigo ficticio» ya no tiene definiciones documentadas.'])
+    await expect(page.getByRole('heading', { name: '«abrigo ficticio» está sin definir' })).toBeVisible()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Ya está en la papelera. «abrigo ficticio» queda sin definir.'])
     await irA(page, 'glosario')
     await expect(nombresEnLaLista(page)).toHaveText(['brújula ficticia'])
     await irA(page, 'glosarioConLosQueFaltan')

@@ -24,7 +24,7 @@ async function mandarALaPapelera(page: Page) {
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page).toHaveURL(direccionDe('glosario'))
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
-  return mensaje(page, 'Enviado a la papelera.')
+  return mensaje(page, 'Ya está en la papelera.')
 }
 
 /** Si el foco está en lo primero que se puede pulsar o escribir después del título: adonde iría Tab si no hubiera mensaje. */
@@ -187,7 +187,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
   test('si mientras tanto se volvió a pintar la pantalla, a lo mismo de antes', async ({ page }) => {
     const fila = await abrirPapeleraConDos(page)
     await fila('segundo ficticio').focus()
-    await cerrarMensaje(page, 'Enviado a la papelera.').last().focus()
+    await cerrarMensaje(page, 'Ya está en la papelera.').last().focus()
     await restaurarEnOtraPestana(page, 'primero ficticio')
     await page.keyboard.press('Enter')
     await expect(fila('segundo ficticio')).toBeFocused()
@@ -196,7 +196,7 @@ test.describe('Al cerrar un mensaje con «×»', () => {
   test('si aquello ya no está, a lo más cercano que quede: el título de su apartado', async ({ page }) => {
     const fila = await abrirPapeleraConDos(page)
     await fila('segundo ficticio').focus()
-    await cerrarMensaje(page, 'Enviado a la papelera.').last().focus()
+    await cerrarMensaje(page, 'Ya está en la papelera.').last().focus()
     await restaurarEnOtraPestana(page, 'segundo ficticio')
     await page.keyboard.press('Enter')
     await expect(page.locator('#contenido').getByRole('heading').locator(':scope:focus')).toHaveCount(1)
@@ -227,7 +227,7 @@ test('al volver a un formulario, el mensaje de lo que se acaba de hacer se queda
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Editar obra')
   await expect(ediciones).toHaveCount(0)
-  const aviso = mensaje(page, 'Enviado a la papelera.')
+  const aviso = mensaje(page, 'Ya está en la papelera.')
   await aviso.getByRole('button', { name: 'Deshacer' }).click()
   await expect(ediciones).toBeVisible()
 
