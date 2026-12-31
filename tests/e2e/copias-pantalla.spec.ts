@@ -4,6 +4,8 @@
  * vista. Los datos son ficticios.
  */
 import { expect, test, type Page } from '@playwright/test'
+import { Aparato, crearBasicos, definicionVacia } from '../unit/ayudas'
+import { copiaDe } from './aparatos'
 import { crearDocumentada, descargarCopia, elegirCopia, importarFusionando, irA, partidos } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConObraEnPapelera, copiaConTerminos, juntarCopias } from './sinteticos'
 
@@ -25,6 +27,28 @@ test('empieza diciendo cuándo fue la última copia, y el recordatorio de arriba
   // Y al salir de Copias sin haberla hecho, vuelve.
   await irA(page, 'borradores')
   await expect(page.locator('.aviso-recordatorio')).toBeVisible()
+})
+
+test('una definición que está en dos términos es una sola: así se cuenta', async ({ page }) => {
+  const a = new Aparato()
+  const { termino, obra } = crearBasicos(a, 'lago inventado')
+  const otro = a.guardar('terminos', null, { nombre: 'laguna de mentira', variantes: [] })
+  a.guardar('definiciones', null, {
+    ...definicionVacia(termino.id),
+    terminos: [termino.id, otro.id].map((id) => ({ id, preferida: false })),
+    obraId: obra.id,
+    cita: 'Una cita inventada de las dos.',
+    localizacion: 'cap. 2',
+    fechaConsulta: '2026-01-01',
+  })
+  await importarFusionando(page, await copiaDe(a))
+  await irA(page, 'copias')
+  await expect(page.locator('.recuentos li')).toHaveText([
+    '2 términos',
+    '2 definiciones documentadas y 0 en borrador',
+    '1 autor u organización',
+    '1 documento y 1 edición',
+  ])
 })
 
 test('un solo botón principal, el paso siguiente: con el glosario por estrenar, elegir una copia; después, hacer una', async ({ page }) => {

@@ -9,6 +9,8 @@ export interface OpcionesFila {
   detalle?: Hijo
   /** Cuántos hay; el 0 no se enseña. */
   cuenta?: number
+  /** Lo que se cuenta aparte, debajo de la cifra: «y 2 en uso». */
+  aparte?: string
   icono?: Icono
 }
 
@@ -22,7 +24,7 @@ export function filaEnlace(op: OpcionesFila): HTMLLIElement {
       { class: 'enlace-fila', href: enlace(op.ruta) },
       op.icono ? icono(op.icono) : '',
       h('span', null, op.texto, op.detalle ? h('small', null, op.detalle) : ''),
-      op.cuenta ? h('b', null, op.cuenta) : '',
+      op.aparte ? h('span', { class: 'con-aparte' }, op.cuenta ? h('b', null, op.cuenta) : '', ' ', h('small', null, op.aparte)) : op.cuenta ? h('b', null, op.cuenta) : '',
       icono('der', true),
     ),
   )
