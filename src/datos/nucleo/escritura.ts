@@ -106,7 +106,7 @@ function ensayarCon(crudo: Crudo, calculo: Calculo, delGesto: Escritura, T: numb
   let despues = vista(nuevo)
   // Qué marcas de preferida sobran solo se sabe mirando cómo queda. Casi nunca sobra ninguna, y entonces ya está hecho.
   for (const lasQueSobran of [lasQueLaTraerian, lasQueYaNoMandan, lasQueVuelvenDondeHayOtra, lasQueSaldrian]) {
-    const sobran = lasQueSobran({ crudo, antes: calculo, e, nuevo, despues })
+    const sobran = lasQueSobran({ antes: calculo, e, nuevo, despues })
     if (sobran.length === 0) continue
     escribirLaMarca(e, sobran, false)
     if (!vaPorDelante(crudo, e, T)) return undefined
@@ -408,7 +408,6 @@ export function escribirLaMarca(e: Escritura, enlaces: readonly string[], prefer
 
 /** Un gesto a medio hacer: lo de antes, lo que escribe y cómo queda con eso. */
 interface Momento {
-  crudo: Crudo
   antes: Calculo
   e: Escritura
   nuevo: Crudo
