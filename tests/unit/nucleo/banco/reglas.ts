@@ -587,7 +587,8 @@ const AL_UNIR: Record<TablaUnible, readonly [el: string, o: 'o' | 'a']> = { term
 
 /**
  * Una negativa que no toca, o que no dice qué hacer (apartado 3). Lo que se ve se puede mandar a la papelera: un término, también si está
- * «en uso»; un autor, un documento o una edición, si no los usa nada visible. Y a quien une algo «en uso» se le dice que lo restaure antes.
+ * «en uso»; un autor, un documento o una edición, si no los usa nada visible, y si ya están en la papelera y se ven «en uso», se dice que se
+ * restauren. Y a quien une algo «en uso» se le dice que lo restaure antes.
  */
 export function loQueSeNiegaMal(p: Pedido, motivo: string, { crudo, calculo }: { crudo: Crudo; calculo: Calculo }): string[] {
   const r = retrato(calculo)
@@ -601,7 +602,10 @@ export function loQueSeNiegaMal(p: Pedido, motivo: string, { crudo, calculo }: {
       : p.tabla === 'obras' ? definiciones.some((x) => x.obraId === p.id)
       : p.tabla === 'ediciones' && definiciones.some((x) => x.edicionId === p.id)
     const sePuede = p.tabla === 'terminos' || p.tabla === 'definiciones' ? seVe(r, `${p.tabla}:${p.id}`) : se === 'viva' && !laUsan
-    return sePuede ? [`${p.tabla}:${p.id} se ve ${se} y no deja mandarla a la papelera: «${motivo}»`] : []
+    if (sePuede) return [`${p.tabla}:${p.id} se ve ${se} y no deja mandarla a la papelera: «${motivo}»`]
+    // Un autor, un documento o una edición que ya está en la papelera y se ve «en uso» no se manda otra vez: se dice que se restaure.
+    const yaLoEsta = se === 'en uso' && comoEsta(crudo, p.tabla, p.id) === 'papelera'
+    return yaLoEsta && motivo !== EN_LA_PAPELERA ? [`${p.tabla}:${p.id} ya está en la papelera y se ve «en uso», y el error no dice que se restaure: «${motivo}»`] : []
   }
   if (p.op !== 'unir') return []
   const todos = [p.queda, ...p.otros]
