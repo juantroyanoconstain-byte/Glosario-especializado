@@ -3,11 +3,11 @@
  * Cada aparato es un contexto del navegador, con sus datos aparte; todo se hace en la pantalla y todo es ficticio.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { leerCopia } from '../../src/datos/formato2'
 import { copiaDe, deLosDosAparatos, terminoDe } from './aparatos'
-import { borrarDefinicionDe, crearDocumentada, descargarCopia, editarCitaDe, importarFusionando, irA, nombresEnLaLista, vaciarPapelera } from './ayudas'
+import { borrarDefinicionDe, crearDocumentada, descargarCopia, editarCitaDe, guardado, importarFusionando, irA, loQueSeVe, nombresEnLaLista, vaciarPapelera } from './ayudas'
 
-const [ISLA, LAGO, MONTE] = ['isla-de-mentira', 'lago-inventado', 'monte-ficticio']
+const SUS_TERMINOS = ['isla-de-mentira', 'lago-inventado', 'monte-ficticio'] as const
+const [ISLA, LAGO, MONTE] = SUS_TERMINOS
 
 /** Un aparato que solo tiene lo que trae esa copia. */
 async function aparatoCon(browser: Browser, texto: string): Promise<Page> {
@@ -17,26 +17,6 @@ async function aparatoCon(browser: Browser, texto: string): Promise<Page> {
 }
 
 const copia = async (page: Page): Promise<string> => (await descargarCopia(page)).texto
-
-/** Lo que hay guardado, se vea o no, sin lo que cambia en cada copia. */
-async function guardado(page: Page) {
-  const leida = await leerCopia(await copia(page))
-  if (!leida.ok) throw new Error(leida.error)
-  return { crudo: leida.crudo, listas: leida.listas }
-}
-
-/** Lo que dice cada pantalla, letra por letra. */
-async function loQueSeVe(page: Page): Promise<string[]> {
-  const dichas: string[] = []
-  for (const destino of ['glosarioConLosQueFaltan', 'borradores', 'papelera', 'mas', ...[ISLA, LAGO, MONTE].map((termino) => ({ termino }))] as const) {
-    await irA(page, 'ajustes')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
-    await irA(page, destino)
-    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Ajustes')
-    dichas.push(await page.locator('#contenido').innerText())
-  }
-  return dichas
-}
 
 /** Lo que cuenta de cada cosa, por su nombre, el informe que se acaba de hacer. */
 const loQueCuenta = (page: Page) => page.locator('.zona-importacion .lo-que-cambio :is(li, .lo-que-cambio > p) > span')
@@ -50,14 +30,14 @@ async function loDelPrimero(page: Page, isla: string): Promise<void> {
   await irA(page, 'glosario')
   await expect(nombresEnLaLista(page)).toHaveText(['lago inventado', 'monte ficticio'])
   await vaciarPapelera(page)
-  await editarCitaDe(page, MONTE!, 'Cita del monte, corregida en el primero.')
+  await editarCitaDe(page, MONTE, 'Cita del monte, corregida en el primero.')
 }
 
 /** En el otro, después: a ese término se le añade una definición, se corrige de otra manera esa misma cita y se borra una definición más. */
 async function loDelSegundo(page: Page): Promise<void> {
   await crearDocumentada(page, { termino: 'isla de mentira', obra: 'Segundo Tratado Inventado', autor: 'Otra Autora Ficticia', cita: 'Cita de la isla, añadida en el segundo.' })
-  await editarCitaDe(page, MONTE!, 'Cita del monte, corregida después en el segundo.')
-  await borrarDefinicionDe(page, LAGO!)
+  await editarCitaDe(page, MONTE, 'Cita del monte, corregida después en el segundo.')
+  await borrarDefinicionDe(page, LAGO)
 }
 
 test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copias en el orden que se pasen', async ({ browser }) => {
@@ -88,9 +68,9 @@ test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copi
   ])
 
   // De lo que han cambiado los dos vale lo último; y lo que uno añadió se sigue viendo, aunque el otro hubiera vaciado su término.
-  await irA(primero, { termino: MONTE! })
+  await irA(primero, { termino: MONTE })
   await expect(primero.locator('.tarjeta blockquote.cita')).toHaveText('«Cita del monte, corregida después en el segundo.»')
-  await irA(primero, { termino: ISLA! })
+  await irA(primero, { termino: ISLA })
   await expect(primero.locator('.tarjeta blockquote.cita')).toHaveText(['«Cita de la isla, añadida en el segundo.»'])
   await irA(primero, 'papelera')
   await expect(primero.getByText('1 elemento, y 1 en uso', { exact: true })).toBeVisible()
@@ -98,9 +78,9 @@ test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copi
     ['Cita inventada para las pruebas.', 'El término «isla de mentira» se vació de la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'],
   )
 
-  const visto = await loQueSeVe(primero)
+  const visto = await loQueSeVe(primero, SUS_TERMINOS)
   const datos = await guardado(primero)
-  expect(await loQueSeVe(segundo)).toEqual(visto)
+  expect(await loQueSeVe(segundo, SUS_TERMINOS)).toEqual(visto)
   expect(await guardado(segundo)).toEqual(datos)
 
   // Una detrás de otra, empezando por cada uno: primero lo junta uno y el otro trae lo que ya está junto.
@@ -109,7 +89,7 @@ test('lo que cada uno hizo por su lado queda igual en los dos, se pasen las copi
     await importarFusionando(uno, b)
     await importarFusionando(otro, await copia(uno))
     for (const page of [uno, otro]) {
-      expect(await loQueSeVe(page)).toEqual(visto)
+      expect(await loQueSeVe(page, SUS_TERMINOS)).toEqual(visto)
       expect(await guardado(page)).toEqual(datos)
       await page.context().close()
     }

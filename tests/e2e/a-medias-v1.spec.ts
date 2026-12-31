@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { leerCopia } from '../../src/datos/formato2'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
 import { basesV1, copiaV1, formulariosBV1, huellasBV1, huellasV1, ponerLoDeLaV1, type FilaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia, EN_UNA_FICHA, guardar, guardarComoBorrador, irA, type Destino } from './ayudas'
+import { campo, EN_UNA_FICHA, guardado, guardar, guardarComoBorrador, irA, type Destino } from './ayudas'
 
 /**
  * Lo que la 1.0.0 dejó a medio escribir (los formularios congelados de tests/datos/v1, uno de cada clase y con todos sus campos llenos): se
@@ -12,13 +11,6 @@ import { campo, descargarCopia, EN_UNA_FICHA, guardar, guardarComoBorrador, irA,
 
 const RECUPERADO = 'Se recuperó lo que estabas escribiendo la última vez.'
 const { casos, localStorage: anotado } = formulariosBV1()
-
-/** Lo que hay guardado, leído de una copia recién hecha. */
-async function loGuardado(page: Page): Promise<Crudo> {
-  const copia = await leerCopia((await descargarCopia(page)).texto)
-  if (!copia.ok) throw new Error(copia.error)
-  return copia.crudo
-}
 
 const vivos = <T extends { borradoEn: number | null }>(fichas: ReadonlyMap<string, T>): T[] => [...fichas.values()].filter((x) => x.borradoEn === null)
 /** La única que cumple eso. */
@@ -113,7 +105,7 @@ test.describe('Lo que la 1.0.0 dejó a medio escribir se guarda sin perder ni un
     await expect(page.locator('.avisos .aviso-exito').last()).toContainText('Definición guardada.')
     await yaNoEstaAnotado(page, clave)
 
-    const crudo = await loGuardado(page)
+    const { crudo } = await guardado(page)
     const { id } = unica(vivos(crudo.definiciones).filter((d) => d.cita === escritoEn(clave)['cita']))
     expect(comoSeEscribio(crudo, id)).toEqual({ ...loEscrito(clave), tomadaDe: '' })
     // Ni se ha quitado nada ni se ha creado nada más.
@@ -134,7 +126,7 @@ test.describe('Lo que la 1.0.0 dejó a medio escribir se guarda sin perder ni un
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^término 2\s+a medias$/)
     await yaNoEstaAnotado(page, clave)
 
-    const crudo = await loGuardado(page)
+    const { crudo } = await guardado(page)
     expect(comoSeEscribio(crudo, definicion)).toEqual({ ...loEscrito(clave), estado: 'por-cotejar' })
     expect(crudo.definiciones.size).toBe(antes.definiciones.length)
     for (const [tabla, id] of [['terminos', terminoId], ['obras', obraId], ['ediciones', edicionId]] as const) expect(crudo[tabla].get(id)?.borradoEn, tabla).toBeNull()
@@ -155,7 +147,7 @@ test.describe('Lo que la 1.0.0 dejó a medio escribir se guarda sin perder ni un
     await guardarlo({ editar: 'obras', id: edicionDeObra.obra }, 'Editar documento', edicionDeObra.clave)
     await guardarlo({ editar: 'ediciones', id: edicionDeEdicion.edicion }, 'Editar edición', edicionDeEdicion.clave)
 
-    const crudo = await loGuardado(page)
+    const { crudo } = await guardado(page)
     const termino = escritoEn(edicionDeTermino.clave)
     expect(crudo.terminos.get(edicionDeTermino.termino)).toMatchObject({
       nombre: limpio(termino['nombre']),
@@ -201,7 +193,7 @@ test('con dos términos que se llaman igual, al cambiar solo la nota cada defini
     await guardarComoBorrador(page)
     await expect(page.locator('form.formulario')).toHaveCount(0)
   }
-  const crudo = await loGuardado(page)
+  const { crudo } = await guardado(page)
   for (const { id, terminoId } of deCadaUno) {
     expect(crudo.definiciones.get(id)?.miNota).toBe('Nota inventada, puesta después.')
     expect(vivos(crudo.enlaces).filter((l) => l.definicionId === id).map((l) => l.terminoId)).toEqual([terminoId])
@@ -223,7 +215,7 @@ test('con dos autores que se llaman igual, al cambiar otra cosa cada documento s
     await guardar(page)
     await expect(page.locator('form.formulario')).toHaveCount(0)
   }
-  const crudo = await loGuardado(page)
+  const { crudo } = await guardado(page)
   for (const { id, autorId } of conAutorRepetido) {
     expect(crudo.obras.get(id)?.idiomaOriginal).toBe('idioma inventado')
     expect(crudo.obras.get(id)?.autorId).toBe(autorId)

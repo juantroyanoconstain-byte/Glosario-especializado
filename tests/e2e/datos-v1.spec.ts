@@ -1,23 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { leerCopia } from '../../src/datos/formato2'
 import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1, textoCopiaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
+import { campo, contenidoDe, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
 
 /**
  * Un navegador en el que estuvo la versión 1.0.0 (sus datos congelados: tests/datos/v1, con su LEEME.md), abierto con
  * la app de ahora: sus datos siguen enteros y lo que se dejó escrito a medias se recupera. Son dos fotos: la primera y
  * otra con las formas que le faltaban. Todo es ficticio.
  */
-
-/**
- * Lo que lleva una copia, leído por la app: los datos y las listas de tipos. Las de ahora se escriben de otra manera que las de la 1.0.0;
- * que al leer una de aquellas no se pierde ni un campo lo mira tests/unit/datos-v1.test.ts.
- */
-async function contenidoDe(texto: string) {
-  const copia = await leerCopia(texto)
-  if (!copia.ok) throw new Error(copia.error)
-  return { crudo: copia.crudo, listas: copia.listas }
-}
 
 test.describe('Lo de la versión 1 sigue tras actualizar', () => {
   test.beforeEach(async ({ page }) => {

@@ -1,8 +1,11 @@
 /**
  * Ayudas para las pruebas de extremo a extremo. Los datos son claramente ficticios.
  */
-import { expect, type Download, type Locator, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { NOMBRE_BD } from '../../src/datos/bd'
+import { leerCopia } from '../../src/datos/formato2'
+import { ponerLoDeLaV1 } from '../datos/v1/cargar'
 import { copiaCuatroFuentes } from './sinteticos'
 
 export interface DatosFormulario {
@@ -163,6 +166,36 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
   // después no la pierde (en GitHub, más lento, a veces se recargaba antes de guardarla).
   await expect(page.locator('.avisos .aviso-exito')).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
   return { texto: await readFile(ruta, 'utf8'), descarga }
+}
+
+/**
+ * Lo que lleva una copia, leído por la app: los datos, se vean o no, y las listas de tipos; sin lo que cambia en cada una, como su fecha. (Que al
+ * leer una de la 1.0.0 no se pierde ni un campo lo mira tests/unit/datos-v1.test.ts.)
+ */
+export async function contenidoDe(texto: string) {
+  const copia = await leerCopia(texto)
+  if (!copia.ok) throw new Error(copia.error)
+  return { crudo: copia.crudo, listas: copia.listas }
+}
+
+/** Lo que hay guardado, leído de una copia recién hecha. */
+export const guardado = async (page: Page) => contenidoDe((await descargarCopia(page)).texto)
+
+/**
+ * Lo que dice cada pantalla, letra por letra, para comparar dos aparatos, dos pestañas o un antes y un después: las listas, la papelera, «Más» y la
+ * ficha de cada uno de esos `terminos` (por su enlace o por su identificador).
+ */
+export async function loQueSeVe(page: Page, terminos: readonly string[]): Promise<string[]> {
+  const dichas: string[] = []
+  for (const destino of ['glosarioConLosQueFaltan', 'borradores', 'papelera', 'mas', ...terminos.map((termino) => ({ termino }))] as const) {
+    // Pasando por otra: así, lo que se lee es lo que se acaba de pintar.
+    await irA(page, 'ajustes')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
+    await irA(page, destino)
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Ajustes')
+    dichas.push(await page.locator('#contenido').innerText())
+  }
+  return dichas
 }
 
 /** Elige un archivo de copia en Copias (sin confirmar todavía la importación). */
@@ -332,6 +365,36 @@ export async function sinEspacioParaLaInstantanea(page: Page): Promise<void> {
 }
 
 export const liberarEspacio = (page: Page) => page.evaluate(() => localStorage.setItem('prueba-hay-espacio', 'sí'))
+
+/** La ventana de esa pestaña: la base que tiene cogida, y si ya le han dicho que la suelte. */
+export type Vieja = Window & { bd: IDBDatabase; avisada: boolean }
+
+/**
+ * Una pestaña en la que sigue abierta la 1.0.0, con sus datos: tiene cogida su base. Cuando otra la quiere actualizar, el navegador se lo dice, y
+ * la 1.0.0 la suelta en el acto (`loAtiende`), salvo que el navegador la tenga dormida.
+ */
+export async function pestanaVieja(context: BrowserContext, loAtiende: boolean): Promise<Page> {
+  const vieja = await context.newPage()
+  await ponerLoDeLaV1(vieja)
+  await vieja.evaluate(
+    ([nombre, loAtiende]) =>
+      new Promise<void>((ya, mal) => {
+        const peticion = indexedDB.open(nombre)
+        peticion.onsuccess = () => {
+          const w = window as unknown as Vieja
+          w.bd = peticion.result
+          w.bd.onversionchange = () => {
+            w.avisada = true
+            if (loAtiende) w.bd.close()
+          }
+          ya()
+        }
+        peticion.onerror = () => mal(peticion.error)
+      }),
+    [NOMBRE_BD, loAtiende] as const,
+  )
+  return vieja
+}
 
 /**
  * Simula Web Share: `canShare` acepta .json o solo .txt; `share` termina bien, se cancela, falla o se queda
