@@ -10,6 +10,7 @@ import type { ClaseDeLinea, Informe, Linea } from '../../src/datos/informe'
 import { fechaMasAlta } from '../../src/datos/nucleo/crudo'
 import { ensayar } from '../../src/datos/nucleo/escritura'
 import type { Foto } from '../../src/datos/nucleo/informe-union'
+import type { Aviso } from '../../src/datos/nucleo/tipos'
 import { CAMPOS, retrato, situacion, terminosDe, type Retrato } from './nucleo/banco/retrato'
 import { dondeAcaba } from './nucleo/banco/uniones-segun-las-reglas'
 
@@ -38,6 +39,7 @@ export function loQueElInformeDiceMal(informe: Informe, antes: Foto, ahora: Foto
     ...losBorradoresQueCalla(informe, m),
     ...lasPalabrasQueCalla(informe, m),
     ...lasPreferidasQueCalla(informe, m),
+    ...losAvisosQueCalla(informe, m),
     ...informe.lineas.flatMap((l) => [...loQueNoEsVerdad(l, m), ...loQueNoVuelve(l, m)].map((mal) => `${l.clase} «${l.frase}»: ${mal}`)),
   ]
 }
@@ -151,6 +153,17 @@ function lasPreferidasQueCalla(informe: Informe, { a, d, antes, ahora }: Momento
     const yaNoLoEs = a.get(k) === 'preferida' && d.get(k) === 'sí' && acepcion(antes, definicion) === acepcion(ahora, definicion)
     return yaNoLoEs && !dichas.has(k) ? [`no dice que ${k} ya no es la preferida`] : []
   })
+}
+
+/** Todo lo que hay que decir de lo que se ve, y no se decía antes de importar, lo dice alguna línea: la pantalla no tiene que ponerlo aparte. */
+function losAvisosQueCalla({ lineas }: Informe, { antes, ahora }: Momentos): string[] {
+  const elMismo = (x: Aviso): string[] => [`${x.id} ${x.frase}`, [x.clase, x.tabla, x.id, ...x.con].join(' ')]
+  const seDecia = new Set(antes.calculo.derivado.avisos.flatMap(elMismo))
+  const seHanIdoConOtra = new Set(lineas.filter((l) => DE_LO_PERDIDO.has(l.clase)).flatMap((l) => l.con.map(claveDe)))
+  return ahora.calculo.derivado.avisos
+    .filter((x) => !elMismo(x).some((como) => seDecia.has(como)) && !lineas.some((l) => l.frase.includes(x.frase)))
+    .filter((x) => !(['termino-vaciado', 'documento-vaciado'].includes(x.clase) && seHanIdoConOtra.has(`${x.tabla}:${x.id}`)))
+    .map((x) => `calla el aviso ${x.clase} de ${x.id}: «${x.frase}»`)
 }
 
 /** Lo que dice esa línea y no ha pasado. */

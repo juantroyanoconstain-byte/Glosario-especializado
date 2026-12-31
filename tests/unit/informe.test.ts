@@ -257,6 +257,16 @@ describe('lo que se ha unido, o ya no lo está', () => {
     ])
   })
 
+  it('y si algo lo sigue usando, se sigue viendo: se dice también por qué', () => {
+    const unidos = tras(base, unirTerminos('t2', ['t1']))
+    const copia = tras(unidos, restaurar('terminos', 't1'), borrar('terminos', 't1'))
+    // En un tercer aparato, que no sabía nada de eso, se le puso después un versículo; y su copia ya se ha traído aquí.
+    const aqui = alImportar(unidos, despuesDe(copia, base, ponerVersiculo('t1', versiculo('2'), false))).despues.crudo
+    expect(loQueDice(aqui, copia)).toEqual([
+      'papelera: El término «lago» ya no está unido a «isla». El término «lago» está en la papelera, pero se sigue viendo porque se le puso un versículo después. Restáuralo si quieres conservarlo. 2 definiciones suyas ya no se ven: están en la papelera.',
+    ])
+  })
+
   it('unidos en los dos aparatos, cada uno por su lado y al revés: no se dice que se han separado', () => {
     const { informe } = alImportar(tras(base, unirTerminos('t2', ['t1'])), tras(base, unirTerminos('t1', ['t2'])))
     expect(informe.lineas.filter((l) => l.clase !== 'aviso').map((l) => l.frase)).toEqual([

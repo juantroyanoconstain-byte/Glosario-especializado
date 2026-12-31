@@ -69,11 +69,12 @@ function enLaPapelera(c: Comparacion, causa: Nombrada, suyas: readonly Nombrada[
   const cuantasVan = suya ? cuantasSuyas(suyas.length, suya.tabla) : ''
   const una = suyas.length === 1
   const borrado = `estaba borrad${esFemenina(tabla) ? 'a' : 'o'}`
-  if (suya && eraDe !== undefined) {
-    const otro = nombrar(c, 'terminos', eraDe).nombre
-    return decir(causa, [], `ya no está unido a «${otro}», y está en la papelera con ${cuantasVan} que se ${una ? 'veía' : 'veían'} en «${otro}».`, '')
+  const otro = eraDe === undefined ? '' : nombrar(c, 'terminos', eraDe).nombre
+  if (suya && donde === 'en uso') {
+    const separado = eraDe === undefined ? [] : [decir(causa, [], `ya no está unido a «${otro}».`, '')]
+    return [...separado, c.porQueEsta.get(claveDeFicha(tabla, id)), ...lasSuyasYaNoSeVen(suyas)].join(' ')
   }
-  if (suya && donde === 'en uso') return [c.porQueEsta.get(claveDeFicha(tabla, id)), ...lasSuyasYaNoSeVen(suyas)].join(' ')
+  if (suya && eraDe !== undefined) return decir(causa, [], `ya no está unido a «${otro}», y está en la papelera con ${cuantasVan} que se ${una ? 'veía' : 'veían'} en «${otro}».`, '')
   if (seBorroSola(c, tabla, id)) {
     const [uno, varios] = [`: en la copia ${borrado}`, `: en la copia, ${elLa(tabla)} ${borrado}`]
     return decir(causa, suyas, `está en la papelera${segun(c, uno)}.`, `están en la papelera${segun(c, varios)}.`)
