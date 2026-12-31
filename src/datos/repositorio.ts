@@ -23,6 +23,7 @@ import { crudoDesdeTablas, fuentesDe, mapa, type Estado } from './estado'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, vuelveIgual, type Copia } from './formato2'
 import { gestoDeFormulario, guardarEn, nuevoId, type Clon, type Destino, type EntradaPorTabla } from './guardar-en'
 import { avisosNuevos, balanceDeFusion, balanceDeReemplazo, fusionarListas, type Balance, type CopiaLeida } from './importacion'
+import { informeDeImportar, informeDeRestaurar, informeDesdeLaInstantanea, loDicho, type Informe, type LoDicho } from './informe'
 import {
   AlmacenInstantaneas,
   ErrorInstantanea,
@@ -171,6 +172,8 @@ export interface InformeImportacion extends Balance {
   despues: Foto
   /** De quién se quedó cada cosa que no era igual en los dos lados; null al reemplazar, que no junta nada. */
   gano: Gano | null
+  /** Qué ha cambiado, por su nombre. null: ha fallado al hacerlo; lo importado está bien, y se puede deshacer. */
+  informe: Informe | null
 }
 
 export interface UltimaImportacion {
@@ -180,6 +183,16 @@ export interface UltimaImportacion {
   modo: ModoDeImportar
   /** Nombre del archivo importado (puede estar vacío). */
   archivo: string
+  /** De qué habló su informe, para poder repetirlo. Falta en las que hizo la versión 1, y si no se pudo hacer. */
+  dicho?: LoDicho
+}
+
+/** El informe de la última importación, hecho otra vez con lo de ahora. */
+export interface InformeRepetido {
+  informe: Informe
+  /** Cómo estaba todo antes de importar: hace falta para decir qué volvería al recuperar algo. */
+  antes: Foto
+  importacion: UltimaImportacion
 }
 
 /** Lo que se enseñó al pedir «Deshacer la última importación» (ver deshacerUltimaImportacion). */
@@ -200,6 +213,11 @@ export interface InformeRestauracion {
   avisos: string[]
   /** false si los datos ya eran iguales a los de la instantánea. */
   cambios: boolean
+  /** Cómo estaba todo y cómo ha quedado. */
+  antes: Foto
+  despues: Foto
+  /** Qué ha cambiado, por su nombre. null: ha fallado al hacerlo; lo restaurado está bien. */
+  informe: Informe | null
 }
 
 /** Tipos que añadir a las listas editables (los que ya están no se repiten). */
@@ -209,6 +227,15 @@ export interface TiposNuevos {
 }
 
 const fotoDe = (crudo: Crudo): Foto => ({ crudo, calculo: vista(crudo) })
+
+/** El informe es un añadido: si fallara al hacerlo, el dueño tiene que poder importar, deshacer y restaurar igual. */
+function siSePuede<T>(hacer: () => T): T | null {
+  try {
+    return hacer()
+  } catch {
+    return null
+  }
+}
 
 /**
  * Acceso a los datos: los mantiene en memoria (para que todo vaya rápido) y guarda cada cambio
@@ -848,6 +875,10 @@ export class Repositorio {
         listas = fusionarListas(this.listasPersonalizadas, copia.listas)
       }
       const { despues, cambios } = this.#conTodoLoGuardado(crudo, listas)
+      const contado = siSePuede(() => {
+        const informe = informeDeImportar(antes, despues, gano && { gano, copia: copia.crudo })
+        return { informe, dicho: loDicho(informe) }
+      })
       if (cambios) {
         const nombre = archivo ? `«${archivo}»` : 'una copia'
         const instantanea = await this.#instantaneaDeLoActual(
@@ -856,7 +887,7 @@ export class Repositorio {
         )
         // `cuando` coincide con el «último cambio» que deja la importación: así se sabe si hubo cambios después.
         const ahora = this.#marcaDeCambio(Math.max(Date.now(), instantanea.creadaEn))
-        const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: ahora, modo, archivo }
+        const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: ahora, modo, archivo, ...(contado && { dicho: contado.dicho }) }
         await this.#confirmarTrasInstantanea(instantanea, despues, { [AJUSTE.listas]: listas, [AJUSTE.ultimaImportacion]: puntero }, ahora)
       }
       return {
@@ -868,6 +899,7 @@ export class Repositorio {
         antes,
         despues,
         gano,
+        informe: contado?.informe ?? null,
       }
     })
   }
@@ -890,8 +922,28 @@ export class Repositorio {
    */
   async fotoDeAntesDeImportar(): Promise<Foto | null> {
     const importacion = await this.ultimaImportacion()
-    const contenido = importacion && (await this.#contenidoInstantanea(importacion.instantanea))
+    return importacion && this.fotoDeInstantanea(importacion.instantanea)
+  }
+
+  /** Cómo estaba todo en esa instantánea; null si ya no está guardada. Con esto se puede decir, antes de restaurarla, qué se quitaría. */
+  async fotoDeInstantanea(id: string): Promise<Foto | null> {
+    const contenido = await this.#contenidoInstantanea(id)
     return contenido ? fotoDe((await leerInstantanea(contenido)).crudo) : null
+  }
+
+  /**
+   * El informe de la última importación, con lo de ahora y aunque se haya recargado la app, mientras siga guardada su instantánea. null: no hay
+   * ninguna que contar, o no se ha podido hacer.
+   */
+  async informeDeLaUltimaImportacion(): Promise<InformeRepetido | null> {
+    const importacion = await this.ultimaImportacion()
+    const antes = importacion && (await this.fotoDeInstantanea(importacion.instantanea))
+    if (!antes) return null
+    // Mientras se leía ha podido importarse otra: lo de ahora ya no se compara con aquello.
+    if (this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)?.instantanea !== importacion.instantanea) return this.informeDeLaUltimaImportacion()
+    const { dicho } = importacion
+    const informe = siSePuede(() => informeDesdeLaInstantanea(antes, this.#foto, { dicho, cambiosDespues: this.cambiosDespuesDe(importacion) }))
+    return informe && { informe, antes, importacion }
   }
 
   /** true si los datos cambiaron después de esa importación (deshacerla también quitaría esos cambios). */
@@ -967,7 +1019,8 @@ export class Repositorio {
       await this.#confirmar(antes, { [AJUSTE.ultimaImportacion]: null })
     }
     const { anadidos, borrados, actualizados: modificados } = balanceDeReemplazo(antes.calculo, despues.calculo)
-    return { anadidos, borrados, modificados, avisos: avisosNuevos(antes.calculo, despues.calculo), cambios }
+    const informe = siSePuede(() => informeDeRestaurar(antes, despues))
+    return { anadidos, borrados, modificados, avisos: avisosNuevos(antes.calculo, despues.calculo), cambios, antes, despues, informe }
   }
 }
 
