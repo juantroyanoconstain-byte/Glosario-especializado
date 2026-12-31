@@ -45,6 +45,15 @@ const MUCHOS_Y_LARGOS = copiaConTerminos(
   ),
 )
 
+/** Lo que le sobra al buscador vacío con lo que dice puesto; si no cabe, lo que le falta. */
+const sitioDeSobra = (buscador: Locator) =>
+  buscador.evaluate((entrada: HTMLInputElement) => {
+    const { fontWeight, fontSize, fontFamily, paddingLeft, paddingRight } = getComputedStyle(entrada)
+    const medida = document.createElement('canvas').getContext('2d')!
+    medida.font = `${fontWeight} ${fontSize} ${fontFamily}`
+    return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
+  })
+
 const bajadaDe = (algo: Locator) => algo.evaluate((e) => Math.round(e.scrollTop))
 const alturaDeLaPagina = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 
@@ -215,16 +224,7 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     await irA(page, 'glosario')
     await expect(terminos(page)).toHaveCount(5)
     await expect(page.getByRole('combobox', { name: 'Ir a la letra' }).getByRole('option', { name: 'Otros' })).toBeAttached()
-    /** Lo que le sobra al campo con lo que dice puesto. */
-    const sobra = await columna(page)
-      .getByLabel('Buscar en mi glosario')
-      .evaluate((entrada: HTMLInputElement) => {
-        const { fontWeight, fontSize, fontFamily, paddingLeft, paddingRight } = getComputedStyle(entrada)
-        const medida = document.createElement('canvas').getContext('2d')!
-        medida.font = `${fontWeight} ${fontSize} ${fontFamily}`
-        return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
-      })
-    expect(sobra).toBeGreaterThanOrEqual(0)
+    expect(await sitioDeSobra(columna(page).getByLabel('Buscar en mi glosario'))).toBeGreaterThanOrEqual(0)
   })
 
   test('con el aviso de arriba la columna empieza más abajo y no cabe entera; aun así, se ven la última letra y el último término', async ({ page }) => {
@@ -734,6 +734,21 @@ test.describe('Lo que se busca', () => {
       })
       expect(renglones).toBe(3)
       expect(asoma, `con la letra ${letra}`).toBeLessThan(0.3)
+    }
+  })
+
+  test('si lo que dice el buscador vacío no cabe (un teléfono estrecho, con la letra del navegador al doble), se ve que sigue', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await cargarCuatroFuentes(page)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+    for (const destino of ['inicio', 'glosario'] as const) {
+      await irA(page, destino)
+      await expect(titulo(page)).toHaveText(destino === 'inicio' ? 'Inicio' : 'Glosario')
+      const buscador = page.getByLabel('Buscar en mi glosario')
+      expect(await sitioDeSobra(buscador), destino).toBeLessThan(0)
+      // Con puntos suspensivos: si no, la última letra que cabe sale partida por la mitad.
+      await expect(buscador, destino).toHaveCSS('text-overflow', 'ellipsis')
     }
   })
 

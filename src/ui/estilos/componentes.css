@@ -383,6 +383,18 @@ input.corto {
   cursor: pointer;
 }
 
+/*
+ * Vacío, lo que dice el buscador pesa más que el sitio de esa «×», que Chrome le guarda aunque no haya nada que borrar. Si
+ * ni así cabe (un teléfono estrecho, con la letra del navegador al doble), se ve que sigue.
+ */
+.entrada-busqueda:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
+.entrada-busqueda:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
+
 /* --- Casillas y opciones ----------------------------------------------------- */
 
 /* El cuadrito (o el círculo) se dibuja aquí: igual en todos los aparatos. */
