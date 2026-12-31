@@ -212,10 +212,14 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     letras.tira.hidden = letras.desplegable.hidden = lista.letras.length < 2
   }
 
+  /** Al otro lado de la lista, mientras no se elige ningún término (ver `resumen`). */
+  const anadirAlLado = botonAnadir()
   const buscador = buscadorDelGlosario(ctx, {
     en: 'glosario',
     vacio: ancho.matches && ruta.vista === 'termino',
-    alBuscar: (buscando) => {
+    alBuscar: (buscando, nada) => {
+      // Si no está, la lista ofrece añadir lo que se ha buscado, y eso es lo que toca: en azul, solo uno de los dos.
+      anadirAlLado.className = nada ? 'boton suave' : 'boton primario'
       if (zonaIndice.hidden === buscando) return
       zonaIndice.hidden = letras.desplegable.disabled = buscando
       // En un computador, la lista puede ir por la mitad: los resultados se ven desde el primero, y al acabar se sigue por ahí.
@@ -329,7 +333,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
         '.',
       ),
       h('p', null, 'Elige un término de la lista para ver sus definiciones.'),
-      h('div', { class: 'fila-botones' }, botonAnadir()),
+      h('div', { class: 'fila-botones' }, anadirAlLado),
     )
   }
 

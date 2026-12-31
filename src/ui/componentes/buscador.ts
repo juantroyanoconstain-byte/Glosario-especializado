@@ -32,8 +32,8 @@ const ultimas = { inicio: '', glosario: '' }
 export interface OpcionesBuscador {
   /** La pantalla donde está. */
   en: keyof typeof ultimas
-  /** Se empieza o se deja de buscar: la pantalla quita lo suyo o lo vuelve a poner. */
-  alBuscar?: (buscando: boolean) => void
+  /** Se empieza o se deja de buscar: la pantalla quita lo suyo o lo vuelve a poner. `nada`: se busca, y no está. */
+  alBuscar?: (buscando: boolean, nada: boolean) => void
   /** Empieza vacío, aunque la última vez se buscara algo (si no se vuelve a la pantalla). */
   vacio?: boolean
 }
@@ -206,18 +206,17 @@ export function buscadorDelGlosario(ctx: Contexto, op: OpcionesBuscador): Buscad
   const pintarBusqueda = () => {
     const consulta = entrada.value.trim()
     ultimas[op.en] = entrada.value
-    const buscando = consulta.length >= MINIMO
+    const r = consulta.length >= MINIMO ? buscar(repo, consulta, LIMITE) : null
     // Los resultados van delante de la lista. Se avisa cuando no están (aún, o ya), para que quien quiera anotar por dónde
     // va la lista, o volver a ponerla ahí, no tenga que descontar lo que ocupan.
-    if (buscando) op.alBuscar?.(true)
-    zonaResultados.hidden = !buscando
-    if (!buscando) {
+    if (r) op.alBuscar?.(true, r.total === 0)
+    zonaResultados.hidden = !r
+    if (!r) {
       vaciarYPoner(zonaResultados)
       estado.textContent = consulta.length > 0 ? `Escribe al menos ${MINIMO} letras para buscar.` : ''
-      op.alBuscar?.(false)
+      op.alBuscar?.(false, false)
       return
     }
-    const r = buscar(repo, consulta, LIMITE)
     vaciarYPoner(zonaResultados, r.total === 0 ? paraAnadirlo(consulta) : resultados(repo, r))
     estado.textContent =
       r.total === 0 ? `No se encontró nada con «${consulta}».` : `${plural(r.total, 'resultado', 'resultados')} para «${consulta}».`

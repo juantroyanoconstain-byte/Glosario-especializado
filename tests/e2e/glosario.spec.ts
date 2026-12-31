@@ -747,6 +747,21 @@ test.describe('Lo que se busca', () => {
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('zurrón inventado')
     await expect(page).toHaveURL(direccionDe({ nuevaDe: 'zurrón inventado' }))
   })
+
+  test('en un computador, el botón principal es uno solo: si lo buscado no está, el de añadirlo; si no, el de siempre', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    const principales = page.locator('.boton.primario:visible')
+    await expect(principales).toHaveText(['Añadir definición'])
+    const buscador = page.getByLabel('Buscar en mi glosario')
+    for (const [texto, principal] of [['zurrón inventado', 'Añadir este término'], [TERMINO_FUENTES, 'Añadir definición'], ['zurrón', 'Añadir este término'], ['', 'Añadir definición']] as const) {
+      await buscador.fill(texto)
+      await expect(principales).toHaveText([principal])
+      // El de siempre no se va: solo deja de ir en azul.
+      await expect(page.getByRole('link', { name: 'Añadir definición' })).toBeVisible()
+    }
+  })
 })
 
 test.describe('Términos que no están, o que son dos', () => {
