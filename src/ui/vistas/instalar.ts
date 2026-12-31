@@ -56,7 +56,9 @@ export function vistaInstalar({ repo }: Contexto): Vista {
 
   const paso = (...partes: (string | HTMLElement)[]) => h('li', null, partes)
   const aCopias = () => h('a', { href: enlace({ vista: 'copias' }) }, 'Copias')
-  const instalada = estadoPwa().instalada
+  // Es lo único que se sabe del aparato sin mirar el nombre del navegador (ver instalacion.ts). Solo ahí se despliega algo:
+  // a los demás, lo de Safari no les toca.
+  const enIphoneSinInstalar = !estadoPwa().instalada && permiteAnadirAInicio()
 
   /** Un renglón que se despliega: lo que hay que hacer y, debajo del título, con qué navegador o para quién es. */
   const plegado = (clave: string, titulo: string, debajo: string, abierto: boolean, ...dentro: Hijo[]) => {
@@ -89,12 +91,12 @@ export function vistaInstalar({ repo }: Contexto): Vista {
       h(
         'ul',
         { class: 'lista' },
-        // Va lo primero, porque hay que hacerlo antes de instalarla. Y desplegado si aquí hay ya algo que se quedaría atrás.
+        // Va lo primero, porque hay que hacerlo antes de instalarla. Y desplegado si hay ya algo que se quedaría atrás.
         plegado(
           'datos',
           'Si ya guardaste datos en la pestaña',
           'En iPhone, iPad y Mac, haz antes una copia',
-          !instalada && !sinEstrenar(repo),
+          enIphoneSinInstalar && !sinEstrenar(repo),
           h(
             'p',
             null,
@@ -107,8 +109,7 @@ export function vistaInstalar({ repo }: Contexto): Vista {
           'iphone',
           'iPhone o iPad',
           'En Safari',
-          // Es el único aparato que se reconoce sin mirar el nombre del navegador (ver instalacion.ts).
-          !instalada && permiteAnadirAInicio(),
+          enIphoneSinInstalar,
           h(
             'ol',
             { class: 'pasos' },

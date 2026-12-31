@@ -64,6 +64,14 @@ test('en un iPhone sin instalar, sus pasos ya están abiertos; y si hay algo gua
   await expect(page).toHaveURL(direccionDe('copias'))
 })
 
+test('en los demás aparatos no se abre nada, aunque haya algo guardado: lo de Safari no les toca, y ya se lee para quién es', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos(['Aflicción inventada']))
+  await irA(page, 'instalar')
+  await expect(page.locator('.estado-instalacion')).toContainText('sin instalar')
+  await expect(abiertos(page)).toHaveCount(0)
+  await expect(page.getByText('En iPhone, iPad y Mac, haz antes una copia')).toBeVisible()
+})
+
 test('ya instalada, no se abre nada: los pasos son para otros aparatos', async ({ page }) => {
   await comoEnIphone(page, true)
   await importarFusionando(page, copiaConTerminos(['Aflicción inventada']))
