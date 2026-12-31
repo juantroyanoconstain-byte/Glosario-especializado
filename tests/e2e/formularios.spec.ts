@@ -13,6 +13,7 @@ import {
   borrarDefinicionDe,
   campo,
   crearDocumentada,
+  descargarCopia,
   direccionDe,
   elegirCopia,
   EN_EDITAR_DEFINICION,
@@ -374,6 +375,24 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toContainText('cap. 9')
     await expect(page.locator('.tarjeta .mi-nota > span')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
+  })
+
+  test('en dos pestañas: si en la otra solo se toca un ajuste, aquí no se dice que cambiaron los datos', async ({ page }) => {
+    await crearDocumentada(page)
+    await abrirEditarDefinicion(page)
+    await localizacion(page).fill('cap. 9')
+    // Hacer una copia apunta su fecha, y esta pestaña se entera (lo dice la navegación); pero lo que se está escribiendo no cambia por eso.
+    const sinCopia = page.getByText('Aún no has hecho ninguna copia')
+    await expect(sinCopia).toBeVisible()
+    const otra = await otraPestana(page)
+    await descargarCopia(otra)
+    await expect(sinCopia).toHaveCount(0)
+    // Saldría a la vez, y se quita solo: se mira ahora mismo, sin esperar a que no esté.
+    expect(await page.locator('.avisos').textContent()).not.toContain('Los datos cambiaron')
+    // Un cambio de verdad sí se dice.
+    await irA(otra, { termino: SLUG })
+    await enElMenuDe(otra.locator('.tarjeta'), 'Marcar como preferida')
+    await expect(page.locator('.avisos')).toContainText('Los datos cambiaron en otra pestaña o ventana. Al guardar se tendrán en cuenta.')
   })
 
   test('en dos pestañas: si en la otra se renombra el término, la definición sigue en él (no en uno nuevo con el nombre de antes)', async ({ page }) => {
