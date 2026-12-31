@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test'
 import { idEnlace } from '../../src/datos/nucleo/crudo'
 import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, restaurar } from '../../src/datos/nucleo/gestos'
 import type { Id } from '../../src/dominio/tipos'
-import { Aparato, crearBasicos, definicionVacia, obraFicticia } from '../unit/ayudas'
+import { Aparato, definicionVacia, obraFicticia } from '../unit/ayudas'
 import { copiaDe, juntos } from './aparatos'
 import { campo, guardar, importarFusionando, irA } from './ayudas'
 
@@ -23,10 +23,24 @@ export async function traer<T>(page: Page, { a, ...ids }: T & { a: Aparato }): P
   return ids
 }
 
+const persona = (a: Aparato, nombre: string) => a.guardar('autores', null, { nombre, clase: 'persona', tipos: [], notaFechas: '' })
+
+/**
+ * Un término con una definición documentada. Su autor y su documento llevan el nombre del término: hay pruebas que juntan estos datos con
+ * otros, y lo que se llama igual sale para unirlo.
+ */
+function conUnaDefinicion(a: Aparato, nombre: string, cita: string) {
+  const termino = a.guardar('terminos', null, { nombre, variantes: [] })
+  const autor = persona(a, `Autora Ficticia de «${nombre}»`)
+  const obra = a.guardar('obras', null, obraFicticia(autor.id, { titulo: `Tratado Inventado de «${nombre}»` }))
+  const definicion = a.guardar('definiciones', null, { ...definicionVacia(termino.id), ...CONSULTADA, localizacion: 'cap. 1', obraId: obra.id, cita })
+  return { termino, autor, obra, definicion }
+}
+
 /** «lago inventado» y «monte ficticio» comparten una definición y un borrador; el lago tiene además otra. */
 export function dosTerminos() {
   const a = new Aparato(undefined, Date.now() - 20 * DIA)
-  const { termino: lago, autor, obra, definicion: compartida } = crearBasicos(a, 'lago inventado')
+  const { termino: lago, autor, obra, definicion: compartida } = conUnaDefinicion(a, 'lago inventado', EN_LOS_DOS)
   const monte = a.guardar('terminos', null, { nombre: 'monte ficticio', variantes: [] })
   a.hacer(cambiarTerminosDe(compartida.id, { poner: [monte.id], quitar: [] }))
   const sola = a.guardar('definiciones', null, { ...definicionVacia(lago.id), ...CONSULTADA, obraId: obra.id, cita: SOLO_DEL_LAGO })
@@ -94,9 +108,9 @@ export const EN_USO = {
  */
 export function todoEnUso() {
   const a = new Aparato(undefined, Date.now() - 20 * DIA)
-  crearBasicos(a, 'lago inventado')
-  const persona = (nombre: string) => a.guardar('autores', null, { nombre, clase: 'persona', tipos: [], notaFechas: '' })
-  const [autor, promulgador] = [persona(EN_USO.autor), persona(EN_USO.promulgador)]
+  // Algo que no depende de lo demás, para que el glosario no se quede vacío.
+  conUnaDefinicion(a, 'bosque de prueba', 'Una cita inventada del bosque.')
+  const [autor, promulgador] = [persona(a, EN_USO.autor), persona(a, EN_USO.promulgador)]
   const obra = a.guardar('obras', null, obraFicticia(autor.id, { titulo: EN_USO.documento, promulgadoPorId: promulgador.id }))
   const edicionDe = (titulo: string) =>
     a.guardar('ediciones', null, { obraId: obra.id, titulo, traductor: '', editorial: 'Editorial Inventada', lugar: '', anio: '1999', detalles: '', url: '' })
