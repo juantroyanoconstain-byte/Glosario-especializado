@@ -294,7 +294,7 @@ describe('resolver una duda', () => {
 
   it.each([
     ['queda un espacio', 'Dos\nCartas\ninventadas\n… que nadie\n... lee.', 'Dos Cartas inventadas … que nadie ... lee.'],
-    ['detrás de un guion, nada', 'El lago-\n19 y el pleito rana-\n«pez».', 'El lago-19 y el pleito rana-«pez».'],
+    ['detrás de un guion, nada', 'El 12-\nV-\n1998, el lago-\n19 y el pleito rana-\n«pez».', 'El 12-V-1998, el lago-19 y el pleito rana-«pez».'],
     ['si el guion se queda abierto, sí', `${LARGO}\nlos textos pre-\ny poslunares recogen las redes y cuentan los peces de colores del cuaderno.`,
       `${LARGO} los textos pre- y poslunares recogen las redes y cuentan los peces de colores del cuaderno.`],
     ['ni junto a los signos que van pegados', 'El lago (\nficticio\n) espera y/\no mira, de 1802–\n1865, «\nsin nadie\n»\n.', 'El lago (ficticio) espera y/o mira, de 1802–1865, «sin nadie».'],

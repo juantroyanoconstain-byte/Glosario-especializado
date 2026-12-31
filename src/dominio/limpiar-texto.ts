@@ -306,7 +306,8 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
       const antes = texto.slice(inicio, hueco.inicio + hueco.antes.length)
       const juntar = (con: string): CambioDeTexto => ({ clase: 'corte', inicio, antes, despues: con, palabra: a.texto + con + b.texto })
       const [sinGuion, conGuion] = [juntar(''), juntar(!guion || guion.texto === DE_UN_PDF ? '-' : guion.texto)]
-      const cual = guion && (deDos.has(a) || deDos.has(b)) ? 'no se sabe' : queEs(corte, conocidas, enEspañol)
+      const que = queEs(corte, conocidas, enEspañol)
+      const cual = guion && que !== 'otra cosa' && (deDos.has(a) || deDos.has(b)) ? 'no se sabe' : que
       if (cual === 'partida' || cual === 'con guion') {
         Object.assign(hueco, cual === 'partida' ? sinGuion : conGuion, { duda: undefined })
         seUnen = true
