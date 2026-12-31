@@ -102,6 +102,30 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     expect(await bd.table('terminos').count()).toBe(1)
   })
 
+  it('si el navegador ni siquiera deja mirar la base (se recargó sin haber cerrado la otra pestaña), se avisa al poco, y termina en cuanto deja', async () => {
+    const nombre = nombreNuevo('sin-respuesta')
+    await baseConUnTermino(nombre)
+    let soltar!: () => void
+    const cogida = new Promise<void>((ok) => (soltar = ok))
+    const original = Dexie.prototype.open
+    vi.spyOn(Dexie.prototype, 'open').mockImplementation(function (this: Dexie) {
+      return Dexie.Promise.resolve(this.name === nombre ? cogida : undefined).then(() => original.call(this))
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    const alBloquear = vi.fn()
+    const apertura = abrirBaseDatos(almacen, nombre, CON_V3, { alBloquear })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(alBloquear).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(alBloquear).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+    soltar()
+    const bd = await apertura
+    anotarAbierto({ cerrar: () => bd.close() })
+    expect(await bd.table('terminos').count()).toBe(1)
+  })
+
   it('si la otra pestaña cierra la base al recibir el aviso (lo normal), no se avisa de nada', async () => {
     const nombre = nombreNuevo('no-bloqueada')
     await baseConUnTermino(nombre)

@@ -88,6 +88,13 @@ export async function copiaDesdeVolcado(volcado: Record<string, unknown[]>, vers
   }
 }
 
+/**
+ * Mirar qué versión hay es cosa de un momento. Si el navegador no contesta, es que otra pestaña tiene cogida la base y una página que ya no
+ * está pidió actualizarla: lo que se pida después espera detrás de ella, y eso no lo avisa (`blocked` solo lo recibe quien pidió actualizarla).
+ * Pasa al recargar la app sin haber cerrado antes la otra pestaña.
+ */
+const ESPERA_SIN_RESPUESTA = 2000
+
 export const MENSAJE_DATOS_MAS_NUEVOS =
   'Tus datos los guardó una versión más nueva de la app. Para no estropearlos, esta versión no los abre: recarga la página con internet para actualizar la app.'
 
@@ -122,7 +129,8 @@ function leerAjustesTalCual(idb: IDBDatabase | null): Promise<Map<string, unknow
  * le pasa los ajustes de esa base, leídos tal cual (o null si no se pudieron leer): con ellos se sabe si es la misma
  * base u otra (p. ej., se borraron los datos del sitio y otra ventana, ya actualizada, la creó de nuevo, vacía).
  * Si para actualizar la estructura hay que esperar a que otra pestaña o ventana cierre la base (p. ej., una
- * suspendida, que no atiende el aviso), llama a `alBloquear` y sigue esperando: termina en cuanto la cierra.
+ * suspendida, que no atiende el aviso), o si el navegador ni siquiera la deja mirar (ver ESPERA_SIN_RESPUESTA), llama a
+ * `alBloquear` y sigue esperando: termina en cuanto la cierra.
  */
 export async function abrirBaseDatos(
   almacen: AlmacenInstantaneas,
@@ -132,7 +140,8 @@ export async function abrirBaseDatos(
 ): Promise<BaseDatos> {
   const { ahora = () => new Date(), alVersionNueva = () => undefined, alBloquear = () => undefined } = opciones
   const ultima = versiones[versiones.length - 1]!.numero
-  const instalada = await versionInstalada(nombre)
+  const sinRespuesta = setTimeout(alBloquear, ESPERA_SIN_RESPUESTA)
+  const instalada = await versionInstalada(nombre).finally(() => clearTimeout(sinRespuesta))
   if (instalada > ultima) throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
   let instantanea: Instantanea | null = null
   if (instalada > 0 && instalada < ultima) {
