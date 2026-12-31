@@ -23,7 +23,7 @@ import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, typ
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
 import { circulosMalCortados, comparados, distintas, enlacesDeTapadas, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
-import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
+import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa, losTextosQueNoSon } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
 import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
@@ -94,6 +94,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('P6', 'no se ve lo que dicen las reglas', () => loQueNoSigueLasReglas(m))
     comprobar('P6', 'las consultas no contestan lo que se ve', () => loQueContestanMal(m.calculo), 0.25)
     comprobar('P12', 'los avisos no dicen lo que pasa', () => loQueNoSeAvisa(m), 0.5)
+    comprobar('P12', 'un aviso no lleva el texto del apartado 8', () => losTextosQueNoSon(m), 0.5)
     comprobar('P7', 'en el limbo', () => enElLimbo(m))
     if (toca('P7b')) for (const h of escondidasSinVaciar(diario, m.crudo, m.calculo)) mal(h.propiedad, h.clase, h.detalle)
     const lasDelDiario = [toca('P16'), toca('P17')]
