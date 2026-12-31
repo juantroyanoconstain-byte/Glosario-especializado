@@ -10,7 +10,7 @@ import { prepararApariencia } from './ui/apariencia'
 import { montarApp } from './ui/app'
 import { avisar } from './ui/avisos'
 import { estadoCarga } from './ui/componentes/estados'
-import { h } from './ui/h'
+import { despuesDePintar, h } from './ui/h'
 
 // Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
 prepararApariencia()
@@ -49,11 +49,6 @@ function pedirProteccionTrasGuardar(repo: Repositorio): void {
 function alTerminarDeCargar(fn: () => void): void {
   if (document.readyState === 'complete') fn()
   else window.addEventListener('load', fn, { once: true })
-}
-
-/** Con la pantalla ya pintada: después del siguiente dibujo del navegador (con la página oculta, cuando se vea). */
-function despuesDePintar(fn: () => void): void {
-  window.requestAnimationFrame(() => window.setTimeout(fn, 0))
 }
 
 /** Una pantalla sencilla (sin la app) con un título, unos párrafos y «Recargar». */

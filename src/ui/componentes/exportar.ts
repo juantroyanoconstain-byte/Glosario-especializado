@@ -4,17 +4,18 @@
  * - «Enviar o guardar en Archivos» (compartir el archivo), si el navegador lo permite: se decide por lo que
  *   admite el navegador (`navigator.canShare`), nunca por el dispositivo. Es lo recomendado en la app instalada
  *   en iPhone o iPad.
- * El archivo se prepara antes del toque, para llamar a `share()` sin esperas. La «última copia» se anota solo si
- * la descarga se inicia o si el envío termina bien, y solo si mientras tanto no se guardaron cambios que el
- * archivo no lleva (para eso se apunta el último cambio de los datos con que se hizo). El archivo nunca se abre
- * dentro de la app.
+ * El archivo se prepara antes del toque (ver copia-preparada.ts), para llamar a `share()` sin esperas. La «última
+ * copia» se anota solo si la descarga se inicia o si el envío termina bien, y solo si mientras tanto no se guardaron
+ * cambios que el archivo no lleva (para eso se apunta el último cambio de los datos con que se hizo). El archivo nunca
+ * se abre dentro de la app.
  */
-import { hoyISO } from '../../dominio/fechas'
-import { nombreArchivo, textoCopia } from '../../datos/copias'
+import { nombreArchivo } from '../../datos/copias'
 import { ErrorCambioAjeno, ErrorCopiaIncompleta, esDatosDesaparecidos, mensajeDeError } from '../../datos/errores'
+import { textoCopia } from '../../datos/formato2'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar } from '../avisos'
-import { h, vaciarYPoner } from '../h'
+import { prepararCopia } from '../copia-preparada'
+import { despuesDePintar, h } from '../h'
 import { icono, type Icono } from '../svg'
 
 /** Descarga un archivo con el contenido indicado. Devuelve true si la descarga se inició. */
@@ -81,12 +82,21 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, h
   }
 }
 
+const avisarDeQueNoSeHizo = (err: unknown) => avisar(`No se pudo hacer la copia. ${mensajeDeError(err)}`, 'error')
+
 /** «Hacer una copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
 export async function descargarCopia(repo: Repositorio): Promise<boolean> {
   const ahora = new Date()
   // La marca y el archivo, juntos: son de los mismos datos.
   const marca = repo.ultimoCambio
-  const ok = descargar(textoCopia(repo.exportar(ahora)), nombreArchivo(ahora))
+  let texto: string
+  try {
+    texto = textoCopia(await repo.exportar(ahora))
+  } catch (err) {
+    avisarDeQueNoSeHizo(err)
+    return false
+  }
+  const ok = descargar(texto, nombreArchivo(ahora))
   if (ok) {
     await anotarYAvisar(repo, ahora.getTime(), marca, `Copia descargada: ${nombreArchivo(ahora)}.`)
   } else {
@@ -96,12 +106,11 @@ export async function descargarCopia(repo: Repositorio): Promise<boolean> {
 }
 
 /**
- * El archivo de la copia listo para compartir (.json o, si el navegador no lo admite, .txt),
+ * El archivo de una copia listo para compartir (.json o, si el navegador no lo admite, .txt),
  * o null si el navegador no permite compartir archivos.
  */
-export function archivoParaCompartir(repo: Repositorio, ahora: Date = new Date()): File | null {
+export function archivoParaCompartir(texto: string, ahora: Date): File | null {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return null
-  const texto = textoCopia(repo.exportar(ahora))
   const opciones = [
     { extension: 'json', tipo: 'application/json' },
     { extension: 'txt', tipo: 'text/plain' },
@@ -117,11 +126,26 @@ export function archivoParaCompartir(repo: Repositorio, ahora: Date = new Date()
   return null
 }
 
+/** ¿Deja este navegador enviar una copia? Depende del tipo del archivo, no de lo que lleve: se sabe antes de hacerla. */
+export const seDejaCompartir = (): boolean => archivoParaCompartir('{}', new Date()) !== null
+
+/** Abre el menú de compartir. Solo vale dentro del toque: antes de llamarla no se puede esperar a nada. */
+export async function compartir(archivo: File): Promise<'hecho' | 'cancelado' | 'fallo'> {
+  try {
+    await navigator.share({ files: [archivo], title: archivo.name })
+    return 'hecho'
+  } catch (err) {
+    // Cerrar el menú sin elegir nada no es un error, pero tampoco cuenta como copia.
+    return err instanceof DOMException && err.name === 'AbortError' ? 'cancelado' : 'fallo'
+  }
+}
+
+export const ENVIAR = 'Enviar o guardar en Archivos'
 export const AYUDA_ENVIAR = 'En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos» y elige «Guardar en Archivos».'
 
 export interface BotonesCopia {
   el: HTMLElement
-  /** Vuelve a preparar el archivo (llamarlo cuando cambian los datos). */
+  /** Vuelve a preparar el archivo, si hace falta (llamarlo cuando cambian los datos). */
   refrescar(): void
 }
 
@@ -137,53 +161,57 @@ export interface OpcionesCopia {
 /** Los botones para hacer una copia, con el archivo para compartir ya preparado. */
 export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): BotonesCopia {
   const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Hacer una copia', dibujo } = opciones
-  const el = h('div', { class: 'botones-copia' })
-  let preparado: { archivo: File; version: number; marca: number; dia: string } | null = null
-  let pintadoConEnviar: boolean | null = null
-
-  const preparar = () => {
-    const ahora = new Date()
-    const marca = repo.ultimoCambio
-    const archivo = archivoParaCompartir(repo, ahora)
-    preparado = archivo ? { archivo, version: repo.version, marca, dia: hoyISO(ahora) } : null
-  }
+  const conEnviar = seDejaCompartir()
+  const preparador = prepararCopia(repo, async (ahora) => archivoParaCompartir(textoCopia(await repo.exportar(ahora)), ahora))
 
   const enviar = async () => {
-    // Si los datos o el día cambiaron desde que se preparó, se prepara otra vez, sin esperas: share() necesita el toque.
-    if (!preparado || preparado.version !== repo.version || preparado.dia !== hoyISO(new Date())) preparar()
-    const p = preparado
-    if (!p) {
-      avisar(`Este navegador no permite enviar el archivo: usa «${textoDescargar}».`, 'error')
-      return
+    let copia = preparador.lista()
+    if (!copia) {
+      try {
+        copia = await preparador.preparar()
+      } catch (err) {
+        avisarDeQueNoSeHizo(err)
+        return
+      }
+      if (!copia) {
+        avisar(`Este navegador no permite enviar el archivo: usa «${textoDescargar}».`, 'error')
+        return
+      }
+      // Hacerla ha llevado un momento, y enviarla solo vale dentro del toque.
+      if (!navigator.userActivation?.isActive) {
+        avisar(`La copia ya está hecha: pulsa otra vez «${ENVIAR}».`, 'info')
+        return
+      }
     }
     const cuando = Date.now()
-    try {
-      await navigator.share({ files: [p.archivo], title: p.archivo.name })
-    } catch (err) {
-      // Cerrar el menú sin elegir nada no es un error, pero tampoco cuenta como copia.
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
-      return
-    }
-    await anotarYAvisar(repo, cuando, p.marca, `Copia enviada o guardada: ${p.archivo.name}.`)
+    const como = await compartir(copia.archivo)
+    if (como === 'fallo') avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
+    if (como === 'hecho') await anotarYAvisar(repo, cuando, copia.marca, `Copia enviada o guardada: ${copia.archivo.name}.`)
   }
 
-  const pintar = () => {
-    preparar()
-    const conEnviar = preparado !== null
-    if (conEnviar === pintadoConEnviar) return
-    pintadoConEnviar = conEnviar
-    vaciarYPoner(
-      el,
-      h(
-        'div',
-        { class: 'acciones' },
-        h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(repo) }, dibujo ? icono(dibujo, true) : null, textoDescargar),
-        conEnviar ? h('button', { type: 'button', class: 'boton', onclick: () => void enviar() }, 'Enviar o guardar en Archivos') : null,
-      ),
-      conEnviar && ayuda ? h('p', { class: 'ayuda' }, AYUDA_ENVIAR) : null,
-    )
+  const el = h(
+    'div',
+    { class: 'botones-copia' },
+    h(
+      'div',
+      { class: 'acciones' },
+      h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(repo) }, dibujo ? icono(dibujo, true) : null, textoDescargar),
+      conEnviar ? h('button', { type: 'button', class: 'boton', onclick: () => void enviar() }, ENVIAR) : null,
+    ),
+    conEnviar && ayuda ? h('p', { class: 'ayuda' }, AYUDA_ENVIAR) : null,
+  )
+
+  // Hacer el archivo cuesta, y esto se llama con cada cosa que se guarda: antes se pinta lo que haya cambiado, y si los botones ya no
+  // están en la pantalla, no se hace. Si no se puede, se dirá al ir a enviarlo.
+  let pedido = false
+  const refrescar = () => {
+    if (!conEnviar || pedido || preparador.lista()) return
+    pedido = true
+    despuesDePintar(() => {
+      pedido = false
+      if (el.isConnected) preparador.preparar().catch(() => undefined)
+    })
   }
-  pintar()
-  return { el, refrescar: pintar }
+  refrescar()
+  return { el, refrescar }
 }
