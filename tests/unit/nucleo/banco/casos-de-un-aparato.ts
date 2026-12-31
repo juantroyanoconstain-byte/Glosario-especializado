@@ -5,7 +5,8 @@
  *
  * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
  * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3). Las últimas son de «Recuperar»:
- * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver.
+ * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver. En la del término que se va a la
+ * papelera con el otro de su expresión, lo que faltaba era P21: tomaba por sorpresa lo que dicen las reglas.
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
@@ -163,6 +164,18 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     aLaPapelera('definiciones', 'd1'),
     restaurar('definiciones', 'd2'),
     VACIAR,
+    restaurar('terminos', 't2'),
+  ]),
+  // La expresión es posterior a su borrado, y lo mantiene «en uso» mientras el otro término esté vivo (apartado 2, c).
+  deUnAparato('un término que solo se ve «en uso» por una expresión se va a la papelera con el otro, y vuelve con él', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: false }),
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd1'),
+    { op: 'expresion', expresion: 't1', palabra: 't2' },
+    aLaPapelera('definiciones', 'd1'),
+    aLaPapelera('terminos', 't2'),
     restaurar('terminos', 't2'),
   ]),
   // La otra está en la papelera con su término cuando vuelve la vaciada: no se ve ninguna de las dos marcas, y al restaurar el término saldrían las dos.

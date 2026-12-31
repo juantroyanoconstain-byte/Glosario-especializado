@@ -9,9 +9,9 @@ import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { TablaUnible } from '../../../../src/datos/nucleo/unir'
 import { crearAzar, segunPeso, type Azar } from './azar'
 import { filas } from './guardado'
+import { lasQueDejanDeVerse } from './lo-que-se-recupera'
 import { crearMundo, crudoDe, suceder, TODAS_LAS_TABLAS, type Aparato, type Historia, type Mundo, type Paso, type Suceso, type TablaGuardada } from './mundo'
 import type { Pedido, Puestos } from './pedidos'
-import { lasQueDejanDeVerse } from './lo-que-se-recupera'
 import { retratoDe, situacion } from './retrato'
 
 // ---------------------------------------------------------------------------
