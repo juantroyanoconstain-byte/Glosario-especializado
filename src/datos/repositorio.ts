@@ -4,6 +4,16 @@ import type { Fuentes } from '../dominio/validacion'
 import { abrirBaseDatos } from './apertura'
 import { NOMBRE_BD, type BaseDatos } from './bd'
 import { diferencias, type TablaGuardada } from './cambios'
+import {
+  comparar,
+  leerArchivo,
+  loQueSeAnota,
+  situacionDeLasCopias,
+  type Comparada,
+  type CopiasAnotadas,
+  type LoGuardado,
+  type SituacionDeLasCopias,
+} from './comprobar-copia'
 import { posiblesDuplicados } from './duplicados'
 import { ErrorOperacion } from './error-operacion'
 import {
@@ -31,6 +41,7 @@ import {
   resumenDe,
   type Instantanea,
   type MotivoInstantanea,
+  type ResumenInstantanea,
 } from './instantaneas'
 import { crudoVacio, iguales, mismoCrudo, TABLAS_DEL_CRUDO } from './nucleo/crudo'
 import type { Efecto } from './nucleo/efecto'
@@ -53,6 +64,8 @@ export const AJUSTE = {
    * fiarse del reloj (la fecha de la copia puede estar adelantada).
    */
   ultimoCambioCopiado: 'ultimoCambioCopiado',
+  /** La última copia que el dueño comprobó: de cuándo es y qué cambios lleva (ver comprobar-copia.ts). */
+  copiaComprobada: 'copiaComprobada',
   /** La última importación que cambió algo, con la instantánea de antes (para «Deshacer la última importación»). */
   ultimaImportacion: 'ultimaImportacion',
   /**
@@ -201,6 +214,16 @@ export interface InformeRestauracion {
   avisos: string[]
   /** false si los datos ya eran iguales a los de la instantánea. */
   cambios: boolean
+}
+
+/** Lo que se sabe de un archivo después de comprobarlo. */
+export type Comprobacion = Comparada & {
+  /** Cuándo se hizo (ms); null si no lo dice o si no se ha podido leer. */
+  hechaEn: number | null
+  /** Cuánto se ve con ella; null si no se ha podido leer. */
+  resumen: ResumenInstantanea | null
+  /** Consta que esa copia está comprobada (ver `situacionDeLasCopias`). */
+  anotada: boolean
 }
 
 /** Tipos que añadir a las listas editables (los que ya están no se repiten). */
@@ -773,6 +796,51 @@ export class Repositorio {
         }
       }
     })
+  }
+
+  /** De cuándo son la última copia y la última comprobada, y si llevan todos los cambios. */
+  situacionDeLasCopias(ahora: number = Date.now()): SituacionDeLasCopias {
+    return situacionDeLasCopias(this.#copiasAnotadas(), ahora)
+  }
+
+  #copiasAnotadas(): CopiasAnotadas {
+    const anotado = <C extends keyof CopiasAnotadas>(clave: C) => this.ajuste<NonNullable<CopiasAnotadas[C]>>(AJUSTE[clave]) ?? null
+    return {
+      ultimaCopia: anotado('ultimaCopia'),
+      ultimoCambioCopiado: anotado('ultimoCambioCopiado'),
+      copiaComprobada: anotado('copiaComprobada'),
+      ultimoCambio: anotado('ultimoCambio'),
+    }
+  }
+
+  /**
+   * ¿Lleva ese archivo exactamente lo que hay guardado ahora? Si no, dice por qué (ver comprobar-copia.ts). No cambia ningún dato: solo
+   * anota que esa copia está comprobada. Si no se puede anotar (no cabe, se perdió la conexión, desaparecieron los datos), lo que dice del
+   * archivo sigue siendo verdad de lo que se ve en esta pestaña.
+   */
+  async comprobarCopia(texto: string): Promise<Comprobacion> {
+    const archivo = await leerArchivo(texto)
+    const { copia } = archivo
+    return this.#encolar(async () => {
+      for (let intento = 1; ; intento++) {
+        const comparada = comparar(archivo, this.#loGuardado())
+        const resumen = copia && resumenDe(comparada.igual ? this.estado : vista(copia.crudo).visto)
+        const comprobacion = { ...comparada, hechaEn: copia?.hechaEn ?? null, resumen, anotada: false }
+        const anotar = copia && loQueSeAnota(copia, comparada.igual, this.#copiasAnotadas(), Date.now())
+        if (!anotar || intento > 3) return comprobacion
+        try {
+          await this.#confirmar(this.#foto, anotar)
+          return { ...comprobacion, anotada: true }
+        } catch (err) {
+          // Otra pestaña guardó algo antes (ya se releyó todo): se vuelve a mirar si lleva lo de ahora.
+          if (!esCambioAjeno(err)) return comprobacion
+        }
+      }
+    })
+  }
+
+  #loGuardado(): LoGuardado {
+    return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas }
   }
 
   // -------------------------------------------------------------------------
