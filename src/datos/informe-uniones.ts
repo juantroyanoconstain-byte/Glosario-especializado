@@ -83,8 +83,9 @@ function deReferencias(c: Comparacion): [ClaveDeFicha, Union][] {
     const es = referencia(c.ahora.crudo[tabla].get(id))
     if (era && es && era !== es) pases.push({ de: claveDeFicha(de, era), a: es, ficha: claveDeFicha(tabla, id), en: c.ahora.crudo[tabla].get(id)?.actualizadoEn ?? 0 })
   }
-  for (const { tabla, id, campos } of c.efecto.fichas) {
-    if (campos.length === 0) continue
+  for (const { tabla, id, campos, despues } of c.efecto.fichas) {
+    // De lo que ya no se ve no se dice qué campos cambian, pero se guarda: también cuenta.
+    if (campos.length === 0 && despues !== 'no se ve') continue
     if (tabla === 'definiciones' || tabla === 'ediciones') mirar(tabla, id, 'obraId', 'obras')
     if (tabla !== 'obras') continue
     mirar(tabla, id, 'autorId', 'autores')
@@ -95,7 +96,7 @@ function deReferencias(c: Comparacion): [ClaveDeFicha, Union][] {
     if (!seBorroSola(c, tabla, id)) return []
     const union = suyos.find((p) => p.en === borradaDesdeAhora(c, tabla, id))
     if (!union) return []
-    const pasan = suyos.filter((p) => p.a === union.a).map((p) => p.ficha)
+    const pasan = suyos.filter((p) => p.a === union.a && c.cambios.get(p.ficha)?.despues !== 'no se ve').map((p) => p.ficha)
     return [[de, { queda: union.a, pasan: [...new Set(pasan)] }]]
   })
 }

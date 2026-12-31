@@ -114,8 +114,9 @@ function seHaPerdido(antes: unknown, ahora: unknown): boolean {
   return !Array.isArray(antes) || antes.some((x) => !(ahora as unknown[]).includes(x))
 }
 
-function comoSeLlama({ calculo }: Foto, tabla: Tabla, id: Id): string {
-  const f = calculo.visto[tabla].get(id) as Partial<Record<'nombre' | 'titulo' | 'traductor' | 'editorial', string>> | undefined
+/** Como se lee o, si ya no se ve, como se leería al devolverla. */
+function comoSeLlama({ crudo, calculo }: Foto, tabla: Tabla, id: Id): string {
+  const f = (calculo.visto[tabla].get(id) ?? crudo[tabla].get(id)) as Partial<Record<'nombre' | 'titulo' | 'traductor' | 'editorial', string>> | undefined
   return f?.nombre ?? (f?.titulo || f?.traductor || f?.editorial || '')
 }
 

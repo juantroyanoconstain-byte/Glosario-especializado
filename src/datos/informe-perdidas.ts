@@ -69,12 +69,13 @@ function seFueCon(c: Comparacion, ficha: ClaveDeFicha): ClaveDeFicha | null {
 }
 
 /**
- * De sus términos, el que se ha borrado más tarde. Uno que ya estaba borrado no se la llevó: ella se veía en otro. Y si ninguno se ha borrado,
- * es que el suyo se ha unido a uno que no se ve, o que estaba unido a otro y ya no.
+ * De sus términos, el que se ha borrado más tarde. Uno que ya estaba borrado no se la llevó: ella se veía en otro. Ni uno del que solo quedaba el
+ * nombre: ese se ha ido porque se ha ido ella. Y si ninguno se ha borrado, es que el suyo se ha unido a uno que no se ve, o que estaba unido a
+ * otro y ya no.
  */
 function elUltimoDe(c: Comparacion, definicion: Id, suyos: readonly Id[]): Id | undefined {
   const estabaALaVista = antesSeVeia(c, 'definiciones', definicion)
-  const caidos = suyos.filter((t) => haCaido(c, 'terminos', t) && (!estabaALaVista || antesSeVeia(c, 'terminos', t)))
+  const caidos = suyos.filter((t) => haCaido(c, 'terminos', t) && seBorroSola(c, 'terminos', t) && (!estabaALaVista || antesSeVeia(c, 'terminos', t)))
   const masTarde = (t: Id, u: Id) => borradaDesdeAhora(c, 'terminos', t) - borradaDesdeAhora(c, 'terminos', u) || porTexto(u, t)
   if (caidos.length > 0) return elMayor(caidos, masTarde)
 
@@ -86,15 +87,21 @@ function elUltimoDe(c: Comparacion, definicion: Id, suyos: readonly Id[]): Id | 
 }
 
 /** Si ese término volviera, ¿se vería en él? Lo tiene puesto ella, o tiene puesto uno que se le unió y sigue unido a él. */
-function seVeriaEn({ antes, ahora: { crudo } }: Comparacion, definicion: Id, termino: Id): boolean {
-  const siguiente = (t: Id): Id | undefined => (marcaDe(crudo, 'terminos', t) ?? crudo.terminos.get(t))?.unidoA
-  const llegaA = (t: Id): boolean => {
+function seVeriaEn({ antes, ahora: { crudo }, laPasoLaV1 }: Comparacion, definicion: Id, termino: Id): boolean {
+  const suEnlace = (t: Id) => crudo.enlaces.get(idEnlace(definicion, t))
+  const loTiene = (t: Id): boolean => {
+    const l = suEnlace(t)
+    return l?.borradoEn === null && !laPasoLaV1(l)
+  }
+  /** De ese término unido hasta el que volviera. Si de alguno del camino se quitó ella, lo que llega no la trae. */
+  const llegaDesde = (t: Id): boolean => {
     const pasos = new Set<Id>()
-    for (let s: Id | undefined = t; s !== undefined && !pasos.has(s); s = siguiente(s)) pasos.add(s)
+    for (let s: Id | undefined = t; s !== undefined && !pasos.has(s) && (suEnlace(s)?.borradoEn ?? null) === null; s = siguiente(s)) pasos.add(s)
     return pasos.has(termino)
   }
+  const siguiente = (t: Id): Id | undefined => (marcaDe(crudo, 'terminos', t) ?? crudo.terminos.get(t))?.unidoA
   const unidosAEl = [...antes.calculo.derivado.destino].flatMap(([t, otro]) => (otro === termino ? [t] : []))
-  return [termino, ...unidosAEl].some((t) => crudo.enlaces.get(idEnlace(definicion, t))?.borradoEn === null && llegaA(t))
+  return [termino, ...unidosAEl].some((t) => loTiene(t) && llegaDesde(t))
 }
 
 /** Al reemplazarlo todo, una definición que no trae la copia va con su término, si tampoco lo trae. */

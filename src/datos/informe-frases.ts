@@ -29,7 +29,9 @@ export function fraseDeLaPerdida(c: Comparacion, uniones: Uniones, clase: ClaseD
   const suyas = con.filter((f) => f.tabla === LO_SUYO[causa.tabla])
   const demas = con.filter((f) => f.tabla !== LO_SUYO[causa.tabla])
   const quePaso = union ? fraseDeLaUnion(c, causa, union, suyas) : causa.donde === 'no se ve' ? yaNoSeVe(c, clase, causa, suyas) : enLaPapelera(c, causa, suyas)
-  return [quePaso, ...(causa.tabla === 'terminos' ? deDondeVenian(c, uniones, causa, suyas) : []), ...loQueSoloSeVeiaPorEso(demas)].join(' ')
+  // Un documento que se unió a otro y aquí se sigue usando: también, por qué se sigue viendo.
+  const porQue = union && causa.donde === 'en uso' ? [c.porQueEsta.get(claveDeFicha(causa.tabla, causa.id))] : []
+  return [quePaso, ...porQue, ...(causa.tabla === 'terminos' ? deDondeVenian(c, uniones, causa, suyas) : []), ...loQueSoloSeVeiaPorEso(demas)].join(' ')
 }
 
 /** «El término «gracia» ya no se ve», o «El término «gracia» y 3 definiciones suyas ya no se ven». */

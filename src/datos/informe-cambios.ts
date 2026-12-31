@@ -108,12 +108,17 @@ export function losAvisos(c: Comparacion, lineas: readonly Linea[]): Linea[] {
   const loQueDice = (a: Aviso): string => `${a.tabla}:${a.id} ${a.frase}`
   const estaban = new Set([...deAntes.map(claveDeAviso), ...deAntes.map(loQueDice)])
   const dichas = fichasDe(lineas.filter((l) => l.clase === 'papelera' || l.clase === 'no-se-ve' || l.clase === 'vaciada'))
-  return c.ahora.calculo.derivado.avisos.flatMap((aviso) => {
-    const { clase, tabla, id, frase } = aviso
-    if (estaban.has(claveDeAviso(aviso)) || estaban.has(loQueDice(aviso))) return []
-    if (c.porQueEsta.get(claveDeFicha(tabla, id)) === frase && dichas.has(claveDeFicha(tabla, id))) return []
-    const con = aviso.con.map(partirClave).flatMap(({ tabla: t, id: x }) => (esDeFicha(t) ? [nombrar(c, t, x)] : []))
-    return [linea({ ...nombrar(c, tabla, id), clase: 'aviso', con, frase, recuperar: clase === 'por-necesidad' ? devolver(tabla, id) : null })]
+  const nuevos = c.ahora.calculo.derivado.avisos.filter((aviso) => {
+    const suya = claveDeFicha(aviso.tabla, aviso.id)
+    if (estaban.has(claveDeAviso(aviso)) || estaban.has(loQueDice(aviso))) return false
+    return !(c.porQueEsta.get(suya) === aviso.frase && dichas.has(suya))
+  })
+  // Una definición sin su palabra se puede enseñar en dos términos que se llaman igual: los dos avisos dicen lo mismo.
+  return [...agrupar(nuevos, loQueDice).values()].flatMap((iguales) => {
+    const con = iguales.flatMap((a) => a.con.map(partirClave)).flatMap(({ tabla, id }) => (esDeFicha(tabla) ? [nombrar(c, tabla, id)] : []))
+    return iguales.slice(0, 1).map(({ clase, tabla, id, frase }) =>
+      linea({ ...nombrar(c, tabla, id), clase: 'aviso', con, frase, recuperar: clase === 'por-necesidad' ? devolver(tabla, id) : null }),
+    )
   })
 }
 

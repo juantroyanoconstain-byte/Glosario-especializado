@@ -195,6 +195,14 @@ describe('lo que ya no se ve en ningún sitio', () => {
     ])
   })
 
+  it('de unos datos dañados, en los que el término de una definición solo tiene el nombre: él no se la ha llevado', () => {
+    const danados = crudoCon({ definiciones: [definicion('d1', { cita: 'Cita uno.' })], enlaces: [enlace('d1', 't9', { nombre: 'charca' })] })
+    const copia = tras(danados, crear('terminos', 't1', { nombre: 'lago' }), cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }), borrar('terminos', 't1'), VACIAR)
+    expect(loQueDice(danados, copia)).toEqual([
+      'no-se-ve: La definición «Cita uno.» ya no se ve: se vació de la papelera con sus términos, «lago» y «charca». También se ha ido el término «charca», que solo se seguía viendo por eso.',
+    ])
+  })
+
   it('lo que aquí estaba en la papelera, y allí se vació, se dice aparte y no como una pérdida', () => {
     const borrado = tras(base, borrar('terminos', 't1'), borrar('definiciones', 'd3'))
     expect(loQueDice(borrado, tras(borrado, VACIAR))).toEqual([
@@ -229,6 +237,27 @@ describe('lo que se ha unido, o ya no lo está', () => {
     ])
   })
 
+  it('un documento que se unió a otro, y aquí se sigue usando: dice también por qué se sigue viendo', () => {
+    // Aquí tenía una edición que allí no se conocía, y se le puso después una definición más.
+    const conOtraEdicion = tras(base, crear('ediciones', 'e9', { obraId: 'o1', titulo: 'Edición Nueva' }))
+    const copia = despuesDe(conOtraEdicion, base, unirObras('o2', ['o1']))
+    const { informe, despues } = alImportar(despuesDe(copia, conOtraEdicion, corregir('definiciones', 'd3', { obraId: 'o1' })), copia)
+    const porQueSeVe = despues.calculo.derivado.avisos.find((a) => a.id === 'o1')?.frase
+    expect(enTexto(informe)).toEqual([
+      `papelera: El documento «Carta Inventada» se ha unido a «Libro Inventado», como en la copia: una edición y una definición suyas son ahora de «Libro Inventado». Una edición suya se ha ido con él. ${porQueSeVe}`,
+    ])
+  })
+
+  it('un documento que se unió a otro que después se vació, con lo suyo: se dice, aunque se llamen igual', () => {
+    const enLosDos = tras(base, corregir('obras', 'o2', { titulo: 'Carta Inventada' }), borrar('definiciones', 'd1'))
+    const copia = tras(enLosDos, unirObras('o2', ['o1']), borrar('obras', 'o2'), VACIAR)
+    expect(loQueDice(enLosDos, copia)).toEqual([
+      'no-se-ve: El documento «Carta Inventada» y 2 ediciones suyas ya no se ven: en la copia se habían vaciado de la papelera.',
+      'vaciada: La definición «Cita uno.» ya no está en la papelera: en la copia se había vaciado.',
+      'unida: El documento «Carta Inventada» se ha unido a «Carta Inventada», como en la copia. Pero «Carta Inventada» se vació de la papelera.',
+    ])
+  })
+
   it('unido a otro que después se borró: dice de qué término venía cada una', () => {
     expect(loQueDice(base, tras(base, unirTerminos('t2', ['t1']), borrar('terminos', 't2')))).toEqual([
       'papelera: El término «isla» y 3 definiciones suyas están en la papelera: en la copia, el término estaba borrado. 2 de ellas venían de «lago», que se ha unido a «isla».',
@@ -240,6 +269,26 @@ describe('lo que se ha unido, o ya no lo está', () => {
     const copia = tras(base, unirTerminos('t2', ['t1']))
     expect(loQueDice(despuesDe(copia, base, borrar('terminos', 't2')), copia)).toEqual([
       'papelera: El término «lago» se ha unido a «isla», como en la copia. Pero «isla» está en la papelera. 2 definiciones suyas se han ido con él.',
+    ])
+  })
+
+  it('unido a otro después de que la versión 1 le pasara a ese una definición: devolverlo no la trae, y ella tiene su línea', () => {
+    const conElPrimero = enlace('d1', 't1', { segunV1: 10 })
+    const enLosDos = crudoCon({ terminos: [termino('t1', { nombre: 'lago' }), termino('t2', { nombre: 'laguna' })], definiciones: [definicion('d1', { cita: 'Cita uno.' })], enlaces: [conElPrimero] })
+    const copia = tras({ ...enLosDos, enlaces: new Map([conElPrimero, enlace('d1', 't2', { segunV1: 20 })].map((l) => [l.id, l])) }, unirTerminos('t2', ['t1']))
+    expect(loQueDice(despuesDe(copia, enLosDos, borrar('terminos', 't2')), copia)).toEqual([
+      'papelera: La definición «Cita uno.» está en la papelera con su término, «laguna».',
+      'unida: El término «lago» se ha unido a «laguna», como en la copia. Pero «laguna» está en la papelera.',
+    ])
+  })
+
+  it('una definición que se había quitado de él antes de unirlo no vuelve al devolverlo: también tiene su línea', () => {
+    // Las de «lago» se veían en «isla», que se quedó con ellas; de ahí se pasó una a «valle», se unió «isla» a «valle» y se borró «valle».
+    const enLosDos = tras(base, unirTerminos('t2', ['t1']))
+    const aValle = [crear('terminos', 't9', { nombre: 'valle' }), cambiarTerminosDe('d1', { poner: ['t9'], quitar: ['t2'] })]
+    expect(loQueDice(enLosDos, tras(enLosDos, ...aValle, unirTerminos('t9', ['t2']), borrar('terminos', 't9')))).toEqual([
+      'papelera: La definición «Cita uno.» está en la papelera con su término, «valle».',
+      'papelera: El término «isla» se ha unido a «valle», como en la copia. Pero «valle» está en la papelera. 2 definiciones suyas se han ido con él.',
     ])
   })
 
@@ -384,6 +433,15 @@ describe('al reemplazarlo todo por una copia', () => {
     const dice = enTexto(alReemplazar(base, danada).informe)
     expect(dice).toContain('no-se-ve: La definición «Cita uno.» no está en la copia.')
     expect(dice).toContain('aviso: El término «palabra ficticia t1» no consta entre tus datos, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.')
+  })
+})
+
+describe('lo que hay que avisar de lo que se ve ahora', () => {
+  it('una definición que se ha quedado sin su palabra se avisa una vez, aunque se enseñe en dos términos sin nombre', () => {
+    const danados = crudoCon({ definiciones: [definicion('d1'), definicion('d2')] })
+    const [uno = '', otro = ''] = foto(danados).calculo.visto.terminos.keys()
+    const { informe } = alImportar(danados, tras(danados, crear('definiciones', 'd3', { cita: 'Cita tres.' }, { [uno]: false, [otro]: false })))
+    expect(informe.lineas).toMatchObject([{ clase: 'aviso', id: 'd3', con: [{ id: uno }, { id: otro }] }])
   })
 })
 
