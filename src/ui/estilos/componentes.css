@@ -2165,14 +2165,24 @@ body:has(
   }
 }
 
-/* En el computador la flecha va detrás de la última palabra: al otro lado parecía de los botones. */
+/*
+ * En el computador la flecha va detrás de la última palabra, y con la suya («Más motivos»): suelta, no se sabía qué abría, y
+ * al otro lado parecía de los botones. Su hueco es de la palabra, y ella no ocupa nada: así no baja nunca sola de renglón.
+ */
 @media (min-width: 64em) {
   .aviso-instalar summary {
     display: block;
   }
 
+  .aviso-instalar .mas-motivos {
+    padding-right: calc(var(--e2) + 0.5rem);
+    color: var(--acento);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .aviso-instalar summary::after {
-    margin: 0 0 0 var(--e2);
+    margin: 0 0 0 -0.5rem;
     vertical-align: 0.125em;
   }
 }
