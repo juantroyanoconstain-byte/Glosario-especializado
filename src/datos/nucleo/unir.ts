@@ -15,7 +15,7 @@
  */
 import { clave } from '../../dominio/normalizar'
 import type { Id } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
+import { ErrorOperacion } from '../error-operacion'
 import { nombreDe, QUE } from './avisos'
 import { claveDeFicha, idEnlace, iguales, porTexto } from './crudo'
 import { grupoDe, grupoDePreferida, preferidasDe, situacionDe } from './efecto'

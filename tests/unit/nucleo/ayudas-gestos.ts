@@ -1,6 +1,6 @@
 /** Hacer un gesto en las pruebas, comprobando siempre lo que tiene que cumplir, y ver qué ha escrito exactamente. */
 import { expect } from 'vitest'
-import { ErrorOperacion } from '../../../src/datos/operaciones'
+import { ErrorOperacion } from '../../../src/datos/error-operacion'
 import { clonar, mismoCrudo, TABLAS_DEL_CRUDO } from '../../../src/datos/nucleo/crudo'
 import { ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'

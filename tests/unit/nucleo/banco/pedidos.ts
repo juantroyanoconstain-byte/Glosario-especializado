@@ -4,7 +4,7 @@
  */
 import type { Ref } from '../../../../src/dominio/biblia/libros'
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
-import { ErrorOperacion } from '../../../../src/datos/operaciones'
+import { ErrorOperacion } from '../../../../src/datos/error-operacion'
 import { idEnlace } from '../../../../src/datos/nucleo/crudo'
 import type { Campos, Contenido, Gesto } from '../../../../src/datos/nucleo/escritura'
 import { clonarVisto, escrituraDeFormulario, idParaCrear } from '../../../../src/datos/nucleo/formularios'

@@ -10,7 +10,7 @@
  */
 import { clave } from '../../dominio/normalizar'
 import type { Id, Tabla } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
+import { ErrorOperacion } from '../error-operacion'
 import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, idEnlace, marcaDe, partirClave, partirEnlace, yaNoValeLaV1 } from './crudo'
 import { efectoDe, enlaceALaVista, estaALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import { FECHA_INTERNA_MAXIMA } from './limites'

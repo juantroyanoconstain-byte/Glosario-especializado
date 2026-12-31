@@ -10,7 +10,7 @@
  * Y al marcar una preferida, a la que lo era no hay que quitarle la marca en el clon: lo hace `ensayar`, sin tocar nada más de ella.
  */
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
+import { ErrorOperacion } from '../error-operacion'
 import { claveDeFicha, estadoGuardado, existenciaDe, idEnlace, iguales, partirEnlace, vaciadaConOtra } from './crudo'
 import { camposDistintos, estaALaVista } from './efecto'
 import { escrituraVacia, type Contenido, type Escritura } from './escritura'

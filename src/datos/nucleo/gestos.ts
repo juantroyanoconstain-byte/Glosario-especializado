@@ -12,7 +12,7 @@
 import { claveDeTermino, limpiarTermino } from '../../dominio/biblia/claves'
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
+import { ErrorOperacion } from '../error-operacion'
 import { nombreDe } from './avisos'
 import { crearConsultas } from './consultas'
 import {
