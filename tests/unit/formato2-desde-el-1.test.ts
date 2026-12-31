@@ -139,34 +139,32 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
     expect(cuenta.rechazadas).toBeGreaterThan(200)
   })
 
-  it('cada campo de cada clase de registro, estropeado de todas las maneras: lo mismo que entonces', async () => {
+  // Una prueba por clase de registro: son miles de copias, y juntas no cabrían en el tiempo de una con la máquina ocupada.
+  it.each(LISTAS)('cada campo de «%s», estropeado de todas las maneras: lo mismo que entonces', async (lista) => {
     const cuenta = cuentaNueva()
     for (const doc of copias()) {
-      const datos = doc['datos'] as Record<string, Obj[]>
-      for (const lista of LISTAS) {
-        const registros = datos[lista]!
-        const elegidos = [...new Set([registros[0], registros[registros.length >> 1], registros[registros.length - 1]])].filter((r) => r !== undefined)
-        // Una copia solo con ellos: así cada lectura es corta.
-        const corta = {
-          ...doc,
-          recuentos: { ...Object.fromEntries(LISTAS.map((l) => [l, 0])), [lista]: elegidos.length },
-          datos: { ...Object.fromEntries(LISTAS.map((l) => [l, []])), [lista]: elegidos },
-        }
-        for (const registro of elegidos) {
-          for (const campo of new Set([...Object.keys(registro), ...CAMPOS])) {
-            for (const valor of BASURA) {
-              const deshacer = poner(registro, campo, valor)
-              await comparar(corta, cuenta)
-              deshacer()
-            }
+      const registros = (doc['datos'] as Record<string, Obj[]>)[lista]!
+      const elegidos = [...new Set([registros[0], registros[registros.length >> 1], registros[registros.length - 1]])].filter((r) => r !== undefined)
+      // Una copia solo con ellos: así cada lectura es corta.
+      const corta = {
+        ...doc,
+        recuentos: { ...Object.fromEntries(LISTAS.map((l) => [l, 0])), [lista]: elegidos.length },
+        datos: { ...Object.fromEntries(LISTAS.map((l) => [l, []])), [lista]: elegidos },
+      }
+      for (const registro of elegidos) {
+        for (const campo of new Set([...Object.keys(registro), ...CAMPOS])) {
+          for (const valor of BASURA) {
+            const deshacer = poner(registro, campo, valor)
+            await comparar(corta, cuenta)
+            deshacer()
           }
         }
       }
     }
-    expect(cuenta.buenas).toBeGreaterThan(10_000)
-    expect(cuenta.rechazadas).toBeGreaterThan(5_000)
+    expect(cuenta.buenas).toBeGreaterThan(2_000)
+    expect(cuenta.rechazadas).toBeGreaterThan(700)
     // Con decimales (1.5) o más allá del 31-12-9999 (1e300), en «creadoEn», «actualizadoEn» y «borradoEn».
-    expect(cuenta.ajustadas).toBeGreaterThan(100)
+    expect(cuenta.ajustadas).toBeGreaterThan(20)
   })
 
   it('quinientas copias enteras estropeadas al azar, hasta en tres sitios a la vez', async () => {
