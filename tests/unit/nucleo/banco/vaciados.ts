@@ -1,24 +1,18 @@
 /**
- * P14, con las dos excepciones decididas el 31-12-2026 (apartados 4 y 12 de DATOS-v2.md). Vaciar antes de juntar, o después, se ve igual
- * en lo vivo, menos en dos cosas. Las dos pasan solo con varios aparatos, y aquí se reconocen por lo que las causa, no por lo que se ve:
+ * P14, sin contar lo vaciado (apartado 12 de DATOS-v2.md, [31-12 b]). Lo que el dueño vació no vuelve: por eso una historia no se ve igual
+ * que hecha sin vaciar nunca, ni vaciar antes de juntar se ve igual que vaciar después, y eso no es un fallo. Lo que se compara es todo
+ * lo demás: de los dos lados se quita lo vaciado en cualquiera de ellos, con lo que lo une a otras cosas, y lo que solo se ve por ello.
  *
- * 1. Lo que la papelera enseñaba con algo «en uso» se vacía con su propia marca, y esa marca vale también donde eso seguía vivo (caso
- *    A8). Se reconoce quitándola: sin las marcas propias de lo que se vació solo, los dos órdenes se ven igual.
- * 2. La fecha de una definición no vale para un término vaciado si ella tiene otra palabra en la papelera sin vaciar (2 c 2, caso A1):
- *    según se junte antes o después, esa otra palabra está vaciada o no. Se reconoce por su huella: lo único que cambia es esa definición
- *    en ese término y, si nada más lo pide, él y lo que se vería en él.
+ * Qué está vaciado se lee de lo guardado (guardado.ts), y qué se ve solo por ello lo dicen las reglas (segun-las-reglas.ts). Al núcleo no
+ * se le pregunta: si tapara de más, se descontaría solo. Que «Vaciar» no tapa nada que la papelera no enseñara lo comprueba P20.
  */
-import type { Id } from '../../../../src/dominio/tipos'
+import { TABLAS, type Id } from '../../../../src/dominio/tipos'
 import { ensayar } from '../../../../src/datos/nucleo/escritura'
 import { vaciarPapelera } from '../../../../src/datos/nucleo/gestos'
-import { vista } from '../../../../src/datos/nucleo/vista'
-import { fechaMayor } from './guardado'
-import { comparados, distintas, loVivo, retrato, situacion } from './retrato'
-import { loQueNoPideLaFecha, loQueSeVaciaSolo } from './segun-las-reglas'
+import { fechaMayor, loVaciado } from './guardado'
+import { comparados, distintas, loVivo, retrato, type Retrato } from './retrato'
+import { loQueSoloSeVePor } from './segun-las-reglas'
 import type { Momento } from './sorpresas'
-
-export const SE_VACIO_SOLO = 'lo que se vació solo, porque la papelera lo enseñaba con algo «en uso», deja de verse también donde eso seguía vivo'
-export const NO_VUELVE_EN_USO = 'un término vaciado no se ve «en uso», ni en él la definición, donde solo lo pedía la fecha de ella y tiene otra palabra en la papelera'
 
 const nadieCrea = (): Id => {
   throw new Error('Vaciar no crea nada.')
@@ -26,59 +20,42 @@ const nadieCrea = (): Id => {
 /** Ese momento, con la papelera vaciada. */
 export const vaciada = (m: Momento): Momento => ensayar(m.crudo, m.calculo, vaciarPapelera(), fechaMayor(m.crudo) + 1, nadieCrea)
 
-/** Las marcas propias que deja vaciar en ese momento: las de lo que se vacía solo. */
-export function marcasPropias(m: Momento, vaciado = vaciada(m).crudo): Id[] {
-  return [...loQueSeVaciaSolo(m).keys()].map((k) => k.slice(k.indexOf(':') + 1)).filter((id) => vaciado.marcas.get(id) !== m.crudo.marcas.get(id))
+/** Las fichas de las que habla una clave del retrato: la suya, o las que une un enlace, un versículo, una expresión o una familia. */
+function fichasDe(k: string): string[] {
+  const [clase, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)]
+  const [uno, otro] = [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
+  if ((TABLAS as readonly string[]).includes(clase)) return [k]
+  if (clase === 'en') return [`definiciones:${uno}`, `terminos:${otro}`]
+  if (clase === 'expresion') return [`terminos:${uno}`, `terminos:${otro}`]
+  if (clase === 'versiculo') return [`terminos:${uno}`]
+  return clase === 'familia' ? [`terminos:${id}`] : []
 }
 
-/** Lo mismo que `vaciada`, sin esas marcas: como si lo que se vacía solo siguiera en la papelera. */
-export function vaciadaSinLoSolo(m: Momento): Momento {
-  const { crudo } = vaciada(m)
-  const marcas = new Map(crudo.marcas)
-  for (const id of marcasPropias(m, crudo)) {
-    const era = m.crudo.marcas.get(id)
-    if (era) marcas.set(id, era)
-    else marcas.delete(id)
+/** Lo que se ve vivo, sin esas fichas ni nada que hable de ellas. De una familia quedan los demás. */
+function sinEsas(r: Retrato, fuera: ReadonlySet<string>): Retrato {
+  const quedan = new Map<string, string>()
+  for (const [k, como] of loVivo(r)) {
+    if (fuera.has(k) || fichasDe(k).some((f) => fuera.has(f))) continue
+    const suyo = k.startsWith('familia:') ? como.split(' ').filter((t) => !fuera.has(`terminos:${t}`)).join(' ') : como
+    if (suyo !== '') quedan.set(k, suyo)
   }
-  const sin = { ...crudo, marcas }
-  return { crudo: sin, calculo: vista(sin) }
+  return quedan
 }
 
 /**
- * La huella de la segunda excepción en un momento: las definiciones que no piden un término vaciado, en él; y, si nada más lo pide y no se
- * ve, él y lo que se vería en él.
+ * Lo que dos momentos enseñan vivo, sin lo vaciado: lo que en cualquiera de los dos está vaciado, y lo que en alguno se ve como se ve solo
+ * por ello. Esto último se busca solo si hace falta: es decir las reglas otra vez.
  */
-export function huellaDeLosQueNoVuelven(m: Momento): (k: string) => boolean {
-  const r = retrato(m.calculo)
-  const enlaces = new Set([...loQueNoPideLaFecha(m.crudo)].filter((l) => !r.has(`en:${l}`)))
-  const deQue = (enlace: string): Id => enlace.slice(enlace.lastIndexOf('~') + 1)
-  const terminos = new Set([...enlaces].map(deQue).filter((t) => situacion(r, `terminos:${t}`) === 'no se ve'))
-  return (k) => (k.startsWith('terminos:') && terminos.has(k.slice('terminos:'.length))) || (k.startsWith('en:') && (enlaces.has(k.slice('en:'.length)) || terminos.has(deQue(k))))
+export function sinLoVaciado(a: Momento, b: Momento): [Retrato, Retrato] {
+  const vaciado = new Set([...loVaciado(a.crudo), ...loVaciado(b.crudo)])
+  const sin = (fuera: ReadonlySet<string>): [Retrato, Retrato] => [sinEsas(retrato(a.calculo), fuera), sinEsas(retrato(b.calculo), fuera)]
+  const sinEllo = sin(vaciado)
+  if (distintas(...sinEllo).length === 0) return sinEllo
+  return sin(new Set([...vaciado, ...loQueSoloSeVePor(a.crudo, vaciado), ...loQueSoloSeVePor(b.crudo, vaciado)]))
 }
 
-export interface Diferencia {
-  clase: string
-  detalle: string
-  admitida: boolean
-}
-
-/**
- * Dos órdenes que tendrían que verse igual en lo vivo: `a`, vaciando antes de juntar; `b`, después. `aSinLoSolo` es el primero sin las
- * marcas propias. Lo que cambia y no es de ninguna de las dos excepciones, falla con la clase de siempre.
- */
-export function ordenesDistintos(clase: string, a: Momento, b: Momento, aSinLoSolo: () => Momento): Diferencia[] {
-  const [va, vb] = [loVivo(retrato(a.calculo)), loVivo(retrato(b.calculo))]
-  const claves = distintas(va, vb)
-  if (claves.length === 0) return []
-  const sin = aSinLoSolo()
-  const vs = loVivo(retrato(sin.calculo))
-  const [enUno, enOtro] = [huellaDeLosQueNoVuelven(sin), huellaDeLosQueNoVuelven(b)]
-  const quedan = distintas(vs, vb)
-  const noVuelven = quedan.filter((k) => enUno(k) || enOtro(k))
-  if (noVuelven.length < quedan.length) return [{ clase, detalle: comparados(va, vb), admitida: false }]
-  const solas = claves.filter((k) => vs.get(k) === vb.get(k))
-  return [
-    ...(solas.length > 0 ? [{ clase: SE_VACIO_SOLO, detalle: `${clase}: ${comparados(va, vb, solas)}`, admitida: true }] : []),
-    ...(noVuelven.length > 0 ? [{ clase: NO_VUELVE_EN_USO, detalle: `${clase}: ${comparados(vs, vb, noVuelven)}`, admitida: true }] : []),
-  ]
+/** Dos órdenes de lo mismo, vaciar antes de juntar o después: lo que enseñan vivo de distinta manera, sin contar lo vaciado. */
+export function ordenesDistintos(a: Momento, b: Momento): string[] {
+  const [x, y] = sinLoVaciado(a, b)
+  return distintas(x, y).length > 0 ? [comparados(x, y)] : []
 }

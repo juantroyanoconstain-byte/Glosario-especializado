@@ -28,7 +28,7 @@ import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa, losTextosQueN
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
 import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
-import { ordenesDistintos, vaciada, vaciadaSinLoSolo } from './vaciados'
+import { ordenesDistintos, vaciada } from './vaciados'
 
 export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'P20', 'P21', 'PM', 'PV', 'PO'] as const
 export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
@@ -71,8 +71,6 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const recienActualizados = new Map<number, Crudo>()
   /** Los aparatos que han vaciado el glosario: sus copias de antes traen lo que ya no tienen. */
   const vaciados = new Set<number>()
-  /** Las dos excepciones decididas a P14 y P17 (apartado 12) solo se admiten con más de un aparato. */
-  let variosAparatos = false
   /** P21 es de las historias de un solo aparato (el perfil «un-aparato»): ahí no hay nadie más que pueda causar nada. */
   let unSoloAparato = false
   let n: number | null = null
@@ -102,7 +100,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     if (lasDelDiario.includes(true)) {
       // Si ningún aparato ha trabajado con la versión 1, no se admite ninguna clase.
       for (const h of [...contraElDiario(diario, sabe, m.crudo, m.calculo), ...apuntesContraElDiario(diario, sabe, m.crudo, m.calculo)]) {
-        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && (h.conVariosAparatos ? variosAparatos : enV1.size > 0))
+        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && enV1.size > 0)
       }
     }
     comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
@@ -159,8 +157,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     if (unSoloAparato && paso.copia.version === 2) comprobar('P21', 'importar su propia copia cambia algo', () => loQueCambiaSuPropiaCopia(antes, despues))
     if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS) && toca('P14')) {
       const conLoQueLlega = (m: Momento): Momento => conVista(fusionarCrudo(m.crudo, llega).crudo)
-      const distintos = ordenesDistintos('vaciar e importar no es importar y vaciar', conLoQueLlega(vaciada(antes)), vaciada(despues), () => conLoQueLlega(vaciadaSinLoSolo(antes)))
-      for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
+      for (const x of ordenesDistintos(conLoQueLlega(vaciada(antes)), vaciada(despues))) mal('P14', 'vaciar e importar no es importar y vaciar', x)
     }
     const gesto = ultimoGesto.get(aparato)
     if (gesto && gesto.ensayo.crudo === antes.crudo && toca('P18')) for (const [clase, detalle] of operarEImportar(gesto, paso)) mal(clase === 'el efecto' ? 'P15' : 'P18', clase, detalle)
@@ -203,9 +200,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     fallos,
     mirar(paso, mundo) {
       n = paso.n
-      variosAparatos = mundo.aparatos.length > 1
       unSoloAparato = mundo.aparatos.length === 1
-      apuntarPaso(diario, paso, mundo.aparatos[paso.aparato]!.sabe)
+      apuntarPaso(diario, paso)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
       // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
       const suyo = mundo.aparatos[paso.aparato]!
@@ -242,8 +238,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       if (crudos.length > 1 && ![...mundo.copias.values()].some((c) => c.danada) && toca('P14')) {
         const juntar = (suyos: readonly Crudo[]): Momento => conVista(suyos.reduce((a, b) => fusionarCrudo(a, b).crudo))
         const cadaUno = (vaciar: (m: Momento) => Momento): Momento => vaciada(juntar(crudos.map((c) => vaciar(conVista(c)).crudo)))
-        const distintos = ordenesDistintos('vaciar en todos y juntar no es juntar y vaciar', cadaUno(vaciada), vaciada(juntar(crudos)), () => cadaUno(vaciadaSinLoSolo))
-        for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
+        for (const x of ordenesDistintos(cadaUno(vaciada), vaciada(juntar(crudos)))) mal('P14', 'vaciar en todos y juntar no es juntar y vaciar', x)
       }
     },
   }

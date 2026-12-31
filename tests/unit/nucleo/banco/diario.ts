@@ -9,10 +9,10 @@ import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Apunte as Suelto, Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import type { Definicion as DefinicionV1 } from '../../../datos/v1/codigo/dominio/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
-import { cambiosDe, comoEsta, fechaMayor } from './guardado'
+import { cambiosDe, comoEsta, fechaMayor, partirClave } from './guardado'
 import { LE_FALTAN_FILAS, type Paso } from './mundo'
 import { retrato, seVe, situacion } from './retrato'
-import { loQueSeVaciaSolo } from './segun-las-reglas'
+import { loQueEnsenaLaPapelera, loQueSeVaciaSolo } from './segun-las-reglas'
 
 export interface Apunte {
   /** Su puesto en la historia. */
@@ -32,7 +32,7 @@ export interface Apunte {
   trae?: readonly Id[]
   /**
    * Se vació sola: no se había borrado, y la papelera la enseñaba con eso («terminos:t1», «obras:o1»), que estaba «en uso» y no se vacía,
-   * o con un documento que no existe. Es lo último que el dueño dijo de ella: no vuelve aunque eso vuelva.
+   * o con un documento que no existe. Es lo último que el dueño dijo de ella: no vuelve aunque eso vuelva. Lo usa P13, para decir con quién se fue.
    */
   vaciadaCon?: readonly string[]
 }
@@ -47,18 +47,15 @@ export interface Diario {
   readonly vaciadasEnV1: Set<string>
   /** Lo que ha escrito la versión 1 sin que el dueño lo tocara, y la última fecha que le puso. */
   readonly escribioLaV1: Map<string, number>
-  /** De qué gestos tenía noticia, al hacer cada uno, el aparato que lo hizo. */
-  readonly sabia: Map<number, ReadonlySet<number>>
 }
-export const diarioVacio = (): Diario => ({ hojas: new Map(), vaciadas: new Map(), vaciadasEnV1: new Set(), escribioLaV1: new Map(), sabia: new Map() })
+export const diarioVacio = (): Diario => ({ hojas: new Map(), vaciadas: new Map(), vaciadasEnV1: new Set(), escribioLaV1: new Map() })
 
 function apuntar(hojas: Hoja, clave: string, apunte: Apunte): void {
   hojas.set(clave, [...(hojas.get(clave) ?? []), apunte])
 }
 
-/** Apunta lo que el dueño ha hecho en este paso. Lo que se escribe de rebote no es un gesto suyo. `sabe`: de qué tiene noticia ese aparato. */
-export function apuntarPaso(d: Diario, paso: Paso, sabe?: ReadonlySet<number>): void {
-  if (sabe) d.sabia.set(paso.n, sabe)
+/** Apunta lo que el dueño ha hecho en este paso. Lo que se escribe de rebote no es un gesto suyo. */
+export function apuntarPaso(d: Diario, paso: Paso): void {
   if (paso.que === 'gesto') apuntarGesto(d, paso)
   if (paso.que === 'gestoV1') apuntarEnV1(d, paso)
   // Al importar, la versión 1 repara: escribe fichas que el dueño no ha tocado, y con fecha de ahora.
@@ -115,15 +112,21 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
       for (const clave of escritos) if (clave.startsWith('terminos:')) suyo(clave, true)
       return
     case 'vaciar': {
-      // Lo que la papelera enseñaba, con la existencia con la que lo enseñaba. Lo que estaba «en uso» no se vacía: sigue en uso.
+      // Es lo último que se hizo con cada cosa que la papelera enseñaba (apartado 12, P17), y qué enseñaba lo dicen las reglas, no la vista
+      // que se comprueba. Lo que estaba «en uso» no se vacía: sigue en uso.
       const solas = loQueSeVaciaSolo(antes)
-      for (const tabla of TABLAS) for (const f of (antes.crudo[tabla] as ReadonlyMap<Id, Registro>).values()) {
-        const clave = `${tabla}:${f.id}`
-        if (!antes.calculo.visto[tabla].get(f.id)?.borradoEn) continue
+      for (const clave of loQueEnsenaLaPapelera(antes.crudo)) {
+        const [tabla, id] = partirClave(clave)
+        const f: Registro & { unidoA?: Id } = antes.crudo[tabla].get(id)!
         d.vaciadas.set(clave, Math.max(f.existeEn, d.vaciadas.get(clave) ?? 0))
+        // Lo que se va en la lista de su término o de su documento sigue con lo suyo: no vuelve mientras eso no vuelva, y vuelve con ello
+        // (apartado 4). De eso responde lo último que se hizo con lo suyo, que también estaba en la papelera. Lo demás se queda con su
+        // propia marca: lo que el dueño había borrado, y lo que la papelera enseñaba junto a algo «en uso», que no vuelve aunque eso vuelva.
+        const sola = solas.get(clave)
+        if (!sola && comoEsta(antes.crudo, tabla, id) !== 'papelera') continue
         // Vaciar no pone fecha nueva: vale contra lo que se le había hecho hasta la existencia con la que se veía, y no contra lo de después.
-        const con = solas.get(clave)
-        if (con) apuntar(d.hojas, clave, { n, fecha: f.existeEn, vida: false, version: 2, vaciadaCon: con.map(([suTabla, id]) => `${suTabla}:${id}`) })
+        const mas = { ...(f.unidoA !== undefined && { unidoA: f.unidoA }), ...(sola && { vaciadaCon: sola.map(([suTabla, suId]) => `${suTabla}:${suId}`) }) }
+        apuntar(d.hojas, clave, { n, fecha: f.existeEn, vida: false, version: 2, ...mas })
       }
     }
   }
@@ -229,11 +232,7 @@ export interface Hallazgo {
    * de qué palabra es una definición sin saber que la versión 2 se la había puesto o quitado.
    */
   admitida: boolean
-  /** Es una de las dos excepciones decididas el 31-12 (apartado 12): se admite solo en una historia con más de un aparato. */
-  conVariosAparatos?: true
 }
-/** La primera de las dos excepciones decididas a P17 (apartado 12, caso A8). Solo se admite si hay más de un aparato. */
-export const SE_VACIO_SOLA = ', porque se vació sola en un aparato, que la veía en la papelera con algo «en uso», y en otro, sin saberlo, eso seguía vivo'
 const YA_LA_ESCRIBIO = ', porque la versión 1 escribió la ficha después'
 const LA_VACIO = ', porque la vació la versión 1'
 const LA_QUITO = ', porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar'
@@ -263,11 +262,6 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   }
   const porQue = (fichas: [Tabla, Id, Apunte][]): string =>
     fichas.some(([tabla, id]) => vaciadaEnV1(tabla, id)) ? LA_VACIO : fichas.some(([tabla, id, u]) => laEscribioLaV1(tabla, id, u)) ? YA_LA_ESCRIBIO : ''
-  /**
-   * Lo que se vació sola no vuelve con lo suyo: quien lo restaura después lo sabe, y quien la vació sabía dónde estaba puesta. Solo se
-   * esperaba verla si, sin saber el uno del otro, en un aparato se vació y en otro se le dio vida a una de sus palabras, o se le puso.
-   */
-  const sinSaberlo = (vaciada: Apunte, otro: Apunte | undefined): boolean => otro !== undefined && !d.sabia.get(otro.n)?.has(vaciada.n) && !d.sabia.get(vaciada.n)?.has(otro.n)
 
   // P16. Lo último fue quitarla: no se ve viva. «En uso» no es viva, pero una definición no puede estarlo.
   for (const tabla of TABLAS) {
@@ -280,11 +274,12 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
   }
 
   // P17. La definición, el enlace y el término: lo último de cada uno fue de vida, y se ve en él. Si el término se unió a otro, en ese otro.
+  // Lo que se vació no se espera: vaciarlo fue lo último que se hizo con ello, aunque después vuelva la palabra con la que se enseñaba.
   for (const l of crudo.enlaces.values()) {
     const def = deLaFicha('definiciones', l.definicionId)
     const puesta = enlace(l)
     let t = deLaFicha('terminos', l.terminoId)
-    if (!def || !(def.vaciadaCon ?? def.vida ?? t?.trae?.includes(l.definicionId)) || !puesta?.vida) continue
+    if (!def || !(def.vida ?? t?.trae?.includes(l.definicionId)) || !puesta?.vida) continue
     const camino = [l.terminoId]
     const apuntes = [def, puesta, t]
     while (t && t.vida === false && t.unidoA !== undefined && !camino.includes(t.unidoA)) {
@@ -295,19 +290,18 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
       t = deLaFicha('terminos', t.unidoA)
       apuntes.push(t)
     }
-    if (!t?.vida || (def.vaciadaCon && !apuntes.slice(1).some((x) => sinSaberlo(def, x)))) continue
+    if (!t?.vida) continue
     const donde = camino[camino.length - 1]!
     // Si alguna vez se quitó de alguno de los siguientes, puede que lo quitado tape a lo que llega: no se mira aquí.
     if (camino.slice(1).some((x) => (d.hojas.get(`enlaces:${l.definicionId}~${x}`) ?? []).some((y) => y.vida === false))) continue
     if (r.has(`en:${l.definicionId}~${donde}`)) continue
     const terminos = camino.map((x): [Tabla, Id, Apunte] => ['terminos', x, deLaFicha('terminos', x)!])
-    const motivo = def.vaciadaCon ? SE_VACIO_SOLA : l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : seQuedoSola(d, sabe, def) ? SE_QUEDO_SOLA : porQue([['definiciones', l.definicionId, def], ...terminos])
+    const motivo = l.borradoEn !== null && puesta.version === 1 ? LA_QUITO : seQuedoSola(d, sabe, def) ? SE_QUEDO_SOLA : porQue([['definiciones', l.definicionId, def], ...terminos])
     hallazgos.push({
       propiedad: 'P17',
-      clase: def.vaciadaCon ? `se pierde${motivo}` : `${camino.length > 1 ? 'se pierde al unir' : 'se pierde'}${motivo}`,
+      clase: `${camino.length > 1 ? 'se pierde al unir' : 'se pierde'}${motivo}`,
       detalle: `${l.definicionId} tenía que verse en ${donde} (pasos ${apuntes.map((x) => x!.n + 1).join(', ')}): la definición ${situacion(r, `definiciones:${l.definicionId}`)}, el término ${situacion(r, `terminos:${donde}`)}`,
       admitida: motivo !== '',
-      ...(def.vaciadaCon && { conVariosAparatos: true as const }),
     })
   }
   // Lo mismo, de documentos, ediciones y autores: si lo último fue de vida, se ve. Una edición, si lo último de su obra también lo fue.
@@ -315,16 +309,10 @@ export function contraElDiario(d: Diario, sabe: ReadonlySet<number>, crudo: Crud
     for (const ficha of crudo[tabla].values()) {
       const u = deLaFicha(tabla, ficha.id)
       const obra = 'obraId' in ficha ? deLaFicha('obras', ficha.obraId) : undefined
-      if (!u || !(u.vaciadaCon ? sinSaberlo(u, obra) : (u.vida ?? obra?.trae?.includes(ficha.id))) || seVe(r, `${tabla}:${ficha.id}`)) continue
+      if (!u || !(u.vida ?? obra?.trae?.includes(ficha.id)) || seVe(r, `${tabla}:${ficha.id}`)) continue
       if (tabla === 'ediciones' && !obra?.vida) continue
-      const motivo = u.vaciadaCon ? SE_VACIO_SOLA : seQuedoSola(d, sabe, u) ? SE_QUEDO_SOLA : porQue([[tabla, ficha.id, u], ...('obraId' in ficha && obra ? [['obras', ficha.obraId, obra] as [Tabla, Id, Apunte]] : [])])
-      hallazgos.push({
-        propiedad: 'P17',
-        clase: u.vaciadaCon ? `se pierde${motivo}` : `se pierde (${tabla})${motivo}`,
-        detalle: `${tabla}:${ficha.id}: lo último fue de vida (paso ${u.n + 1}) y ${situacion(r, `${tabla}:${ficha.id}`)}`,
-        admitida: motivo !== '',
-        ...(u.vaciadaCon && { conVariosAparatos: true as const }),
-      })
+      const motivo = seQuedoSola(d, sabe, u) ? SE_QUEDO_SOLA : porQue([[tabla, ficha.id, u], ...('obraId' in ficha && obra ? [['obras', ficha.obraId, obra] as [Tabla, Id, Apunte]] : [])])
+      hallazgos.push({ propiedad: 'P17', clase: `se pierde (${tabla})${motivo}`, detalle: `${tabla}:${ficha.id}: lo último fue de vida (paso ${u.n + 1}) y ${situacion(r, `${tabla}:${ficha.id}`)}`, admitida: motivo !== '' })
     }
   }
   return hallazgos

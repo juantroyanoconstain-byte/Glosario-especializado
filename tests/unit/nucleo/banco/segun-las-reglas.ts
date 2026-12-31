@@ -5,7 +5,7 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
-import { comoEsta, unaVez } from './guardado'
+import { comoEsta, conEsoTapado, unaVez } from './guardado'
 import { retrato, situacion } from './retrato'
 import type { Momento } from './sorpresas'
 import { elMayor, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
@@ -19,10 +19,9 @@ type Suyos = [Tabla, Id][]
  */
 const loQueDicenLasReglas = unaVez(decirLasReglas)
 
-function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map<string, Suyos>; sinSuFecha: Set<string> } {
+function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map<string, Suyos> } {
   const se = new Map<string, string>()
   const enLaPapeleraCon = new Map<string, Suyos>()
-  const sinSuFecha = new Set<string>()
   const uniones = unionesSegunLasReglas(crudo)
   const viva = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'viva' || (tabla === 'terminos' && uniones.cabezas.has(id))
   const consta = (tabla: Tabla, id: Id | null): id is Id => id !== null && crudo[tabla].has(id)
@@ -60,7 +59,6 @@ function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map
     const conPrueba = sinVida.filter((x) => {
       if (tieneUnoVivo) return x.l.actualizadoEn > borrada('terminos', x.t)
       const soloElEnlace = hayUnoEnLaPapelera && ['tapada', 'vaciada'].includes(comoEsta(crudo, 'terminos', x.t))
-      if (soloElEnlace && x.l.actualizadoEn <= ultima && d.existeEn > ultima) sinSuFecha.add(`${d.id}~${x.t}`)
       return (soloElEnlace ? x.l.actualizadoEn : Math.max(x.l.actualizadoEn, d.existeEn)) > ultima
     })
     const piden = tieneUnoVivo ? [] : conPrueba
@@ -148,30 +146,39 @@ function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map
       if (!se.has(k)) se.set(k, enUso.has(k) ? 'en uso' : { viva: 'viva', papelera: 'papelera', tapada: 'no se ve', vaciada: 'no se ve', ausente: 'no se ve' }[comoEsta(crudo, tabla, id)])
     }
   }
-  return { se, conLoSuyo: enLaPapeleraCon, sinSuFecha }
+  return { se, conLoSuyo: enLaPapeleraCon }
 }
-
-/**
- * Las definiciones que, por su fecha, pedirían un término vaciado, y no lo piden porque tienen otra palabra en la papelera (apartado 2,
- * c 2, caso A1): «d1~t1». No se ven en él, y él no se ve por ellas; si otra cosa lo pide, se ve igual, sin ellas.
- */
-export const loQueNoPideLaFecha = (crudo: Crudo): ReadonlySet<string> => loQueDicenLasReglas(crudo).sinSuFecha
 
 /** Lo que no se ha borrado y la papelera enseña con lo suyo («definiciones:d1», «ediciones:e1»), y con qué: es lo que se vacía con ello. */
 export const loQueSeVaConLoSuyo = (crudo: Crudo): ReadonlyMap<string, Suyos> => loQueDicenLasReglas(crudo).conLoSuyo
+
+/** Las fichas que la papelera enseña, según las reglas: las borradas que nada usa y las que siguen con lo suyo. Es lo que quita «Vaciar». */
+export const loQueEnsenaLaPapelera = (crudo: Crudo): string[] => [...loQueDicenLasReglas(crudo).se].filter(([, como]) => como === 'papelera').map(([k]) => k)
 
 /**
  * De eso, lo que «Vaciar» quita con su propia marca (apartado 4): lo que la papelera enseña con algo suyo que está en ella en lo guardado y
  * se ve «en uso» (eso no se marca, y sin su marca lo suyo seguiría en la papelera), y la edición de un documento que no existe. Lo que se
  * enseña con el letrero, porque todo lo suyo ya se vació, no: va a las listas de las marcas que había, aunque algo de eso se vea «en uso».
+ * Qué está «en uso» también lo dicen las reglas, y no la vista del núcleo: si él se equivocara, lo que vacía no cuadraría con esto.
  */
-export function loQueSeVaciaSolo({ crudo, calculo }: Momento): Map<string, Suyos> {
-  const r = retrato(calculo)
+export function loQueSeVaciaSolo({ crudo }: Pick<Momento, 'crudo'>): Map<string, Suyos> {
+  const { se, conLoSuyo } = loQueDicenLasReglas(crudo)
   const sola = (k: string, [tabla, id]: Suyos[number]): boolean => {
     const como = comoEsta(crudo, tabla, id)
-    return (como === 'papelera' && situacion(r, `${tabla}:${id}`) === 'en uso') || (como === 'ausente' && k.startsWith('ediciones:'))
+    return (como === 'papelera' && se.get(`${tabla}:${id}`) === 'en uso') || (como === 'ausente' && k.startsWith('ediciones:'))
   }
-  return new Map([...loQueSeVaConLoSuyo(crudo)].filter(([k, suyos]) => situacion(r, k) === 'papelera' && suyos.some((x) => sola(k, x))))
+  return new Map([...conLoSuyo].filter(([k, suyos]) => se.get(k) === 'papelera' && suyos.some((x) => sola(k, x))))
+}
+
+/**
+ * Lo que se ve como se ve solo por esas fichas (apartado 12, P14): con ellas vaciadas, las reglas ya no lo enseñan, o lo enseñan de otra
+ * manera. Es lo «en uso» que solo piden ellas, la edición de un documento que no está vivo que solo usa una de ellas, y la definición que
+ * no es la preferida porque lo es una de ellas. Lo que ni con ellas ni sin ellas se ve vivo no cuenta: sigue donde estaba.
+ */
+export function loQueSoloSeVePor(crudo: Crudo, esas: ReadonlySet<string>): Set<string> {
+  const [con, sin] = [loQueDicenLasReglas(crudo).se, decirLasReglas(conEsoTapado(crudo, esas)).se]
+  const vivo = (como: string | undefined): boolean => como !== undefined && !['papelera', 'no se ve'].includes(como)
+  return new Set([...con.keys(), ...sin.keys()].filter((k) => con.get(k) !== sin.get(k) && (vivo(con.get(k)) || vivo(sin.get(k)))))
 }
 
 /** Lo que se ve de otra manera que como dicen las reglas. */

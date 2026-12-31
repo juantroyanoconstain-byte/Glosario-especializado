@@ -93,6 +93,31 @@ export function comoEsta(c: Crudo, tabla: Tabla, id: Id): 'viva' | 'papelera' | 
   return ficha.borradoEn === null ? 'viva' : 'papelera'
 }
 
+/** La tabla y el identificador de una ficha, de como la nombra el retrato: «terminos:t1». */
+export const partirClave = (clave: string): [Tabla, Id] => [clave.slice(0, clave.indexOf(':')) as Tabla, clave.slice(clave.indexOf(':') + 1)]
+
+/**
+ * Lo vaciado, leído de lo guardado y sin preguntárselo al núcleo (apartado 12, P14): las fichas tapadas por su marca, aquellas de las que
+ * solo queda la marca, y las que están en la lista de una marca con fecha igual o mayor que su existencia. Una marca más vieja que la
+ * existencia de su ficha no tapa nada: si el núcleo la escondiera, aquí no cuenta como vaciada.
+ */
+export const loVaciado = unaVez((c: Crudo): ReadonlySet<string> => {
+  const porSuMarca = [...c.marcas.values()].filter((m) => ['tapada', 'vaciada'].includes(comoEsta(c, m.tabla, m.id))).map((m) => `${m.tabla}:${m.id}`)
+  const conLoSuyo = (['definiciones', 'ediciones'] as const).flatMap((tabla) => [...c[tabla].keys()].filter((id) => seVacioConLoSuyo(c, tabla, id)).map((id) => `${tabla}:${id}`))
+  return new Set([...porSuMarca, ...conLoSuyo])
+})
+
+/** Lo mismo guardado, con cada una de esas fichas tapada por su marca: como queda donde el dueño las ha vaciado. */
+export function conEsoTapado(c: Crudo, claves: Iterable<string>): Crudo {
+  const marcas = new Map(c.marcas)
+  for (const [tabla, id] of [...claves].map(partirClave)) {
+    const ficha: (Registro & { unidoA?: Id }) | undefined = c[tabla].get(id)
+    if (!ficha || comoEsta(c, tabla, id) === 'tapada') continue
+    marcas.set(id, { id, tabla, borradoEn: ficha.borradoEn ?? ficha.existeEn, actualizadoEn: ficha.existeEn, ...(ficha.unidoA !== undefined && { unidoA: ficha.unidoA }) })
+  }
+  return { ...c, marcas }
+}
+
 /** La mayor fecha de todo lo guardado, esté donde esté. El año de una obra o de una cita (`fecha`) y un capítulo no lo son. */
 export function fechaMayor(x: unknown): number {
   if (typeof x === 'number') return x
