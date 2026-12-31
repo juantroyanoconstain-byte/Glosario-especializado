@@ -30,6 +30,8 @@ export type CopiaLista = {
     }
 )
 
+export type CopiaBuena = Extract<CopiaLista, { problema: null }>
+
 /** Hace una copia de lo que hay ahora, la vuelve a leer y mira que diga lo mismo. */
 export async function prepararCopia(
   repo: Pick<Repositorio, 'foto' | 'listasPersonalizadas' | 'ultimoCambio' | 'exportar'>,

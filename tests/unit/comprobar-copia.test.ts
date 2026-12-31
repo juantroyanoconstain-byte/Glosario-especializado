@@ -12,8 +12,9 @@ import { fijarPreferida, mandarAPapelera, ponerExpresion, ponerVersiculo, termin
 import type { Crudo } from '../../src/datos/nucleo/tipos'
 import type { Repositorio } from '../../src/datos/repositorio'
 import type { Listas } from '../../src/dominio/tipos'
+import { antesDeCadaEscritura } from './ayudas-cortes'
 import { crudoAlAzar } from './ayudas-formato2'
-import { abrir, borrarBase, cierreForzado, conDatos, conexion, corte, DIA, escriturasFallan, leida, limpiarTrasPrueba, nombreNuevo, sinEspacio } from './ayudas-repositorio'
+import { abrir, borrarBase, cierreForzado, conDatos, corte, DIA, escriturasFallan, leida, limpiarTrasPrueba, nombreNuevo, sinEspacio } from './ayudas-repositorio'
 import { crearAzar } from './nucleo/banco/azar'
 import { inventar, PERFILES, type Perfil } from './nucleo/banco/generador'
 import { crudoDe } from './nucleo/banco/mundo'
@@ -45,7 +46,7 @@ describe('la copia que se acaba de guardar', () => {
     const cuando = Date.now() - 5000
     const comprobacion = await repo.comprobarCopia(await copiar(repo, new Date(cuando)))
     const resumen = { terminos: 1, definiciones: 1, autores: 1, obras: 1, ediciones: 0, papelera: 0 }
-    expect(comprobacion).toEqual({ igual: true, frase: ESTA_BIEN, hechaEn: cuando, resumen, anotada: true })
+    expect(comprobacion).toEqual({ igual: true, frase: ESTA_BIEN, prueba: expect.anything(), hechaEn: cuando, resumen, anotada: true })
     expect(repo.foto).toBe(antes.foto)
     expect(repo.ultimoCambio).toBe(antes.ultimoCambio)
     expect(repo.listasPersonalizadas).toBe(antes.listas)
@@ -442,15 +443,6 @@ describe('si no se puede anotar, lo que dice del archivo sigue siendo verdad', (
 })
 
 describe('dos pestañas', () => {
-  /** Antes de cada escritura de esa pestaña, pasa algo en la otra. `veces` dice cuántas llevamos. */
-  function antesDeCadaEscritura(nombre: string, pasa: (vez: number) => Promise<unknown>): { veces: number } {
-    const bd = conexion(nombre)
-    const suya = bd.transaction.bind(bd) as (...que: unknown[]) => unknown
-    const cuenta = { veces: 0 }
-    vi.spyOn(bd, 'transaction').mockImplementation(((...que: unknown[]) => (que[0] === 'rw' ? pasa(++cuenta.veces).then(() => suya(...que)) : suya(...que))) as never)
-    return cuenta
-  }
-
   /** `a` hace la copia de lo suyo; `b`, la otra, ya lo ha leído. */
   async function dosPestanas() {
     const nombre = nombreNuevo('dos-pestanas')

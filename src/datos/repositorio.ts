@@ -6,14 +6,17 @@ import { NOMBRE_BD, type BaseDatos } from './bd'
 import { diferencias, type TablaGuardada } from './cambios'
 import {
   comparar,
+  esLoMismo,
+  estaVacio,
   leerArchivo,
   loQueSeAnota,
   situacionDeLasCopias,
-  type Comparada,
   type CopiasAnotadas,
   type LoGuardado,
+  type No,
   type SituacionDeLasCopias,
 } from './comprobar-copia'
+import { prepararCopia } from './copia-lista'
 import { posiblesDuplicados } from './duplicados'
 import { ErrorOperacion } from './error-operacion'
 import {
@@ -50,6 +53,16 @@ import { fusionarCrudo, type Gano } from './nucleo/fusion'
 import type { Foto } from './nucleo/informe-union'
 import type { Crudo, Derivado } from './nucleo/tipos'
 import { vista } from './nucleo/vista'
+import { guardarPosicion } from './posicion-biblia'
+import {
+  ErrorVaciadoCaducado,
+  loQueSeQuita,
+  SIN_COPIA_BUENA,
+  SIN_LO_NECESARIO,
+  YA_ESTA_VACIO,
+  type PruebaDeCopia,
+  type VaciadoPreparado,
+} from './vaciar'
 
 export { mensajeDeError } from './errores'
 
@@ -216,8 +229,8 @@ export interface InformeRestauracion {
   cambios: boolean
 }
 
-/** Lo que se sabe de un archivo después de comprobarlo. */
-export type Comprobacion = Comparada & {
+/** Lo que se sabe de un archivo después de comprobarlo. Si lleva lo de ahora, con la prueba que pide `vaciar`. */
+export type Comprobacion = ({ igual: true; frase: string; prueba: PruebaDeCopia } | No) & {
   /** Cuándo se hizo (ms); null si no lo dice o si no se ha podido leer. */
   hechaEn: number | null
   /** Cuánto se ve con ella; null si no se ha podido leer. */
@@ -230,6 +243,12 @@ export type Comprobacion = Comparada & {
 export interface TiposNuevos {
   tiposAutor?: string[]
   tiposDocumento?: string[]
+}
+
+/** De un vaciado que se ha preparado: el «último cambio» de los datos que tenía delante y la instantánea de antes. */
+interface Vaciado {
+  ultimoCambio: number
+  instantanea: string
 }
 
 const fotoDe = (crudo: Crudo): Foto => ({ crudo, calculo: vista(crudo) })
@@ -260,6 +279,10 @@ export class Repositorio {
    * pestaña cambió los datos).
    */
   #operacionesEnDuda: string[] = []
+  /** Lo que ha dado para vaciar el glosario, y de qué datos es (su «último cambio»): no vale nada que no esté aquí (ver `vaciar`). */
+  #vaciados = new WeakMap<VaciadoPreparado, Vaciado>()
+  #pruebas = new WeakMap<PruebaDeCopia, { ultimoCambio: number; copia: Pick<CopiaLeida, 'hechaEn' | 'huella'> }>()
+  #ultimoVaciado: Vaciado | null = null
 
   private constructor(bd: BaseDatos, instantaneas: AlmacenInstantaneas) {
     this.#bd = bd
@@ -825,8 +848,13 @@ export class Repositorio {
       for (let intento = 1; ; intento++) {
         const comparada = comparar(archivo, this.#loGuardado())
         const resumen = copia && resumenDe(comparada.igual ? this.estado : vista(copia.crudo).visto)
-        const comprobacion = { ...comparada, hechaEn: copia?.hechaEn ?? null, resumen, anotada: false }
         const anotar = copia && loQueSeAnota(copia, comparada.igual, this.#copiasAnotadas(), Date.now())
+        const comprobacion = {
+          ...(comparada.igual ? { ...comparada, prueba: this.#darPrueba(copia!) } : comparada),
+          hechaEn: copia?.hechaEn ?? null,
+          resumen,
+          anotada: false,
+        }
         if (!anotar || intento > 3) return comprobacion
         try {
           await this.#confirmar(this.#foto, anotar)
@@ -841,6 +869,110 @@ export class Repositorio {
 
   #loGuardado(): LoGuardado {
     return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas }
+  }
+
+  #darPrueba({ hechaEn, huella }: CopiaLeida): PruebaDeCopia {
+    const prueba = {} as PruebaDeCopia
+    this.#pruebas.set(prueba, { ultimoCambio: this.ultimoCambio, copia: { hechaEn, huella } })
+    return prueba
+  }
+
+  // -------------------------------------------------------------------------
+  // Vaciar el glosario (ver vaciar.ts)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Lo primero para vaciar el glosario: prepara la copia que el dueño tiene que guardar, y guarda la instantánea de antes, que no cuenta ni
+   * se ve hasta que se vacíe. Si no se puede alguna de las dos cosas, lanza el error que lo explica. Se puede pedir las veces que haga falta.
+   */
+  prepararVaciado(): Promise<VaciadoPreparado> {
+    return this.#encolar(async () => {
+      await this.#ponerseAlDia()
+      if (estaVacio(this.#foto.crudo)) throw new ErrorOperacion(YA_ESTA_VACIO)
+      const copia = await prepararCopia(this)
+      if (copia.problema !== null) throw new ErrorOperacion(`${SIN_COPIA_BUENA} ${copia.problema}`)
+      const { id } = await this.#instantaneaParaVaciar(this.#ultimoVaciado?.instantanea)
+      this.#ultimoVaciado = { ultimoCambio: copia.marca, instantanea: id }
+      const preparado = { copia, quita: loQueSeQuita(this.#foto.calculo) } as VaciadoPreparado
+      this.#vaciados.set(preparado, this.#ultimoVaciado)
+      return preparado
+    })
+  }
+
+  /**
+   * Deja el glosario vacío y sin marcas, y a la vez da por hecha la instantánea de antes; devuelve su identificador, para poder volver atrás
+   * (`restaurarInstantanea`). Hacen falta lo preparado y la prueba de que la copia está guardada, las dos de lo que hay ahora: si algo cambió
+   * desde entonces, aunque sea en otra pestaña, no vacía nada (ErrorVaciadoCaducado). Si falla otra cosa tampoco, y se puede reintentar con lo
+   * mismo. Pedirlo dos veces es pedirlo una.
+   */
+  vaciar(preparado: VaciadoPreparado, prueba: PruebaDeCopia): Promise<string> {
+    return this.#encolar(async () => {
+      const vaciado = this.#vaciados.get(preparado)
+      const probado = this.#pruebas.get(prueba)
+      if (!vaciado || !probado) throw new ErrorOperacion(SIN_LO_NECESARIO)
+      await this.#ponerseAlDia()
+      for (let intento = 1; ; intento++) {
+        if (estaVacio(this.#foto.crudo)) {
+          if (!this.#hechas().includes(vaciado.instantanea)) throw new ErrorOperacion(YA_ESTA_VACIO)
+          // Es otro toque, o el reintento de uno que pareció perdido: ya está hecho, y quizá solo faltó quitar la instantánea que sobra.
+          await this.#instantaneas.podar(this.#hechas(), { revisionActual: this.#revision() }).catch(() => undefined)
+          break
+        }
+        if (vaciado.ultimoCambio !== this.ultimoCambio || probado.ultimoCambio !== this.ultimoCambio) throw new ErrorVaciadoCaducado()
+        const instantanea = await this.#instantaneaParaVaciar(vaciado.instantanea)
+        vaciado.instantanea = instantanea.id
+        const ahora = this.#marcaDeCambio(Math.max(Date.now(), instantanea.creadaEn))
+        // Esa copia lleva todo lo que había: no hay que pedirle al dueño que haga otra de un glosario vacío.
+        const copias = loQueSeAnota(probado.copia, true, { ...this.#copiasAnotadas(), ultimoCambio: ahora }, Date.now())
+        try {
+          await this.#confirmarTrasInstantanea(instantanea, fotoDe(crudoVacio()), { ...copias, [AJUSTE.ultimaImportacion]: null }, ahora)
+          break
+        } catch (err) {
+          // Otra pestaña guardó algo antes (ya se releyó todo): si no cambió ningún dato, se vuelve a intentar.
+          if (!esCambioAjeno(err) || intento >= 3) throw err
+        }
+      }
+      guardarPosicion(null)
+      return vaciado.instantanea
+    })
+  }
+
+  /** Lee lo que hay de verdad en la base: otra pestaña pudo guardar algo que aquí aún no se sabe, o hacerse algo de esta que pareció perdido. */
+  async #ponerseAlDia(): Promise<void> {
+    this.#comprobarVigente()
+    const revision = this.#revision()
+    const enDuda = this.#operacionesEnDuda
+    await this.#leerTodo()
+    if (this.#revision() === revision) return
+    const guardadas = textosDe(this.#ajustes.get(AJUSTE.operaciones))
+    this.#avisar(enDuda.some((id) => guardadas.includes(id)) ? 'aqui' : 'otra-pestana')
+  }
+
+  /**
+   * La instantánea de antes de vaciar: la que ya se guardó al prepararlo, si sigue ahí y dice lo que hay ahora, u otra. Puede no estar: al
+   * abrirse la app en otra pestaña se borran las pendientes de antes de la última cosa guardada, y anotar la copia es una. Ninguna se da por
+   * buena sin volver a leerla: es una de las dos formas de volver atrás.
+   */
+  async #instantaneaParaVaciar(id?: string): Promise<Instantanea> {
+    // La de un vaciado que ya se hizo cuenta como las demás: ni sirve para otro ni se toca.
+    if (id !== undefined && !this.#hechas().includes(id)) {
+      const pendiente = await this.#instantaneas.renovar(id, this.#revision()).catch(() => null)
+      if (pendiente && (await this.#diceLoDeAhora(id))) return pendiente
+      if (pendiente) await this.#instantaneas.descartar(id).catch(() => undefined)
+    }
+    const nueva = await this.#instantaneaDeLoActual('vaciar', 'Antes de vaciar el glosario')
+    if (await this.#diceLoDeAhora(nueva.id)) return nueva
+    await this.#instantaneas.descartar(nueva.id).catch(() => undefined)
+    throw new ErrorOperacion('La instantánea de seguridad no se puede volver a leer, así que no se ha cambiado nada.')
+  }
+
+  async #diceLoDeAhora(id: string): Promise<boolean> {
+    try {
+      const lectura = await leerCopiaObjeto(await this.#instantaneas.contenido(id))
+      return lectura.ok && esLoMismo(lectura, this.#loGuardado())
+    } catch {
+      return false
+    }
   }
 
   // -------------------------------------------------------------------------

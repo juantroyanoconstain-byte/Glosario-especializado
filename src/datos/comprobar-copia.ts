@@ -39,7 +39,7 @@ export const estaVacio = (crudo: Crudo): boolean => TABLAS_DEL_CRUDO.every((tabl
  */
 export type PorQueNo = 'otro-archivo' | 'danada' | 'version-nueva' | 'vacia' | 'de-antes' | 'distinta' | 'tipos'
 
-interface No {
+export interface No {
   igual: false
   porque: PorQueNo
   /** Lo que hay que decirle al dueño. */
