@@ -933,15 +933,17 @@ export class Repositorio {
 
   /**
    * El informe de la última importación, con lo de ahora y aunque se haya recargado la app, mientras siga guardada su instantánea. null: no hay
-   * ninguna que contar, o no se ha podido hacer.
+   * ninguna que contar, o no se ha podido hacer. `yaLeido`: el que se está enseñando; si es de la misma, no se vuelve a leer su instantánea, que
+   * es lo que más tarda.
    */
-  async informeDeLaUltimaImportacion(): Promise<InformeRepetido | null> {
+  async informeDeLaUltimaImportacion(yaLeido?: InformeRepetido | null): Promise<InformeRepetido | null> {
     const importacion = await this.ultimaImportacion()
-    const antes = importacion && (await this.fotoDeInstantanea(importacion.instantanea))
+    if (!importacion) return null
+    const { instantanea, dicho } = importacion
+    const antes = yaLeido?.importacion.instantanea === instantanea ? yaLeido.antes : await this.fotoDeInstantanea(instantanea)
     if (!antes) return null
     // Mientras se leía ha podido importarse otra: lo de ahora ya no se compara con aquello.
-    if (this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)?.instantanea !== importacion.instantanea) return this.informeDeLaUltimaImportacion()
-    const { dicho } = importacion
+    if (this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)?.instantanea !== instantanea) return this.informeDeLaUltimaImportacion()
     const informe = siSePuede(() => informeDesdeLaInstantanea(antes, this.#foto, { dicho, cambiosDespues: this.cambiosDespuesDe(importacion) }))
     return informe && { informe, antes, importacion }
   }

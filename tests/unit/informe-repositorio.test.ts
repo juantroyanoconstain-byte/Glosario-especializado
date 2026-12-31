@@ -141,6 +141,25 @@ describe('el informe, otra vez', () => {
     expect(informe.contado[0]?.frase).toBe('Un término nuevo: «valle».')
   })
 
+  it('si se le da el que ya se enseña, no vuelve a leer la instantánea y dice lo mismo; si entretanto se importó otra copia, habla de esa', async () => {
+    const { aqui, alli, lago, tres } = await dosAparatos()
+    await alli.hacer(mandarAPapelera('terminos', lago.id))
+    await alli.hacer(mandarAPapelera('definiciones', tres.id))
+    await aqui.importar(await copiaDe(alli), 'fusionar', 'uno.json')
+    const repetido = await elInforme(aqui)
+    await aqui.hacer(aqui.preparar(linea(repetido.informe, lago.id).recuperar!))
+
+    const otraVez = await aqui.informeDeLaUltimaImportacion(repetido)
+    expect(otraVez?.antes).toBe(repetido.antes)
+    expect(enTexto(otraVez!.informe)).toEqual(['papelera: La definición «Cita tres.» está en la papelera.'])
+    expect(enTexto(otraVez!.informe)).toEqual(enTexto((await elInforme(aqui)).informe))
+
+    await aqui.importar(await copiaDeOtro('valle'), 'fusionar', 'dos.json')
+    const deLaOtra = await aqui.informeDeLaUltimaImportacion(otraVez)
+    expect(deLaOtra).toMatchObject({ importacion: { archivo: 'dos.json' }, informe: { lineas: [] } })
+    expect(deLaOtra?.antes).not.toBe(repetido.antes)
+  })
+
   it('el de una importación que hizo la versión 1, que no apuntó de qué habló: lo dice todo, sin nombrar la copia', async () => {
     const { aqui, alli, lago } = await dosAparatos()
     await alli.hacer(mandarAPapelera('terminos', lago.id))
