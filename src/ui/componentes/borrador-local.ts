@@ -1,45 +1,35 @@
 /**
- * Borrador local de un formulario. Mientras se escribe, lo escrito se anota solo en este dispositivo (en el
- * almacenamiento del navegador, aparte de los datos): así no se pierde si la app se recarga (p. ej., con «Recargar»
- * cuando se pierde la conexión con el almacenamiento o la app se actualiza en otra pestaña), si se cierra o si pasa a
- * segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un aviso;
- * se borra al guardar bien, al cancelar o al descartarlo.
+ * Borrador local de un formulario. Mientras se escribe, lo escrito se anota solo en este dispositivo (aparte de los
+ * datos: ver formularios.ts, en src/datos): así no se pierde si la app se recarga (p. ej., con «Recargar» cuando se
+ * pierde la conexión con el almacenamiento o la app se actualiza en otra pestaña), si se cierra, aunque sea de golpe, o
+ * si pasa a segundo plano (iPhone y iPad pueden cerrarla sin avisar). Al volver a la misma pantalla se recupera, con un
+ * aviso; se borra al guardar bien, al cancelar o al descartarlo.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
 import { mapa, type Estado } from '../../datos/estado'
+import { formularios } from '../../datos/formularios'
 import { iguales } from '../../datos/nucleo/crudo'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
 import { abrirDeNuevo } from '../navegacion'
 
-/** Una clave por formulario: «nueva», el identificador de la definición que se edita, o «tabla:identificador» en «Editar…». */
-const PREFIJO = 'glosario-espiritual:formulario:'
-
 /** Lo anotado con esa clave (sin comprobar su forma), o null si no hay nada o no se puede leer. */
 export function leerBorradorLocal(clave: string): unknown {
   try {
-    const t = localStorage.getItem(PREFIJO + clave)
+    const t = formularios.leer(clave)
     return t ? (JSON.parse(t) as unknown) : null
   } catch {
     return null
   }
 }
 
-function guardarBorradorLocal(clave: string, valor: unknown): void {
-  try {
-    localStorage.setItem(PREFIJO + clave, JSON.stringify(valor))
-  } catch {
-    // Sin espacio o sin almacenamiento: el formulario sigue funcionando.
-  }
+export function borrarBorradorLocal(clave: string): void {
+  void formularios.anotar(clave, null)
 }
 
-export function borrarBorradorLocal(clave: string): void {
-  try {
-    localStorage.removeItem(PREFIJO + clave)
-  } catch {
-    // nada
-  }
-}
+/** Al parar de escribir, se anota enseguida; si no se para, al menos cada segundo. */
+const ESPERA = 300
+const ESPERA_SIN_PARAR = 1000
 
 export interface BorradorLocal {
   /** true si hay algo escrito que aún no está guardado en los datos (ni se descartó). */
@@ -61,10 +51,13 @@ export interface BorradorLocal {
 export function llevarBorradorLocal(clave: string, contenido: () => unknown, modificado = false): BorradorLocal {
   let pendiente = modificado
   let temporizador = 0
+  /** Cuándo empezó lo que aún no se ha anotado; 0 si está todo anotado. */
+  let desde = 0
   let fuera = false
   const anotarYa = () => {
     window.clearTimeout(temporizador)
-    guardarBorradorLocal(clave, contenido())
+    desde = 0
+    void formularios.anotar(clave, JSON.stringify(contenido()))
   }
   // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar), en el acto.
   const alSalir = () => {
@@ -80,12 +73,15 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
     cambio: () => {
       if (fuera) return
       pendiente = true
+      const ahora = Date.now()
+      if (desde === 0) desde = ahora
       window.clearTimeout(temporizador)
-      temporizador = window.setTimeout(anotarYa, 300)
+      temporizador = window.setTimeout(anotarYa, Math.max(0, Math.min(ESPERA, desde + ESPERA_SIN_PARAR - ahora)))
     },
     anotarYa,
     borrar: () => {
       window.clearTimeout(temporizador)
+      desde = 0
       pendiente = false
       borrarBorradorLocal(clave)
     },
@@ -105,11 +101,10 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
 /**
  * Lo que se dice de lo escrito sin guardar (anotado con la clave `clave`) donde ya no se puede editar lo que se
  * editaba (el registro `id` de `tabla`: ya no está entre los datos `e` o está en la papelera); '' si no queda nada
- * anotado. No se promete lo que no puede ser. Si está en la papelera, se conserva: vuelve al restaurarlo. Si se borró
- * definitivamente (al vaciar la papelera, aquí o donde se hizo una copia importada) y hay una importación que se
- * puede deshacer (`hayImportacion`), se conserva, por si llegó así al importar: vuelve al deshacerla. Si no la hay,
- * se descarta. Si no está entre los datos por otra cosa (p. ej., al importar con «Reemplazar» una copia que no lo
- * tiene), se conserva por si vuelve.
+ * anotado. Se conserva siempre, porque todo puede volver: de la papelera, al restaurarlo; lo que se vació de ella, aquí
+ * o en otro aparato, sigue guardado sin verse, y vuelve, p. ej., si llegó así al importar y se deshace esa importación
+ * (`hayImportacion`: hay una que se puede deshacer); y lo que falta por otra cosa (al importar con «Reemplazar» una
+ * copia que no lo tiene), al traer una que sí.
  */
 export function notaDeLoAnotado(e: Estado, tabla: Tabla, id: Id, clave: string, hayImportacion: boolean): string {
   if (leerBorradorLocal(clave) === null) return ''
@@ -117,11 +112,8 @@ export function notaDeLoAnotado(e: Estado, tabla: Tabla, id: Id, clave: string, 
     return 'Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'
   }
   if (e.marcas.get(id)?.tabla === tabla) {
-    if (hayImportacion) {
-      return 'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
-    }
-    borrarBorradorLocal(clave)
-    return 'Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.'
+    const como = hayImportacion ? ' (por ejemplo, al deshacer la última importación)' : ''
+    return `Se vació de la papelera. Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos${como}, lo recuperarás al volver a «Editar».`
   }
   return 'Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'
 }

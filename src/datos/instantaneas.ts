@@ -8,7 +8,7 @@
  * sobran se borran (`podar`) solo cuando la operación que necesitaba la nueva ya terminó bien; si no terminó,
  * la nueva se descarta (`descartar`) y las de antes siguen todas.
  *
- * La de antes de importar o de restaurar se guarda «pendiente»: no cuenta (ni se ve) hasta que se sabe que la
+ * La de antes de importar, de restaurar o de vaciar se guarda «pendiente»: no cuenta (ni se ve) hasta que se sabe que la
  * operación se hizo. Lo dice la lista de instantáneas «hechas» que la base principal guarda en la misma
  * transacción que la operación. Así, una pendiente nunca desplaza a otra: ni si se pierde la conexión y se
  * recarga sin saber si se hizo, ni si otra pestaña poda mientras tanto. Una pendiente que no consta solo se
@@ -191,6 +191,25 @@ export class AlmacenInstantaneas {
         sinEspacio,
       )
     }
+  }
+
+  /**
+   * Una pendiente que se guardó un rato antes de hacer su operación (al vaciar el glosario se espera al dueño), y que se va a usar ahora: se le
+   * pone la revisión de la que parte la operación de verdad. Con la de entonces, quien pusiera orden mientras tanto la daría por perdida.
+   * Y si después se guardó otra, pasa a ser la última: solo se conservan las más recientes. Devuelve null si ya no está o si ya cuenta.
+   */
+  async renovar(id: string, revisionBase: number): Promise<Instantanea | null> {
+    const bd = this.#bd
+    return this.#con(() =>
+      bd.transaction('rw', bd.instantaneas, async () => {
+        const guardada = await bd.instantaneas.get(id)
+        if (!guardada?.pendiente) return null
+        const { creadaEn } = (await bd.instantaneas.orderBy('creadaEn').last())!
+        const renovada = { ...guardada, revisionBase, creadaEn: creadaEn > guardada.creadaEn ? creadaEn + 1 : creadaEn }
+        await bd.instantaneas.put(renovada)
+        return renovada
+      }),
+    )
   }
 
   /**

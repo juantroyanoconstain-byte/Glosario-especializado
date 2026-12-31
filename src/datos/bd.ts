@@ -12,14 +12,21 @@ export interface Ajuste {
   valor: unknown
 }
 
+/** Lo que se está escribiendo en un formulario, sin guardar (ver formularios.ts). Con el texto a null: ya no hace falta. */
+export interface FormularioAnotado {
+  clave: string
+  texto: string | null
+  /** Cuándo se anotó (ms). Siempre avanza, aunque el reloj retroceda. */
+  cuando: number
+}
+
 /** La base, con la estructura de hoy: guarda cada cosa como la maneja el núcleo (`Crudo`). */
 export type BaseDatos = Dexie & { [T in keyof GuardadaPorTabla]: EntityTable<GuardadaPorTabla[T], 'id'> } & {
   [T in keyof ApuntePorTabla]: EntityTable<ApuntePorTabla[T], 'id'>
 } & {
   marcas: EntityTable<Marca, 'id'>
   ajustes: EntityTable<Ajuste, 'clave'>
-  /** Qué más lleva cada uno lo decide quien los anota. */
-  formularios: EntityTable<{ clave: string }, 'clave'>
+  formularios: EntityTable<FormularioAnotado, 'clave'>
 }
 
 /** Una versión de la estructura de la base de datos. */
