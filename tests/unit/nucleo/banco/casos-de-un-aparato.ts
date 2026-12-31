@@ -20,6 +20,8 @@ export const recuperar = (tabla: Tabla, id: Id): Pedido => ({ op: 'recuperar', t
 export const VACIAR: Pedido = { op: 'vaciar' }
 const otraAcepcion = (id: Id, acepcion: string): Pedido => ({ op: 'corregir', tabla: 'definiciones', id, campos: { acepcion } })
 export const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
+const ponerEn = (id: Id, t: Id): Pedido => ({ op: 'terminos', id, poner: [t], quitar: [] })
+const quitarDe = (id: Id, t: Id): Pedido => ({ op: 'terminos', id, poner: [], quitar: [t] })
 
 /** Lo que hace, que casi siempre es un gesto: también se actualiza, y saca su copia y la importa. Si se actualiza, empieza en la versión 1. */
 const deUnAparato = (titulo: string, hechos: readonly (Pedido | 'copiar' | 'actualizar' | 'importar')[]): Historia => ({
@@ -189,6 +191,19 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     aLaPapelera('terminos', 't2'),
     restaurar('terminos', 't2'),
   ]),
+  // La marca era de t1, y de los dos se quitó. Un «no» con fecha que nadie ha dicho podría quitársela a la que marque otro aparato (apartado 3).
+  ...Object.entries({ 'por primera vez': [], 'otra vez': [ponerEn('d1', 't2'), quitarDe('d1', 't2')] }).map(([cual, antes]) =>
+    deUnAparato(`se pone ${cual} una definición en un término al que se unió otro, en el que fue la preferida: nadie dice que ahí no lo sea`, [
+      termino('t1'),
+      termino('t2'),
+      termino('t3'),
+      definicion('d1', { t1: PREFERIDA, t3: false }),
+      ...antes,
+      quitarDe('d1', 't1'),
+      unir('t1', 't2'),
+      ponerEn('d1', 't2'),
+    ]),
+  ),
   // La otra está en la papelera con su término cuando vuelve la vaciada: no se ve ninguna de las dos marcas, y al restaurar el término saldrían las dos.
   deUnAparato('dos preferidas: se recupera una que se vació mientras la otra está en la papelera con su término', [
     termino('t1'),

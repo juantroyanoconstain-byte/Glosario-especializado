@@ -284,8 +284,9 @@ function vuelveConLaDeLaV1({ pedido: p, antes, ensayo }: Gesto, suya: Id, grupo:
 
 /**
  * Un enlace son dos registros (apartado 3). Que esté puesto o quitado solo lo escribe lo que el dueño dice a mano de él, con la fecha del
- * gesto; y si llega de un término unido se escribe entero, con lo que no ha dicho tal como se veía. La marca la quitan además, sin que él
- * lo diga, los gestos que dejan a otra en su sitio: esos «no» son solo la mitad, y van en el enlace guardado que la llevaba.
+ * gesto; y si llega de un término unido se escribe entero, con lo que no ha dicho tal como se veía, o como uno nuevo si lo que hace es
+ * ponerlo: no trae la marca que llevara allí. La marca la quitan además, sin que él lo diga, los gestos que dejan a otra en su sitio: esos
+ * «no» son solo la mitad, y van en el enlace guardado que la llevaba.
  */
 function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>): string | null {
   const { T, pedido: p, antes, ensayo } = paso
@@ -305,7 +306,7 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
   const aMano = ensayo.crudo.enlaces.get(x.id)!.actualizadoEn === T
   const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
   if (d.preferidaEn !== T) {
-    const nace = !guardado && !llegaba && !d.preferida && d.preferidaEn === 0
+    const nace = !guardado && !d.preferida && d.preferidaEn === 0 && !saldriaMarcada(paso, x.id)
     const comoSeVeia = llegaba && d.preferida === seVeia.preferida && d.preferidaEn === Math.max(seVeia.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== seVeia.preferida) : 0)
     return aMano && (nace || comoSeVeia) ? null : 'la marca no lleva la fecha del gesto'
   }
@@ -318,7 +319,7 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
   // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría, o si lo guardado
   // la llevaba de cuando estuvo ahí, aunque hoy la tape un «no» dicho en un término unido.
   if (aMano) {
-    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id, guardado ?? seVeia)) return null
+    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id)) return null
     return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
   }
   if (!guardado?.preferida || guardado.borradoEn !== null) return 'le escribe un «no» y no llevaba la marca'
@@ -338,7 +339,7 @@ function pierdeLaMarca(paso: Gesto, definicion: Id, termino: Id): boolean {
   const [seVeiaEn, queda] = [dondeAcaba(antes.crudo, termino), dondeAcaba(ensayo.crudo, termino)]
   if (p.op === 'unir' && p.tabla === 'terminos' && queda === p.queda) {
     const { a, puesto } = unionesSegunLasReglas(antes.crudo).enlacesDe(antes.crudo.definiciones.get(definicion)!).find((l) => l.terminos[0] === seVeiaEn)!
-    return otras.size > 0 || (!(puesto && a.preferida) && saldriaMarcada(paso, `${definicion}~${termino}`, undefined))
+    return otras.size > 0 || (!(puesto && a.preferida) && saldriaMarcada(paso, `${definicion}~${termino}`))
   }
   const suya = laDelGesto(paso)
   if (suya !== undefined && otras.has(suya) && laDejaMarcada(paso, suya, grupo)) return true
@@ -350,13 +351,13 @@ function pierdeLaMarca(paso: Gesto, definicion: Id, termino: Id): boolean {
 }
 
 /** Si el gesto no dijera nada de su marca, ¿la tendría al quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos. */
-function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, era: Enlace | undefined): boolean {
+function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string): boolean {
   const [definicion, termino] = partirEnlace(id)
   const donde = `${definicion}~${dondeAcaba(ensayo.crudo, termino)}`
   const enlaces = new Map(ensayo.crudo.enlaces)
-  const ahora = enlaces.get(id)!
-  if (ahora.actualizadoEn === T && era) enlaces.set(id, { ...ahora, preferida: era.preferida, preferidaEn: era.preferidaEn })
-  else if (antes.crudo.enlaces.has(id)) enlaces.set(id, antes.crudo.enlaces.get(id)!)
+  const [era, ahora] = [antes.crudo.enlaces.get(id), enlaces.get(id)!]
+  if (ahora.actualizadoEn === T) enlaces.set(id, { ...ahora, preferida: era?.preferida ?? false, preferidaEn: era?.preferidaEn ?? 0 })
+  else if (era) enlaces.set(id, era)
   else enlaces.delete(id)
   const { visto, derivado } = vista({ ...ensayo.crudo, enlaces })
   return Boolean(visto.enlaces.get(donde)?.preferida) || derivado.apagadas.has(donde)
@@ -753,8 +754,8 @@ function elFormularioQueSeNiegaMal(p: Extract<Pedido, { op: 'crear' | 'corregir'
   const cambiaCampos = Object.entries(p.campos).some(([k, v]) => texto(vista[k]) !== texto(v))
   const cambiaTerminos = p.en !== undefined && texto([...suyos].sort()) !== texto(Object.entries(p.en).sort())
   if (!cambiaCampos && !cambiaTerminos) return [`${ficha} se ve en la papelera con lo suyo, y guardar otra vez su formulario sin cambios se niega: «${motivo}»`]
-  // Si además pone un término que no se ve, el error puede ser de eso.
-  const ponePerdido = Object.keys(p.en ?? {}).some((t) => !suyos.some(([suyo]) => suyo === t) && !seVe(retrato(calculo), `terminos:${t}`))
+  // Si además pone un término que no se ve, o cambia ahí la marca, el error puede ser de eso.
+  const ponePerdido = Object.entries(p.en ?? {}).some((uno) => !suyos.some((suyo) => texto(suyo) === texto(uno)) && !seVe(retrato(calculo), `terminos:${uno[0]}`))
   return motivo === EN_LA_PAPELERA || ponePerdido ? [] : [`${ficha} se ve en la papelera con lo suyo, y al cambiarla no dice que se restaure: «${motivo}»`]
 }
 const EN_LA_PAPELERA = 'Está en la papelera. Restáuralo para cambiarlo.'

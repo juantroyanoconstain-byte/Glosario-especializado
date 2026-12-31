@@ -201,6 +201,18 @@ describe('Un «no» que nadie ha pedido no pone una definición donde el dueño 
     expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd3')).toEqual(['d1: t1 y t3', 'd3: t2*'])
   })
 
+  // Se quitó de los dos, y de t1 después: la marca era de allí. En t2 nadie ha dicho nunca nada de ella.
+  it.each([
+    ['volver a ponerla en un término', [cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }), cambiarTerminosDe('d1', { poner: [], quitar: ['t2'] })], { actualizadoEn: 200, borradoEn: null }],
+    ['ponerla por primera vez en él', [], enlace('d1', 't2', { nombre: 'palabra ficticia t2', actualizadoEn: 200, preferidaEn: 0 })],
+  ])('ni hace falta para %s donde nunca fue la preferida, aunque lo fuera en el que se le unió', (_, antes, seEscribe) => {
+    const c = conUnAparato(BASE, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] }), ...antes, cambiarTerminosDe('d1', { poner: [], quitar: ['t1'] }), unir('t1', 't2'))
+    const puesta = hacer(c, cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }), 200)
+    expect(puesta.cambios).toEqual({ 'definiciones:d1': { existeEn: 200 }, 'enlaces:d1~t2': seEscribe })
+    expect(donde(puesta.crudo, 'd1')).toEqual(['d1: t2 y t3'])
+    expect(donde(conUnAparato(puesta.crudo, volver('t1')), 'd1')).toEqual(['d1: t2 y t3'])
+  })
+
   it('ni da por puesta la que solo se ve para que no se quede sin ningún término (con varios aparatos)', () => {
     // Uno la quita de t2, al que t1 se había unido; el otro, de t3. A los dos se les devuelve en t2, sin la marca que tenía en t1.
     const unidos = conUnAparato(BASE, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] }), unir('t1', 't2'))
