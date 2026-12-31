@@ -103,10 +103,9 @@ const LETRAS_DE_UNA_ERRATA = 5
 /** ¿La palabra que cambia, que es una sola, parece la misma mal escrita? */
 function esErrata(a: Nombre, b: Nombre, cual: number): boolean {
   const [una, otra] = [a.trozos[cual]!, b.trozos[cual]!]
-  const donde = dondeCambia(una.plegado, otra.plegado)
-  if (donde < 0) return false // lo primero, porque descarta casi todas y es lo que menos cuesta
   if (!puedeLlevarErrata(una) || !puedeLlevarErrata(otra) || (esSigla(a, cual) && esSigla(b, cual))) return false
-  return !sonFormasDeLaMisma(una.plegado, otra.plegado, donde) && !(existe(una.plegado) && existe(otra.plegado))
+  const donde = dondeCambia(una.plegado, otra.plegado)
+  return donde >= 0 && !sonFormasDeLaMisma(una.plegado, otra.plegado, donde) && !(existe(una.plegado) && existe(otra.plegado))
 }
 
 /** Los números en romanos de 5 letras o más también se parecen entre sí: «XXIII» y «XXVII». */
@@ -149,25 +148,39 @@ function sonFormasDeLaMisma(a: string, b: string, donde: number): boolean {
 }
 
 /**
- * Palabras a una letra de otra que también existe: si se escriben las dos, no es una errata. Van sin tildes, y en singular si tiene 5 letras.
- * No están todas, solo parejas que puede haber en este glosario («oveja», «oreja»): la lista entera sería un diccionario.
+ * Palabras a una letra de otra que también existe: si se escriben las dos, no es una errata. Van sin tildes y, las que tienen singular de 5 letras o
+ * más, en singular. No están todas: son las que se parecen entre sí de unas 2 000 palabras corrientes.
  */
 const EXISTEN: ReadonlySet<string> = new Set(`
-  junio julio sesenta setenta novena noventa cuatro cuarto nueve nieve
-  maria marta marca carta harta simon simeon andres andrea elias elisa
-  hombre nombre hambre hombro padre madre pariente paciente mundo mejor menor
-  pecado pescado pecador pescador pecar pescar pesar pisar pasar pagar parar pasada pesada posada
-  camello cabello caballo oveja oreja ciervo siervo cuerpo cuervo cuero hueso huevo paloma palma
-  cielo ciego cieno hielo suelo sueño dueño duelo vuelo tierra sierra guerra viento ciento siento infierno invierno monte mente
-  espiga espina espada espalda higuera hoguera huerto puerto puesto muerto tuerto huerta puerta puesta muerta cedro cerdo cerco
-  muerte suerte fuerte fuente puente frente fuego juego luego ruego riego llama llaga llave llano llanto
-  santo canto manto tanto salto salvo salmo manso mando barca barba barra banco blanco pasto pastor pacto parto patio
-  techo lecho pecho hecho sabio labio sabor saber labor noche coche leche valle calle fiesta siesta
-  caridad claridad gusto justo junto susto temor temer tener dolor color tradicion traicion mision vision tunica unica projimo proximo
-  creer crear crecer criado creado hallar hablar callar fallar contar cantar cortar llamar llegar llevar llenar partir parir
-  sentar sentir mentir sanar ganar sacar salar segar secar cegar regar negar nacer hacer yacer beber deber cenar cesar
-  morada mirada mirra mirar morar precio premio verbo verso perdido pedido plata playa plaza plaga placa planta poder poner podar
-  siglo signo digno almas armas casas cosas hijos higos hilos hojas horas obras otras peces veces voces reyes leyes redes sedes manos malos
+  abrazo acento acoger acusar adivino adulterio adultero afable afecto agosto agrado aliento alimento almas altar amable amado ancha ancla andar
+  andrea andres angosto animal animar aprender apuesta arado armas asiento astro atento autor ayudar ayunar banco barba barca barco barra barrio barro
+  bastar beber bello besar blanco brasa brazo brisa bulla burla burro caballo cabello callar calle calma calor camello camilla campana campaña cansado
+  cantar canto capaz capilla capital capitan carga cargo caridad carro carta casado casas casco casto causa causar cedro cegar cenar centro cerco
+  cerdo cerrar cesar cesta cesto cetro ciego cielo cieno ciento cierto ciervo cinto clamar clamor claridad claro clavo cobrar cobre coche coger collar
+  color comer confesion confusion contar contento convento cortar corte cosas costa creado creador crear crecer creer criado cuadro cuarto cuatro
+  cuento cuerno cuero cuerpo cuervo cueva culto cumbre curar danza danzar deber decreto defecto digno dinero divino doble dolor domingo dominio donar
+  dudar duelo dueño durar dureza efecto eleccion elias elisa encender entender errar error espada espalda espejo espeso espiga espina esposo falda
+  fallar falta faltar fecha feria fiera fiesta firma flaco flanco flecha fondo forma formar forzar frente fuego fuente fuera fuerte fuerza funcion
+  furia gallo ganar gastar gasto gente gesto girar gordo grado grano grasa grato grito gustar gusto hablar hacer hallar hambre harta harto hecho hielo
+  higos higuera hijos hilar hilos hogar hoguera hojas hombre honda hondo honra horas hueco huerta huerto hueso huevo hurto impio infierno invierno
+  jarra jonas joyas judio juego jugar julio junco junio junta juntar junto jurar justo juzgar labio labor lagar lanza lanzar largo lavar leccion lecho
+  legion legua lengua lepra letra leyes limpio llaga llama llamar llano llanto llegar llenar lleno llevar luego lugar lumbre madera madre magia magos
+  malicia malos mancha manchar manco mandar mando manera manjar manos manso manta manto marca marcar marcha marchar marco marea maria marta martir
+  marzo matrimonio medico medio medir mejor menor menos mente mentir merecer milicia minero mirada mirar mirra mision mojar moler monje montar monte
+  morada moral morar morir mortal mover mudar muerta muerte muerto mundo nacer nacion necio negar nieve noble noche nombre noria norma norte notar
+  novena noventa novia nuera nueva nueve nuevo obrar obras obscuro oculto opinar oracion oreja oscuro otras oveja paciente pacto padre pagar palma
+  paloma panal pañal parar pariente parir partir parto pasada pasado pasar pastar pasto pastor patrimonio pausa pecado pecador pecar peces pecho
+  pedido pedir pedro penar pensar perdido perecer pereza perro pesada pesado pesar pescado pescador pescar peste picar pilar pilato pinar pintar
+  pisada pisar placa plaga planta plata plato playa plaza plazo pleno pobre podar poder poema poeta poner portal portar posada poste prado precio
+  premio prender preparar presa prisa probar projimo proximo pudor puente puerco puerta puerto puesta puesto punto pureza quejar quemar queso racion
+  rapaz rastro raton razon recio recto redes regar region regir reina remar renta reparar resina resto reyes rezar riego riesgo rigor robar roble
+  rocio rodar rodear rogar rostro rubor ruego ruina rumor saber sabio sabor sacar saciar sagrado salar salir salmo saltar salto salvar salvo sanar
+  sanidad santidad santo secar secreto secta sedes segar sello senda sentar sentir separar sesenta setenta sexta sidon siento sierra siervo siesta
+  siglo signo simeon simon sobra sobrar sobre solar soltar sombra sonar soñar soplar sordo sudar sudor suelo suelto sueño suerte sumar susto tallo
+  tanto tarea tarro tarso techo tejer temblar temblor temer temor tender tener tentar tercero ternera ternero ternura terror tierra timon tirar tocar
+  tomar tonto torpe torre tradicion traicion trampa trato trompa tronco trono tropa tuerto tumba tunica turba tutor uncion unica union untar vacio
+  vagar valer valle valor vanidad vapor veces velar vencer venda vender venida venta verbo verso vicio viento vigor violar vision voces volar votar
+  vuelo yacer yelmo yermo yerno yerro yunta
 `.trim().split(/\s+/))
 
 /** También en plural: «hombres», «pecadores». */
@@ -245,11 +258,20 @@ function apuntar<T>(indice: Map<string, T[]>, clave: string, cosa: T): void {
   else indice.set(clave, [cosa])
 }
 
-/** Dos nombres que solo cambian en los signos comparten la primera; dos con una errata, la que lleva el hueco en su sitio. */
+const HUECO = '\u0000'
+
+/**
+ * Dos nombres que solo cambian en los signos comparten la primera. Dos con una errata, una de las demás, que dejan un hueco donde está la palabra que
+ * cambia. Cuando no hay más palabras, el hueco lo compartirían todos: se deja con las dos primeras letras de la palabra y con las dos últimas, porque
+ * una errata, en 5 letras o más, nunca toca las dos cosas.
+ */
 function clavesDePalabras({ trozos }: Nombre): string[] {
   if (trozos.length === 0) return []
   const plegados = trozos.map((trozo) => trozo.plegado)
-  const conHueco = trozos.flatMap((trozo, i) => (puedeLlevarErrata(trozo) ? [plegados.map((p, j) => (j === i ? '\u0000' : p)).join(' ')] : []))
+  const huecosDe = (palabra: string) => (trozos.length > 1 ? [HUECO] : [palabra.slice(0, 2) + HUECO, HUECO + palabra.slice(-2)])
+  const conHueco = trozos.flatMap((trozo, i) =>
+    puedeLlevarErrata(trozo) ? huecosDe(trozo.plegado).map((hueco) => plegados.map((p, j) => (j === i ? hueco : p)).join(' ')) : [],
+  )
   return [plegados.join(' '), ...conHueco]
 }
 

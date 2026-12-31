@@ -156,12 +156,17 @@ const DISTINTAS = parejas(`
   tradición / traición
   fuente / puente
   templo / tiempo
+  oración / ración
+  sombra / sobra
+  madera / manera
+  lengua / legua
+  médicos / medios
 `)
 
 /** Lo que hoy sale mal. Si un día cambia, estas pruebas lo dirán, y habrá que corregir lo que se cuenta. */
 const AVISOS_FALSOS = parejas(`
   ayuno / ayudo
-  sombra / sobra
+  cuenta / cuesta
 `)
 const SILENCIOS = parejas(`
   virgen / virge
@@ -192,12 +197,12 @@ describe('la tabla de parejas', () => {
     expect(enQueCambian(a, b)).toBeNull()
   })
 
-  it('son más de 80, mitad y mitad, sin ninguna repetida: 114 bien, 2 avisos falsos y 4 silencios', () => {
+  it('son más de 80, mitad y mitad, sin ninguna repetida: 119 bien, 2 avisos falsos y 4 silencios', () => {
     const [si, no] = [[...MISMAS_LETRAS, ...ERRATAS, ...SILENCIOS], [...DISTINTAS, ...AVISOS_FALSOS]]
     const todas = [...si, ...no].map((p) => [...p].sort().join(' / '))
     expect(new Set(todas).size).toBe(todas.length)
-    expect([si.length, no.length]).toEqual([54, 66])
-    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 64])
+    expect([si.length, no.length]).toEqual([54, 71])
+    expect([si.filter(seAvisa).length, no.filter((p) => !seAvisa(p)).length]).toEqual([50, 69])
   })
 
   it('una palabra y su otra forma no se avisan nunca', () => {
@@ -309,8 +314,24 @@ describe('lo que ya hay parecido a lo que se escribe', () => {
     ])
   })
 
+  it('encuentra una errata en cualquier sitio, también en una palabra corta y sola', () => {
+    for (const nombre of ['zorro', 'testigo', 'zorro azul', 'el zorro']) {
+      const buscar = crearParecidos(fichas(nombre))
+      let erratas = 0
+      for (let i = 0; i < nombre.length; i++) {
+        const [antes, letra, despues] = [nombre.slice(0, i), nombre.charAt(i), nombre.slice(i + 1)]
+        for (const escrito of [antes + despues, `${antes}x${despues}`, `${antes}x${letra}${despues}`, antes + despues.charAt(0) + letra + despues.slice(1)]) {
+          if (!enQueCambian(nombre, escrito)?.includes('letra')) continue
+          erratas++
+          expect(buscar(escrito).map((p) => p.id), escrito).toEqual([nombre])
+        }
+      }
+      expect(erratas, nombre).toBeGreaterThan(12)
+    }
+  })
+
   it('por índice encuentra lo mismo que comparando uno por uno', () => {
-    const PALABRAS = ['papa', 'ficticio', 'fictizio', 'ficitcio', 'ficticios', 'testigo', 'tesitgo', 'téstigo', 'Testigo', 'lago', 'II', 'III', 'XXIII', 'XXVII', '1', '2', 'de', 'la', 'del', 'pecador', 'pescador']
+    const PALABRAS = ['papa', 'ficticio', 'fictizio', 'ficitcio', 'ficticcio', 'fictico', 'ficticios', 'testigo', 'tesitgo', 'testiggo', 'tetigo', 'téstigo', 'Testigo', 'lago', 'II', 'III', 'XXIII', 'XXVII', '1', '2', 'de', 'la', 'del', 'pecador', 'pescador']
     const az = crearAzar(20261231)
     const unNombre = () => Array.from({ length: 1 + az.entero(3) }, () => az.elige(PALABRAS)).join(az.elige([' ', ' ', '-', '  ', '. ']))
     let encontradas = 0
