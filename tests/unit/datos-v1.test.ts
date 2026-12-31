@@ -9,10 +9,15 @@ import { readdirSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { leerCopia, textoCopia, type Copia } from '../../src/datos/copias'
+import { crearCopia, textoCopia, type Copia } from '../../src/datos/formato2'
+import type { CopiaLeida } from '../../src/datos/importacion'
+import { crearConsultas } from '../../src/datos/nucleo/consultas'
+import { idEnlace, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
+import { restaurar } from '../../src/datos/nucleo/gestos'
+import type { Crudo } from '../../src/datos/nucleo/tipos'
 import { CLAVE_POSPUESTO, leerPospuesto } from '../../src/datos/recordatorio'
 import { AJUSTE, Repositorio } from '../../src/datos/repositorio'
-import type { Tabla } from '../../src/dominio/tipos'
+import { TABLAS, type Id, type Tabla } from '../../src/dominio/tipos'
 import { CLAVE_PLEGADO, leerPlegado } from '../../src/pwa/aviso-instalar'
 import {
   ARCHIVOS_V1,
@@ -36,6 +41,7 @@ import {
   type FilaV1,
   type FotoV1,
 } from '../datos/v1/cargar'
+import { leida } from './ayudas-repositorio'
 
 const BASE = 'glosario-espiritual'
 const HUELLAS = huellasV1()
@@ -68,15 +74,48 @@ afterEach(async () => {
   for (const { name } of await indexedDB.databases()) if (name) await Dexie.delete(name)
 })
 
-/** El contenido de una copia sin lo que cambia en cada exportación (la fecha y la versión de la app). */
-function contenidoDe(copia: Copia | CopiaV1) {
-  const { exportedAt: _fecha, appVersion: _version, ...resto } = JSON.parse(JSON.stringify(copia)) as CopiaV1
-  return resto
+/** Lo que lleva una copia, sea de hoy o de la 1.0.0: lo guardado, tal como lo lee la app, y las listas de tipos. */
+async function contenidoDe(copia: Copia | CopiaV1) {
+  const { crudo, listas } = await leida(JSON.stringify(copia))
+  return { crudo, listas }
 }
 
-/** Los registros por su identificador, tabla a tabla (el orden de las listas no importa). */
-const porId = (datos: Record<string, { id: string }[]>) =>
-  Object.fromEntries(TABLAS_V1.map((t) => [t, Object.fromEntries((datos[t] ?? []).map((r) => [r.id, r]))]))
+/**
+ * Ningún registro de la 1.0.0 falta, sobra ni ha perdido o cambiado un campo: a cada ficha se le añade desde cuándo está como está, y
+ * lo que se fue a la papelera con su término o con su obra ya no lo dice ella, sino él. Se mira sin usar nada del código que convierte.
+ */
+function nadaPerdido(antes: DatosV1, despues: Record<string, FilaV1[]>): void {
+  const enLaPapelera = (tabla: 'terminos' | 'obras', id: unknown) => antes[tabla].find((r) => r.id === id)?.borradoEn ?? null
+  for (const tabla of TABLAS_V1) {
+    const nuevas = new Map((despues[tabla] ?? []).map((r) => [r.id, r]))
+    expect([...nuevas.keys()].sort(), tabla).toEqual(antes[tabla].map((r) => r.id).sort())
+    for (const vieja of antes[tabla]) {
+      const { existeEn: _, ...nueva } = nuevas.get(vieja.id)!
+      if (nueva.borradoEn !== vieja.borradoEn) {
+        const conSuTermino = tabla === 'definiciones' && enLaPapelera('terminos', vieja['terminoId']) === vieja.borradoEn
+        const conSuObra = tabla === 'ediciones' && enLaPapelera('obras', vieja['obraId']) === vieja.borradoEn
+        expect([nueva.borradoEn, conSuTermino || conSuObra], vieja.id).toEqual([null, true])
+      }
+      expect({ ...nueva, borradoEn: vieja.borradoEn }, vieja.id).toEqual(vieja)
+    }
+  }
+  // Y cada definición sigue en su término, con su nombre a la vista de quien lea el archivo.
+  expect((despues['enlaces'] ?? []).map((l) => [l['definicionId'], l['terminoId'], l['preferida'], l.borradoEn]).sort()).toEqual(
+    antes.definiciones.map((d) => [d.id, d['terminoId'], d['preferida'], null]).sort(),
+  )
+}
+
+/** Una ficha sin lo que hoy se dice de otra manera: desde cuándo existe, su término y si es la preferida. */
+const sinLoNuevo = ({ existeEn: _e, terminoId: _t, preferida: _p, ...ficha }: FilaV1) => ficha
+
+/** Lo guardado, tabla a tabla. */
+const registrosDe = (crudo: Crudo) => Object.fromEntries(TABLAS_DEL_CRUDO.map((t) => [t, [...crudo[t].values()]])) as unknown as Record<string, FilaV1[]>
+
+/** Las filas de la base del glosario, tabla a tabla. */
+async function filasPorTabla(): Promise<Record<string, FilaV1[]>> {
+  const base = (await leerBases()).find((b) => b.nombre === BASE)!
+  return Object.fromEntries(base.almacenes.map((a) => [a.nombre, a.filas.map((f) => f.valor as FilaV1)]))
+}
 
 /** Un registro de la copia congelada. */
 function deLaV1(datos: DatosV1, tabla: keyof DatosV1, id: string): FilaV1 {
@@ -93,11 +132,14 @@ function filasCambiadas(antes: Record<string, unknown>, despues: Record<string, 
     .sort()
 }
 
-/** Restaura algo de la papelera y dice qué filas cambian al guardarlo. */
-async function restaurando(repo: Repositorio, tabla: Tabla, id: string): Promise<string[]> {
-  const antes = filasDe(await leerBases())
-  await repo.restaurar(tabla, id)
-  return filasCambiadas(antes, filasDe(await leerBases()))
+/** Lo que está a la vista, y no en la papelera. */
+const aLaVista = (repo: Repositorio): string[] => TABLAS.flatMap((t) => [...repo.estado[t].values()].filter((r) => r.borradoEn === null).map((r) => `${t}/${r.id}`))
+
+/** Restaura algo de la papelera y dice qué vuelve a verse y qué filas cambian al guardarlo. */
+async function restaurando(repo: Repositorio, tabla: Tabla, id: string): Promise<{ vuelven: string[]; filas: string[] }> {
+  const [antes, seVeian] = [filasDe(await leerBases()), new Set(aLaVista(repo))]
+  await repo.hacer(restaurar(tabla, id))
+  return { vuelven: aLaVista(repo).filter((x) => !seVeian.has(x)).sort(), filas: filasCambiadas(antes, filasDe(await leerBases())) }
 }
 
 /** Los campos de un formulario a medias que están sin escribir (de una fecha, basta con que tenga su precisión). */
@@ -392,14 +434,33 @@ describe.each(FOTOS_V1)('La base de la 1.0.0 (foto «%s»), abierta por la app d
   it('sigue entera, fila a fila: registros, papelera, marcas, ajustes e instantáneas', async () => {
     const repo = await abrirLoDeLaV1(basesV1(foto))
     repo.cerrar()
-    expect(filasDe(await leerBases())).toEqual(filasDe(basesV1(foto)))
+    const filas = await filasPorTabla()
+    nadaPerdido(copiaV1(foto).datos, filas)
+    for (const tabla of ['versiculos', 'familias', 'expresiones', 'capitulos', 'formularios']) expect(filas[tabla], tabla).toEqual([])
+    const [antes, despues] = [filasDe(basesV1(foto)), filasDe(await leerBases())]
+    const con = (principio: string, todas: Record<string, unknown>) => Object.entries(todas).filter(([sitio]) => sitio.startsWith(principio))
+    expect(con(`${BASE}/ajustes/`, despues)).toEqual(con(`${BASE}/ajustes/`, antes))
+    // De las instantáneas de entonces, las dos últimas (y en la segunda foto, la que quedó pendiente), tal como estaban. Cada una son
+    // dos filas: sus datos y su contenido.
+    const siguen = con(`${BASE}-instantaneas/`, despues).filter(([sitio]) => sitio in antes)
+    expect(siguen).toHaveLength(foto === 'a' ? 4 : 6)
+    for (const [sitio, valor] of siguen) expect(valor, sitio).toEqual(antes[sitio])
   })
 
-  it('la app trabaja con los mismos registros: ninguno de más, de menos ni cambiado', async () => {
+  it('la app trabaja con los mismos registros: ninguno de más, de menos ni cambiado, y cada uno donde estaba', async () => {
     const repo = await abrirLoDeLaV1(basesV1(foto))
-    const vistos = Object.fromEntries(TABLAS_V1.map((t) => [t, Object.fromEntries(repo.estado[t])]))
-    expect(vistos).toEqual(porId(copiaV1(foto).datos))
-    expect(repo.listasPersonalizadas).toEqual(copiaV1(foto).listas)
+    const { datos, listas } = copiaV1(foto)
+    nadaPerdido(datos, registrosDe(repo.foto.crudo))
+    expect(repo.foto.crudo).toEqual((await contenidoDe(copiaV1(foto))).crudo)
+    // Lo que se ve: a la vista o en la papelera, lo mismo que entonces; y lo que se borró del todo sigue sin verse.
+    for (const t of TABLAS) {
+      const vistos = [...repo.estado[t].values()].map((r) => sinLoNuevo(r as unknown as FilaV1))
+      expect(Object.fromEntries(vistos.map((r) => [r.id, r])), t).toEqual(Object.fromEntries(datos[t].map((r) => [r.id, sinLoNuevo(r)])))
+    }
+    const enlaces = [...repo.estado.enlaces.values()].map((l) => [l.definicionId, l.terminoId, l.preferida])
+    expect(enlaces.sort()).toEqual(datos.definiciones.map((d) => [d.id, d['terminoId'], d['preferida']]).sort())
+    expect([...repo.estado.marcas.keys()].sort()).toEqual(datos.marcas.map((m) => m.id).sort())
+    expect(repo.listasPersonalizadas).toEqual(listas)
   })
 
   it('y con los mismos ajustes: sabe cuándo se hizo la última copia, si hubo cambios después y cuál fue la última importación', async () => {
@@ -417,24 +478,33 @@ describe.each(FOTOS_V1)('La base de la 1.0.0 (foto «%s»), abierta por la app d
 
   it('«Descargar copia» da el mismo contenido que daba la 1.0.0', async () => {
     const repo = await abrirLoDeLaV1(basesV1(foto))
-    const copia = repo.exportar()
-    expect(contenidoDe(copia)).toEqual(contenidoDe(copiaV1(foto)))
-    // Letra por letra, salvo la fecha y la versión de la app.
-    const igualadas: Copia = { ...copia, exportedAt: copiaV1(foto).exportedAt, appVersion: copiaV1(foto).appVersion }
-    expect(textoCopia(igualadas)).toBe(textoCopiaV1(foto))
+    const copia = await repo.exportar()
+    const contenido = await contenidoDe(copia)
+    nadaPerdido(copiaV1(foto).datos, registrosDe(contenido.crudo))
+    expect(contenido).toEqual(await contenidoDe(copiaV1(foto)))
+    // Letra por letra, el archivo que daría un aparato nuevo que hubiera recibido la copia de entonces.
+    const { crudo, listas } = await copiaElegida(foto)
+    expect(textoCopia(copia)).toBe(textoCopia(await crearCopia(crudo, listas, new Date(copia.exportedAt), copia.appVersion)))
   })
 
-  it('enseña las instantáneas que enseñaba la 1.0.0, y no la de una importación que se cortó', async () => {
+  it('enseña las instantáneas que enseñaba la 1.0.0 (solo se guardan tres, y una es la de antes de actualizar), y no la de una importación que se cortó', async () => {
     const repo = await abrirLoDeLaV1(basesV1(foto))
-    const vistas = (await repo.instantaneas()).map(({ id, motivo, detalle }) => ({ id, motivo, detalle }))
-    expect(vistas).toEqual([...INSTANTANEAS[foto]].reverse())
+    const [deActualizar, ...deEntonces] = (await repo.instantaneas()).map(({ id, motivo, detalle }) => ({ id, motivo, detalle }))
+    expect(deActualizar).toMatchObject({ motivo: 'migrar', detalle: 'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)' })
+    expect(deEntonces).toEqual([...INSTANTANEAS[foto]].reverse().slice(0, 2))
+    // La de antes de actualizar lleva lo que había, por si se quiere volver a ello.
+    await repo.restaurarInstantanea(deActualizar!.id)
+    expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(copiaV1(foto)))
   })
 
   it.each(INSTANTANEAS[foto].map((i) => [i.detalle, i.id] as const))('todavía se puede restaurar la instantánea «%s»', async (detalle, id) => {
-    const repo = await abrirLoDeLaV1(basesV1(foto))
+    // Las tres, también la que se quita al actualizar para que quepa la nueva: aquí, cada una como si fuera la única de entonces.
+    const repo = await abrirLoDeLaV1(soloConLaInstantanea(basesV1(foto), id))
     expect((await repo.instantaneas()).find((i) => i.id === id)?.detalle).toBe(detalle)
     await repo.restaurarInstantanea(id)
-    expect(contenidoDe(repo.exportar())).toEqual(contenidoDe(contenidoDeLaInstantanea(foto, id)))
+    const { datos } = contenidoDeLaInstantanea(foto, id)
+    nadaPerdido(datos, await filasPorTabla())
+    expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(contenidoDeLaInstantanea(foto, id)))
   })
 })
 
@@ -442,9 +512,9 @@ describe('Lo que tiene de particular cada foto, en la app de ahora', () => {
   it('los registros «ejemplo-…» siguen ahí, con lo suyo: abrirla no borra lo que alguien tenga cargado', async () => {
     const repo = await abrirLoDeLaV1()
     const { datos } = copiaV1()
-    for (const t of ['terminos', 'autores', 'obras', 'ediciones', 'definiciones'] as const) {
+    for (const t of TABLAS) {
       expect([...repo.estado[t].keys()].filter((id) => id.startsWith('ejemplo-')).sort()).toEqual([...HUELLAS.vi[t]].sort())
-      for (const id of HUELLAS.vi[t]) expect(repo.estado[t].get(id)).toEqual(deLaV1(datos, t, id))
+      for (const id of HUELLAS.vi[t]) expect(sinLoNuevo(repo.estado[t].get(id) as unknown as FilaV1)).toEqual(sinLoNuevo(deLaV1(datos, t, id)))
     }
   })
 
@@ -452,34 +522,36 @@ describe('Lo que tiene de particular cada foto, en la app de ahora', () => {
     const { termino, definicionBorradaAManoAntes, definicionesArrastradas } = HUELLAS.i
     const repo = await abrirLoDeLaV1()
     const antes = filasDe(await leerBases())
-    const { avisos } = await repo.restaurar('terminos', termino)
-    expect(avisos).toEqual([])
-    const suyas = [...repo.estado.definiciones.values()].filter((d) => d.terminoId === termino)
-    expect(suyas.filter((d) => d.borradoEn === null).map((d) => d.id).sort()).toEqual([...definicionesArrastradas].sort())
-    expect(suyas.filter((d) => d.borradoEn !== null).map((d) => d.id)).toEqual([definicionBorradaAManoAntes])
+    const { vuelven, filas } = await restaurando(repo, 'terminos', termino)
+    expect(vuelven).toEqual([`terminos/${termino}`, ...definicionesArrastradas.map((id) => `definiciones/${id}`)].sort())
+    expect(repo.estado.definiciones.get(definicionBorradaAManoAntes)?.borradoEn).not.toBeNull()
+    expect(repo.derivado.porNecesidad.size).toBe(0)
 
-    // Y queda guardado así: solo cambian esas tres filas, y de cada una, solo que ya no está en la papelera.
-    const despues = filasDe(await leerBases())
-    expect(filasCambiadas(antes, despues)).toEqual(
-      [`${BASE}/terminos/${termino}`, ...definicionesArrastradas.map((id) => `${BASE}/definiciones/${id}`)].sort(),
-    )
-    for (const sitio of filasCambiadas(antes, despues))
-      expect(despues[sitio]).toEqual({ ...(antes[sitio] as FilaV1), borradoEn: null, actualizadoEn: expect.any(Number) })
+    // Y queda guardado así: solo cambia la fila del término (las definiciones estaban en la papelera por él), y de ella, solo que ya
+    // no está en la papelera.
+    const sitio = `${BASE}/terminos/${termino}`
+    expect(filas).toEqual([sitio])
+    expect(filasDe(await leerBases())[sitio]).toEqual({ ...(antes[sitio] as FilaV1), borradoEn: null, existeEn: expect.any(Number) })
   })
 
   it('restaurar lo que quedó en la papelera en las huellas (ii), (iii) y (x) devuelve solo lo suyo', async () => {
     const repo = await abrirLoDeLaV1()
-    const vuelve = (tabla: 'obras' | 'definiciones', id: string) => restaurando(repo, tabla, id)
     // ii) La compañera de la que se restauró sola.
-    expect(await vuelve('definiciones', HUELLAS.ii.definicionQueSigueEnLaPapelera)).toEqual([`${BASE}/definiciones/${HUELLAS.ii.definicionQueSigueEnLaPapelera}`])
+    const { definicionQueSigueEnLaPapelera: laOtra } = HUELLAS.ii
+    expect(await restaurando(repo, 'definiciones', laOtra)).toEqual({ vuelven: [`definiciones/${laOtra}`], filas: [`${BASE}/definiciones/${laOtra}`] })
     // iii) El documento, con la edición que se fue con él; no la definición, que se había borrado antes.
     const { obra, edicionDeEsaObra, definicionDeEsaObra } = HUELLAS.iii.despues
-    expect(await vuelve('obras', obra)).toEqual([`${BASE}/ediciones/${edicionDeEsaObra}`, `${BASE}/obras/${obra}`])
+    expect(await restaurando(repo, 'obras', obra)).toEqual({ vuelven: [`ediciones/${edicionDeEsaObra}`, `obras/${obra}`], filas: [`${BASE}/obras/${obra}`] })
     expect(repo.estado.definiciones.get(definicionDeEsaObra)?.borradoEn).not.toBeNull()
     // x) La preferida de la papelera: al volver hay otra preferida viva, así que esta deja de serlo.
-    expect(await vuelve('definiciones', HUELLAS.x.preferidaEnLaPapelera)).toEqual([`${BASE}/definiciones/${HUELLAS.x.preferidaEnLaPapelera}`])
-    expect(repo.estado.definiciones.get(HUELLAS.x.preferidaEnLaPapelera)).toMatchObject({ borradoEn: null, preferida: false })
-    expect(repo.estado.definiciones.get(HUELLAS.x.preferidaViva)).toMatchObject({ borradoEn: null, preferida: true })
+    const { termino, preferidaEnLaPapelera, preferidaViva } = HUELLAS.x
+    expect(await restaurando(repo, 'definiciones', preferidaEnLaPapelera)).toEqual({
+      vuelven: [`definiciones/${preferidaEnLaPapelera}`],
+      filas: [`${BASE}/definiciones/${preferidaEnLaPapelera}`, `${BASE}/enlaces/${idEnlace(preferidaEnLaPapelera, termino)}`],
+    })
+    const esPreferida = (id: Id) => crearConsultas(repo.foto.calculo).enlacesDeDefinicion(id).map((l) => [l.terminoId, l.preferida])
+    expect(esPreferida(preferidaEnLaPapelera)).toEqual([[termino, false]])
+    expect(esPreferida(preferidaViva)).toEqual([[termino, true]])
   })
 
   it('todavía se puede deshacer la última importación que hizo la 1.0.0', async () => {
@@ -487,7 +559,7 @@ describe('Lo que tiene de particular cada foto, en la app de ahora', () => {
     const ultima = HUELLAS.vii.instantaneas.at(-1)!
     expect((await repo.ultimaImportacion())?.instantanea).toBe(ultima.id)
     await repo.deshacerUltimaImportacion()
-    expect(contenidoDe(repo.exportar())).toEqual(contenidoDe(contenidoDeLaInstantanea('a', ultima.id)))
+    expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(contenidoDeLaInstantanea('a', ultima.id)))
   })
 
   const { xi, xii, xiii, xiv, xix, xxi } = HUELLAS_B
@@ -518,39 +590,33 @@ describe('Lo que tiene de particular cada foto, en la app de ahora', () => {
     ['xxi, la definición', 'definiciones', xxi.definicion, { definiciones: [xxi.definicion] }],
   ] as const)('restaurar lo que quedó en la papelera en la segunda foto devuelve solo lo suyo: huella %s', async (_huella, tabla, id, vuelven) => {
     const repo = await abrirLoDeLaV1(basesV1('b'))
-    const antes = filasDe(basesV1('b'))
-    const sitios = Object.entries(vuelven).flatMap(([t, ids]) => ids.map((x) => `${BASE}/${t}/${x}`))
-    expect(await restaurando(repo, tabla, id)).toEqual(sitios.sort())
-    // De cada fila, solo cambia que ya no está en la papelera.
-    const despues = filasDe(await leerBases())
-    for (const sitio of sitios) expect(despues[sitio]).toEqual({ ...(antes[sitio] as FilaV1), borradoEn: null, actualizadoEn: expect.any(Number) })
+    const antes = filasDe(await leerBases())
+    const restaurado = await restaurando(repo, tabla, id)
+    // Se ve lo mismo que si lo restaurara la 1.0.0; guardado, solo cambia lo que se restaura: ya no está en la papelera.
+    expect(restaurado.vuelven).toEqual(Object.entries(vuelven).flatMap(([t, ids]) => ids.map((x) => `${t}/${x}`)).sort())
+    const sitio = `${BASE}/${tabla}/${id}`
+    expect(restaurado.filas).toEqual([sitio])
+    expect(filasDe(await leerBases())[sitio]).toEqual({ ...(antes[sitio] as FilaV1), borradoEn: null, existeEn: expect.any(Number) })
   })
 
   it('una definición de la papelera cuyo término ya se borró del todo (xiv) sigue ahí y se puede restaurar: vuelve su término, sin nombre', async () => {
     const repo = await abrirLoDeLaV1(basesV1('b'))
-    const antes = filasDe(basesV1('b'))
-    const sitio = (tabla: string, id: string) => `${BASE}/${tabla}/${id}`
     const { termino, conObra, sinObra } = xiv
-    expect(await restaurando(repo, 'definiciones', conObra.definicion)).toEqual(
-      [sitio('definiciones', conObra.definicion), sitio('marcas', termino), sitio('terminos', termino)].sort(),
-    )
-    let filas = filasDe(await leerBases())
-    expect(filas[sitio('definiciones', conObra.definicion)]).toEqual({
-      ...(antes[sitio('definiciones', conObra.definicion)] as FilaV1),
-      borradoEn: null,
-      actualizadoEn: expect.any(Number),
+    expect(await restaurando(repo, 'definiciones', conObra.definicion)).toEqual({
+      vuelven: [`definiciones/${conObra.definicion}`, `terminos/${termino}`],
+      filas: [`${BASE}/definiciones/${conObra.definicion}`],
     })
-    expect(filas[sitio('terminos', termino)]).toMatchObject({ id: termino, borradoEn: null, nombre: 'Término sin nombre (recuperado)' })
-    expect(filas[sitio('marcas', termino)]).toBeUndefined()
-    // La otra vuelve a ese mismo término; como su obra también se borró del todo, queda sin obra, en Borradores.
-    expect(await restaurando(repo, 'definiciones', sinObra.definicion)).toEqual([sitio('definiciones', sinObra.definicion)])
-    filas = filasDe(await leerBases())
-    expect(filas[sitio('definiciones', sinObra.definicion)]).toEqual({
-      ...(antes[sitio('definiciones', sinObra.definicion)] as FilaV1),
-      borradoEn: null,
-      obraId: null,
-      actualizadoEn: expect.any(Number),
+    expect(repo.estado.terminos.get(termino)).toMatchObject({ id: termino, borradoEn: null, nombre: 'Término sin nombre (recuperado)' })
+    // La otra vuelve a ese mismo término; como su obra también se borró del todo, se ve sin obra, en Borradores. (Lo guardado sigue
+    // diciendo de cuál era, por si llegara algún día.)
+    expect(await restaurando(repo, 'definiciones', sinObra.definicion)).toEqual({
+      vuelven: [`definiciones/${sinObra.definicion}`],
+      filas: [`${BASE}/definiciones/${sinObra.definicion}`],
     })
+    expect(repo.estado.definiciones.get(sinObra.definicion)?.obraId).toBeNull()
+    expect(repo.foto.crudo.definiciones.get(sinObra.definicion)?.obraId).toBe(sinObra.obra)
+    // Y las dos se ven en él.
+    expect(crearConsultas(repo.foto.calculo).enlacesDeTermino(termino).map((l) => l.definicionId).sort()).toEqual([conObra.definicion, sinObra.definicion].sort())
   })
 })
 
@@ -560,31 +626,34 @@ function contenidoDeLaInstantanea(foto: FotoV1, id: string): CopiaV1 {
   return fila.copia
 }
 
+/** Las bases congeladas, pero con esa instantánea y ninguna otra. */
+function soloConLaInstantanea(bases: BaseCongelada[], id: string): BaseCongelada[] {
+  for (const almacen of bases.find((b) => b.nombre === `${BASE}-instantaneas`)!.almacenes) almacen.filas = almacen.filas.filter((f) => (f.valor as FilaV1).id === id)
+  return bases
+}
+
 describe('Un aparato en el que solo se abrió la 1.0.0, abierto por la app de ahora', () => {
-  it('sigue como estaba, sin nada: ni registros, ni listas propias, ni copias, ni instantáneas', async () => {
+  it('sigue como estaba, sin nada: ni registros, ni listas propias, ni copias; de instantáneas, solo la de antes de actualizar', async () => {
     const repo = await abrirLoDeLaV1(basesRecienEstrenadasV1())
-    expect(TABLAS_V1.map((t) => repo.estado[t].size)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(TABLAS_DEL_CRUDO.map((t) => [repo.foto.crudo[t].size, repo.estado[t].size])).toEqual(TABLAS_DEL_CRUDO.map(() => [0, 0]))
     expect(repo.listasPersonalizadas).toBeNull()
     expect([repo.ajuste(AJUSTE.ultimaCopia), repo.ajuste(AJUSTE.ultimoCambio), await repo.ultimaImportacion()]).toEqual([undefined, undefined, null])
-    expect(await repo.instantaneas()).toEqual([])
+    expect((await repo.instantaneas()).map((i) => i.motivo)).toEqual(['migrar'])
     repo.cerrar()
-    expect(filasDe(await leerBases())).toEqual(filasDe(basesRecienEstrenadasV1()))
+    const delGlosario = (bases: BaseCongelada[]) => filasDe(bases.filter((b) => b.nombre === BASE))
+    expect(delGlosario(await leerBases())).toEqual(delGlosario(basesRecienEstrenadasV1()))
   })
 
   it.each(FOTOS_V1)('recibe la copia «%s» y queda guardada en su base', async (foto) => {
     const repo = await abrirLoDeLaV1(basesRecienEstrenadasV1())
-    await repo.importar(copiaElegida(foto), 'fusionar', 'copia.json')
+    await repo.importar(await copiaElegida(foto), 'fusionar', 'copia.json')
     repo.cerrar()
-    expect(contenidoDe((await abrirLaApp()).exportar())).toEqual(contenidoDe(copiaV1(foto)))
+    expect(await contenidoDe(await (await abrirLaApp()).exportar())).toEqual(await contenidoDe(copiaV1(foto)))
   })
 })
 
 /** Lee una de las copias congeladas como la leería Copias al elegir el archivo. */
-function copiaElegida(foto: FotoV1): Copia {
-  const lectura = leerCopia(textoCopiaV1(foto))
-  if (!lectura.ok) throw new Error(lectura.error)
-  return lectura.copia
-}
+const copiaElegida = (foto: FotoV1): Promise<CopiaLeida> => leida(textoCopiaV1(foto))
 
 describe.each(FOTOS_V1)('La copia de la 1.0.0 (foto «%s»), importada en la app de ahora', (foto) => {
   it.each(['reemplazar', 'fusionar'] as const)(
@@ -592,33 +661,32 @@ describe.each(FOTOS_V1)('La copia de la 1.0.0 (foto «%s»), importada en la app
     async (modo) => {
       const repo = await abrirLaApp()
       expect(TABLAS_V1.map((t) => repo.estado[t].size)).toEqual([0, 0, 0, 0, 0, 0])
-      const informe = await repo.importar(copiaElegida(foto), modo, 'copia-1.0.0.json')
+      const informe = await repo.importar(await copiaElegida(foto), modo, 'copia-1.0.0.json')
       expect(informe.avisos).toEqual([])
-      expect(contenidoDe(repo.exportar())).toEqual(contenidoDe(copiaV1(foto)))
+      const contenido = await contenidoDe(await repo.exportar())
+      expect(contenido).toEqual(await contenidoDe(copiaV1(foto)))
       // Y así queda guardado, fila a fila (también la papelera y las marcas).
-      const filas = filasDe(await leerBases())
-      for (const t of TABLAS_V1) {
-        const guardadas = Object.entries(filas).flatMap(([sitio, r]) => (sitio.startsWith(`${BASE}/${t}/`) ? [[(r as FilaV1).id, r] as const] : []))
-        expect(Object.fromEntries(guardadas), t).toEqual(porId(copiaV1(foto).datos)[t])
-        expect(Object.fromEntries(repo.estado[t]), t).toEqual(porId(copiaV1(foto).datos)[t])
-      }
+      const filas = await filasPorTabla()
+      nadaPerdido(copiaV1(foto).datos, filas)
+      for (const t of TABLAS_DEL_CRUDO) expect(new Map(filas[t]!.map((r) => [r.id, r])), t).toEqual(contenido.crudo[t])
+      expect(repo.foto.crudo).toEqual(contenido.crudo)
     },
   )
 
   it('fusionarla otra vez no cambia nada, ni aquí ni en el aparato en el que se hizo', async () => {
     const repo = await abrirLaApp()
-    await repo.importar(copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
-    const otraVez = await repo.importar(copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
+    await repo.importar(await copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
+    const otraVez = await repo.importar(await copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
     expect(otraVez.cambios).toBe(false)
-    expect(contenidoDe(repo.exportar())).toEqual(contenidoDe(copiaV1(foto)))
+    expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(copiaV1(foto)))
     repo.cerrar()
     for (const { name } of await indexedDB.databases()) if (name) await Dexie.delete(name)
 
     // La base y la copia son del mismo aparato y del mismo momento: juntas dicen lo mismo.
     const original = await abrirLoDeLaV1(basesV1(foto))
-    const informe = await original.importar(copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
+    const informe = await original.importar(await copiaElegida(foto), 'fusionar', 'copia-1.0.0.json')
     expect(informe.cambios).toBe(false)
-    expect(contenidoDe(original.exportar())).toEqual(contenidoDe(copiaV1(foto)))
+    expect(await contenidoDe(await original.exportar())).toEqual(await contenidoDe(copiaV1(foto)))
   })
 })
 
