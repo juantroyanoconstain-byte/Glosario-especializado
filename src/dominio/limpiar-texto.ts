@@ -12,7 +12,7 @@ import { claveDeTermino } from './biblia/claves'
 import { ARTICULOS_Y_PREPOSICIONES } from './biblia/formas'
 import { enumerar } from './enumerar'
 import { numerosDeNota } from './numeros-de-nota'
-import { esPalabraPartida, estaEnEspañol } from './palabra-partida'
+import { esPalabraPartida, estaEnEspañol, unaNoEsPalabra } from './palabra-partida'
 import { partir, type Trozo } from './palabras'
 
 export type ClaseDeCambio = 'salto' | 'corte' | 'invisible' | 'espacio' | 'letras'
@@ -258,28 +258,49 @@ interface Corte {
   guion?: Pieza
   b: Pieza
   hueco: Hueco
-  /** El guion puede ser el que cierra un inciso: «el lago -dice el autor- es pequeño». */
-  puedeCerrar: boolean
+  /** Antes se ha abierto un inciso: el guion puede ser el que lo cierra, «el lago -dice el autor- es pequeño». */
+  enUnInciso: boolean
+  /** Si no puede ser el de un inciso, para unir basta un indicio. Si puede, solo se une lo que no puede ser otra cosa. */
+  bastaUnIndicio: boolean
 }
 
 /** Dos palabras o números con un guion en medio y un salto o un espacio detrás de él. */
 function losCortes(piezas: readonly Pieza[]): Corte[] {
-  let inciso = false
+  let enUnInciso = false
+  // Lo que empieza en minúscula puede venir de dentro de uno.
+  let haHabidoIncisos = /^\p{Ll}/u.test(piezas.find((pieza) => pieza.clase === 'palabra')?.texto ?? '')
   return piezas.flatMap((a, i): Corte[] => {
     const [siguiente, otra] = [piezas[i + 1], piezas[i + 2]]
-    if (!siguiente) return []
-    if (a.detras.despues !== '' && siguiente.texto === '-' && siguiente.detras.despues === '') inciso = true
-    if (a.clase === 'signo') return []
+    if (abreUnInciso(piezas, i)) enUnInciso = haHabidoIncisos = true
+    if (!siguiente || a.clase === 'signo') return []
     if (siguiente.clase === 'palabra' && a.clase === 'palabra' && a.detras.despues !== '' && GUION_QUE_NO_SE_VE.test(a.detras.antes)) {
-      return [{ a, b: siguiente, hueco: a.detras, puedeCerrar: false }]
+      return [{ a, b: siguiente, hueco: a.detras, enUnInciso: false, bastaUnIndicio: true }]
     }
-    if (!otra || otra.clase === 'signo' || a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
-    if (siguiente.detras.despues === '' && siguiente.texto !== DE_UN_PDF) return [] // «físico-químico», en el mismo renglón
-    if (SUELTAS.has(claveDeTermino(otra.texto))) return []
-    const puedeCerrar = inciso && siguiente.detras.saltos === 0
-    if (puedeCerrar) inciso = false
-    return [{ a, guion: siguiente, b: otra, hueco: siguiente.detras, puedeCerrar }]
+    if (a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
+    const { saltos, despues } = siguiente.detras
+    const b = otra?.clase === 'signo' ? undefined : otra
+    if (b && despues === '' && siguiente.texto !== DE_UN_PDF) return [] // «físico-químico», en el mismo renglón
+    if (b && SUELTAS.has(claveDeTermino(b.texto))) return []
+    const corte = { a, guion: siguiente, hueco: siguiente.detras, enUnInciso, bastaUnIndicio: !(saltos > 0 ? enUnInciso : haHabidoIncisos) }
+    if (saltos === 0) enUnInciso = false // «…el autor- es» o «…el autor-, es»: lo cierra este
+    return b ? [{ ...corte, b }] : []
   })
+}
+
+/**
+ * ¿Es un guion que abre un inciso? Va suelto por delante: «el lago -dice», «(-dice» o «el lago - dice»; pero no «- dice» al empezar un renglón, que es la marca
+ * de una lista. También una raya que no cierra otra: «–dice el autor- es» es lo que dejan los programas que solo cambian el primer guion.
+ */
+function abreUnInciso(piezas: readonly Pieza[], i: number): boolean {
+  const abre = (j: number) => {
+    const delante = piezas[j - 1]?.detras.despues
+    return piezas[j]!.detras.despues === '' && (delante !== '' || (piezas[j - 1]!.clase === 'signo' && !VA_PEGADO.test(piezas[j + 1]?.texto ?? '')))
+  }
+  const { texto } = piezas[i]!
+  if (GUION.test(texto)) return abre(i) || piezas[i - 1]?.detras.despues === ' '
+  if (!/^[–—]$/.test(texto) || !abre(i)) return false
+  for (let j = i + 1; j < piezas.length; j++) if (piezas[j]!.texto === texto) return abre(j)
+  return true
 }
 
 /** Detrás de un guion que se queda abierto: «pre- y posconciliar». */
@@ -288,8 +309,9 @@ const SUELTAS = new Set(['y', 'e', 'o', 'u', 'ni'])
 /**
  * Un guion y un salto (o un espacio, en lo que se copia con los saltos ya perdidos): ¿parte una palabra o es suyo? Se une solo si es seguro: si es
  * un guion opcional, si la palabra entera está en el mismo texto o si una de las dos mitades no puede ser una palabra. Si en el texto está la
- * palabra con su guion, solo sobra el salto. Y si no se sabe, se deja y se dice. Se repite, porque unir una puede aclarar otra: «ora-ción» se une
- * por la tilde y, si más abajo está «o-ración», ya se sabe qué palabra es.
+ * palabra con su guion, solo sobra el salto. Y si no se sabe, se deja y se dice. Si puede ser el guion que cierra un inciso, no basta con que la palabra
+ * esté en el texto: comerse un guion y un espacio que hacían falta es peor que dejar una palabra partida. Se repite, porque unir una puede aclarar otra:
+ * «ora-ción» se une por la tilde y, si más abajo está «o-ración», ya se sabe qué palabra es.
  */
 function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonly Hueco[]): void {
   for (;;) {
@@ -297,8 +319,10 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
     const cortes = losCortes(piezas)
     const conocidas = lasEnteras(piezas, cortes)
     const enEspañol = estaEnEspañol(piezas.flatMap((p) => (p.clase === 'palabra' ? [p.texto] : [])))
+    const puedeCerrar = ({ enUnInciso, hueco }: Corte) => enUnInciso && hueco.saltos === 0
+    // «mise-ri-cordia»: «ri» no se sabe de cuál de los dos es. Pero en «-…cora-zón- es» el segundo guion cierra el inciso.
     const segundas = new Set(cortes.map((c) => c.b))
-    const deDos = new Set(cortes.flatMap((c) => (segundas.has(c.a) ? [c.a] : []))) // «mise-ri-cordia»: no se sabe de cuál de los dos es
+    const primeras = new Set(cortes.filter((c) => !puedeCerrar(c)).map((c) => c.a))
 
     let seUnen = false
     for (const corte of cortes) {
@@ -308,17 +332,32 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
       const juntar = (con: string): CambioDeTexto => ({ clase: 'corte', inicio, antes, despues: con, palabra: a.texto + con + b.texto })
       const [sinGuion, conGuion] = [juntar(''), juntar(!guion || guion.texto === DE_UN_PDF ? '-' : guion.texto)]
       const que = queEs(corte, conocidas, enEspañol)
-      const cual = guion && que !== 'otra cosa' && (deDos.has(a) || deDos.has(b)) ? 'no se sabe' : que
+      const cual = guion && que !== 'otra cosa' && (segundas.has(a) || primeras.has(b)) ? 'no se sabe' : que
+      hueco.duda = undefined
       if (cual === 'partida' || cual === 'con guion') {
-        Object.assign(hueco, cual === 'partida' ? sinGuion : conGuion, { duda: undefined })
+        Object.assign(hueco, cual === 'partida' ? sinGuion : conGuion)
         seUnen = true
-      } else if (cual === 'no se sabe') {
-        const frase = `No se sabe si «${conGuion.palabra}» lleva guion o es una palabra partida al final de un renglón. No se ha tocado.`
-        hueco.duda = { clase: 'guion', frase, opciones: [sinGuion, conGuion].map((cambio) => ({ boton: `Es «${cambio.palabra}»`, cambio })) }
+      } else if (cual === 'no se sabe' || (corte.enUnInciso && hueco.saltos > 0)) {
+        hueco.duda = dudaDeGuion(corte, cual === 'no se sabe' ? [sinGuion, conGuion] : [conGuion])
       } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', a.texto, b.texto, false)
     }
     if (!seUnen) return
   }
+}
+
+/** Las `juntas` son la palabra con su guion y, si puede serlo, sin él. */
+function dudaDeGuion({ a, guion, b, hueco, enUnInciso }: Corte, juntas: readonly CambioDeTexto[]): DudaSinSitio {
+  const conGuion = juntas.at(-1)!
+  const opciones = juntas.map((cambio): OpcionDeDuda => ({ boton: `Es «${cambio.palabra}»`, cambio }))
+  if (enUnInciso && hueco.saltos > 0 && guion?.texto !== DE_UN_PDF) {
+    const despues = `${conGuion.despues} `
+    opciones.push({ boton: `Es «${a.texto}${despues}${b.texto}»`, cambio: { clase: 'salto', inicio: conGuion.inicio, antes: conGuion.antes, despues } })
+  }
+  const puedeSer =
+    juntas.length === 1 ? 'lleva guion o si el guion cierra un inciso'
+    : enUnInciso ? 'lleva guion, si es una palabra partida al final de un renglón o si el guion cierra un inciso'
+    : 'lleva guion o es una palabra partida al final de un renglón'
+  return { clase: 'guion', frase: `No se sabe si «${conGuion.palabra}» ${puedeSer}. No se ha tocado.`, opciones }
 }
 
 /** Las palabras del texto que no están partidas, y las que llevan un guion por dentro. */
@@ -338,18 +377,22 @@ function lasEnteras(piezas: readonly Pieza[], cortes: readonly Corte[]): Set<str
 
 type Decision = 'partida' | 'con guion' | 'no se sabe' | 'otra cosa'
 
-function queEs({ a, guion, b, hueco, puedeCerrar }: Corte, conocidas: ReadonlySet<string>, enEspañol: boolean): Decision {
+function queEs({ a, guion, b, hueco, enUnInciso, bastaUnIndicio }: Corte, conocidas: ReadonlySet<string>, enEspañol: boolean): Decision {
   if (!guion) return 'partida'
-  if (guion.texto === NO_SE_PARTE && hueco.saltos < 2) return 'con guion'
+  if (guion.texto === NO_SE_PARTE && hueco.saltos < 2 && bastaUnIndicio) return 'con guion'
   const puedeSerDeUna = /^\p{Ll}/u.test(b.texto) || /^\p{Lu}{2,} \p{Lu}{2,}$/u.test(`${a.texto} ${b.texto}`)
   if (a.clase === 'numero' || !puedeSerDeUna) return 'otra cosa' // «Ana-María», «1545-1563»: el guion es suyo
   const [claveA, claveB] = [claveDeTermino(a.texto), claveDeTermino(b.texto)]
-  const [entera, conGuion] = [conocidas.has(claveA + claveB), conocidas.has(`${claveA}-${claveB}`)]
+  const [entera, conGuion] = [conocidas.has(claveA + claveB) && !NO_SE_CORTA_AHI.test(`${claveA}-${claveB}`), conocidas.has(`${claveA}-${claveB}`)]
   if (hueco.saltos === 2 || (entera && conGuion)) return 'no se sabe'
-  if (conGuion) return guion.texto === DE_UN_PDF ? 'no se sabe' : 'con guion'
-  if (entera || (enEspañol && esPalabraPartida(a.texto, b.texto))) return 'partida'
-  return puedeCerrar ? 'otra cosa' : 'no se sabe'
+  if (conGuion) return guion.texto === DE_UN_PDF || !bastaUnIndicio ? 'no se sabe' : 'con guion'
+  if (enEspañol && unaNoEsPalabra(a.texto, b.texto)) return 'partida'
+  if (entera || (enEspañol && esPalabraPartida(a.texto, b.texto))) return bastaUnIndicio ? 'partida' : 'no se sabe'
+  return enUnInciso && hueco.saltos === 0 ? 'otra cosa' : 'no se sabe'
 }
+
+/** «Señor-es»: una consonante entre dos vocales va con la segunda, «seño-res». */
+const NO_SE_CORTA_AHI = /[^aeiouáéíóúü]-[aeiouáéíóúü]/
 
 // ---------------------------------------------------------------------------
 // Los saltos

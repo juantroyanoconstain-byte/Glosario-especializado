@@ -1,6 +1,6 @@
 /** ¿Es una palabra partida, o son dos unidas por su guion? Lo que no puede pasar es unir dos palabras: dejar en duda una partida no estropea nada. */
 import { describe, expect, it } from 'vitest'
-import { esPalabraPartida, estaEnEspañol } from '../../src/dominio/palabra-partida'
+import { esPalabraPartida, estaEnEspañol, unaNoEsPalabra } from '../../src/dominio/palabra-partida'
 
 const PARTIDAS = `
   cora-zón lám-para can-ción CAN-CIÓN pája-ra ora-ciones cues-tiones cone-xiones tradi-cional na-cional ca-rreta sue-ño ni-ñez mis-mo bíbli-ca
@@ -12,6 +12,9 @@ const PARTIDAS = `
   habi-tación reve-laciones consa-gración verdade-ramente necesa-riamente proba-blemente constan-temente espiritual-mente plena-mente simple-mente
 `.trim().split(/\s+/)
 
+/** Las dos podrían ser palabras: lo dice otra cosa, y no basta si el guion puede ser el que cierra un inciso. */
+const CON_UN_INDICIO = 'com-prender cam-bio espiritual-mente plena-mente simple-mente Lám-para'.split(' ')
+
 /** Partidas también, pero su segunda mitad es una palabra: se pregunta. */
 const EN_DUDA = 'jura-dos separa-das orato-rio tole-rancia histó-rica sacerdo-tal pa-ciencia a-prender ver-dad cora-les her-mano sol-dado sabidu-ría encar-nación rec-lamente cuerpo-mente'.split(' ')
 
@@ -22,6 +25,7 @@ const COMPUESTAS = `
   histórico-crítico lectura-oración así-así islam-política álbum-póster buque-escuela franco-español arte-vida causa-efecto mar-tierra autor-lector
   kilómetro-hora obispo-prior porte-clés déjà-vu garçon-ne vis-à dar-lo di-me rana-sol día-noche león-pez baúl-mundo país-isla CIA-soviética
   ONU-pública IBM-papel ONU-CIA BOE-TO el-ciencias la-rancia mi-tías no-sé qué-más pan-té rana-ñandú sopa-ñoquis
+  Abraham-preguntó Miriam-baila Fictum-propone huí-por huís-para fluído-que constituído-por jesuíta-que viúda-que él-cayó nó-volvió
 `.trim().split(/\s+/)
 
 const mitades = (con: string): [string, string] => [con.split('-')[0]!, con.split('-')[1]!]
@@ -33,6 +37,14 @@ describe('las dos mitades', () => {
   })
   it.each(PARTIDAS)('%s: es una partida', (con) => expect(esPalabraPartida(...mitades(con))).toBe(true))
   it.each(EN_DUDA)('%s: no es seguro', (con) => expect(esPalabraPartida(...mitades(con))).toBe(false))
+  it.each(CON_UN_INDICIO)('%s: lo es, pero puede ser otra cosa', (con) => {
+    expect(esPalabraPartida(...mitades(con))).toBe(true)
+    expect(unaNoEsPalabra(...mitades(con))).toBe(false)
+  })
+  it('las demás partidas no pueden ser otra cosa', () => {
+    expect(PARTIDAS.filter((con) => !unaNoEsPalabra(...mitades(con)))).toEqual(CON_UN_INDICIO.filter((con) => PARTIDAS.includes(con)))
+    for (const con of [...COMPUESTAS, ...EN_DUDA, 'Luís-por', 'Ruíz-que', 'Juán-de']) expect(unaNoEsPalabra(...mitades(con)), con).toBe(false)
+  })
 })
 
 /** Enteras, y muchas con forma de media palabra: cortas, con una tilde que las reglas no piden, o acabadas como las terminaciones. */

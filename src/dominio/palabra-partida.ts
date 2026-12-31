@@ -6,15 +6,26 @@ import { claveDeTermino } from './biblia/claves'
 
 export function esPalabraPartida(a: string, b: string): boolean {
   const [primera, segunda] = [claveDeTermino(a), claveDeTermino(b)]
-  if (!/^[a-zñáéíóúü]+$/.test(primera + segunda) || noEsPalabra(primera + segunda)) return false // «déjà-vu»
   return (
-    noEsPalabra(primera) ||
-    noEsPalabra(segunda) ||
-    (/^\p{Ll}/u.test(b) && primera !== segunda && ACABA_PALABRA.test(segunda)) || // «cha-cha» no
-    (segunda === 'mente' && ADJETIVO.test(primera)) ||
-    (/\p{Ll}m$/u.test(a) && /^[bp]/.test(segunda) && !ACABAN_EN_EME.has(primera)) // «tiem-po»
+    unaNoEsPalabra(a, b) ||
+    (puedeSerUna(primera + segunda) &&
+      (noEsPalabra(primera) || // «Lám-para», y «Ruíz-por»: un nombre puede llevar una tilde que las reglas no piden
+        (segunda === 'mente' && ADJETIVO.test(primera)) ||
+        (/^\p{Ll}+m$/u.test(a) && /^[bp]/.test(segunda) && !ACABAN_EN_EME.has(primera)))) // «tiem-po»; no «Abraham-preguntó»
   )
 }
+
+/** Una de las dos no puede ser una palabra: es un corte aunque el guion pudiera ser también el que cierra un inciso. */
+export function unaNoEsPalabra(a: string, b: string): boolean {
+  const [primera, segunda] = [claveDeTermino(a), claveDeTermino(b)]
+  return (
+    puedeSerUna(primera + segunda) &&
+    ((noEsPalabra(primera) && !/^\p{Lu}\p{Ll}/u.test(a)) || noEsPalabra(segunda) || (/^\p{Ll}/u.test(b) && primera !== segunda && ACABA_PALABRA.test(segunda))) // «cha-cha» no
+  )
+}
+
+/** Ninguna lleva dos tildes. Y con otras letras, «déjà-vu», no valen las reglas de aquí. */
+const puedeSerUna = (junta: string): boolean => /^[a-zñáéíóúü]+$/.test(junta) && !/[áéíóú].*[áéíóú]/.test(junta) && !noEsPalabra(junta)
 
 /** Las que más salen en otras lenguas y no son del español. */
 const DE_OTRA_LENGUA = new Set(
@@ -39,8 +50,8 @@ const CON_TILDE_PROPIA = new Set(`
   rió lió crió guió guié crié guión ión sión prión sér pré pró pós né nés recém clés
 `.trim().split(/\s+/))
 
-/** Dos vocales en dos sílabas («león», «día», «búho»): ahí la tilde sigue otras reglas. */
-const HIATO = /[aeoáéó]h?[aeoáéó]|[aeoáéó]h?[íú]|[íú]h?[aeoáéó]/
+/** Dos vocales en dos sílabas («león», «día», «búho»), o que antes se escribían como si lo fueran («huí», «constituído»): ahí la tilde sigue otras reglas. */
+const HIATO = /[aeoáéó]h?[aeoáéó]|[aeoáéó]h?[íú]|[íú]h?[aeoáéó]|(?:^|[^gq])uí|iú/
 /** Las tildes que no puede llevar una palabra: en una sola sílaba, en la penúltima si acaba en vocal, o en la última si no acaba en vocal, -n ni -s. */
 const TILDE_IMPOSIBLE = /^[^aeiouáéíóúü]*[iuü]?[áéíóú][iu]?[^aeiouáéíóúü]*$|[áéíóú][iu]?[^aeiouáéíóúü]+[aeiouü]+$|[áéíóú][^aeiouáéíóúüns]+$/
 /** «Acercóse», «déme»: así se escribían los verbos con el pronombre detrás. */
