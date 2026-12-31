@@ -276,14 +276,14 @@ function volcar(page: Page): Promise<Volcado> {
 
 const FICHAS = ['autores', 'definiciones', 'ediciones', 'marcas', 'obras', 'terminos']
 const APUNTES = ['capitulos', 'enlaces', 'expresiones', 'familias', 'versiculos']
-/** Para lo que se está escribiendo. Todavía no la usa ninguna pantalla: lo escrito se anota en localStorage. */
-const SIN_ESTRENAR = 'formularios'
+/** Lo que se está escribiendo, que se anota también en localStorage. */
+const TABLA_DE_FORMULARIOS = 'formularios'
 
 /** El volcado tiene de todo: así no se comparan tablas vacías. */
 function comprobarQueHayDeTodo(v: Volcado): void {
   const datos = v.bases['glosario-espiritual']?.almacenes ?? {}
-  expect(Object.keys(datos).sort()).toEqual(['ajustes', ...FICHAS, ...APUNTES, SIN_ESTRENAR].sort())
-  for (const [tabla, { valores }] of Object.entries(datos)) if (tabla !== SIN_ESTRENAR) expect(valores.length, `filas de «${tabla}»`).toBeGreaterThan(0)
+  expect(Object.keys(datos).sort()).toEqual(['ajustes', ...FICHAS, ...APUNTES, TABLA_DE_FORMULARIOS].sort())
+  for (const [tabla, { valores }] of Object.entries(datos)) expect(valores.length, `filas de «${tabla}»`).toBeGreaterThan(0)
   const terminos = (datos['terminos']?.valores ?? []).map((t) => (t as { nombre: string }).nombre)
   expect(terminos).toEqual(expect.arrayContaining([TERMINO_FUENTES, TERMINO_PROPIO, TERMINO_PAPELERA, TERMINO_IMPORTADO]))
   // La instantánea que guardó la importación, en la base local aparte.
@@ -300,21 +300,32 @@ function comprobarQueHayDeTodo(v: Volcado): void {
 
 /**
  * Lo de después es idéntico a lo de antes: todas las bases (datos, ajustes, instantáneas) y localStorage. Con
- * `trasAbrirElFormulario`, de lo anotado del formulario a medias no cuentan sus identificadores internos: al abrirlo,
- * el formulario recupera lo escrito con identificadores nuevos (no se ven: ver formularioRecuperado en
- * src/ui/vistas/formulario.ts) y, al salir de él, lo vuelve a anotar con ellos. Lo escrito es lo mismo.
+ * `trasAbrirElFormulario`, de lo anotado del formulario a medias no cuentan sus identificadores internos ni cuándo se
+ * anotó: al abrirlo, el formulario recupera lo escrito con identificadores nuevos (no se ven: ver formularioRecuperado
+ * en src/ui/vistas/formulario.ts) y, al salir de él, lo vuelve a anotar con ellos. Lo escrito es lo mismo.
  */
 function comprobarIntacto(despues: Volcado, antes: Volcado, trasAbrirElFormulario = false): void {
-  expect(Object.keys(despues.bases), 'bases IndexedDB del origen').toEqual(Object.keys(antes.bases))
-  for (const [nombre, base] of Object.entries(antes.bases)) expect(despues.bases[nombre], `base «${nombre}»`).toStrictEqual(base)
-  const local = (v: Volcado): Record<string, unknown> => {
-    if (!trasAbrirElFormulario) return v.localStorage
-    const { [CLAVE_BORRADOR]: anotado, ...resto } = v.localStorage
-    const { ids, ...escrito } = JSON.parse(anotado ?? '{}') as Record<string, unknown>
+  const [queda, habia] = trasAbrirElFormulario ? [soloLoEscrito(despues), soloLoEscrito(antes)] : [despues, antes]
+  expect(Object.keys(queda.bases), 'bases IndexedDB del origen').toEqual(Object.keys(habia.bases))
+  for (const [nombre, base] of Object.entries(habia.bases)) expect(queda.bases[nombre], `base «${nombre}»`).toStrictEqual(base)
+  expect(queda.localStorage, 'localStorage').toStrictEqual(habia.localStorage)
+}
+
+/** El volcado, con el formulario a medias sin sus identificadores ni su fecha en los dos sitios en los que se anota. */
+function soloLoEscrito(volcado: Volcado): Volcado {
+  const v = structuredClone(volcado)
+  const sinIdentificadores = (anotado: string): string => {
+    const { ids, ...escrito } = JSON.parse(anotado) as Record<string, unknown>
     expect(ids, 'identificadores internos del formulario').toBeTruthy()
-    return { ...resto, [CLAVE_BORRADOR]: escrito }
+    return JSON.stringify(escrito)
   }
-  expect(local(despues), 'localStorage').toStrictEqual(local(antes))
+  v.localStorage[CLAVE_BORRADOR] = sinIdentificadores(v.localStorage[CLAVE_BORRADOR] ?? '{}')
+  delete v.localStorage[CLAVE_BORRADOR.replace('formulario:', 'formulario-cuando:')]
+  for (const fila of (v.bases['glosario-espiritual']?.almacenes[TABLA_DE_FORMULARIOS]?.valores ?? []) as { texto: string; cuando?: number }[]) {
+    fila.texto = sinIdentificadores(fila.texto)
+    delete fila.cuando
+  }
+  return v
 }
 
 /** Los registros de service worker del origen, según la página. */
