@@ -299,7 +299,6 @@ function enLasPreferidas(a: ConLa1, b: ConLa2, { marcas, alUnir, apagadas }: Esc
     let porque: string | null = null
     if (despues(alUnir, otra)) porque = 'al unir términos, la 2 dejó la del que queda o la del primero que la traía'
     else if (otra === null && despues(apagadas, una)) porque = 'se veía otra y, al dejar de estar esa, la 2 no saca la de antes'
-    else if ([suya, laOtra].some((l) => l && derivado.devueltos.has(l.id))) porque = 'una de las dos se ve devuelta, con la marca que tenía ahí cuando se quitó'
     else if (suyas.every(yaQuitada)) porque = 'lo último se dijo en un término que se ha unido a ese, y de aquel se había quitado en otro aparato'
     else if (suyas.every((x) => x.yaEraAsi)) porque = 'en la 2 ya estaba guardada así, y al guardarla igual no se vuelve a escribir la marca'
     else if (conLaV1 && [suya, laOtra].some((l) => l && l.preferidaEn > 0)) porque = 'se marcó con la versión 1, y en la 2 se dijo otra cosa'

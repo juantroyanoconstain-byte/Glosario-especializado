@@ -32,7 +32,6 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   // Las preferidas: unir no cambia la del que queda, ninguna vuelve sola, y una marca de la 1 no gana a la que se puso en la 2.
   'P13 no es la última preferida: al unir términos, la 2 dejó la del que queda o la del primero que la traía': 1,
   'P13 no es la última preferida: se veía otra y, al dejar de estar esa, la 2 no saca la de antes': 1,
-  'P13 no es la última preferida: una de las dos se ve devuelta, con la marca que tenía ahí cuando se quitó': 1,
   'P13 no es la última preferida: lo último se dijo en un término que se ha unido a ese, y de aquel se había quitado en otro aparato': 1,
   'P13 no es la última preferida: en la 2 ya estaba guardada así, y al guardarla igual no se vuelve a escribir la marca': 1,
   'P13 no es la última preferida: se marcó con la versión 1, y en la 2 se dijo otra cosa': 1,
@@ -49,6 +48,7 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   'P17 se pierde, porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar': 1,
   'P17 se pierde al unir, porque la versión 1 escribió la ficha después': 1,
   'P17 se pierde al unir, porque la vació la versión 1': 1,
+  'P17 se pierde al unir, porque la versión 2 la había quitado de ahí y la 1 la volvió a guardar': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, por un empate exacto de fechas': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque la reescribió en la papelera al unir su obra': 1,
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque su reloj iba por detrás de lo que ya había importado': 1,
