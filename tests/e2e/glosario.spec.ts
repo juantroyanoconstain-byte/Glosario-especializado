@@ -17,7 +17,7 @@ import {
   rellenarDefinicion,
   terminosDeLaLista as terminos,
 } from './ayudas'
-import { copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+import { copiaConMuchasDefiniciones, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const COMPUTADOR = { width: 1280, height: 800 }
 const TELEFONO = { width: 390, height: 844 }
@@ -681,6 +681,18 @@ test.describe('Lo que se busca', () => {
     await expect(definiciones.locator('.resultado-cita mark')).toHaveText('coma')
     await expect(definiciones.locator('.resultado-cita')).toHaveText(/^«\[…\] /)
     await expect(definiciones.locator('.resultado-cita mark')).toBeInViewport()
+  })
+
+  test('las definiciones de un término salen con su nombre una sola vez, y lo que está en la cita se señala solo en ella', async ({ page }) => {
+    await importarFusionando(page, copiaConMuchasDefiniciones('cita ficticia', 3))
+    await irA(page, 'glosario')
+    await page.getByLabel('Buscar en mi glosario').fill('cita')
+    const definiciones = page.locator('[data-grupo="definiciones"]')
+    await expect(definiciones.locator('.resultado-cita mark')).toHaveText(['Cita', 'Cita', 'Cita'])
+    await expect(definiciones.locator('.resultado-termino')).toHaveText(['cita ficticia'])
+    await expect(definiciones.locator('.resultado-termino mark')).toHaveCount(0)
+    // Cada una sigue siendo un enlace a la suya, y quien va de enlace en enlace oye en todos de qué término es.
+    await expect(definiciones.getByRole('link', { name: /^cita ficticia/ })).toHaveCount(3)
   })
 
   test('de una cita larga se ven tres renglones, y del cuarto no asoma ni lo señalado', async ({ page }) => {

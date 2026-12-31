@@ -107,7 +107,7 @@
 /* --- Los resultados de una búsqueda --------------------------------------------- */
 
 .resultados-busqueda > :first-child {
-  margin-top: var(--e2);
+  margin-top: var(--e4);
 }
 
 /* El término y, si es una cita, el trozo que coincide y de dónde es */
