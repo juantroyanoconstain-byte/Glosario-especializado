@@ -290,7 +290,7 @@ export function guardarDefinicionEn(
   reloj: Reloj,
 ): RegistroPorTabla['definiciones'] {
   const campos = limpiarDefinicion(entrada)
-  validar(erroresDefinicion({ ...campos, id: '', creadoEn: 0, actualizadoEn: 0, borradoEn: null }))
+  validar(erroresDefinicion(campos))
   if (!campos.terminoId) throw new ErrorValidacion([{ campo: 'termino', mensaje: 'Elige o escribe el término.' }])
   exigirVivo(e, 'terminos', campos.terminoId)
   if (campos.obraId) exigirVivo(e, 'obras', campos.obraId)

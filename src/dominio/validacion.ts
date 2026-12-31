@@ -119,7 +119,9 @@ export function estaDocumentada(def: Definicion, f: Fuentes): boolean {
 }
 
 /** Errores que impiden guardar la definición, incluso como borrador. */
-export function erroresDefinicion(def: Definicion): Problema[] {
+export function erroresDefinicion(
+  def: Pick<Definicion, 'url' | 'fechaConsulta' | 'fecha' | 'estado' | 'fechaVerificacion' | 'cotejadaCon' | 'tomadaDe'>,
+): Problema[] {
   const p: Problema[] = []
   if (!urlSegura(def.url)) p.push({ campo: 'url', mensaje: 'La URL debe empezar por http:// o https://.' })
   if (def.fechaConsulta && !esFechaISO(def.fechaConsulta))
