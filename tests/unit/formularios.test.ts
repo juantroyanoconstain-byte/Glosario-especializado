@@ -370,6 +370,18 @@ describe('si falla uno de los dos almacenes, se sigue con el otro y sin decir na
     expect((await enLaBase(otra.bd))['nueva']?.texto).toBe(escrito('de después'))
   })
 
+  it('la base falla una vez: al salir de la pantalla se vuelve a intentar, aunque no se haya escrito nada más', async () => {
+    const { f, bd } = await pestana()
+    escriturasFallan(nombre, corte)
+    await f.anotar('nueva', escrito('uno'))
+    vi.restoreAllMocks()
+    vi.spyOn(Date, 'now').mockImplementation(() => hora)
+    expect(await enLaBase(bd)).toEqual({})
+    aLas(1000)
+    await f.anotar('nueva', escrito('uno'))
+    expect(await enLaBase(bd)).toEqual({ nueva: { clave: 'nueva', texto: escrito('uno'), cuando: T } })
+  })
+
   it('la base no se puede ni leer al abrir: la app se abre igual, con lo de localStorage', async () => {
     const bd = crearBaseDatos(nombre)
     await bd.open()
@@ -441,5 +453,15 @@ describe('lo que la 1.0.0 dejó a medias', () => {
     expect(aMedias.map((x) => PREFIJO + x.clave).sort()).toEqual(Object.values(congelado.casos).map((c) => c.clave).sort())
     expect(aMedias).toHaveLength(cuantos)
     expect(new Set(aMedias.map((x) => x.cuando))).toEqual(new Set([null]))
+  })
+
+  it('si se abre y se deja tal cual, desde entonces lleva fecha y está también en la base', async () => {
+    navegador.setItem(PREFIJO + 'nueva', escrito('lo de antes'))
+    const { f, bd } = await pestana()
+    await f.anotar('nueva', escrito('lo de antes'))
+    expect(await enLaBase(bd)).toEqual({ nueva: { clave: 'nueva', texto: escrito('lo de antes'), cuando: T } })
+    // Aunque se pierda lo de localStorage.
+    ponerNavegador(new Navegador())
+    expect((await pestana()).f.leer('nueva')).toBe(escrito('lo de antes'))
   })
 })
