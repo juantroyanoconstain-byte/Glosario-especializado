@@ -248,9 +248,12 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
     botonFiltros.lastElementChild!.textContent = n ? `Filtros (${n})` : 'Filtros'
     botonFiltros.setAttribute('aria-expanded', String(abiertos))
     campos.hidden = !abiertos
-    // Con ellos abiertos y ninguno puesto también dice algo: así, al poner el primero, nada se mueve de su sitio.
+    // Con ellos abiertos, también se dice algo cuando no hay ninguno puesto, y «Quitar filtros» tiene ya su sitio: así, al poner
+    // el primero (o al quitarlo), no se mueve lo que se está tocando, que va justo debajo.
     estadoLista.textContent = n ? `Se muestran ${lista.length} de ${deCuantas}.` : abiertos ? `Sin ningún filtro: ${deCuantas}.` : ''
-    quitar.hidden = n === 0 || lista.length === 0
+    const seQuitan = n > 0 && lista.length > 0
+    quitar.hidden = !seQuitan && !abiertos
+    quitar.classList.toggle('guarda-sitio', !seQuitan)
   }
 
   const pintarLista = (hasta?: number) => {

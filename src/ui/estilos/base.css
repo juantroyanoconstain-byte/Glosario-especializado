@@ -233,6 +233,11 @@ body {
   display: none !important;
 }
 
+/* Ni se ve, ni se lee en voz alta, ni se puede usar; pero ocupa su sitio: lo de alrededor no se mueve cuando sale. */
+.guarda-sitio {
+  visibility: hidden;
+}
+
 /* Oculto a la vista, pero se lee en voz alta (o se usa con el teclado: el selector de archivo). */
 .visualmente-oculto {
   position: absolute !important;

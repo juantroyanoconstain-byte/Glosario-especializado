@@ -177,6 +177,39 @@ test.describe('De quién se ven las definiciones', () => {
     await expect(page.getByRole('button', { name: 'Quitar filtros' })).toBeInViewport({ ratio: 1 })
   })
 
+  test('al poner un filtro, cambiarlo o quitarlo no se mueve lo que se está tocando, tampoco con la letra más grande', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    const casos = [[PEQUENO, ''], [PEQUENO, 'muy-grande'], [TELEFONO, 'grande'], [TELEFONO, 'muy-grande'], [COMPUTADOR, '']] as const
+    for (const [pantalla, letra] of casos) {
+      await page.setViewportSize(pantalla)
+      await irA(page, 'inicio')
+      await irA(page, { termino: SLUG_FUENTES })
+      await page.evaluate((l) => {
+        document.documentElement.dataset.letra = l
+        // Si crece algo de más arriba, hay navegadores que corren la página para que no se note, y otros que no (y Chrome, según
+        // la versión). Aquí, sin esa ayuda: lo que cuenta es que la app no mueva nada.
+        document.documentElement.style.overflowAnchor = 'none'
+      }, letra)
+      await filtros(page).click()
+      const siglo = page.getByLabel('Siglo')
+      const documento = page.getByLabel('Tipo de documento')
+      for (const [campo, opcion, cuantas] of [
+        [siglo, 'Siglo XX', 'Se muestran 2 de 4 definiciones.'],
+        [siglo, 'Siglo VI', 'Se muestran 1 de 4 definiciones.'],
+        [documento, 'Catecismo', 'Se muestran 0 de 4 definiciones.'],
+        [siglo, 'Todos', 'Se muestran 1 de 4 definiciones.'],
+        [documento, 'Todos', 'Sin ningún filtro: 4 definiciones.'],
+      ] as const) {
+        await campo.focus()
+        const antes = (await caja(campo)).y
+        await campo.selectOption({ label: opcion })
+        await expect(page.locator('.estado-lista')).toHaveText(cuantas)
+        expect(Math.abs((await caja(campo)).y - antes), `a ${pantalla.width} px, letra «${letra}», al elegir «${opcion}»`).toBeLessThanOrEqual(1)
+      }
+      await filtros(page).click()
+    }
+  })
+
   test('en los filtros se lee entero lo que se elige', async ({ page }) => {
     await cargarCuatroFuentes(page)
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
