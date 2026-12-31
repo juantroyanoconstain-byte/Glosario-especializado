@@ -599,14 +599,17 @@ describe.each<{ que: string; podada: boolean; seHace: Record<Fallo, string> }>([
         const que = `«${fallo}» en la escritura ${cual}, y ${despues}`
         const escena = await aPuntoDeVaciar(podada)
         const { nombre, repo, preparado, prueba } = escena
+        guardarPosicion(lucas(3, '2'))
         fallarEn(cual, fallo)
         const dicho = await repo.vaciar(preparado, prueba).catch((err: Error) => err)
         sinFallos()
 
         // Lo que dice es verdad; o que no lo sabe, y hay que recargar.
-        if (fallo !== 'se cierra' && !(dicho instanceof ErrorConexion)) {
-          expect(typeof dicho === 'string', `${que}: ${String(dicho)}`).toBe(esLoMismo(await enLaBase(nombre), VACIO))
-        }
+        const vacio = esLoMismo(await enLaBase(nombre), VACIO)
+        const loSabe = !(dicho instanceof ErrorConexion)
+        if (fallo !== 'se cierra' && loSabe) expect(typeof dicho === 'string', `${que}: ${String(dicho)}`).toBe(vacio)
+        // Si se vació, aunque no se sepa, no queda sitio en el que seguir. Y si seguro que no, sigue ahí.
+        if (fallo !== 'se cierra' && (vacio || loSabe)) expect(leerPosicion(), `${que}: el sitio de la Biblia`).toEqual(vacio ? null : lucas(3, '2'))
         if (despues === 'reintentar') {
           const instantanea = await repo.vaciar(preparado, prueba)
           if (typeof dicho === 'string') expect(instantanea, que).toBe(dicho)
@@ -812,6 +815,7 @@ describe('lo que ya se hizo no se confunde con lo que se va a hacer', () => {
   })
 
   it('si el navegador borró los datos, o se abrió una versión más nueva de la app, no se vacía: lo que se ve puede ser lo único que queda', async () => {
+    guardarPosicion(lucas(3, '2'))
     const desaparecidos = await aPuntoDeVaciar()
     cierreForzado(desaparecidos.nombre)
     await borrarBase(desaparecidos.nombre)
@@ -824,6 +828,7 @@ describe('lo que ya se hizo no se confunde con lo que se va a hacer', () => {
       await expect(repo.vaciar(preparado, prueba)).rejects.toThrow(dice)
       await expect(repo.prepararVaciado()).rejects.toThrow(dice)
       expect(esLoMismo(loGuardado(repo), antes)).toBe(true)
+      expect(leerPosicion()).toEqual(lucas(3, '2'))
     }
   })
 })
