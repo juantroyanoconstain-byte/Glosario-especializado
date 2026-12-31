@@ -186,7 +186,8 @@ export function crearLector(d: Diario, sabe: ReadonlySet<number>, crudo: Crudo):
   return {
     ficha(tabla, id) {
       const guardada = crudo[tabla].get(id) as (Registro & { unidoA?: Id }) | undefined
-      return ultimo(d, sabe, `${tabla}:${id}`, { en: existenciaEn(crudo, tabla, id), vivo: guardada?.borradoEn === null, unidoA: (guardada ?? crudo.marcas.get(id))?.unidoA })
+      // Lo que se vació solo sigue guardado como estaba, con su marca encima (apartado 4): viva es la que además no está tapada.
+      return ultimo(d, sabe, `${tabla}:${id}`, { en: existenciaEn(crudo, tabla, id), vivo: comoEsta(crudo, tabla, id) === 'viva', unidoA: (guardada ?? crudo.marcas.get(id))?.unidoA })
     },
     enlace: delEnlace(d, sabe, crudo),
   }

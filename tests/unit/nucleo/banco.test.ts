@@ -19,12 +19,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
+import { CASOS_DE_UN_APARATO } from './banco/casos-de-un-aparato'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
 import { PROPIEDADES } from './banco/inspector'
-import { crudoDe, repetir, type Mundo } from './banco/mundo'
+import { contarHistoria, crudoDe, repetir, type Mundo } from './banco/mundo'
 import { ELEGIDAS, SITUACIONES } from './banco/raras'
-import { conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
+import { comprobar, conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
 const cuantas = Number(HISTORIAS ?? 12)
@@ -70,6 +71,14 @@ describe('el banco de historias', () => {
   it.skipIf(HISTORIAS || PERFIL)('y en otras 40 de un solo aparato, largas: ni un aviso de otro aparato, ni un cambio que no se dijo', () => {
     expect(loQueFalla(seguidas('un-aparato', PERFILES['un-aparato'].desde + 12, 40), enteras)).toBe('')
   }, LIMITE)
+
+  // Lo mínimo para llegar, con un solo aparato, a lo que P21 dice que no sale nunca (banco/casos-de-un-aparato.ts). La P13 no se mira:
+  // la 1.0.0 no sabe hacer casi ninguna de estas historias.
+  it.skipIf(HISTORIAS || PERFIL).each(CASOS_DE_UN_APARATO.map((h) => [h.titulo, h] as const))('con un solo aparato, %s: se cumple todo lo prometido', (_titulo, historia) => {
+    const fallos = PROPIEDADES.filter((p) => p !== 'P13').flatMap((p) => comprobar(historia, p)).filter((f) => !seAdmite(f))
+    const donde = (n: number | null): string => (n === null ? 'al final' : `en el paso ${n + 1}`)
+    expect(fallos.length === 0 ? '' : `${fallos.map((f) => `${f.propiedad}, ${f.clase} (${donde(f.n)}): ${f.detalle}`).join('\n')}\n${contarHistoria(historia)}`).toBe('')
+  })
 
   // De las de arriba, la 1.0.0 solo sabe hacer una de cada seis.
   it.skipIf(HISTORIAS || PERFIL)('y en otras 150, nunca se ve peor que en la 1.0.0', () => {
