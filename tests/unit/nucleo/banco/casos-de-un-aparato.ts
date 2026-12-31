@@ -166,6 +166,17 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     VACIAR,
     restaurar('terminos', 't2'),
   ]),
+  // El formulario es el que la creó, con lo que decía entonces: cambiar la marca en un término vaciado sería ponerla otra vez en él.
+  deUnAparato('un término vaciado vuelve a verse al guardar otra vez el formulario de su definición, con otra marca', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: PREFERIDA, t2: false }),
+    aLaPapelera('terminos', 't1'),
+    VACIAR,
+    aLaPapelera('terminos', 't2'),
+    restaurar('definiciones', 'd1'),
+    definicion('d1', { t1: false, t2: false }),
+  ]),
   // La expresión es posterior a su borrado, y lo mantiene «en uso» mientras el otro término esté vivo (apartado 2, c).
   deUnAparato('un término que solo se ve «en uso» por una expresión se va a la papelera con el otro, y vuelve con él', [
     termino('t1'),

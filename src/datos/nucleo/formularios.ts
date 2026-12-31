@@ -117,6 +117,8 @@ function verEnlaces(e: Escritura, crudo: Crudo, c: Calculo, clon: Estado): void 
       const existe = { borrado: false, nombre: exigirElegido(clon.terminos.get(terminoId)).nombre }
       e.enlaces.set(id, ahora.preferida ? { existe, preferida: true } : { existe })
     } else if (ahora && antes && esta && estaba && ahora.preferida !== antes.preferida) {
+      // La marca se escribe con el enlace puesto. En un término que ya no se ve, porque se vació, sería ponerlo otra vez en él, y volvería a verse.
+      if (!clon.terminos.has(terminoId)) exigirElegido(undefined)
       e.enlaces.set(id, { existe: { borrado: false, nombre: antes.nombre }, preferida: ahora.preferida })
     } else continue
     tocadas.add(definicionId)

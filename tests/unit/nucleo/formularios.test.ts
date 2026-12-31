@@ -159,6 +159,19 @@ describe('Lo que escribe un formulario', () => {
       seNiega(conBorrado, conEnlaces(enlace('d1', 't9')), 'El término elegido ya no existe: quizá se borró en otra pestaña. Elige otro.')
     })
 
+    // Un formulario que ya se guardó y se guarda otra vez puede traer uno que mientras tanto se vació. Cambiar ahí la marca lo pondría de nuevo.
+    it('ni cambia la marca en uno que se vació, que volvería a verse; si no la cambia, no hay nada que guardar', () => {
+      const conVaciado = crudoCon({
+        terminos: [borrada(termino('t1'), 50), termino('t2')],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 't1', { preferida: true, preferidaEn: 10 }), enlace('d1', 't2')],
+        marcas: [marca('terminos', 't1', 50)],
+      })
+      const otraVez = (preferida: boolean): Gesto => conEnlaces(enlace('d1', 't1', { preferida, preferidaEn: 10 }), enlace('d1', 't2'))
+      seNiega(conVaciado, otraVez(false), 'El término elegido ya no existe: quizá se borró en otra pestaña. Elige otro.')
+      noHaceNada(conVaciado, otraVez(true))
+    })
+
     it('uno que vuelve no trae la marca de preferida que tuvo', () => {
       const conQuitado = crudoCon({
         terminos: [termino('t1'), termino('t2')],
