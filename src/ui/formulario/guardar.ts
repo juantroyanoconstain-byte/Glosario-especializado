@@ -58,7 +58,7 @@ type ResolucionObra =
  * importar): así no se pide crearla otra vez con el título de antes. La obra nueva de este formulario, si ya se
  * guardó (p. ej., se cortó la conexión justo después), no es otra «ya registrada» con ese título: sigue siendo la
  * nueva, y al guardar se le guarda lo que haya escrito en sus datos (también lo que se corrigió después). Si
- * entretanto se registró otra con el mismo título, no se toma esa sin más: se pregunta («Ninguno: es otro documento» es la
+ * entretanto se registró otra con el mismo título, no se toma esa sin más: se pregunta («Ninguno: es otro más» es la
  * nueva de este formulario).
  */
 export function resolverObra(e: Estado, s: EstadoFormulario): ResolucionObra {

@@ -253,7 +253,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
                 valor: o.id,
                 etiqueta: `${o.titulo} — ${(o.autorId && repo.estado.autores.get(o.autorId)?.nombre) || 'sin autor'}${o.fecha ? ` (${fechaCorta(o.fecha)})` : ''}`,
               })),
-              { valor: 'nueva', etiqueta: 'Ninguno: es otro documento' },
+              { valor: 'nueva', etiqueta: 'Ninguno: es otro más' },
             ],
             valor: s.obraElegida,
             alCambiar: (v) => {
