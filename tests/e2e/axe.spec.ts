@@ -10,7 +10,7 @@ import axe from 'axe-core'
 import { ponerLoDeLaV1 } from '../datos/v1/cargar'
 import type { Aparato } from '../unit/ayudas'
 import { conMuchosCambios, copiaDe, PAPELERA, papeleraConDeTodo, queSeCruzan } from './aparatos'
-import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, sinEspacioParaLaInstantanea, type Destino } from './ayudas'
+import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, pestanaVieja, sinEspacioParaLaInstantanea, type Destino } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, SLUG_FUENTES } from './sinteticos'
 import { dosPreferidas, guardarUnaQueSeFue, todoEnUso, traer } from './ayudas-varios'
 
@@ -281,6 +281,8 @@ const COLORES = { 'en claro': 'light', 'en oscuro': 'dark' } as const
 
 /** Lo que se tiene que haber comprobado como poco: si la pantalla no se viera, tampoco habría fallos. */
 const EN_UNA_PANTALLA = ['color-contrast', 'link-name', 'page-has-heading-one']
+/** En las que salen cuando la app no llega a abrirse no hay enlaces, sino botones. */
+const AL_ARRANCAR = ['color-contrast', 'button-name', 'page-has-heading-one']
 /** Con un diálogo abierto se mira solo el diálogo: lo de detrás no se puede usar, y para un lector de pantalla no está. */
 const EN_UN_DIALOGO = ['color-contrast', 'button-name']
 
@@ -374,7 +376,14 @@ for (const [tamano, viewport] of Object.entries(TAMANOS)) {
         await sinEspacioParaLaInstantanea(page)
         await page.goto('./')
         await expect(page.getByRole('button', { name: 'Guardar una copia' })).toBeVisible()
-        expect((await fallos(page, 'No se pudo abrir', ['color-contrast', 'button-name', 'page-has-heading-one'])).join('\n')).toBe('')
+        expect((await fallos(page, 'No se pudo abrir', AL_ARRANCAR)).join('\n')).toBe('')
+      })
+
+      test('la pantalla de que hay que cerrar la otra pestaña para actualizar', async ({ page, context }) => {
+        await pestanaVieja(context, false)
+        await page.goto('./')
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Falta un paso para terminar de actualizar')
+        expect((await fallos(page, 'Falta un paso', AL_ARRANCAR)).join('\n')).toBe('')
       })
     })
   }
