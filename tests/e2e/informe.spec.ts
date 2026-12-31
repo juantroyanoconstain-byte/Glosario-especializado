@@ -7,7 +7,7 @@ import { mandarAPapelera, terminarCapitulo, vaciarPapelera } from '../../src/dat
 import { HA_CAMBIADO } from '../../src/ui/anunciar'
 import { definicionVacia, obraFicticia, type Aparato } from '../unit/ayudas'
 import { apuntar, CITA_CAMBIADA, conMuchosCambios, copiaDe, deLosDosAparatos, PAPELERA, papeleraConDeTodo, queSeCruzan, terminoDe } from './aparatos'
-import { abrirInstantaneas, crearDocumentada, elegirCopia, importarFusionando, irA, nombresEnLaLista } from './ayudas'
+import { abrirInstantaneas, crearDocumentada, elegirCopia, EN_EDITAR_DEFINICION, importarFusionando, irA, nombresEnLaLista, rutaDe } from './ayudas'
 import { copiaConTerminos } from './sinteticos'
 
 const reciente = (page: Page) => page.locator('.zona-importacion .informe')
@@ -42,11 +42,13 @@ const SIN_DECIR_QUIEN = [
 ]
 const COMO_VOLVER = /^Para volver a tener lo que no lleva «Recuperar», ponlo otra vez a mano o, .+ usa «Deshacer la última importación»\.$/
 
-async function cruzarse(page: Page): Promise<void> {
+/** Trae lo de este aparato y, después, lo del otro. Devuelve cómo estaba este antes. */
+async function cruzarse(page: Page): Promise<Aparato> {
   const { aqui, otro } = queSeCruzan()
   await importarFusionando(page, await copiaDe(aqui))
   await importarFusionando(page, await copiaDe(otro))
   await expect(renglones(page)).toHaveText(LO_DE_CRUZARSE)
+  return aqui
 }
 
 /** Lo que copia la app, sin pedir permiso para leer el portapapeles de verdad. */
@@ -62,22 +64,23 @@ async function anotarLoCopiado(page: Page): Promise<() => Promise<string | null>
 test.describe('lo que ha cambiado, por su nombre', () => {
   test('un renglón por causa, con un enlace a donde está cada cosa; cuáles eran y qué decían, detrás de un botón', async ({ page }) => {
     const loCopiado = await anotarLoCopiado(page)
-    await cruzarse(page)
+    const antes = await cruzarse(page)
     await expect(reciente(page)).toBeFocused()
     // Cómo se vuelve a tener lo que no se puede recuperar, una vez; y entonces no se repite que se puede deshacer.
     await expect(reciente(page).locator('.ayuda')).toHaveText(COMO_VOLVER)
 
     const enlaceDe = (nombre: string) => reciente(page).getByRole('link', { name: nombre, exact: true })
-    await expect(enlaceDe('lago inventado')).toHaveAttribute('href', '#/papelera')
+    await expect(enlaceDe('lago inventado')).toHaveAttribute('href', rutaDe('papelera'))
     // Lo que ya no está en ningún sitio no lleva a ninguno.
     await expect(enlaceDe('nube de algodón')).toHaveCount(0)
     // Un borrador no sale en la ficha de su término: se ve donde se pone lo que le falta.
-    await expect(enlaceDe('Cita inventada: monte ficticio.').first()).toHaveAttribute('href', /^#\/definicion\/[\w-]+$/)
-    await expect(enlaceDe('isla de mentira')).toHaveAttribute('href', '#/termino/isla-de-mentira')
-    await expect(enlaceDe('cueva de papel')).toHaveAttribute('href', '#/termino/cueva-de-papel')
+    await expect(enlaceDe('Cita inventada: monte ficticio.').first()).toHaveAttribute('href', EN_EDITAR_DEFINICION)
+    await expect(enlaceDe('isla de mentira')).toHaveAttribute('href', rutaDe({ termino: 'isla-de-mentira' }))
+    await expect(enlaceDe('cueva de papel')).toHaveAttribute('href', rutaDe({ termino: 'cueva-de-papel' }))
     // El que se unió a otro está en la papelera.
-    await expect(enlaceDe('colina de juguete')).toHaveAttribute('href', '#/papelera')
-    await expect(enlaceDe(CITA_CAMBIADA.ahora)).toHaveAttribute('href', /^#\/termino\/isla-de-mentira\?definicion=[\w-]+$/)
+    await expect(enlaceDe('colina de juguete')).toHaveAttribute('href', rutaDe('papelera'))
+    const cambiada = [...antes.e.definiciones.values()].find((d) => d.cita === CITA_CAMBIADA.antes)!
+    await expect(enlaceDe(CITA_CAMBIADA.ahora)).toHaveAttribute('href', rutaDe({ termino: 'isla-de-mentira', definicion: cambiada.id }))
 
     // Con el teclado: qué definición se fue con su término.
     const cuales = reciente(page).locator('summary', { hasText: 'Ver cuáles' }).first()
@@ -358,7 +361,7 @@ test.describe('antes de quitar algo se dice cuánto, también lo que hay apuntad
     await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
     const alDeshacer = page.locator('.deshacer .resultado-instantaneas .informe')
     await expect(alDeshacer).toContainText('Listo: tus datos vuelven a estar como antes de importar.')
-    await expect(alDeshacer.getByRole('link', { name: 'lago inventado' }).first()).toHaveAttribute('href', '#/termino/lago-inventado')
+    await expect(alDeshacer.getByRole('link', { name: 'lago inventado' }).first()).toHaveAttribute('href', rutaDe({ termino: 'lago-inventado' }))
     await expect(alDeshacer).toContainText('roca de goma')
 
     // Y volver a lo de la copia, desde la instantánea que se acaba de guardar, vuelve a quitar lo de aquí.
