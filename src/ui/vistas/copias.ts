@@ -8,6 +8,13 @@ import { seccionTusDatos } from '../secciones/tus-datos'
 import type { Contexto, Vista } from './tipos'
 
 /**
+ * Al salir de Copias se veía el informe de una importación: se siguió uno de sus enlaces y, al volver, lo que cambió tiene que seguir ahí. El
+ * informe recién hecho ya no está, pero se puede volver a hacer: sale abierto en «Qué cambió al importarla».
+ */
+const seVeiaElInforme = (guardado: unknown): boolean =>
+  typeof guardado === 'object' && guardado !== null && 'conInforme' in guardado && guardado.conInforme === 1
+
+/**
  * Copias: cómo están los datos y cómo no perderlos. Lo primero, cuándo fue la última copia y el botón para hacer otra;
  * después, traer una; y lo que casi nunca hace falta, plegado. Es una sola pantalla porque lo suyo va unido: al importar
  * una copia se guarda antes una instantánea, y lo que se junta puede traer duplicados. Lo que hace cada sección está en su
@@ -15,9 +22,16 @@ import type { Contexto, Vista } from './tipos'
  */
 export function vistaCopias(ctx: Contexto): Vista {
   const copia = seccionCopia(ctx)
+  let conInforme = false
   // Lo que se cuenta de una importación deja de ser verdad al deshacerla, y al revés: se avisan una a otra.
-  const instantaneas = seccionInstantaneas(ctx, { alVolverAtras: () => importar.olvidarInforme() })
-  const importar = seccionImportar(ctx, { deshacer: instantaneas.deshacer, alImportar: instantaneas.olvidarResultado })
+  const instantaneas = seccionInstantaneas(ctx, { alVolverAtras: () => importar.olvidarInforme(), conQueCambio: seVeiaElInforme(ctx.guardado) })
+  const importar = seccionImportar(ctx, {
+    deshacer: instantaneas.deshacer,
+    alVerInforme: (seVe) => {
+      conInforme = seVe
+      instantaneas.informeArriba(seVe)
+    },
+  })
   const duplicados = seccionDuplicados(ctx)
   const datos = seccionTusDatos(ctx)
   const secciones = [copia, importar, instantaneas, duplicados, datos]
@@ -29,6 +43,7 @@ export function vistaCopias(ctx: Contexto): Vista {
   return {
     titulo: 'Copias',
     alCambiarDatos: refrescar,
+    estado: () => ({ conInforme: conInforme ? 1 : 0 }),
     destruir: () => {
       for (const s of secciones) s.destruir?.()
     },

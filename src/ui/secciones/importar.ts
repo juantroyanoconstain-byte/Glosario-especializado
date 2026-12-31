@@ -1,9 +1,12 @@
 import { leerCopia } from '../../datos/formato2'
 import { copiaDelFuturo, type CopiaLeida } from '../../datos/importacion'
+import { loQueSeQuitaria } from '../../datos/informe-quitar'
 import { resumenDe, type ResumenInstantanea } from '../../datos/instantaneas'
 import { TABLAS_DEL_CRUDO } from '../../datos/nucleo/crudo'
+import type { Calculo } from '../../datos/nucleo/tipos'
 import { vista } from '../../datos/nucleo/vista'
 import type { InformeImportacion, Repositorio } from '../../datos/repositorio'
+import { preguntarConLoDeAhora } from '../anunciar'
 import { avisar, confirmar, enfocarAviso } from '../avisos'
 import { estadoError } from '../componentes/estados'
 import { botonesCopia } from '../componentes/exportar'
@@ -13,9 +16,10 @@ import { sinPartir } from '../componentes/sin-partir'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { icono } from '../svg'
 import { plural } from '../texto'
-import { ARCHIVO_CAMBIADO, enumerar, lineasImportacion, PUEDES_DESHACER, textoCopiaElegida, textoHoraMalPuesta, textoSiFalla } from '../textos-ajustes'
+import { apuntados, ARCHIVO_CAMBIADO, enumerar, lineasImportacion, PUEDES_DESHACER, textoCopiaElegida, textoHoraMalPuesta, textoSiFalla } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
 import { focoLibre, listaAvisos, sinEstrenar } from './comun'
+import { pintarInforme, type InformePintado } from './informe'
 import type { Seccion } from './tipos'
 
 const TAMANO_MAXIMO = 50 * 1024 * 1024
@@ -23,6 +27,7 @@ const TAMANO_MAXIMO = 50 * 1024 * 1024
 /** De qué archivo se trata, de cuándo es y qué trae: lo que se ve en él, como se vería aquí. */
 function resumenCopia({ copia, archivo, trae }: CopiaElegida): HTMLElement {
   const nadaALaVista = Object.values(trae).every((n) => n === 0)
+  const apuntes = enumerar(apuntados(trae))
   const vacia = nadaALaVista && TABLAS_DEL_CRUDO.every((tabla) => copia.crudo[tabla].size === 0)
   return h(
     'div',
@@ -39,19 +44,22 @@ function resumenCopia({ copia, archivo, trae }: CopiaElegida): HTMLElement {
             null,
             h('li', null, `${plural(trae.terminos, 'término', 'términos')} y ${plural(trae.definiciones, 'definición', 'definiciones')}`),
             h('li', null, enumerar([plural(trae.autores, 'autor u organización', 'autores y organizaciones'), plural(trae.obras, 'documento', 'documentos'), plural(trae.ediciones, 'edición', 'ediciones')])),
+            apuntes ? h('li', null, apuntes) : null,
             trae.papelera ? h('li', null, `${trae.papelera} en la papelera`) : null,
           ),
   )
 }
 
-function informeImportacion(inf: InformeImportacion): HTMLElement {
-  const [titulo, ...lineas] = lineasImportacion(inf)
+/** `nombrado`: lo que ha cambiado, por su nombre; null, si no se ha podido hacer, y entonces quedan los números y los avisos. */
+function informeImportacion(inf: InformeImportacion, nombrado: InformePintado | null): HTMLElement {
+  const [titulo, ...lineas] = lineasImportacion(inf, inf.informe?.seVeIgual ?? false)
+  const idTitulo = idUnico('informe')
   return h(
     'div',
-    { class: 'informe', role: 'status', tabindex: '-1' },
-    h('p', { class: inf.cambios ? 'marca bien' : 'marca' }, icono(inf.cambios ? 'hecho' : 'info', true), h('strong', null, titulo)),
+    { class: 'informe', role: 'status', tabindex: '-1', 'aria-labelledby': idTitulo },
+    h('p', { class: inf.cambios ? 'marca bien' : 'marca', id: idTitulo }, icono(inf.cambios ? 'hecho' : 'info', true), h('strong', null, titulo)),
     lineas.map((l) => h('p', null, l)),
-    listaAvisos(inf.avisos),
+    nombrado ? nombrado.el : listaAvisos(inf.avisos),
     inf.duplicados
       ? h('p', null, `Hay ${inf.duplicados} ${inf.duplicados === 1 ? 'grupo' : 'grupos'} de posibles duplicados: revísalos más abajo.`)
       : '',
@@ -66,7 +74,8 @@ interface CopiaElegida {
   copia: CopiaLeida
   /** Nombre del archivo. */
   archivo: string
-  /** Cuánto se ve en ella. */
+  /** Lo que se ve en ella, y cuánto es. */
+  calculo: Calculo
   trae: ResumenInstantanea
 }
 
@@ -78,7 +87,7 @@ interface Importaciones {
   enCurso: CopiaElegida | null
   /**
    * El resultado de la última, si terminó sin ninguna pantalla de Copias abierta: se ve al volver. Solo está en la
-   * memoria de la página: si antes se recarga o se cierra la app, ya no está (el mensaje breve del final lo dice).
+   * memoria de la página: si antes se recarga o se cierra la app, qué cambió se ve en «Qué cambió al importarla».
    */
   sinVer: ResultadoImportacion | null
   /** Enseña el resultado en la pantalla de Copias abierta (null si no hay ninguna). */
@@ -105,9 +114,8 @@ function importacionesDe(repo: Repositorio): Importaciones {
 
 /**
  * El mensaje breve del final de una importación. Con Copias abierta, un error sale allí, en su sitio. Si no, se dice
- * cómo fue (un error, tampoco en silencio) y dónde se verá el informe: al volver a Copias, si antes no se recarga ni
- * se cierra la app (solo está en la memoria de la página; ver `sinVer`). Ese error llega mientras se hace otra cosa
- * (quizá escribir en un formulario): no se lleva el foco.
+ * cómo fue (un error, tampoco en silencio) y dónde está el informe: en Copias, también si antes se recarga la app. Ese
+ * error llega mientras se hace otra cosa (quizá escribir en un formulario): no se lleva el foco.
  */
 function avisarFinImportacion(r: ResultadoImportacion, enCopias: boolean): void {
   if ('error' in r) {
@@ -119,7 +127,7 @@ function avisarFinImportacion(r: ResultadoImportacion, enCopias: boolean): void 
     return
   }
   const hecho = r.informe.modo === 'fusionar' ? 'Copia fusionada con tus datos.' : 'Datos reemplazados por los de la copia.'
-  avisar(enCopias ? hecho : `${hecho} Verás el informe al volver a Copias, si la app no se cierra ni se recarga antes.`, 'exito')
+  avisar(enCopias ? hecho : `${hecho} En Copias tienes el informe de lo que ha cambiado.`, 'exito')
 }
 
 /** Empieza a importar, fuera de la pantalla (ver `importaciones`). */
@@ -142,23 +150,15 @@ function empezarImportacion(repo: Repositorio, elegida: CopiaElegida, modo: Modo
   })()
 }
 
-/** Lo que se ve en la zona de importar al terminar: el informe o por qué no se pudo (los dos pueden recibir el foco). */
-function elementoResultado(r: ResultadoImportacion): HTMLElement {
-  if (!('error' in r)) return informeImportacion(r.informe)
-  const error = estadoError(r.error)
-  error.tabIndex = -1
-  return error
-}
-
 export interface OpcionesImportar {
   /** «Deshacer la última importación», que va debajo del informe: es donde se busca (ver instantaneas.ts). */
   deshacer: HTMLElement
-  /** Al terminar una importación que cambió algo: lo que se dijera de deshacer la anterior ya no vale. */
-  alImportar(): void
+  /** Se ve, o ha dejado de verse, el informe de una importación que cambió algo. */
+  alVerInforme(seVe: boolean): void
 }
 
 /** «Traer una copia». (La zona de importar no se vuelve a pintar al cambiar los datos, para no perder el informe.) */
-export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: OpcionesImportar): Seccion & { olvidarInforme(): void } {
+export function seccionImportar({ repo }: Contexto, { deshacer, alVerInforme }: OpcionesImportar): Seccion & { olvidarInforme(): void } {
   const zonaImportacion = h('div', { class: 'zona-importacion', 'aria-live': 'polite' })
   const idArchivo = idUnico('archivo')
   const entradaArchivo = h('input', {
@@ -169,24 +169,54 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
   })
   const elegir = h('label', { for: idArchivo, class: 'boton' }, 'Elegir archivo de copia…')
   const importacion = importacionesDe(repo)
+  /** Lo que nombra el informe que se ve. */
+  let nombrado: InformePintado | null = null
+
+  const poner = (...que: HTMLElement[]) => {
+    nombrado?.destruir()
+    nombrado = null
+    vaciarYPoner(zonaImportacion, que)
+    alVerInforme(false)
+  }
+
+  /** Lo que se ve al terminar: el informe o por qué no se pudo (los dos pueden recibir el foco). */
+  const ponerResultado = (r: ResultadoImportacion): HTMLElement => {
+    if ('error' in r) {
+      const error = estadoError(r.error)
+      error.tabIndex = -1
+      poner(error)
+      return error
+    }
+    const suyo = r.informe.informe && pintarInforme(r.informe.informe, repo)
+    const informe = informeImportacion(r.informe, suyo)
+    poner(informe)
+    nombrado = suyo
+    if (r.informe.cambios) alVerInforme(true)
+    return informe
+  }
 
   /** Con el glosario por estrenar, elegir una copia es el paso siguiente; con una ya elegida, no. */
   const pintarElegir = () => elegir.classList.toggle('primario', sinEstrenar(repo) && !zonaImportacion.querySelector('.maneras'))
 
-  const confirmarReemplazo = ({ copia, archivo }: CopiaElegida): Promise<boolean> => {
-    const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Hacer una copia de lo actual' })
-    return confirmar({
-      titulo: '¿Reemplazar todos tus datos?',
-      texto: parrafos([
-        copia.huella === 'no-coincide' ? ARCHIVO_CAMBIADO : '',
-        `Todo lo que tienes ahora en este aparato se sustituirá por el contenido de la copia «${archivo}».`,
-        'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
-        copiaAntes.el,
-      ]),
-      aceptar: 'Reemplazar mis datos',
-      peligro: true,
+  const confirmarReemplazo = ({ copia, archivo, calculo }: CopiaElegida): Promise<boolean> =>
+    preguntarConLoDeAhora(repo, (haCambiado) => {
+      const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Hacer una copia de lo actual' })
+      return confirmar({
+        titulo: '¿Reemplazar todos tus datos?',
+        texto: parrafos(
+          [
+            copia.huella === 'no-coincide' ? ARCHIVO_CAMBIADO : '',
+            `Todo lo que tienes ahora en este aparato se sustituirá por el contenido de la copia «${archivo}».`,
+            loQueSeQuitaria(repo.foto.calculo, calculo, 'copia')?.frase ?? '',
+            'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
+            copiaAntes.el,
+          ],
+          haCambiado,
+        ),
+        aceptar: 'Reemplazar mis datos',
+        peligro: true,
+      })
     })
-  }
 
   /** Juntar no pregunta nada, salvo que haya algo raro en la copia. */
   const confirmarFusion = ({ copia }: CopiaElegida): boolean | Promise<boolean> => {
@@ -214,13 +244,11 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
 
   /** Al terminar la importación (la empezara esta pantalla u otra de Copias): el informe o por qué no se pudo. */
   const mostrarResultado = (r: ResultadoImportacion) => {
-    const resultado = elementoResultado(r)
     const llevarFoco = focoLibre(zonaImportacion)
     zonaImportacion.removeAttribute('aria-busy')
     entradaArchivo.disabled = false
-    vaciarYPoner(zonaImportacion, resultado)
+    const resultado = ponerResultado(r)
     pintarElegir()
-    if ('informe' in r && r.informe.cambios) alImportar()
     if (llevarFoco) enfocarAviso(resultado)
   }
 
@@ -242,7 +270,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
 
   /** Se deja de elegir: el foco vuelve a donde se elige, porque el botón pulsado ya no está. */
   const cancelar = () => {
-    vaciarYPoner(zonaImportacion)
+    poner()
     pintarElegir()
     entradaArchivo.focus()
   }
@@ -259,7 +287,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
       manera('Quedarte solo con la copia', 'Lo que hay ahora en este aparato se cambia entero por lo de la copia.', boton('boton peligro', 'Reemplazar mis datos', 'reemplazar')),
       h('button', { type: 'button', class: 'boton llano', onclick: cancelar }, 'Cancelar'),
     )
-    vaciarYPoner(zonaImportacion, resumenCopia(elegida), eleccion)
+    poner(resumenCopia(elegida), eleccion)
     pintarElegir()
     return eleccion
   }
@@ -269,29 +297,30 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
     entradaArchivo.value = ''
     if (!archivo) return
     if (archivo.size > TAMANO_MAXIMO) {
-      vaciarYPoner(zonaImportacion, estadoError('No se importó nada: el archivo es demasiado grande para ser una copia del glosario.'))
+      poner(estadoError('No se importó nada: el archivo es demasiado grande para ser una copia del glosario.'))
       return
     }
     let texto: string
     try {
       texto = await archivo.text()
     } catch {
-      vaciarYPoner(zonaImportacion, estadoError('No se importó nada: no se pudo leer el archivo.'))
+      poner(estadoError('No se importó nada: no se pudo leer el archivo.'))
       return
     }
     const copia = await leerCopia(texto)
     if (!copia.ok) {
-      vaciarYPoner(zonaImportacion, estadoError(`No se importó nada. ${copia.error}`))
+      poner(estadoError(`No se importó nada. ${copia.error}`))
       return
     }
-    pintarEleccion({ copia, archivo: archivo.name, trae: resumenDe(vista(copia.crudo).visto) })
+    const calculo = vista(copia.crudo)
+    pintarEleccion({ copia, archivo: archivo.name, calculo, trae: resumenDe(calculo.visto) })
   })
 
   // Si se salió de Copias mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.
   importacion.pantalla = mostrarResultado
   if (importacion.enCurso) marcarImportando(pintarEleccion(importacion.enCurso), false)
   else if (importacion.sinVer) {
-    vaciarYPoner(zonaImportacion, elementoResultado(importacion.sinVer))
+    ponerResultado(importacion.sinVer)
     importacion.sinVer = null
   }
 
@@ -311,8 +340,11 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
     ),
     refrescar: pintarElegir,
     // Solo un informe: ni lo que se está eligiendo ni una importación a medias se tocan.
-    olvidarInforme: () => zonaImportacion.querySelector(':scope > .informe')?.remove(),
+    olvidarInforme: () => {
+      if (zonaImportacion.querySelector(':scope > .informe')) poner()
+    },
     destruir: () => {
+      nombrado?.destruir()
       if (importacion.pantalla === mostrarResultado) importacion.pantalla = null
     },
   }

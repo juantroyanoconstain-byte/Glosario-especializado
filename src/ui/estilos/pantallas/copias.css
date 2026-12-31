@@ -56,7 +56,7 @@
 /* Los sitios que esperan algo (un informe, un error) no dejan hueco mientras están vacíos. */
 .caja > .zona-importacion:empty,
 .caja > .deshacer:not(:has(> :not(:empty))),
-:is(.deshacer, .apartado > .dentro) > :empty {
+:is(.deshacer, .apartado > .dentro, .informe) > :empty {
   margin-top: 0;
 }
 
@@ -142,6 +142,36 @@
   align-items: center;
   gap: var(--e3);
   color: var(--tinta-2);
+}
+
+/* Qué ha cambiado, por su nombre: un renglón por causa. Son frases enteras, y algunas largas: con aire entre una y otra */
+.lo-que-cambio > * + * {
+  margin-top: var(--e2);
+}
+
+.lo-que-cambio > * + h3 {
+  margin-top: var(--e5);
+}
+
+.lo-que-cambio > * + h4 {
+  margin-top: var(--e4);
+}
+
+.lo-que-cambio h4 {
+  font-size: var(--t-dato);
+}
+
+.vista-copias .informe ul {
+  gap: var(--e2);
+}
+
+/* Lo que decía y lo que dice: los renglones, como se escribieron */
+.texto-cambiado dd {
+  white-space: pre-line;
+}
+
+.texto-cambiado > .boton {
+  margin-left: calc(-1 * var(--e2));
 }
 
 /* Cada copia guardada en este aparato: por qué se guardó, cuándo y qué tiene */
