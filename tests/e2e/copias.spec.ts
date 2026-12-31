@@ -13,6 +13,7 @@ import {
   rellenarDefinicion,
   sinFecha,
 } from './ayudas'
+import { copiaDe, papeleraConDeTodo } from './aparatos'
 import { copiaConObraEnPapelera, copiaConTerminos } from './sinteticos'
 
 /**
@@ -56,7 +57,7 @@ const soltarBase = (page: Page, { otraPestanaGuarda = false } = {}) =>
     w.soltarBase = true
   }, otraPestanaGuarda)
 
-/** Elige la copia con una obra en la papelera (su informe lleva un aviso de reparación) y pulsa «Fusionar» con la base retenida. */
+/** Elige la copia con un documento en la papelera (su informe lleva un aviso: se usa) y pulsa «Fusionar» con la base retenida. */
 async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
   await elegirCopia(page, copiaConObraEnPapelera(), 'obra-en-papelera.json')
   await retenerBase(page)
@@ -64,7 +65,8 @@ async function fusionarConLaBaseRetenida(page: Page): Promise<void> {
   await expect(page.locator('.zona-importacion').getByText('Importando…')).toBeVisible()
 }
 
-const AVISO_REPARACION = 'Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.'
+const AVISO_EN_USO =
+  'El documento «Tratado Inventado de Pruebas» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'
 
 /** El mensaje breve si la fusión termina fuera de Copias: dice dónde se verá el informe y hasta cuándo. */
 const TERMINADA_FUERA = 'Copia fusionada con tus datos. Verás el informe al volver a Copias, si la app no se cierra ni se recarga antes.'
@@ -99,7 +101,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     const { descarga, texto } = await descargarCopia(page)
     expect(descarga.suggestedFilename()).toMatch(/^glosario-\d{4}-\d{2}-\d{2}\.json$/)
     const copia = JSON.parse(texto)
-    expect(copia).toMatchObject({ formato: 'glosario-espiritual', schemaVersion: 1 })
+    expect(copia).toMatchObject({ formato: 'glosario-espiritual', schemaVersion: 2 })
     expect(copia.recuentos.definiciones).toBe(1)
     await expect(page.locator('.ultima-copia')).toContainText('Última copia:')
   })
@@ -166,17 +168,21 @@ test.describe('Criterio 7 (parte): copias', () => {
   })
 
   test('una copia sin fecha, o con una fecha que no lo es (editada a mano), dice «Copia de fecha desconocida» y se puede importar', async ({ page }) => {
-    const copia = JSON.parse(copiaConTerminos(['término con la fecha de la copia estropeada ficticio'])) as Record<string, unknown>
     const fecha = page.locator('.resumen-copia > p')
     // Tal como la hace la app: con la fecha y la hora.
-    await elegirCopia(page, JSON.stringify(copia))
+    await elegirCopia(page, await copiaDe(papeleraConDeTodo()))
     await expect(fecha).toHaveText(/^Copia del \d{2}-\d{2}-\d{4} a las \d{2}:\d{2} \(versión pruebas de la app\)\.$/)
+    // Como la hacía la versión anterior: además, dice que es de antes.
+    const copia = JSON.parse(copiaConTerminos(['término con la fecha de la copia estropeada ficticio'])) as Record<string, unknown>
+    const DE_ANTES = 'Es de antes de los últimos cambios de la app: se ha puesto al día al leerla.'
+    await elegirCopia(page, JSON.stringify(copia))
+    await expect(fecha).toHaveText(new RegExp(`^Copia del \\d{2}-\\d{2}-\\d{4} a las \\d{2}:\\d{2} \\(versión pruebas de la app\\)\\. ${DE_ANTES}$`))
     // Sin fecha ni versión.
     await elegirCopia(page, JSON.stringify({ ...copia, exportedAt: undefined, appVersion: undefined }))
-    await expect(fecha).toHaveText('Copia de fecha desconocida.')
+    await expect(fecha).toHaveText(`Copia de fecha desconocida. ${DE_ANTES}`)
     // Con algo que no es una fecha: no se rechaza por eso.
     await elegirCopia(page, JSON.stringify({ ...copia, exportedAt: 'no es una fecha' }))
-    await expect(fecha).toHaveText('Copia de fecha desconocida (versión pruebas de la app).')
+    await expect(fecha).toHaveText(`Copia de fecha desconocida (versión pruebas de la app). ${DE_ANTES}`)
     await page.getByRole('button', { name: 'Fusionar con mis datos' }).click()
     await expect(page.locator('.informe')).toContainText('Fusión terminada')
     await irA(page, 'glosario')
@@ -196,8 +202,8 @@ test.describe('Criterio 7 (parte): copias', () => {
     await soltarBase(page)
     // El informe es el de la importación que cambió los datos, con su aviso: no el de una segunda que ya no cambiaría nada.
     const informe = zona.locator('.informe')
-    await expect(informe).toContainText('Fusión terminada: 3 nuevos')
-    await expect(informe).toContainText('Se restauró de la papelera la obra «Tratado Inventado de Pruebas», porque la usa una definición.')
+    await expect(informe).toContainText('Fusión terminada: 4 nuevos')
+    await expect(informe).toContainText(AVISO_EN_USO)
     await expect(informe).toBeFocused()
     await expect(zona).not.toHaveAttribute('aria-busy', 'true')
     await expect(page.locator('input[type="file"]')).toBeEnabled()
@@ -213,7 +219,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     const zona = page.locator('.zona-importacion')
     await expect(zona.getByText('Importando…')).toBeFocused()
     await soltarBase(page)
-    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
     await expect(zona.locator('.informe')).toBeFocused()
     await expect(page.locator('.avisos')).not.toContainText('no cambiaba nada')
   })
@@ -247,10 +253,10 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('input[type="file"]')).toBeDisabled()
 
     await soltarBase(page)
-    // Al terminar, su informe (con el aviso de reparación) sale en la pantalla nueva y recibe el foco.
+    // Al terminar, su informe (con su aviso) sale en la pantalla nueva y recibe el foco.
     const informe = zona.locator('.informe')
-    await expect(informe).toContainText('Fusión terminada: 3 nuevos')
-    await expect(informe).toContainText(AVISO_REPARACION)
+    await expect(informe).toContainText('Fusión terminada: 4 nuevos')
+    await expect(informe).toContainText(AVISO_EN_USO)
     await expect(informe).toBeFocused()
     await expect(zona).not.toHaveAttribute('aria-busy', 'true')
     await expect(page.locator('input[type="file"]')).toBeEnabled()
@@ -264,11 +270,11 @@ test.describe('Criterio 7 (parte): copias', () => {
     await soltarBase(page)
     // El mensaje breve dice dónde se verá el informe (y hasta cuándo: solo está en la memoria de la página)…
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
-    // …y allí está, con su aviso de reparación.
+    // …y allí está, con su aviso.
     await irA(page, 'copias')
     const zona = page.locator('.zona-importacion')
-    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
-    await expect(zona.locator('.informe')).toContainText(AVISO_REPARACION)
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
+    await expect(zona.locator('.informe')).toContainText(AVISO_EN_USO)
     await expect(page.locator('input[type="file"]')).toBeEnabled()
     // Ya se ha visto: como tras cualquier importación, al volver otra vez la zona está vacía.
     await irA(page, 'inicio')
@@ -312,8 +318,8 @@ test.describe('Criterio 7 (parte): copias', () => {
       for (const nombre of ['Fusionar con mis datos', 'Reemplazar mis datos', 'Cancelar']) await expect(zona.getByRole('button', { name: nombre })).toBeDisabled()
     }
     await soltarBase(page)
-    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
-    await expect(zona.locator('.informe')).toContainText(AVISO_REPARACION)
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
+    await expect(zona.locator('.informe')).toContainText(AVISO_EN_USO)
     await expect(zona.getByText('Importando…')).toHaveCount(0)
     await expect(page.locator('.avisos .aviso-exito')).toHaveCount(1)
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText('Copia fusionada con tus datos.')
@@ -326,7 +332,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await soltarBase(page)
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
     await irA(page, 'copias')
-    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 3 nuevos')
+    await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
 
     // La segunda, con otra copia (y otros identificadores), también termina en otra pantalla.
     await elegirCopia(page, copiaAparte('segundo término ficticio', 'segunda'), 'segunda.json')
@@ -339,7 +345,7 @@ test.describe('Criterio 7 (parte): copias', () => {
     await expect(page.locator('.avisos .aviso-exito p')).toHaveText(TERMINADA_FUERA)
     await irA(page, 'copias')
     await expect(zona.locator('.informe')).toContainText('Fusión terminada: 4 nuevos')
-    await expect(zona.locator('.informe')).not.toContainText(AVISO_REPARACION)
+    await expect(zona.locator('.informe')).not.toContainText(AVISO_EN_USO)
     await irA(page, 'inicio')
     await irA(page, 'copias')
     await expect(zona).toBeEmpty()
