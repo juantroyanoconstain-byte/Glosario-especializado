@@ -1,12 +1,17 @@
 /**
- * Lo que se dice si el glosario no se puede abrir al arrancar, según el motivo, y si la actualización de la
- * estructura de los datos espera a que se cierren otras pestañas o ventanas. Sin nada de pantalla: los textos.
+ * Lo que se dice si el glosario no se puede abrir al arrancar, según el motivo y si aun así se puede guardar una copia, y
+ * si la actualización de la estructura de los datos espera a que se cierren otras pestañas o ventanas. Sin nada de
+ * pantalla: los textos.
  */
 import { MENSAJE_DATOS_MAS_NUEVOS } from '../datos/apertura'
 import { ErrorConexion, esConexionPerdida, esFaltaDeEspacio, MENSAJE_VERSION_NUEVA } from '../datos/errores'
 import { ErrorInstantanea } from '../datos/instantaneas'
 
 export const TITULO_ERROR_INICIO = 'No se pudo abrir el glosario'
+
+/** Si el glosario no se abre, pero lo guardado se puede leer: lo que se dice junto a «Guardar una copia». */
+export const TITULO_GUARDAR_COPIA = 'Antes de nada, guarda una copia'
+export const TEXTO_GUARDAR_COPIA = 'Tus datos siguen aquí y se pueden leer. Con una copia los puedes traer a la app, en este aparato o en otro.'
 
 export const TITULO_ACTUALIZACION_BLOQUEADA = 'Falta un paso para terminar de actualizar'
 
@@ -22,7 +27,8 @@ export function textoErrorApertura(err: unknown): { explicacion: string; detalle
   if (esFaltaDeEspacio(err) || (err instanceof ErrorInstantanea && err.faltaEspacio))
     return {
       explicacion:
-        'No queda espacio en este aparato para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».',
+        // Borrar los datos del navegador también libera espacio, y es lo primero que se encuentra al buscar cómo.
+        'No queda espacio en este aparato para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar». No borres los datos del navegador: ahí está tu glosario.',
       detalle: null,
     }
   if (mensaje === MENSAJE_DATOS_MAS_NUEVOS) return { explicacion: mensaje, detalle: null }

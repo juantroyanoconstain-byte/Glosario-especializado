@@ -7,7 +7,8 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import axe from 'axe-core'
-import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, type Destino } from './ayudas'
+import { ponerLoDeLaV1 } from '../datos/v1/cargar'
+import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, sinEspacioParaLaInstantanea, type Destino } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, SLUG_FUENTES } from './sinteticos'
 
 const PALABRAS = { otro: 'otro término ficticio', aMedias: 'término a medias ficticio', sinDefinir: 'término sin definir ficticio', borrado: 'término borrado ficticio' }
@@ -200,6 +201,14 @@ for (const [tamano, viewport] of Object.entries(TAMANOS)) {
       test('los diálogos', async ({ page }) => {
         await importarFusionando(page, copiaConDeTodo())
         expect(await mirarDialogos(page, DIALOGOS)).toBe('')
+      })
+
+      test('la pantalla de que no se pudo abrir el glosario, con su copia', async ({ page }) => {
+        await ponerLoDeLaV1(page)
+        await sinEspacioParaLaInstantanea(page)
+        await page.goto('./')
+        await expect(page.getByRole('button', { name: 'Guardar una copia' })).toBeVisible()
+        expect((await fallos(page, 'No se pudo abrir', ['color-contrast', 'button-name', 'page-has-heading-one'])).join('\n')).toBe('')
       })
     })
   }

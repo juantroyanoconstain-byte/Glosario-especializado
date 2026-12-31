@@ -82,34 +82,47 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, h
   }
 }
 
+/** De dónde sale una copia: de los datos abiertos o, si el glosario no se abre, de lo que se pudo leer de él. */
+interface Origen {
+  /** Cambia con los datos. */
+  readonly ultimoCambio: number
+  /** Lo que lleva el archivo, con los datos de ahora. */
+  texto(ahora: Date): Promise<string>
+  /** La copia ya ha salido de aquí: se dice y, si se puede, se anota. `marca`: el último cambio de los datos que lleva. */
+  hecha(hecho: string, cuando: number, marca: number): Promise<void>
+}
+
+const deLosDatos = (repo: Repositorio): Origen => ({
+  get ultimoCambio() {
+    return repo.ultimoCambio
+  },
+  texto: async (ahora) => textoCopia(await repo.exportar(ahora)),
+  hecha: (hecho, cuando, marca) => anotarYAvisar(repo, cuando, marca, hecho),
+})
+
 const avisarDeQueNoSeHizo = (err: unknown) => avisar(`No se pudo hacer la copia. ${mensajeDeError(err)}`, 'error')
 
 /** «Hacer una copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
-export async function descargarCopia(repo: Repositorio): Promise<boolean> {
+async function descargarCopia(origen: Origen): Promise<void> {
   const ahora = new Date()
   // La marca y el archivo, juntos: son de los mismos datos.
-  const marca = repo.ultimoCambio
+  const marca = origen.ultimoCambio
   let texto: string
   try {
-    texto = textoCopia(await repo.exportar(ahora))
+    texto = await origen.texto(ahora)
   } catch (err) {
     avisarDeQueNoSeHizo(err)
-    return false
+    return
   }
-  const ok = descargar(texto, nombreArchivo(ahora))
-  if (ok) {
-    await anotarYAvisar(repo, ahora.getTime(), marca, `Copia descargada: ${nombreArchivo(ahora)}.`)
-  } else {
-    avisar('No se pudo iniciar la descarga de la copia.', 'error')
-  }
-  return ok
+  if (descargar(texto, nombreArchivo(ahora))) await origen.hecha(`Copia descargada: ${nombreArchivo(ahora)}.`, ahora.getTime(), marca)
+  else avisar('No se pudo iniciar la descarga de la copia.', 'error')
 }
 
 /**
  * El archivo de una copia listo para compartir (.json o, si el navegador no lo admite, .txt),
  * o null si el navegador no permite compartir archivos.
  */
-export function archivoParaCompartir(texto: string, ahora: Date): File | null {
+function archivoParaCompartir(texto: string, ahora: Date): File | null {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return null
   const opciones = [
     { extension: 'json', tipo: 'application/json' },
@@ -127,10 +140,10 @@ export function archivoParaCompartir(texto: string, ahora: Date): File | null {
 }
 
 /** ¿Deja este navegador enviar una copia? Depende del tipo del archivo, no de lo que lleve: se sabe antes de hacerla. */
-export const seDejaCompartir = (): boolean => archivoParaCompartir('{}', new Date()) !== null
+const seDejaCompartir = (): boolean => archivoParaCompartir('{}', new Date()) !== null
 
 /** Abre el menú de compartir. Solo vale dentro del toque: antes de llamarla no se puede esperar a nada. */
-export async function enviarArchivo(archivo: File): Promise<'hecho' | 'cancelado' | 'fallo'> {
+async function enviarArchivo(archivo: File): Promise<'hecho' | 'cancelado' | 'fallo'> {
   try {
     await navigator.share({ files: [archivo], title: archivo.name })
     return 'hecho'
@@ -140,8 +153,8 @@ export async function enviarArchivo(archivo: File): Promise<'hecho' | 'cancelado
   }
 }
 
-export const ENVIAR = 'Enviar o guardar en Archivos'
-export const AYUDA_ENVIAR = 'En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos» y elige «Guardar en Archivos».'
+const ENVIAR = 'Enviar o guardar en Archivos'
+const AYUDA_ENVIAR = 'En iPhone o iPad con la app instalada, usa «Enviar o guardar en Archivos» y elige «Guardar en Archivos».'
 
 export interface BotonesCopia {
   el: HTMLElement
@@ -158,11 +171,24 @@ export interface OpcionesCopia {
   dibujo?: Icono
 }
 
-/** Los botones para hacer una copia, con el archivo para compartir ya preparado. */
-export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): BotonesCopia {
+/** Los botones para hacer una copia de los datos, con el archivo para compartir ya preparado. */
+export const botonesCopia = (repo: Repositorio, opciones?: OpcionesCopia): BotonesCopia => botones(deLosDatos(repo), opciones)
+
+/** Los de la pantalla de que el glosario no se pudo abrir, con el archivo de lo que se leyó (copiaSinAbrir): no hay dónde anotarla. */
+export const botonesDeLoLeido = (texto: string): HTMLElement =>
+  botones(
+    {
+      ultimoCambio: 0,
+      texto: () => Promise.resolve(texto),
+      hecha: (hecho) => Promise.resolve(avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')),
+    },
+    { claseDescargar: 'boton', textoDescargar: 'Guardar una copia' },
+  ).el
+
+function botones(origen: Origen, opciones: OpcionesCopia = {}): BotonesCopia {
   const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Hacer una copia', dibujo } = opciones
   const conEnviar = seDejaCompartir()
-  const preparador = prepararCopia(repo, async (ahora) => archivoParaCompartir(textoCopia(await repo.exportar(ahora)), ahora))
+  const preparador = prepararCopia(origen, async (ahora) => archivoParaCompartir(await origen.texto(ahora), ahora))
 
   const enviar = async () => {
     let copia = preparador.lista()
@@ -186,7 +212,7 @@ export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): B
     const cuando = Date.now()
     const como = await enviarArchivo(copia.archivo)
     if (como === 'fallo') avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
-    if (como === 'hecho') await anotarYAvisar(repo, cuando, copia.marca, `Copia enviada o guardada: ${copia.archivo.name}.`)
+    if (como === 'hecho') await origen.hecha(`Copia enviada o guardada: ${copia.archivo.name}.`, cuando, copia.marca)
   }
 
   const el = h(
@@ -195,7 +221,7 @@ export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): B
     h(
       'div',
       { class: 'acciones' },
-      h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(repo) }, dibujo ? icono(dibujo, true) : null, textoDescargar),
+      h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(origen) }, dibujo ? icono(dibujo, true) : null, textoDescargar),
       conEnviar ? h('button', { type: 'button', class: 'boton', onclick: () => void enviar() }, ENVIAR) : null,
     ),
     conEnviar && ayuda ? h('p', { class: 'ayuda' }, AYUDA_ENVIAR) : null,

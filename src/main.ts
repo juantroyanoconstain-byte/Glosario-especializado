@@ -1,15 +1,17 @@
 import './ui/estilos/indice.css'
+import { copiaSinAbrir } from './datos/copia-sin-abrir'
 import { LO_ESCRITO_SE_CONSERVA } from './datos/errores'
 import { limpiarRestosFase0 } from './datos/limpieza-fase0'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'
-import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO } from './ui/error-inicio'
+import { textoErrorApertura, TEXTO_ACTUALIZACION_BLOQUEADA, TEXTO_GUARDAR_COPIA, TITULO_ACTUALIZACION_BLOQUEADA, TITULO_ERROR_INICIO, TITULO_GUARDAR_COPIA } from './ui/error-inicio'
 import { escucharInstalacion } from './pwa/instalacion'
 import { registrarServiceWorker } from './pwa/registro'
 import { prepararApariencia } from './ui/apariencia'
 import { montarApp } from './ui/app'
-import { avisar } from './ui/avisos'
+import { avisar, montarAvisos } from './ui/avisos'
 import { estadoCarga } from './ui/componentes/estados'
+import { botonesDeLoLeido } from './ui/componentes/exportar'
 import { despuesDePintar, h } from './ui/h'
 
 // Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
@@ -52,16 +54,30 @@ function alTerminarDeCargar(fn: () => void): void {
 }
 
 /** Una pantalla sencilla (sin la app) con un título, unos párrafos y «Recargar». */
-function pantallaInicio(raiz: HTMLElement, titulo: string, ...parrafos: (HTMLElement | null)[]): void {
-  raiz.replaceChildren(
-    h(
-      'main',
-      { id: 'contenido', class: 'error-inicio', tabindex: '-1' },
-      h('h1', null, titulo),
-      ...parrafos,
-      h('button', { type: 'button', class: 'boton primario', onclick: () => location.reload() }, 'Recargar'),
-    ),
+function pantallaInicio(raiz: HTMLElement, titulo: string, ...parrafos: (HTMLElement | null)[]): HTMLElement {
+  const pantalla = h(
+    'main',
+    { id: 'contenido', class: 'error-inicio', tabindex: '-1' },
+    h('h1', null, titulo),
+    ...parrafos,
+    h('button', { type: 'button', class: 'boton primario', onclick: () => location.reload() }, 'Recargar'),
   )
+  raiz.replaceChildren(pantalla)
+  montarAvisos(raiz)
+  return pantalla
+}
+
+/**
+ * Si lo guardado se puede leer aunque el glosario no se abra, en esa pantalla se ofrece una copia. Leerlo puede llevar un rato: se
+ * pone debajo de todo, para que al llegar no se mueva «Recargar», y se anuncia.
+ */
+async function ofrecerCopia(pantalla: HTMLElement): Promise<void> {
+  const aviso = h('div', { class: 'tramo', role: 'status' })
+  pantalla.append(aviso)
+  const texto = await copiaSinAbrir(new Date())
+  if (texto === null) return
+  aviso.append(h('h2', null, TITULO_GUARDAR_COPIA), h('p', null, TEXTO_GUARDAR_COPIA))
+  pantalla.append(botonesDeLoLeido(texto))
 }
 
 async function iniciar(): Promise<void> {
@@ -96,7 +112,8 @@ async function iniciar(): Promise<void> {
   } catch (err) {
     terminado = true
     const { explicacion, detalle } = textoErrorApertura(err)
-    pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, 'Lo que dice el navegador: ', detalle) : null)
+    const pantalla = pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, 'Lo que dice el navegador: ', detalle) : null)
+    void ofrecerCopia(pantalla)
   }
   // Lo que dejara en este aparato la página de prueba de la fase 0: se borra en silencio y sin que nadie lo espere.
   // También si el glosario no se pudo abrir: si es por falta de espacio, quizá lo ocupe justo eso.
