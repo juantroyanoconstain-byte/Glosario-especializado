@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 import { parseSync } from 'vite'
 
 /**
- * Lo que se vigila. Los mensajes que salen de los datos dicen aún «obra» y «URL»: cuando se cambien, basta con añadir aquí
- * 'src/datos' y 'src/dominio'.
+ * Lo que se vigila. Los mensajes que salen de los datos dicen aún «obra» y «URL»: cuando se cambien, se añaden aquí
+ * 'src/datos' y 'src/dominio' y se dejan fuera, con su porqué, los sitios de allí que no se leen o que no pueden cambiar.
  */
 const LO_QUE_SE_VIGILA = ['index.html', 'src/main.ts', 'src/configuracion.ts', 'src/pwa', 'src/ui']
 
