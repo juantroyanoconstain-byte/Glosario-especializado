@@ -111,27 +111,38 @@ const LARGO_3 = 'su vida, según escribe el autor imaginario de estas líneas de
 
 const CASOS: readonly Caso[] = [
   // De un PDF
-  ['una frase en dos renglones', 'El testigo ficticio vio la\nlámpara encendida.', 'El testigo ficticio vio la lámpara encendida.', 'salto'],
+  ['una frase en dos renglones', 'En la fábula del lago azul, el testigo ficticio vio la\nlámpara encendida.', 'En la fábula del lago azul, el testigo ficticio vio la lámpara encendida.', 'salto'],
   ['una frase corta en dos, que puede ser de unos versos', 'El testigo ficticio vio\nla lámpara encendida.', 'El testigo ficticio vio\nla lámpara encendida.', '', ['\n']],
-  ['una frase corta en dos, si el primero acaba en «que»', 'El testigo ficticio dijo que\nla lámpara alumbra.', 'El testigo ficticio dijo que la lámpara alumbra.', 'salto'],
-  ['una frase corta con una palabra partida', 'El testigo vio la lám-\npara encendida\nen la orilla ficticia.', 'El testigo vio la lámpara encendida en la orilla ficticia.', 'corte salto'],
+  ['una frase corta en dos, aunque el primero acabe en «la»', 'El testigo ficticio vio la\nlámpara encendida.', 'El testigo ficticio vio la\nlámpara encendida.', '', ['\n']],
+  ['una frase corta en dos, aunque el primero acabe en «que»', 'El testigo ficticio dijo que\nla lámpara alumbra.', 'El testigo ficticio dijo que\nla lámpara alumbra.', '', ['\n']],
+  ['una frase corta con una palabra partida: se une la palabra', 'El testigo vio la lám-\npara encendida\nen la orilla ficticia.', 'El testigo vio la lámpara encendida\nen la orilla ficticia.', 'corte', ['\n']],
+  ['con una palabra partida, si es larga', 'En la fábula, el testigo ficticio vio la lám-\npara encendida\nen la orilla ficticia.', 'En la fábula, el testigo ficticio vio la lámpara encendida en la orilla ficticia.', 'corte salto'],
   ['un punto con su nota al final de un renglón', `${LARGO}\nmentira recogen las redes y cuentan los peces de colores que nadie ha visto.12\nel lago sigue ahí.`, `${LARGO} mentira recogen las redes y cuentan los peces de colores que nadie ha visto.12\nel lago sigue ahí.`, 'salto', ['12', '\n']],
   ['palabras partidas en renglones de 50 letras: el ancho es el que traían', 'La lámpara inventada alumbra la orilla del lago\nficticio y los pescadores de mentira recogen el cora-\nzón de las ranas imaginarias que nadie ha visto en su habi-\ntación, según escribe el autor ficticio de esas líneas\ninventadas donde nunca pasa nada, porque nadie las lee\nhasta el final.',
     'La lámpara inventada alumbra la orilla del lago ficticio y los pescadores de mentira recogen el corazón de las ranas imaginarias que nadie ha visto en su habitación, según escribe el autor ficticio de esas líneas inventadas donde nunca pasa nada, porque nadie las lee hasta el final.', 'salto corte corte salto salto'],
   ['dos renglones largos', 'Los pescadores de mentira recogen las redes y cuentan peces\nde colores que nadie ha visto.', 'Los pescadores de mentira recogen las redes y cuentan peces de colores que nadie ha visto.', 'salto'],
-  ['un punto y seguido en medio', 'La rana salta. El lago espera\ny nadie mira.', 'La rana salta. El lago espera y nadie mira.', 'salto'],
+  ['un punto y seguido en medio de uno corto no dice nada', 'La rana salta. El lago espera\ny nadie mira.', 'La rana salta. El lago espera\ny nadie mira.', '', ['\n']],
   ['un párrafo en tres', `${LARGO}\n${LARGO_2}\n${LARGO_3}`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto'],
   ['con saltos de Windows y espacios al final', `${LARGO} \r\n${LARGO_2}  \r\n${LARGO_3}\r\n`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto borde'],
   ['dos párrafos: el primero acaba en un renglón corto', `${LARGO}\n${LARGO_2}\nningún lago.\nOtro párrafo empieza aquí, en mitad de la página ficticia, y sigue después en\nel renglón de abajo.`,
     `${LARGO} ${LARGO_2} ningún lago.\nOtro párrafo empieza aquí, en mitad de la página ficticia, y sigue después en el renglón de abajo.`, 'salto salto salto'],
   ['un renglón entero que acaba en punto: no se sabe', `${LARGO}\n${LARGO_3}\nEl resto de la historia inventada no lo ha leído nadie, porque se perdió con el\ncuaderno.`,
     `${LARGO} ${LARGO_3}\nEl resto de la historia inventada no lo ha leído nadie, porque se perdió con el cuaderno.`, 'salto salto', ['\n']],
-  ['renglones estrechos', 'La rana de prueba salta de\nuna orilla a la otra y no se\ncansa, dice la autora de la\nfábula, que no existe.', 'La rana de prueba salta de una orilla a la otra y no se cansa, dice la autora de la fábula, que no existe.', 'salto salto salto'],
-  ['un nombre propio al empezar el renglón', 'Eso escribió la hermana de\nLucas en su cuaderno.', 'Eso escribió la hermana de Lucas en su cuaderno.', 'salto'],
+  ['renglones estrechos: pueden ser unos versos', 'La rana de prueba salta de\nuna orilla a la otra y no se\ncansa, dice la autora de la\nfábula, que no existe.', 'La rana de prueba salta de\nuna orilla a la otra y no se\ncansa, dice la autora de la\nfábula, que no existe.', '', ['\n', '\n', '\n']],
+  ['renglones estrechos: si uno acaba en «de», también se pregunta por el que acaba en punto', 'La rana de prueba salta de\nuna orilla a la otra.\nNunca se ha cansado.', 'La rana de prueba salta de\nuna orilla a la otra.\nNunca se ha cansado.', '', ['\n', '\n']],
+  ['un nombre propio al empezar el renglón', 'Eso escribió en su cuaderno azul la hermana pequeña de\nLucas, que vive en el lago.', 'Eso escribió en su cuaderno azul la hermana pequeña de Lucas, que vive en el lago.', 'salto'],
   ['un nombre propio que puede ser otro párrafo', 'Eso le dijo ayer\nLucas a la rana.', 'Eso le dijo ayer\nLucas a la rana.', '', ['\n']],
   ['un título, o una frase cortada', 'Del lago ficticio\nLa autora no lo ha visto nunca.', 'Del lago ficticio\nLa autora no lo ha visto nunca.', '', ['\n']],
   ['un número que puede ser otro párrafo', 'Lo cuenta en el capítulo\n12 del cuaderno.', 'Lo cuenta en el capítulo\n12 del cuaderno.', '', ['\n']],
   ['el número de la página en medio', `${LARGO}\n${LARGO_2} un\n47\nlago tan pequeño.`, `${LARGO} ${LARGO_2} un\n47\nlago tan pequeño.`, 'salto', ['\n']],
+  ['la cabecera de la página en medio de una frase', `${LARGO}\n${LARGO_2} la orilla del\nLA RANA Y EL LAGO 45\nlago azul y cantaba de noche con otras ranas inventadas que nadie había visto nunca.`,
+    `${LARGO} ${LARGO_2} la orilla del\nLA RANA Y EL LAGO 45\nlago azul y cantaba de noche con otras ranas inventadas que nadie había visto nunca.`, 'salto', ['\n', '\n']],
+  ['la cabecera, con su número y sin mayúsculas', 'La rana vivía de noche en una lámpara vieja, junto a la orilla del\nLa rana y el lago 45\nlago azul, y cantaba de día con otras ranas que nadie había visto.',
+    'La rana vivía de noche en una lámpara vieja, junto a la orilla del\nLa rana y el lago 45\nlago azul, y cantaba de día con otras ranas que nadie había visto.', '', ['\n', '\n']],
+  ['la cabecera, con el número delante', 'La rana vivía de noche en una lámpara vieja, junto a la orilla del\n44 La rana y el lago\nlago azul, y cantaba de día con otras ranas que nadie había visto.',
+    'La rana vivía de noche en una lámpara vieja, junto a la orilla del\n44 La rana y el lago\nlago azul, y cantaba de día con otras ranas que nadie había visto.', '', ['\n', '\n']],
+  ['un número al final de un renglón cualquiera', 'La lámpara vieja se quedó sola en la orilla del lago azul hasta que\nvolvió a buscarla la rana, que se había ido de viaje el 3 de mayo de 1990\ny no había dicho nada.',
+    'La lámpara vieja se quedó sola en la orilla del lago azul hasta que volvió a buscarla la rana, que se había ido de viaje el 3 de mayo de 1990 y no había dicho nada.', 'salto salto'],
   ['una línea en blanco a mitad de frase', 'La rana cruzó el lago\n\ncon la lámpara encendida.', 'La rana cruzó el lago\n\ncon la lámpara encendida.', '', ['\n\n']],
   ['una abreviatura al final del renglón', `${LARGO}\n${LARGO_2} un cuaderno, etc.\ny nadie los devuelve al agua del lago ficticio hasta que llega la primavera.`,
     `${LARGO} ${LARGO_2} un cuaderno, etc.\ny nadie los devuelve al agua del lago ficticio hasta que llega la primavera.`, 'salto', ['\n']],
@@ -154,7 +165,8 @@ const CASOS: readonly Caso[] = [
   ['en otra lengua no valen las reglas del español', 'The team-\nbuilding of the frog and the lake was an invention.', 'The team-\nbuilding of the frog and the lake was an invention.', '', ['-\n']],
   ['partida, con una línea en blanco en medio', 'Se le encogió el cora-\n\nzón a la rana.', 'Se le encogió el cora-\n\nzón a la rana.', '', ['-\n\n']],
   ['un guion delante de un número, detrás de otro o delante de unas comillas', 'El lago-\n19, el cuaderno 12-\nlunar y el pleito rana-\n«pez» de prueba.', 'El lago-\n19, el cuaderno 12-\nlunar y el pleito rana-\n«pez» de prueba.', '', ['\n', '\n', '\n']],
-  ['un guion que se queda abierto', 'Lo pre-\ny lo poslunar son inventos.\nTambién lo pre-\ny poslacustre.', 'Lo pre- y lo poslunar son inventos.\nTambién lo pre- y poslacustre.', 'salto salto', ['\n']],
+  ['un guion que se queda abierto', 'En las fábulas de este lago azul, lo que se llama pre-\ny poslunar es un invento.', 'En las fábulas de este lago azul, lo que se llama pre- y poslunar es un invento.', 'salto'],
+  ['un guion que se queda abierto, en renglones cortos', 'Lo pre-\ny lo poslunar son inventos.\nTambién lo pre-\ny poslacustre.', 'Lo pre-\ny lo poslunar son inventos.\nTambién lo pre-\ny poslacustre.', '', ['\n', '\n', '\n']],
   ['un guion opcional al final del renglón', 'La linter\u00ad\nna y la lámpa\u00ad\u200b \nra.', 'La linterna y la lámpara.', 'corte corte'],
   ['los saltos ya perdidos: queda el guion y un espacio', 'El cora- zón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'El corazón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'corte', ['- ']],
   ['la raya no parte palabras', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', '', ['\n', '\n']],
@@ -162,7 +174,7 @@ const CASOS: readonly Caso[] = [
   ['tras un inciso con guiones, los saltos perdidos: solo se une lo que no puede ser otra cosa', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen cora- zón.', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen corazón.', 'corte', ['- ']],
   ['tras un inciso con guiones, los renglones', 'El lago -dice el autor- es de la rana. Una linterna es una lin-\nterna de buen cora-\nzón.', 'El lago -dice el autor- es de la rana. Una linterna es una linterna de buen corazón.', 'corte corte'],
   ['un inciso con guiones y una palabra partida dentro', 'El lago -que tiene buen cora-\nzón- es pequeño.', 'El lago -que tiene buen corazón- es pequeño.', 'corte'],
-  ['un inciso que se cierra delante de un signo, al final de un renglón', 'La rana -salta más-\nº de lo que canta. Una linterna es una lin-\nterna.', 'La rana -salta más- º de lo que canta. Una linterna es una linterna.', 'salto corte'],
+  ['un inciso que se cierra delante de un signo, al final de un renglón', 'La rana del lago inventado -dice Ana, que salta más-\nº de lo que canta. Una linterna es una lin-\nterna.', 'La rana del lago inventado -dice Ana, que salta más- º de lo que canta. Una linterna es una linterna.', 'salto corte'],
   ['letras pegadas en una', 'La conﬁanza del oﬁcio, la ﬂor y el eﬂuvio ﬁcticio, y Œdipe.', 'La confianza del oficio, la flor y el efluvio ficticio, y Œdipe.', 'letras letras letras letras letras'],
   ['las tildes sueltas se quedan como estaban', 'La la\u0301mpara  del cora-\nzo\u0301n.', 'La la\u0301mpara del corazo\u0301n.', 'espacio corte'],
   // De una página web
@@ -170,8 +182,9 @@ const CASOS: readonly Caso[] = [
   ['párrafos sin línea en blanco', `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, ''],
   ['un párrafo entero en cada renglón, y uno sin punto final', `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, '', ['\n']],
   ['un título y su párrafo', `Lo que cuenta la rana\n${LARGO}\n${LARGO_2}\n${LARGO_3}`, `Lo que cuenta la rana\n${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto', ['\n']],
-  ['un enlace en su propio renglón: ahí no va un espacio', 'El lago (\nficticio\n) espera a la rana de la\norilla\n. Nadie mira.', 'El lago (\nficticio\n) espera a la rana de la orilla\n. Nadie mira.', 'salto', ['\n', '\n', '\n']],
-  ['ni tras una barra, unas comillas que se abren o la raya de unos años', 'La rana y/\no el pez de la\norilla «\nficticia», de 1802–\n1865.', 'La rana y/\no el pez de la orilla «\nficticia», de 1802–\n1865.', 'salto', ['\n', '\n', '\n']],
+  ['un enlace en su propio renglón: ahí no va un espacio', 'El lago (\nficticio\n) espera a la rana verde, que canta en la\norilla azul\n. Nadie mira.', 'El lago (\nficticio\n) espera a la rana verde, que canta en la\norilla azul\n. Nadie mira.', '', ['\n', '\n', '\n', '\n']],
+  ['un enlace en su propio renglón, entre otros largos', 'El lago (\nficticio\n) espera a la rana verde, que canta de noche en la\norilla azul\n. Nadie mira.', 'El lago (\nficticio\n) espera a la rana verde, que canta de noche en la orilla azul\n. Nadie mira.', 'salto', ['\n', '\n', '\n']],
+  ['ni tras una barra, unas comillas que se abren o la raya de unos años', 'La rana y/\no el pez de la\norilla «\nficticia», de 1802–\n1865.', 'La rana y/\no el pez de la\norilla «\nficticia», de 1802–\n1865.', '', ['\n', '\n', '\n', '\n']],
   ['espacios raros', 'La\u00a0rana\u2009de  prueba\t—\u202fdice\u3000—\u00a0 salta.', 'La rana de prueba — dice — salta.', 'espacio espacio espacio espacio espacio espacio espacio'],
   ['lo que no se ve', '\ufeffLa ra\u00adna de prue\u200bba\u2060, salta\u200e.', 'La rana de prueba, salta.', 'invisible invisible invisible invisible invisible'],
   ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'lineas'],
@@ -183,6 +196,10 @@ const CASOS: readonly Caso[] = [
   ['párrafos numerados', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', ''],
   ['un diálogo', '—¿Quién salta?\n—La rana.\n—¡Qué lástima!', '—¿Quién salta?\n—La rana.\n—¡Qué lástima!', ''],
   ['unos versos: no se sabe, y se dejan', 'Lámpara pequeña\nque alumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', 'Lámpara pequeña\nque alumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', '', ['\n', '\n', '\n']],
+  ['unos versos con un punto en medio de uno', 'No quiero más. Adiós, orilla mía,\nadiós, rana que cantas cada día\nsobre la piedra fría.', 'No quiero más. Adiós, orilla mía,\nadiós, rana que cantas cada día\nsobre la piedra fría.', '', ['\n', '\n']],
+  ['unos versos, uno acabado en «que»', 'Lámpara pequeña, que\nalumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', 'Lámpara pequeña, que\nalumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', '', ['\n', '\n', '\n']],
+  ['unos versos cortos, entre otros renglones largos', `${LARGO}\n${LARGO_2} una canción:\nLámpara pequeña, que\nalumbras la orilla\ncomo una pestaña.\n${LARGO}\n${LARGO_3}`,
+    `${LARGO} ${LARGO_2} una canción:\nLámpara pequeña, que\nalumbras la orilla\ncomo una pestaña.\n${LARGO} ${LARGO_3}`, 'salto salto', ['\n', '\n', '\n']],
   ['unos versos con comas y mayúsculas', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', '', ['\n', '\n', '\n']],
   ['unos versos largos', 'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.',
     'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.', '', ['\n', '\n', '\n']],
@@ -204,7 +221,7 @@ const CASOS: readonly Caso[] = [
   ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'renglon renglon renglon'],
   ['solo sobra algo al principio y al final: lo quita la app al guardar', '\n  La rana salta. \n', '\n  La rana salta. \n', ''],
   ['al principio y al final, si hay algo más', '\n  La rana  salta. \n', 'La rana salta.', 'borde espacio borde'],
-  ['otros alfabetos', 'La palabra שָׁלוֹם y la\npalabra λύχνος.', 'La palabra שָׁלוֹם y la palabra λύχνος.', 'salto'],
+  ['otros alfabetos', 'En esta fábula salen, escritas a mano, la palabra שָׁלוֹם y la\npalabra λύχνος.', 'En esta fábula salen, escritas a mano, la palabra שָׁלוֹם y la palabra λύχνος.', 'salto'],
   ['lo que no se ve, pero hace falta', 'La rana ❤\ufe0f  salta con 👩\u200d🌾 y \u200fשלום\u200f\u00a0al\u00adto.', 'La rana ❤\ufe0f salta con 👩\u200d🌾 y \u200fשלום\u200f alto.', 'espacio espacio invisible'],
   ['el espacio de la escritura china no es una letra: lo que no se ve sigue sobrando', 'La\u3000rana\u200e salta.', 'La rana salta.', 'espacio invisible'],
   ['ni hace falta lo que no se ve de una lengua que no está', 'La rana\u061c salta.', 'La rana salta.', 'invisible'],
@@ -359,11 +376,14 @@ const HUECOS: [string, number][] = [
 describe('textos al azar', () => {
   it('en 20 000, ninguna palabra, tilde, número ni signo cambia; la lista se deshace entera; y lo limpio no se vuelve a limpiar', () => {
     const az = crearAzar(20270101)
-    const bolsa = HUECOS.flatMap(([hueco, peso]) => Array<string>(peso).fill(hueco))
+    const bolsaCon = (espacios: number) => HUECOS.flatMap(([hueco, peso]) => Array<string>(hueco === ' ' ? espacios : peso).fill(hueco))
+    const [normal, deRenglonesLargos] = [bolsaCon(40), bolsaCon(400)]
     const cuenta: Record<string, number> = {}
     for (let vez = 0; vez < 20_000; vez++) {
+      const largos = az.prob(0.2)
+      const bolsa = largos ? deRenglonesLargos : normal
       let texto = az.prob(0.1) ? az.elige(bolsa) : ''
-      for (let i = 1 + az.entero(az.prob(0.2) ? 40 : 12); i > 0; i--) {
+      for (let i = 1 + az.entero(largos ? 90 : az.prob(0.2) ? 40 : 12); i > 0; i--) {
         texto += az.prob(0.8) ? az.elige(PALABRAS) : az.elige(az.prob(0.3) ? NUMEROS : SIGNOS)
         if (i > 1 || az.prob(0.2)) texto += az.elige(bolsa)
       }
@@ -493,7 +513,7 @@ describe('lo que se dice', () => {
     const resumen = (texto: string) => resumenDeLimpieza(limpiarTexto(texto).cambios)
     expect(resumen('La rana salta.')).toBe('')
     expect(resumen('El cora-\nzón')).toBe('Une una palabra partida («corazón»). Ninguna palabra cambia.')
-    expect(resumen('\ufeffLa  can-\nción del cora-\nzón de la\nrana y de la\nﬂor')).toBe(
+    expect(resumen('\ufeffLa  can-\nción del cora-\nzón de la rana inventada del lago y de la\nlámpara que se ha encendido en medio de la\nﬂor')).toBe(
       'Une 2 palabras partidas («canción» y «corazón»); quita 2 saltos de línea a mitad de frase; quita algo que no se ve en un sitio; deja un solo espacio donde había varios o uno raro; y separa dos letras que venían pegadas en una. Ninguna palabra cambia.',
     )
     expect(resumen('La\u200b  rana\u00a0de  la\u200b ﬂor\u200b ﬁna')).toBe(
@@ -526,6 +546,10 @@ describe('lo que se dice', () => {
     ])
     expect(dudas('Eso le dijo ayer\n«Lucas» a la rana.')).toEqual([['El salto de línea entre «ayer» y «Lucas» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → « »']])
     expect(dudas('Ana-\nLucía')).toEqual([['El salto de línea entre «Ana» y «Lucía» puede separar dos párrafos o ser solo el final de un renglón. No se ha tocado.', 'Unir los dos renglones → «»']])
+    expect(dudas('La rana vivía cerca del\nLA RANA Y EL LAGO 45\nlago azul.')).toEqual([
+      ['El salto de línea entre «del» y «LA» puede ser de un título o de lo que se repite arriba en cada página. No se ha tocado.', 'Unir los dos renglones → « »'],
+      ['El salto de línea entre «45» y «lago» puede ser de un título o de lo que se repite arriba en cada página. No se ha tocado.', 'Unir los dos renglones → « »'],
+    ])
     expect(dudas('La rana.12 [3]')).toEqual([
       ['«12», junto a «rana», puede ser el número de una nota. No se ha quitado.'],
       ['«[3]» puede ser el número de una nota. No se ha quitado.'],

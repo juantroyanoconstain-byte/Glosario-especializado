@@ -439,7 +439,7 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
         seUnen = true
       } else if (cual === 'no se sabe' || noSeVe || (corte.enUnInciso && hueco.saltos > 0)) {
         hueco.duda = dudaDeGuion(corte, cual === 'no se sabe' ? [sinGuion, conGuion] : noSeVe ? [conGuion, sinGuion] : [conGuion], noSeVe)
-      } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', false)
+      } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', 'párrafo')
     }
     if (!seUnen) return
   }
@@ -554,14 +554,16 @@ const VA_PEGADO = /^(?:[)\],;:!?]|\.(?!\.))/
 const sinEspacio = ({ antes, despues }: Renglon): boolean =>
   VA_PEGADO.test(despues) || /(?:[\p{L}\d][-\u2010\u2011]\n(?!\p{L})|\d–\n\d|[/([«“¿¡]\n|\n[»”])/u.test(`${antes}\n${despues}`)
 
-/** «…se fue. Después…», en medio de un renglón: en un verso o en una lista, casi nunca. */
-const PUNTO_Y_SEGUIDO = /\p{L}{3}[.!?…]["»”’)\]]* ["«“‘(¿¡[]*\p{Lu}/u
+/** «LA RANA Y EL LAGO 45», «La rana y el lago 45» o «44 La rana y el lago»: un título, o lo que se repite arriba en cada página. */
+const esCabecera = ({ antes, despues }: Renglon): boolean =>
+  [antes, despues].some((renglon) => (/\p{Lu}{2}/u.test(renglon) && !/\p{Ll}/u.test(renglon)) || /^[^\p{L}]*\p{Lu}.*\s\d{1,4}$/u.test(renglon)) || /^\d{1,4}\s\p{Lu}/u.test(despues)
 
 /**
  * Un salto a mitad de frase se cambia por un espacio si se ve que esa frase viene de una página partida en renglones: hay en ella una palabra
- * partida, un renglón que acaba en «de», «la», «que»…, un punto y seguido en medio de alguno, o son largos y no cabía en ellos la palabra siguiente.
- * Si no se ve, puede ser un verso o una lista: se deja y se dice. Tampoco se quita el de un renglón corto. La primera vuelta mira los renglones como
- * venían; las demás, como van quedando, hasta que no hay más que unir: así, al limpiar lo que ya está limpio, no sale nada nuevo.
+ * partida, un renglón que acaba en «de», «la», «que»…, o son largos y no cabía en ellos la palabra siguiente. Si no se ve, o si todos los renglones de la
+ * frase son cortos, puede ser un verso o una lista: se deja y se dice. Tampoco se quita el de un renglón corto entre otros largos ni el de una cabecera.
+ * La primera vuelta mira los renglones como venían; las demás, como van quedando, hasta que no hay más que unir: así, al limpiar lo que ya está limpio,
+ * no sale nada nuevo.
  */
 function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoVenian: readonly Renglon[]): void {
   const median = new Map(comoVenian.map((r) => [r.hueco, r.antes.length]))
@@ -581,13 +583,16 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
       const sueltos = frase.filter((r) => !r.hueco.duda)
       const cuantos = (cumple: (r: Renglon) => boolean) => sueltos.filter(cumple).length
       const vieneDeUnaPagina =
-        frase.some((r) => (primera && r.partida) || PUNTO_Y_SEGUIDO.test(r.antes) || PUNTO_Y_SEGUIDO.test(r.despues)) ||
+        (primera && frase.some((r) => r.partida)) ||
         cuantos((r) => loCortaElAncho(r.antes)) >= sueltos.length / 5 ||
         (ancho >= ANCHO_DE_PROSA && cuantos((r) => r.antes.endsWith(',')) <= Math.max(1, sueltos.length / 3) && cuantos((r) => cabia(r, 0.85)) <= sueltos.length / 5)
+      if (!vieneDeUnaPagina || sueltos.length === 0) continue
+      hayRenglones = true
+      if (frase.every((r) => Math.max(r.antes.length, r.despues.length) < ANCHO_DE_PROSA)) continue // unos versos o una columna estrecha
       for (const r of sueltos) {
-        if (!vieneDeUnaPagina || esCorto(r) || sinEspacio(r)) continue
+        if (esCorto(r) || sinEspacio(r)) continue
         Object.assign(r.hueco, { despues: ' ', clase: 'salto' })
-        seUnen = hayRenglones = true
+        seUnen = true
       }
     }
     if (seUnen || primera) continue
@@ -596,17 +601,17 @@ function decidirSaltos(trozos: readonly Trozo[], huecos: readonly Hueco[], comoV
       const aMitad = sigueLaFrase(antes, despues)
       const esDeUnaLista = /^[•·▪◦‣*●○■□\uf0a7\uf0b7]/.test(despues) || (MARCA_DE_LISTA.test(despues) && (MARCA_DE_LISTA.test(antes) || /[.,;:!?…]$/.test(antes)))
       const puedeSobrar = hueco.saltos === 1 && !eranCortos.has(hueco) && !esDeUnaLista && (hayRenglones || !CIERRA_FRASE.test(antes))
-      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, sinEspacio(r) ? '' : ' ', aMitad)
+      if (!hueco.duda && (aMitad || puedeSobrar)) hueco.duda = dudaDeSalto(hueco, sinEspacio(r) ? '' : ' ', esCabecera(r) ? 'cabecera' : aMitad ? 'verso' : 'párrafo')
     }
     return
   }
 }
 
-/** Los saltos a mitad de cada frase, juntos: de un renglón que cierra frase al siguiente que la cierra. */
+/** Los saltos a mitad de cada frase, juntos: de un renglón que cierra frase, o de una cabecera, al siguiente. */
 function porFrases(renglones: readonly Renglon[]): Renglon[][] {
   const frases: Renglon[][] = [[]]
   for (const r of renglones) {
-    if (r.hueco.saltos === 1 && sigueLaFrase(r.antes, r.despues)) frases.at(-1)!.push(r)
+    if (r.hueco.saltos === 1 && sigueLaFrase(r.antes, r.despues) && !esCabecera(r)) frases.at(-1)!.push(r)
     else frases.push([])
   }
   return frases
@@ -649,7 +654,12 @@ function losRenglones(piezas: readonly Pieza[]): Renglon[] {
   })
 }
 
-function dudaDeSalto({ inicio, antes }: Hueco, por: string, aMitad: boolean): DudaSinSitio {
-  const puedeSer = aMitad ? 'parece a mitad de frase, pero puede ser de un verso o de una lista' : 'puede separar dos párrafos o ser solo el final de un renglón'
-  return { clase: 'salto', puedeSer, opciones: [{ cambio: { clase: 'salto', inicio, antes, despues: por } }] }
+const PUEDE_SER = {
+  verso: 'parece a mitad de frase, pero puede ser de un verso o de una lista',
+  cabecera: 'puede ser de un título o de lo que se repite arriba en cada página',
+  párrafo: 'puede separar dos párrafos o ser solo el final de un renglón',
+}
+
+function dudaDeSalto({ inicio, antes }: Hueco, por: string, de: keyof typeof PUEDE_SER): DudaSinSitio {
+  return { clase: 'salto', puedeSer: PUEDE_SER[de], opciones: [{ cambio: { clase: 'salto', inicio, antes, despues: por } }] }
 }
