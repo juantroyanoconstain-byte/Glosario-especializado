@@ -3,8 +3,9 @@
  * sale de la pantalla, y se borra al guardar, al cancelar, al descartarlo o si lo que se editaba se borró
  * definitivamente y ya no puede volver (sin prometer lo que no puede ser); volver a guardar lo recuperado no repite
  * nada (ni sustituye lo que se guardó en otra pestaña) y guarda también lo corregido después; al guardar no se
- * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); y los
- * tipos nuevos que se escriben en «Editar…» entran en su lista. Los datos son ficticios.
+ * deshace lo que se cambió por otro lado mientras tanto (en otra pestaña, en otra pantalla o al importar); si hay
+ * varios documentos con el mismo título, se pregunta cuál es; y los tipos nuevos que se escriben en «Editar…» entran
+ * en su lista. Los datos son ficticios.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -18,6 +19,7 @@ import {
   enElMenuDe,
   FICTICIA,
   guardar,
+  guardarComoBorrador,
   importarFusionando,
   irA,
   rellenarDefinicion,
@@ -237,6 +239,56 @@ test.describe('«Añadir definición»', () => {
     // No hay otra obra con el título de antes.
     await irA(page, 'nueva')
     await expect(page.locator(`datalist option[value="${FICTICIA.obra}"]`)).toHaveCount(0)
+  })
+
+  test('con dos documentos del mismo título se pregunta cuál es: sin elegir no se guarda nada, y se guarda en el elegido', async ({ page }) => {
+    const zona = page.locator('.zona-obra')
+    const conEseTitulo = (termino: string, localizacion: string) =>
+      rellenarDefinicion(page, { termino, obra: FICTICIA.obra, cita: `Cita inventada del ${localizacion}`, localizacion, url: FICTICIA.url })
+    await crearDocumentada(page)
+
+    // El título ya está registrado, pero es otro documento. El botón que lo dice lleva al lado cuál es el registrado.
+    await conEseTitulo('segundo término ficticio', 'cap. 2')
+    const esOtro = zona.getByRole('button', { name: 'Es otro con el mismo título' })
+    await expect(esOtro).toHaveAccessibleDescription(`Documento registrado: ${FICTICIA.obra}`)
+    await esOtro.click()
+    await expect(zona).toContainText(`Se creará el documento nuevo «${FICTICIA.obra}». Completa sus datos:`)
+    await campo(page, 'autor').getByRole('combobox').fill('Autora Ficticia')
+    await campo(page, 'tipoDocumento').getByRole('combobox').fill('Carta')
+    await campo(page, 'fechaObra').getByLabel('Precisión').selectOption('anio')
+    await campo(page, 'fechaObra').getByLabel('Año', { exact: true }).fill('1950')
+    await guardar(page)
+    await expect(page).toHaveURL(direccionDe({ termino: 'segundo-termino-ficticio' }))
+
+    // Ya hay dos. Sin decir cuál es, no se guarda nada, tampoco como borrador.
+    await conEseTitulo('tercer término ficticio', 'cap. 3')
+    const cual = zona.getByRole('group', { name: 'Hay varios documentos con ese título: ¿cuál es?' })
+    const delAutor = `${FICTICIA.obra} — Autor Ficticio (1900)`
+    const deLaAutora = `${FICTICIA.obra} — Autora Ficticia (1950)`
+    await expect(cual.locator('.opcion')).toHaveText([delAutor, deLaAutora, 'Ninguno: es otro más'])
+    for (const pulsar of [guardar, guardarComoBorrador]) {
+      await pulsar(page)
+      await expect(campo(page, 'obra').locator('.error-campo')).toHaveText('Hay varios documentos con ese título: elige cuál es.')
+      await expect(page).toHaveURL(direccionDe('nueva'))
+    }
+
+    // Si no es ninguno, se piden los datos del nuevo; y desde ahí se puede volver a elegir uno de los dos.
+    await cual.getByRole('radio', { name: 'Ninguno: es otro más' }).click()
+    await expect(zona).toContainText(`Se creará el documento nuevo «${FICTICIA.obra}». Completa sus datos:`)
+    await zona.getByRole('button', { name: 'Usar el documento ya registrado con este título' }).click()
+    await cual.getByRole('radio', { name: deLaAutora }).click()
+    await expect(campo(page, 'obraRegistrada')).toContainText('Autora Ficticia · Carta · 1950')
+    await guardar(page)
+    await expect(page).toHaveURL(direccionDe({ termino: 'tercer-termino-ficticio' }))
+    await expect(page.locator('.tarjeta')).toContainText('Autora Ficticia')
+    // Nada de más: ni un borrador, ni un tercer documento con ese título.
+    await irA(page, 'copias')
+    await expect(page.locator('.recuentos li')).toHaveText([
+      '3 términos',
+      '3 definiciones documentadas y 0 en borrador',
+      '2 autores y organizaciones',
+      '2 documentos y 0 ediciones',
+    ])
   })
 
   test('«Descartar lo recuperado» vacía el formulario, y lo descartado no vuelve', async ({ page }) => {
