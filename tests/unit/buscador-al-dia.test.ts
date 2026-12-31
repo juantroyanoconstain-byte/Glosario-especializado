@@ -38,13 +38,14 @@ function cambiar(azar: Azar, documentos: readonly DocumentoBusqueda[], nuevo: ()
   return azar.prob(0.25) ? barajar(azar, todos) : todos
 }
 
-/** Lo que se encuentra. Las puntuaciones, redondeadas: sumar en otro orden cambia las últimas cifras. */
-const encontrado = (b: Buscador, consulta: string) =>
-  b.buscar(consulta).map((c: Coincidencia) => ({ ...c, palabras: [...c.palabras].sort(), puntuacion: Number(c.puntuacion.toPrecision(9)) }))
+const encontrado = (b: Buscador, consulta: string) => b.buscar(consulta).map((c: Coincidencia) => ({ ...c, palabras: [...c.palabras].sort() }))
+
+/** Con las cuatro últimas, dos que empatan salían en otro orden: lo mismo, sumado en otro orden, no daba las mismas cifras al final. */
+const SEMILLAS = [...Array.from({ length: 60 }, (_, i) => i + 1), 111, 407, 414, 552]
 
 describe('poner al día el índice', () => {
   it('encuentra lo mismo, en el mismo orden y con la misma puntuación que hecho de nuevo', () => {
-    for (let semilla = 1; semilla <= 60; semilla++) {
+    for (const semilla of SEMILLAS) {
       const azar = crearAzar(semilla)
       let n = 0
       const nuevo = () => `d${n++}`

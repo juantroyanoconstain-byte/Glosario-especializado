@@ -142,7 +142,8 @@ export function crearBuscador(documentos: Iterable<DocumentoBusqueda>): Buscador
         .search(consulta)
         .flatMap((r) => {
           const suyo = puestos.get(r.id as string)
-          return suyo ? [{ ...suyo, puntuacion: r.score, palabras: r.terms }] : []
+          // Lo mismo, sumado en otro orden, sale con otras cifras al final, y dos que empatan dejarían de hacerlo: se quitan.
+          return suyo ? [{ ...suyo, puntuacion: Math.fround(r.score), palabras: r.terms }] : []
         })
         .sort((a, b) => b.puntuacion - a.puntuacion || a.lugar - b.lugar)
         .map(({ documento: { tipo, refId }, puntuacion, palabras }) => ({ tipo, refId, puntuacion, palabras }))
