@@ -846,9 +846,10 @@ export class Repositorio {
     const { copia } = archivo
     return this.#encolar(async () => {
       for (let intento = 1; ; intento++) {
-        const comparada = comparar(archivo, this.#loGuardado())
+        const anotadas = this.#copiasAnotadas()
+        const comparada = comparar(archivo, this.#loGuardado(), anotadas.ultimaCopia)
         const resumen = copia && resumenDe(comparada.igual ? this.estado : vista(copia.crudo).visto)
-        const anotar = copia && loQueSeAnota(copia, comparada.igual, this.#copiasAnotadas(), Date.now())
+        const anotar = copia && loQueSeAnota(copia, comparada.igual, anotadas, Date.now())
         const comprobacion = {
           ...(comparada.igual ? { ...comparada, prueba: this.#darPrueba(copia!) } : comparada),
           hechaEn: copia?.hechaEn ?? null,

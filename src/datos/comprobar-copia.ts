@@ -86,7 +86,8 @@ function porQueNoSeLee(texto: string): No {
   }
 }
 
-export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
+/** `ultimaCopia`: cuándo se hizo la última en este aparato. Una copia con esa fecha es esa, y no de otro sitio, aunque lo pareciera. */
+export function comparar(archivo: Archivo, aqui: LoGuardado, ultimaCopia: number | null = null): Comparada {
   if (!archivo.copia) return archivo.no
   const { copia } = archivo
   if (mismoCrudo(copia.crudo, aqui.crudo)) {
@@ -96,18 +97,23 @@ export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
   if (estaVacio(copia.crudo)) return no('vacia', `Esta copia está vacía: no lleva nada de lo que hay ahora en este aparato. ${HAZ_OTRA}`)
   if (estaVacio(aqui.crudo)) return no('distinta', `${SE_LEE} no hay con qué compararla: ahora el glosario de este aparato está vacío.`)
 
+  const esLaUltima = ultimaCopia !== null && copia.hechaEn === ultimaCopia
+  const esDeAntes = `${SE_LEE} es de antes de tus últimos cambios`
   const trae = diferencias(aqui.crudo, fusionarCrudo(aqui.crudo, copia.crudo).crudo)
   if (trae.length > 0) {
     const algo = loMasReciente(trae)
     const que = algo ? `lleva cosas que aquí no están o son distintas, como ${nombrar(copia.crudo, algo.tabla, algo.id)}` : 'en ella se vació la papelera, y aquí no'
+    // Aquí se volvió después a algo más antiguo. No se pide otra: lo que lleva esta ya no está aquí, y puede hacer falta.
+    if (esLaUltima) return no('de-antes', `${esDeAntes}: ${que}.`)
     return no('distinta', `${SE_LEE} no es de lo que hay ahora en este aparato: ${que}. Quizá es de otro aparato o de otro momento.`)
   }
   // No trae nada: aquí está todo lo suyo, igual o más reciente. Y si lo único que le falta es lo que deja «Vaciar la papelera»…
   const falta = loMasReciente(diferencias(copia.crudo, aqui.crudo))
   if (!falta) return no('de-antes', `${SE_LEE} es de antes de vaciar la papelera. ${HAZ_OTRA}`)
   const algo = nombrar(aqui.crudo, falta.tabla, falta.id)
-  if (copia.hechaEn === null || falta.cuando >= copia.hechaEn) {
-    return no('de-antes', `${SE_LEE} es de antes de tus últimos cambios (el último, en ${algo}). ${HAZ_OTRA}`)
+  // Lo que falta puede ser más viejo que ella: si se trajo después de otro aparato, o si se hizo con la hora adelantada.
+  if (esLaUltima || copia.hechaEn === null || falta.cuando >= copia.hechaEn) {
+    return no('de-antes', `${esDeAntes} (el último, en ${algo}). ${HAZ_OTRA}`)
   }
   return no('distinta', `${SE_LEE} le faltan cosas que hay en este aparato, como ${algo}. Quizá es de otro aparato. ${HAZ_OTRA}`)
 }

@@ -182,6 +182,67 @@ describe('si no es lo que hay ahora, dice por qué', () => {
     })
   })
 
+  it('un cambio en el mismo milisegundo en que se hizo es de después: si no, iría en ella', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    pasaUnMinuto()
+    const texto = await copiar(repo)
+    const nuevo = await termino(repo, 'palabra de después')
+    expect(nuevo.actualizadoEn).toBe(Date.now())
+    expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de después»') })
+  })
+
+  describe('la última que se hizo aquí es de antes, y no de otro aparato', () => {
+    /** Un aparato con una palabra, y la copia que hizo de ella. */
+    async function conSuCopia() {
+      const repo = await abrir()
+      await conDatos(repo, 'palabra de aquí')
+      const cuando = aLas('2027-01-10T10:00:00')
+      const texto = await copiar(repo)
+      await repo.anotarCopia(cuando, repo.ultimoCambio)
+      return { repo, texto }
+    }
+
+    it('aunque lo que le falta sea más viejo que ella: se trajo después lo de otro aparato', async () => {
+      const otro = await abrir()
+      await conDatos(otro, 'palabra de allí')
+      const suya = await leida(await copiar(otro))
+      pasaUnMinuto()
+      const { repo, texto } = await conSuCopia()
+      pasaUnMinuto()
+      await repo.importar(suya, 'fusionar', 'de-otro.json')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de allí»'), anotada: true })
+    })
+
+    it('ni si se hizo con la hora adelantada, y después se puso bien', async () => {
+      const { repo, texto } = await conSuCopia()
+      aLas('2027-01-05T10:00:00')
+      await termino(repo, 'palabra de después')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de después»'), anotada: true })
+    })
+
+    it('ni si después se volvió a algo más antiguo; y entonces no se pide otra: lo que lleva esta puede hacer falta', async () => {
+      const vacia = await leida(await copiar(await abrir()))
+      const { repo, texto } = await conSuCopia()
+      await repo.importar(vacia, 'reemplazar', 'de-antes.json')
+      await termino(repo, 'palabra de después')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({
+        porque: 'de-antes',
+        frase: 'Esta copia se lee bien, pero es de antes de tus últimos cambios: lleva cosas que aquí no están o son distintas, como el término «palabra de aquí».',
+        anotada: true,
+      })
+    })
+
+    it('y la de otro sigue siendo de otro, aunque aquí se haya hecho alguna', async () => {
+      const otro = await abrir()
+      await conDatos(otro, 'palabra de allí')
+      const suya = await copiar(otro)
+      pasaUnMinuto()
+      const { repo } = await conSuCopia()
+      expect(await repo.comprobarCopia(suya)).toMatchObject({ porque: 'distinta', anotada: false })
+    })
+  })
+
   it('está vacía, o es aquí donde no hay nada', async () => {
     const repo = await abrir()
     const vacia = await copiar(repo)
