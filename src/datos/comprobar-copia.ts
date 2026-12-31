@@ -23,7 +23,14 @@ export interface LoGuardado {
   readonly listas: Listas | null
 }
 
+/** Exactamente lo mismo, hasta el orden de los tipos: para volver a leer lo que se acaba de escribir. */
 export const esLoMismo = (a: LoGuardado, b: LoGuardado): boolean => mismoCrudo(a.crudo, b.crudo) && iguales(a.listas, b.listas)
+
+/** Los mismos tipos, en el orden que sea: al juntar dos aparatos, cada uno pone delante los suyos. */
+function mismosTipos(a: Listas | null, b: Listas | null): boolean {
+  const enOrden = (listas: Listas | null) => listas && { tiposAutor: [...listas.tiposAutor].sort(), tiposDocumento: [...listas.tiposDocumento].sort() }
+  return iguales(enOrden(a), enOrden(b))
+}
 
 export const estaVacio = (crudo: Crudo): boolean => TABLAS_DEL_CRUDO.every((tabla) => crudo[tabla].size === 0)
 
@@ -82,8 +89,8 @@ function porQueNoSeLee(texto: string): No {
 export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
   if (!archivo.copia) return archivo.no
   const { copia } = archivo
-  if (esLoMismo(copia, aqui)) return { igual: true, frase: 'Esta copia está bien: lleva exactamente lo que hay ahora en este aparato.' }
   if (mismoCrudo(copia.crudo, aqui.crudo)) {
+    if (mismosTipos(copia.listas, aqui.listas)) return { igual: true, frase: 'Esta copia está bien: lleva exactamente lo que hay ahora en este aparato.' }
     return no('tipos', `${SE_LEE} las listas de tipos (de autor y de documento) no son las de ahora. Lo demás es igual. ${HAZ_OTRA}`)
   }
   if (estaVacio(copia.crudo)) return no('vacia', `Esta copia está vacía: no lleva nada de lo que hay ahora en este aparato. ${HAZ_OTRA}`)

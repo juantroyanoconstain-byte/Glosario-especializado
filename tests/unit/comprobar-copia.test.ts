@@ -209,7 +209,28 @@ describe('si no es lo que hay ahora, dice por qué', () => {
       porque: 'tipos',
       frase: 'Esta copia se lee bien, pero las listas de tipos (de autor y de documento) no son las de ahora. Lo demás es igual. Haz otra.',
     })
-    expect(await repo.comprobarCopia(await copiar(repo))).toMatchObject({ igual: true })
+    const conEsas = await copiar(repo)
+    expect(await repo.comprobarCopia(conEsas)).toMatchObject({ igual: true })
+    // Basta con uno más, en cualquiera de las dos.
+    for (const listas of [{ tiposAutor: ['Tipo inventado', 'Otro'], tiposDocumento: [] }, { tiposAutor: ['Tipo inventado'], tiposDocumento: ['Otro'] }]) {
+      await repo.guardarListas(listas)
+      expect(await repo.comprobarCopia(conEsas)).toMatchObject({ igual: false, porque: 'tipos' })
+    }
+  })
+
+  it('en dos aparatos que se han juntado, los mismos tipos quedan en distinto orden: eso no cuenta', async () => {
+    const [movil, tableta] = [await abrir(), await abrir()]
+    await conDatos(movil)
+    const juntar = async (en: Repositorio, de: Repositorio) => en.importar(await leida(await copiar(de)), 'fusionar', 'del-otro.json')
+    await juntar(tableta, movil)
+    await movil.guardarListas({ tiposAutor: ['Tipo de los dos', 'Tipo del móvil'], tiposDocumento: ['Uno inventado'] })
+    await tableta.guardarListas({ tiposAutor: ['Tipo de los dos', 'Tipo de la tableta'], tiposDocumento: ['Otro inventado'] })
+    await juntar(tableta, movil)
+    expect(await tableta.comprobarCopia(await copiar(movil))).toMatchObject({ porque: 'tipos' })
+    await juntar(movil, tableta)
+    expect(movil.listasPersonalizadas).not.toEqual(tableta.listasPersonalizadas)
+    expect(await tableta.comprobarCopia(await copiar(movil))).toMatchObject({ igual: true, frase: ESTA_BIEN })
+    expect(await movil.comprobarCopia(await copiar(tableta))).toMatchObject({ igual: true, frase: ESTA_BIEN })
   })
 
   it('no es una copia, está vacío, cortado o cambiado, o es de una versión más nueva', async () => {
