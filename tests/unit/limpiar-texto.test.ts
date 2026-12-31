@@ -140,6 +140,9 @@ const CASOS: readonly Caso[] = [
   ['los saltos ya perdidos: queda el guion y un espacio', 'El cora- zón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'El corazón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'corte', ['- ']],
   ['la raya no parte palabras', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', '', ['\n', '\n']],
   ['un guion en vez de raya', 'El lago -dice el autor- es pequeño, y -añade- no tiene ranas; solo cora- zones.', 'El lago -dice el autor- es pequeño, y -añade- no tiene ranas; solo cora- zones.', '', ['- ']],
+  ['tras un inciso con guiones, los saltos perdidos: solo se une lo que no puede ser otra cosa', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen cora- zón.', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen corazón.', 'corte', ['- ']],
+  ['tras un inciso con guiones, los renglones', 'El lago -dice el autor- es de la rana. Una linterna es una lin-\nterna de buen cora-\nzón.', 'El lago -dice el autor- es de la rana. Una linterna es una linterna de buen corazón.', 'corte corte'],
+  ['un inciso con guiones y una palabra partida dentro', 'El lago -que tiene buen cora-\nzón- es pequeño.', 'El lago -que tiene buen corazón- es pequeño.', 'corte'],
   ['letras pegadas en una', 'La conﬁanza del oﬁcio, la ﬂor y el eﬂuvio ﬁcticio, y Œdipe.', 'La confianza del oficio, la flor y el efluvio ficticio, y Œdipe.', 'letras letras letras letras letras'],
   ['las tildes sueltas se quedan como estaban', 'La la\u0301mpara  del cora-\nzo\u0301n.', 'La la\u0301mpara del corazo\u0301n.', 'espacio corte'],
   // De una página web
@@ -198,6 +201,62 @@ describe('textos con la forma de lo que se pega', () => {
   })
 
   it('son más de 40', () => expect(CASOS.length).toBeGreaterThan(40))
+})
+
+// ---------------------------------------------------------------------------
+// El guion que cierra un inciso
+// ---------------------------------------------------------------------------
+
+describe('el guion que cierra un inciso no une dos palabras', () => {
+  const unEspacio = (texto: string) => texto.replace(/\s+/g, ' ')
+
+  /** «|», el guion del final: con un espacio detrás o con un salto, que son dos pruebas. */
+  const INCISOS = [
+    // Las dos juntas están en otro sitio del texto.
+    'El sapo -que no es ningún señor| es bajito, y no hay otros señores en el lago.',
+    'Esto dice -por ser una vieja ley| es clara la rana: las leyes del lago cansan.',
+    'El sapo -que nunca ha estado en Roma| no canta, y el romano tampoco.',
+    'El sapo -que tiene una idea| les canta, y sus ideales no se oyen.',
+    '-La rana de Roma| no salta, y el romano tampoco.',
+    '«-La rana de Roma| no salta», dijo el romano.',
+    'La rana canta. -Eso dicen en Roma| no es verdad, dijo el romano.',
+    'El sapo \u2010que nunca ha estado en Roma\u2010| no canta, y el romano tampoco.',
+    'El sapo \u2011que nunca ha estado en Roma\u2011| no canta, y el romano tampoco.',
+    'El sapo - que nunca ha estado en Roma| no canta, y el romano tampoco.',
+    // O con su guion.
+    'El hombre-rana salta. El lago -dijo un hombre| rana no tiene ninguna.',
+    // La primera acaba en «m».
+    'El hijo de Lucas -que no era Abraham| preguntó por la rana.',
+    'El autor -un tal Lacus Fictum| propone otra cosa.',
+    'El autor -citado en un vademécum| propone otra cosa.',
+    // Lleva una tilde que las reglas no piden.
+    'La rana -de la que huí| por fin calla.',
+    'El lago -que fue constituído| por la rana es pequeño.',
+    'El sapo -que se llama Luís| por la tarde duerme.',
+    'El sapo -que se llama Ruíz| por la tarde duerme.',
+    'El sapo -que se llama Juán| por la tarde duerme.',
+    // Lo abre una raya: algunos procesadores de texto cambian solo el primer guion.
+    'El sapo –que nunca ha estado en Roma| no canta, y el romano tampoco.',
+    'El sapo —que nunca ha estado en Roma| no canta, y el romano tampoco.',
+  ].map((texto) => (texto.includes('\u2010') || texto.includes('\u2011') ? texto.replace('|', '') : texto.replace('|', '-')))
+
+  it.each(INCISOS)('en el mismo renglón: %j', (texto) => {
+    const limpieza = limpiarTexto(texto)
+    expect(limpieza.limpio).toBe(texto)
+    comprobar(texto, limpieza)
+    comprobarOpciones(texto, limpieza)
+  })
+
+  it.each(INCISOS.map((texto) => texto.replace(/(\p{L}{3,}[-\u2010\u2011]) /u, '$1\n')))('al final de uno: %j', (texto) => {
+    const limpieza = limpiarTexto(texto)
+    expect(limpieza.limpio).toBe(texto)
+    comprobar(texto, limpieza)
+    comprobarOpciones(texto, limpieza)
+    // Se pregunta, y una de las respuestas es la buena: quitar solo el salto.
+    const [duda, ...mas] = limpieza.dudas
+    expect(mas).toEqual([])
+    expect(duda!.opciones.map((opcion) => resolverDuda(limpieza, duda!, opcion).limpio)).toContain(unEspacio(texto))
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -349,6 +408,22 @@ describe('lo que se dice', () => {
     expect(dudas('La rana.12 [3]')).toEqual([
       ['«12», junto a «rana», puede ser el número de una nota. No se ha quitado.'],
       ['«[3]» puede ser el número de una nota. No se ha quitado.'],
+    ])
+  })
+
+  it('un guion que puede ser el que cierra un inciso', () => {
+    const dudas = (texto: string) => limpiarTexto(texto).dudas.map((d) => [d.frase, ...d.opciones.map((o) => `${o.boton} → «${o.cambio.despues}»`)])
+    expect(dudas('La rana -así lo dijo Lucas-\nvolvió al lago.')).toEqual([
+      ['No se sabe si «Lucas-volvió» lleva guion, si es una palabra partida al final de un renglón o si el guion cierra un inciso. No se ha tocado.',
+        'Es «Lucasvolvió» → «»', 'Es «Lucas-volvió» → «-»', 'Es «Lucas- volvió» → «- »'],
+    ])
+    expect(dudas('La rana -así lo dijo Ana-\nLucía- volvió al lago.')).toEqual([
+      ['No se sabe si «Ana-Lucía» lleva guion o si el guion cierra un inciso. No se ha tocado.', 'Es «Ana-Lucía» → «-»', 'Es «Ana- Lucía» → «- »'],
+    ])
+    // En el mismo renglón ya está como quedaría: solo se pregunta si algo dice que puede ser una palabra partida.
+    expect(dudas('La rana -así lo dijo Lucas- volvió al lago.')).toEqual([])
+    expect(dudas('La rana -que vive en Roma- no canta. El romano, sí.')).toEqual([
+      ['No se sabe si «Roma-no» lleva guion, si es una palabra partida al final de un renglón o si el guion cierra un inciso. No se ha tocado.', 'Es «Romano» → «»', 'Es «Roma-no» → «-»'],
     ])
   })
 })
