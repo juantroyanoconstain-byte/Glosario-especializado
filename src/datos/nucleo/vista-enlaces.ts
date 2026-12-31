@@ -1,6 +1,6 @@
 /** Los apartados a), e) y g) de la vista (vista.ts): qué enlaces cuentan, una sola preferida y cuáles no se entregan. */
 import { clave } from '../../dominio/normalizar'
-import { idEnlace, idProvisional, porTexto, segunV1, yaNoValeLaV1 } from './crudo'
+import { idEnlace, idProvisional, porTexto, segunV1, sinLaMarcaDeLaV1, yaNoValeLaV1 } from './crudo'
 import type { Enlace } from './tipos'
 import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista-comun'
 
@@ -12,18 +12,18 @@ import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista
  * Con la marca de preferida que venía de ella pasa lo mismo: donde la definición dejó de estar ya no es la preferida. Se ve sin marca
  * también si después se ha vuelto a poner allí: una copia antigua no trae una marca que en la versión 2 no ha puesto nadie.
  *
- * Devuelve los que se ven quitados por esto, como se verían si siguieran puestos.
+ * Devuelve los que se ven quitados por esto.
  */
-export function quitarLosDeAntes(v: EnCurso): Map<string, Enlace> {
-  const quitados = new Map<string, Enlace>()
+export function quitarLosDeAntes(v: EnCurso): Set<string> {
+  const quitados = new Set<string>()
   const yaNoVale = yaNoValeLaV1(v.crudo.enlaces.values())
   for (const l of v.crudo.enlaces.values()) {
     const d = v.definiciones.filas.get(l.definicionId)
     if (!d || !yaNoVale(l)) continue
-    const suyo = l.preferida && l.preferidaEn === 0 ? { ...l, preferida: false } : l
+    const suyo = sinLaMarcaDeLaV1(l)
     const intacto = l.actualizadoEn === d.creadoEn
     if (intacto && l.borradoEn === null) {
-      quitados.set(l.id, suyo)
+      quitados.add(l.id)
       v.enlaces.poner({ ...suyo, borradoEn: l.actualizadoEn })
     } else if (suyo !== l) v.enlaces.poner(suyo)
   }

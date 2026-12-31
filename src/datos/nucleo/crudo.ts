@@ -124,6 +124,9 @@ export function yaNoValeLaV1(enlaces: Iterable<Enlace>): (l: Enlace) => boolean 
   return (l) => l.segunV1 !== undefined && ultimos.get(l.definicionId)?.id !== l.id
 }
 
+/** Ese enlace sin la marca de preferida que trajera de la versión 1. La que se haya puesto en la 2 se queda. */
+export const sinLaMarcaDeLaV1 = (l: Enlace): Enlace => (l.preferida && l.preferidaEn === 0 ? { ...l, preferida: false } : l)
+
 /** ¿Dicen lo mismo? Un campo sin definir es como si no estuviera. No importa el orden de los campos. */
 export function iguales(a: unknown, b: unknown): boolean {
   if (a === b) return true
