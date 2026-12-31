@@ -48,6 +48,36 @@ const CON_LA_EDICION_EN_OTRO_DOCUMENTO: readonly Pedido[] = [
   { op: 'corregir', tabla: 'ediciones', id: 'e1', campos: { obraId: 'o2' } },
 ]
 
+/** Un documento trae sus ediciones, y no las definiciones que lo citaban: esas se vaciaron por su cuenta. Sin él, una sola lo hace volver «en uso». */
+export const LO_QUE_SE_RECUPERA = deUnAparato('lo que se recupera trae lo que se vació con ello, y lo que usa se ve «en uso» mientras lo use', [
+  { op: 'crear', tabla: 'autores', id: 'a1', campos: { ...VACIAS.autores, nombre: 'Autor Ficticio' } },
+  { op: 'crear', tabla: 'obras', id: 'o1', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia', autorId: 'a1' } },
+  { op: 'crear', tabla: 'ediciones', id: 'e1', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 1' } },
+  { op: 'crear', tabla: 'ediciones', id: 'e2', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 2' } },
+  termino('t1'),
+  termino('t2'),
+  { op: 'crear', tabla: 'definiciones', id: 'd1', campos: { ...VACIAS.definiciones, cita: 'Cita ficticia 1.', obraId: 'o1', edicionId: 'e1' }, en: { t1: PREFERIDA, t2: false } },
+  definicion('d2', { t1: false }),
+  aLaPapelera('definiciones', 'd1'),
+  aLaPapelera('obras', 'o1'),
+  aLaPapelera('autores', 'a1'),
+  aLaPapelera('terminos', 't1'),
+  aLaPapelera('terminos', 't2'),
+  VACIAR,
+  recuperar('definiciones', 'd1'),
+  aLaPapelera('definiciones', 'd1'),
+  restaurar('definiciones', 'd1'),
+  recuperar('definiciones', 'd2'),
+  recuperar('ediciones', 'e2'),
+  aLaPapelera('terminos', 't1'),
+  restaurar('obras', 'o1'),
+  aLaPapelera('definiciones', 'd1'),
+  aLaPapelera('obras', 'o1'),
+  VACIAR,
+  recuperar('obras', 'o1'),
+  recuperar('terminos', 't1'),
+])
+
 export const CASOS_DE_UN_APARATO: readonly Historia[] = [
   // La otra no se ve cuando vuelve la primera: sigue con su término, que está «en uso» y solo enseña lo que lo hace necesario.
   deUnAparato('dos preferidas: una vuelve sola de la papelera mientras su término sigue en ella', [
@@ -329,33 +359,5 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     recuperar('definiciones', 'd2'),
     restaurar('terminos', 't1'),
   ]),
-  // Un documento trae sus ediciones, y no las definiciones que lo citaban: esas se vaciaron por su cuenta. Sin él, una sola lo hace volver «en uso».
-  deUnAparato('lo que se recupera trae lo que se vació con ello, y lo que usa se ve «en uso» mientras lo use', [
-    { op: 'crear', tabla: 'autores', id: 'a1', campos: { ...VACIAS.autores, nombre: 'Autor Ficticio' } },
-    { op: 'crear', tabla: 'obras', id: 'o1', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia', autorId: 'a1' } },
-    { op: 'crear', tabla: 'ediciones', id: 'e1', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 1' } },
-    { op: 'crear', tabla: 'ediciones', id: 'e2', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 2' } },
-    termino('t1'),
-    termino('t2'),
-    { op: 'crear', tabla: 'definiciones', id: 'd1', campos: { ...VACIAS.definiciones, cita: 'Cita ficticia 1.', obraId: 'o1', edicionId: 'e1' }, en: { t1: PREFERIDA, t2: false } },
-    definicion('d2', { t1: false }),
-    aLaPapelera('definiciones', 'd1'),
-    aLaPapelera('obras', 'o1'),
-    aLaPapelera('autores', 'a1'),
-    aLaPapelera('terminos', 't1'),
-    aLaPapelera('terminos', 't2'),
-    VACIAR,
-    recuperar('definiciones', 'd1'),
-    aLaPapelera('definiciones', 'd1'),
-    restaurar('definiciones', 'd1'),
-    recuperar('definiciones', 'd2'),
-    recuperar('ediciones', 'e2'),
-    aLaPapelera('terminos', 't1'),
-    restaurar('obras', 'o1'),
-    aLaPapelera('definiciones', 'd1'),
-    aLaPapelera('obras', 'o1'),
-    VACIAR,
-    recuperar('obras', 'o1'),
-    recuperar('terminos', 't1'),
-  ]),
+  LO_QUE_SE_RECUPERA,
 ]

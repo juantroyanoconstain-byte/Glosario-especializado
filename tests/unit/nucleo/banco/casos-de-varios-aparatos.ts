@@ -174,6 +174,25 @@ export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
     importa(B, '2'),
     hace(B, recuperar('definiciones', 'd2')),
   ]),
+  // Ni recuperar algo que, donde no se vació, sigue vivo: allí no hay nada que escribir, y conserva la fecha que tenía. Aquí se recupera d1
+  // después de que B mandara t1 a la papelera, y lo mantiene «en uso»; allí, d1 se va con t1. (choques-dias 850439)
+  historia('lo que se recupera cuando otro aparato acababa de mandar su término a la papelera', [0, 0], [
+    hace(A, termino('t1')),
+    hace(A, definicion('d1', { t1: false })),
+    hace(A, definicion('d2', { t1: false })),
+    hace(A, aLaPapelera('terminos', 't1')),
+    copia(A, '1'),
+    importa(B, '1'),
+    hace(B, restaurar('definiciones', 'd2')),
+    hace(A, restaurar('terminos', 't1')),
+    hace(B, VACIAR),
+    copia(B, '2'),
+    importa(A, '2'),
+    hace(B, aLaPapelera('terminos', 't1')),
+    hace(A, recuperar('definiciones', 'd1')),
+    copia(B, '3'),
+    importa(A, '3'),
+  ]),
   // Y tampoco escribir el nombre de un término: si está en la papelera y se ve «en uso», lo restaura; vaciado, crea otro. (un-aparato 860467)
   historia('el nombre de un término vaciado, escrito otra vez', [0], [
     hace(A, termino('t1')),
