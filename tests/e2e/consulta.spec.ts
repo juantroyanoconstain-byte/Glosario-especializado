@@ -90,7 +90,7 @@ test.describe('Empieza vacía', () => {
       '0 términos',
       '0 definiciones documentadas y 0 en borrador',
       '0 autores y organizaciones',
-      '0 obras y 0 ediciones',
+      '0 documentos y 0 ediciones',
     ])
     await expect(page.getByText('Elegir archivo de copia…', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /ejemplo/i })).toHaveCount(0)
@@ -343,7 +343,7 @@ test.describe('Criterio 5: búsqueda', () => {
       '500 términos',
       '5000 definiciones documentadas y 0 en borrador',
       '100 autores y organizaciones',
-      '300 obras y 0 ediciones',
+      '300 documentos y 0 ediciones',
     ])
 
     // Tiempo de arranque hasta ver la A–Z (con los datos ya guardados).
@@ -419,7 +419,7 @@ test.describe('Criterio 5: búsqueda', () => {
       '500 términos',
       '5000 definiciones documentadas y 0 en borrador',
       '100 autores y organizaciones',
-      '300 obras y 0 ediciones',
+      '300 documentos y 0 ediciones',
     ])
   })
 })

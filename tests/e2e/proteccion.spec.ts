@@ -216,12 +216,12 @@ test.describe('Posibles duplicados: «Unir»', () => {
       `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo A.»`,
       `${FICTICIA.autor}, «${FICTICIA.obra}»: «Cita inventada en el dispositivo B.»`,
     ])
-    expect(await contenidoDe(`Obra: «${FICTICIA.obra}». ¿Cuál se queda?`)).toEqual([
+    expect(await contenidoDe(`Documento: «${FICTICIA.obra}». ¿Cuál se queda?`)).toEqual([
       `«${FICTICIA.termino}»: «Cita inventada en el dispositivo A.»`,
       `«${FICTICIA.termino}»: «Cita inventada en el dispositivo B.»`,
     ])
     expect(await contenidoDe(`Autor: «${FICTICIA.autor}». ¿Cuál se queda?`)).toEqual([`«${FICTICIA.obra}», ${FICTICIA.anio}`, `«${FICTICIA.obra}», ${FICTICIA.anio}`])
-    await expect(b.getByRole('group', { name: `Obra: «${FICTICIA.obra}». ¿Cuál se queda?` }).locator('.ayuda p').first()).toContainText(
+    await expect(b.getByRole('group', { name: `Documento: «${FICTICIA.obra}». ¿Cuál se queda?` }).locator('.ayuda p').first()).toContainText(
       `${FICTICIA.tipoDocumento} · ${FICTICIA.anio} · 1 definición · 0 ediciones`,
     )
     await opciones.nth(1).check()
@@ -246,19 +246,19 @@ test.describe('Posibles duplicados: «Unir»', () => {
 
   test('no deja conservar la obra con URL si recibiría definiciones sin URL: lo explica en el grupo, sin abrir el diálogo', async ({ page }) => {
     await importarFusionando(page, copiaConObrasDuplicadas())
-    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    const grupo = page.getByRole('group', { name: 'Documento: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
     // Cada obra dice si tiene URL; se propone la que no tiene.
     const conUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (con URL)' })
     const sinUrl = grupo.getByRole('radio', { name: '«Tratado Inventado de Pruebas» (sin URL)' })
     await expect(sinUrl).toBeChecked()
     await conUrl.check()
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveText(
       'No se unió nada. No se puede conservar la que tiene URL: 1 definición de la otra obra no tiene URL y, al pasar a esta, parecería que se consultó en su URL. Elige conservar la que no tiene URL: las definiciones que usan una URL la conservarán.',
     )
     await expect(page.getByRole('dialog')).toHaveCount(0)
     // Pulsar «Unir» otra vez no lo repite ni abre el diálogo.
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(grupo.getByRole('alert')).toHaveCount(1)
     await expect(grupo.getByRole('alert')).toContainText('No se puede conservar la que tiene URL')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -267,7 +267,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await sinUrl.check()
     await expect(grupo.getByRole('alert')).toHaveCount(0)
     // Con la que no tiene URL sí se puede: se pide confirmación.
-    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (obras)' }).click()
+    await grupo.getByRole('button', { name: 'Unir «Tratado Inventado de Pruebas» (documentos)' }).click()
     await expect(page.getByRole('dialog')).toContainText('No recibe la URL de la otra obra: 1 definición no tiene URL')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -281,7 +281,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await grupo.getByRole('button', { name: 'Unir «Autora Ficticia» (autores)' }).click()
     await expect(page.getByRole('dialog')).toContainText('También recibe el tipo: Papa.')
     await page.getByRole('dialog').getByRole('button', { name: 'Unir' }).click()
-    await expect(page.locator('.avisos')).toContainText('Unidos: «Autora Ficticia» recibió 1 obra; 1 autor fue a la papelera. También recibió el tipo: Papa.')
+    await expect(page.locator('.avisos')).toContainText('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera. También recibió el tipo: Papa.')
   })
 
   test('cada obra candidata dice cuántas definiciones tiene en la papelera', async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe('Posibles duplicados: «Unir»', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
     await irA(page, 'copias')
-    const grupo = page.getByRole('group', { name: 'Obra: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
+    const grupo = page.getByRole('group', { name: 'Documento: «Tratado Inventado de Pruebas». ¿Cuál se queda?' })
     await expect(grupo.locator('.ayuda p').nth(1)).toContainText('Tratado · 1900 · 0 definiciones y 1 en la papelera · 1 edición')
   })
 })

@@ -329,7 +329,7 @@ test.describe('Al salir de un formulario', () => {
       [{ definicion: ID_FUENTES.defRegla }, 'Editar definición', TERMINO_FUENTES],
       [{ editar: 'terminos', id: ID_FUENTES.termino }, 'Editar término', TERMINO_FUENTES],
       [{ editar: 'autores', id: ID_FUENTES.papa }, 'Editar autor u organización', 'Papa Ficticio'],
-      [{ editar: 'obras', id: ID_FUENTES.regla }, 'Editar obra', 'Inicio'],
+      [{ editar: 'obras', id: ID_FUENTES.regla }, 'Editar documento', 'Inicio'],
       [{ editar: 'ediciones', id: ID_FUENTES.edicionRegla }, 'Editar edición', 'Inicio'],
     ] satisfies [Destino, string, string][]) {
       const otra = await otraPestana(page)

@@ -71,7 +71,7 @@ export type Destino =
   | { definicion: string }
   /** La página de un autor u organización, por su identificador. */
   | { autor: string }
-  /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
+  /** «Editar término», «Editar documento»…, por el identificador de lo que se edita. */
   | { editar: 'terminos' | 'autores' | 'obras' | 'ediciones'; id: string }
   /** Una dirección que da la propia app: el `href` de uno de sus enlaces. */
   | { enlace: string }

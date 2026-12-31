@@ -65,7 +65,7 @@ const PANTALLAS: Vista[] = [
   ['Editar definición', en({ definicion: ID_FUENTES.defRegla })],
   ['Editar término', en({ editar: 'terminos', id: ID_FUENTES.termino })],
   ['Editar autor', en({ editar: 'autores', id: ID_FUENTES.papa })],
-  ['Editar obra', en({ editar: 'obras', id: ID_FUENTES.regla })],
+  ['Editar documento', en({ editar: 'obras', id: ID_FUENTES.regla })],
   ['Editar edición', en({ editar: 'ediciones', id: ID_FUENTES.edicionRegla })],
   ['Localizar', en('localizar')],
   ['Más', en('mas')],

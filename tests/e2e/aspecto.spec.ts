@@ -543,7 +543,7 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
       }),
     )
   const noEsta = 'algo-que-no-existe'
-  // Al editar una definición, su obra lleva dos: «Editar los datos de la obra» y «Es otra obra con el mismo título».
+  // Al editar una definición, su obra lleva dos: «Editar los datos del documento» y «Es otro documento con el mismo título».
   const conSuObra = copiaV1().datos.definiciones.find((d) => d.obraId && !d.borradoEn)!.id
   for (const destino of [{ definicion: conSuObra }, 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
     await irA(page, destino)

@@ -33,7 +33,7 @@ test('cada borrador dice en dos palabras qué le falta, y sus botones, de cuál 
   await expect(page.locator('.item-borrador')).toHaveCount(3)
   await expect(borrador(PALABRAS[0]!).locator('.falta')).toHaveText('Le falta: la localización exacta.')
   await expect(borrador('Palabra apenas empezada').locator('.falta')).toHaveText(
-    'Le falta: la obra, la cita literal, la localización exacta, la fecha del texto y dónde consultarla.',
+    'Le falta: el documento, la cita literal, la localización exacta, la fecha del texto y dónde consultarla.',
   )
 
   await page.getByRole('link', { name: 'Añadir definición de «Vocablo sin definir»' }).click()
