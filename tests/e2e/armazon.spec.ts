@@ -195,6 +195,8 @@ test('en un computador, el título está en el mismo sitio en todas las pantalla
   // Ya instalada (así lo dice Safari), no hay aviso.
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }))
   await page.reload()
+  // Con la app ya puesta: antes tampoco hay avisos, y si se cambia de pantalla entonces, el foco no va a su título.
+  await expect(titulo(page)).toBeVisible()
   await expect(page.locator('.avisos-fijos > :not(:empty)')).toHaveCount(0)
   await mirar('sin ninguno')
 })
