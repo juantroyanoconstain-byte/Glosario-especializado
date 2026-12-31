@@ -16,8 +16,6 @@ export type { Crudo, Estado } from './nucleo/tipos'
 
 export const mapa = <T extends Tabla>(e: Estado, tabla: T): ReadonlyMap<Id, FichaPorTabla[T]> => e[tabla] as ReadonlyMap<Id, FichaPorTabla[T]>
 
-export const esVivo = (r: { borradoEn: number | null } | undefined): boolean => r !== undefined && r.borradoEn === null
-
 export const vivos = <T extends Tabla>(e: Estado, tabla: T): FichaPorTabla[T][] => [...mapa(e, tabla).values()].filter((r) => r.borradoEn === null)
 
 export const enPapelera = <T extends Tabla>(e: Estado, tabla: T): FichaPorTabla[T][] => [...mapa(e, tabla).values()].filter((r) => r.borradoEn !== null)
