@@ -53,8 +53,8 @@ export function losApuntes(c: Comparacion): Apuntes {
 export function conLoQueTenian(lineas: readonly Linea[], { conSuTermino }: Pick<Apuntes, 'conSuTermino'>): Linea[] {
   const deCada = agrupar(conSuTermino, (x) => x.terminoId)
   return lineas.map((l) => {
-    const suyo = deCada.get(l.id) ?? []
-    return { ...l, frase: [l, ...suyo].map((x) => x.frase).join(' '), lista: [l, ...suyo].flatMap((x) => x.lista) }
+    const suyo = deCada.get(l.id)
+    return suyo ? { ...l, frase: [l, ...suyo].map((x) => x.frase).join(' '), lista: [l, ...suyo].flatMap((x) => x.lista) } : l
   })
 }
 
@@ -71,12 +71,14 @@ interface Cambio {
 function losDeVerdad<A extends Cambio>(c: Comparacion, cambios: readonly A[], queEs: (a: A) => string = () => ''): Record<'puestos' | 'quitados' | 'seVanConEl', A[]> {
   const elMismo = (t: Id): Id => c.ahora.calculo.derivado.destino.get(t) ?? c.antes.calculo.derivado.destino.get(t) ?? t
   const clave = (a: A): string => [...a.terminos.map(elMismo), queEs(a)].join(' ')
-  const losQue = (aparece: boolean) => new Set(cambios.filter((a) => a.aparece === aparece).map(clave))
-  const [aparecen, seVan] = [losQue(true), losQue(false)]
-  const yaNo = cambios.filter((a) => !a.aparece && !aparecen.has(clave(a)))
+  const losQue = (aparece: boolean): Set<string> => new Set(cambios.filter((a) => a.aparece === aparece).map(clave))
+  /** Si solo hay de los que se van, o solo de los que aparecen, no hay otro en el que mirar: casi siempre es así, y pueden ser miles. */
+  const deLosDos = cambios.some((a) => a.aparece) && cambios.some((a) => !a.aparece)
+  const [aparecen, seVan] = deLosDos ? [losQue(true), losQue(false)] : [null, null]
+  const yaNo = cambios.filter((a) => !a.aparece && !aparecen?.has(clave(a)))
   const siguen = (a: A): boolean => a.terminos.every((t) => sigueALaVista(c, t))
   return {
-    puestos: cambios.filter((a) => a.aparece && !seVan.has(clave(a)) && a.terminos.every((t) => seVeSinHaberVuelto(c, 'terminos', t))),
+    puestos: cambios.filter((a) => a.aparece && !seVan?.has(clave(a)) && a.terminos.every((t) => seVeSinHaberVuelto(c, 'terminos', t))),
     quitados: yaNo.filter(siguen),
     seVanConEl: yaNo.filter((a) => !siguen(a)),
   }

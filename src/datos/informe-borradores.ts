@@ -6,6 +6,7 @@ import type { Id } from '../dominio/tipos'
 import { estaDocumentada, faltantes, type Problema } from '../dominio/validacion'
 import { fuentesDe } from './estado'
 import { comparar, conMayuscula, cual, cuantas, linea, nombrar, type Comparacion, type Linea } from './informe-linea'
+import type { Efecto } from './nucleo/efecto'
 import type { Foto } from './nucleo/informe-union'
 import type { Calculo } from './nucleo/tipos'
 import { agrupar } from './nucleo/vista-comun'
@@ -25,9 +26,9 @@ export function dejanDeEstarDocumentadas(antes: Calculo, despues: Calculo): Pasa
   })
 }
 
-/** Lo que hay que decir antes de hacer una unión que ya se ha ensayado (`repo.preparar`). Vacío: ninguna pasaría a Borradores. */
-export const loQuePasariaABorradores = ({ antes, despues }: { antes: Foto; despues: Foto }): Linea[] =>
-  lasQuePasanABorradores(comparar(antes, despues, true), () => true, { una: 'pasaría', varias: 'pasarían' })
+/** Lo que hay que decir antes de hacer una unión que ya se ha ensayado: el plan de `repo.preparar`. Vacío: ninguna pasaría a Borradores. */
+export const loQuePasariaABorradores = ({ antes, despues, efecto }: { antes: Foto; despues: Foto; efecto?: Efecto }): Linea[] =>
+  lasQuePasanABorradores(comparar(antes, despues, true, efecto), () => true, { una: 'pasaría', varias: 'pasarían' })
 
 /** Una línea por causa: a las de un mismo documento les suele faltar lo mismo, que era de él. `cuales`: las definiciones de las que hay que hablar. */
 export function lasQuePasanABorradores(c: Comparacion, cuales: (definicion: Id) => boolean, pasa = { una: 'ha pasado', varias: 'han pasado' }): Linea[] {

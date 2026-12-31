@@ -43,13 +43,13 @@ export function loQueSeQuitaria(hoy: Calculo, trae: Calculo, deDonde: 'copia' | 
   if (quitadas.length === 0) return null
 
   const una = quitadas.length === 1 && quitadas[0]?.n === 1
-  const unidas = suyas.filter((f) => trae.derivado.destino.has(f.id))
-  const deLasDemas = new Set(suyas.filter((f) => !unidas.includes(f)).map((f) => situacionDe(trae, f.tabla, f.id)))
+  const estaUnida = ({ id }: { id: Id }) => trae.derivado.destino.has(id)
+  const deLasDemas = new Set(suyas.filter((f) => !estaUnida(f)).map((f) => situacionDe(trae, f.tabla, f.id)))
   const porQue = [
     // Lo de un término que tampoco se vería se va por lo mismo que él.
     ...(deLasDemas.has('no se ve') || apuntes.some((a) => a.terminos.every((t) => estaALaVista(trae, 'terminos', t))) ? ['no tiene'] : []),
     ...(deLasDemas.has('papelera') ? ['tiene en la papelera'] : []),
-    ...(unidas.length > 0 ? [una ? 'tiene unido a otro' : 'tiene unidos a otros'] : []),
+    ...(suyas.some(estaUnida) ? [una ? 'tiene unido a otro' : 'tiene unidos a otros'] : []),
   ]
   const [verbo, copia] = [una ? 'Se quitará' : 'Se quitarán', deDonde === 'copia' ? 'copia' : 'instantánea']
   return {

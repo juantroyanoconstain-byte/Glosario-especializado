@@ -8,7 +8,7 @@
 import type { Id, Tabla } from '../dominio/tipos'
 import { borradaDesdeAhora, seBorroSola, type Comparacion } from './informe-linea'
 import { claveDeFicha, idEnlace, partirClave, porTexto } from './nucleo/crudo'
-import { enlaceALaVista } from './nucleo/efecto'
+import { enlaceALaVista, estaALaVista } from './nucleo/efecto'
 import type { Foto } from './nucleo/informe-union'
 import type { ClaveDeFicha } from './nucleo/tipos'
 import { agrupar } from './nucleo/vista-comun'
@@ -28,10 +28,11 @@ export function lasUniones(c: Comparacion): Uniones {
 
 function deTerminos(c: Comparacion): [ClaveDeFicha, Union][] {
   const { destino } = c.ahora.calculo.derivado
+  const losDe = losDeCadaUno(c)
   return losQueCambianDeDestino(c).flatMap((x) => {
     const queda = destino.get(x)
     if (queda === undefined || !seHaUnido(c, x) || !c.antes.calculo.visto.terminos.has(x)) return []
-    const pasan = losDe(c, x).filter((d) => seVeEn(c.ahora, d, queda))
+    const pasan = losDe(x).filter((d) => seVeEn(c.ahora, d, queda))
     return [[claveDeFicha('terminos', x), { queda, pasan: pasan.map((d) => claveDeFicha('definiciones', d)) }]]
   })
 }
@@ -56,16 +57,20 @@ export function seVeEn({ calculo }: Foto, definicion: Id, termino: Id): boolean 
   return l !== undefined && enlaceALaVista(calculo, l)
 }
 
-/** Las definiciones de un término, antes de importar: las que se veían en él o, si estaba en la papelera, las que estaban con él. */
-function losDe({ antes, deAntes }: Comparacion, termino: Id): Id[] {
+/** Término → sus definiciones, antes de importar: las que se veían en él o, si estaba en la papelera, las que estaban con él. */
+function losDeCadaUno({ antes, deAntes }: Comparacion): (termino: Id) => Id[] {
   const { visto, derivado } = antes.calculo
-  if (visto.terminos.get(termino)?.borradoEn === null) return deAntes.enlacesDeTermino(termino).map((l) => l.definicionId)
-  return [...derivado.conSuTermino].filter(([, terminos]) => terminos.includes(termino)).map(([d]) => d)
+  const enLaPapelera = agrupar([...derivado.conSuTermino].flatMap(([definicion, terminos]) => terminos.map((termino) => ({ definicion, termino }))), (x) => x.termino)
+  return (termino) =>
+    visto.terminos.get(termino)?.borradoEn === null
+      ? deAntes.enlacesDeTermino(termino).map((l) => l.definicionId)
+      : (enLaPapelera.get(termino) ?? []).map((x) => x.definicion)
 }
 
-/** ¿Era de ese término, antes de importar? */
-export const eraDe = ({ antes }: Comparacion, definicion: Id, termino: Id): boolean =>
-  seVeEn(antes, definicion, termino) || (antes.calculo.derivado.conSuTermino.get(definicion)?.includes(termino) ?? false)
+/** De qué términos era, antes de importar: en los que se veía o, si estaba en la papelera con ellos, esos. */
+export const deCualesEra = ({ antes, deAntes }: Comparacion, definicion: Id): readonly Id[] =>
+  antes.calculo.derivado.conSuTermino.get(definicion) ??
+  (estaALaVista(antes.calculo, 'definiciones', definicion) ? deAntes.enlacesDeDefinicion(definicion).map((l) => l.terminoId) : [])
 
 interface Pase {
   de: ClaveDeFicha

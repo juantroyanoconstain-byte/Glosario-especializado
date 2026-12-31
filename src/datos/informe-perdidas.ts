@@ -38,14 +38,13 @@ const haCaido = (c: Comparacion, tabla: Tabla, id: Id): boolean => {
 
 /** De una en otra, hasta la que se fue por sí misma. */
 function laCausa(c: Comparacion, ficha: ClaveDeFicha): ClaveDeFicha {
-  const vistas = new Set([ficha])
+  const camino = [ficha]
   let causa = ficha
-  for (;;) {
-    const otra = seFueCon(c, causa)
-    if (otra === null || vistas.has(otra)) return causa
-    vistas.add(otra)
+  for (let otra = seFueCon(c, causa); otra !== null && !camino.includes(otra); otra = seFueCon(c, causa)) {
+    camino.push(otra)
     causa = otra
   }
+  return causa
 }
 
 /** La ficha que se la llevó, si al devolver esa vuelve ella. */
@@ -87,7 +86,7 @@ function elUltimoDe(c: Comparacion, definicion: Id, suyos: readonly Id[]): Id | 
 }
 
 /** Si ese término volviera, ¿se vería en él? Lo tiene puesto ella, o tiene puesto uno que se le unió y sigue unido a él. */
-function seVeriaEn({ antes, ahora: { crudo }, laPasoLaV1 }: Comparacion, definicion: Id, termino: Id): boolean {
+function seVeriaEn({ ahora: { crudo }, laPasoLaV1, unidosAntes }: Comparacion, definicion: Id, termino: Id): boolean {
   const suEnlace = (t: Id) => crudo.enlaces.get(idEnlace(definicion, t))
   const loTiene = (t: Id): boolean => {
     const l = suEnlace(t)
@@ -100,8 +99,7 @@ function seVeriaEn({ antes, ahora: { crudo }, laPasoLaV1 }: Comparacion, definic
     return pasos.has(termino)
   }
   const siguiente = (t: Id): Id | undefined => (marcaDe(crudo, 'terminos', t) ?? crudo.terminos.get(t))?.unidoA
-  const unidosAEl = [...antes.calculo.derivado.destino].flatMap(([t, otro]) => (otro === termino ? [t] : []))
-  return [termino, ...unidosAEl].some((t) => loTiene(t) && llegaDesde(t))
+  return [termino, ...(unidosAntes.get(termino) ?? [])].some((t) => loTiene(t) && llegaDesde(t))
 }
 
 /** Al reemplazarlo todo, una definición que no trae la copia va con su término, si tampoco lo trae. */

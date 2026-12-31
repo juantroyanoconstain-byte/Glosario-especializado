@@ -265,6 +265,16 @@ describe('lo que se ha unido, o ya no lo está', () => {
     ])
   })
 
+  it('si se le unieron muchos, cuántos: cada uno tiene su línea', () => {
+    const otros = ['t4', 't5', 't6']
+    const conMas = tras(base, ...otros.flatMap((t) => [crear('terminos', t, { nombre: `palabra ${t}` }), crear('definiciones', `de ${t}`, { cita: `Cita de ${t}.` }, { [t]: false })]))
+    const [primera, ...demas] = loQueDice(conMas, tras(conMas, unirTerminos('t2', ['t1', ...otros]), borrar('terminos', 't2')))
+    expect(primera).toBe(
+      'papelera: El término «isla» y 6 definiciones suyas están en la papelera: en la copia, el término estaba borrado. 5 de ellas venían de 4 términos que se han unido a «isla».',
+    )
+    expect(demas).toHaveLength(4)
+  })
+
   it('unido a otro que aquí ya estaba en la papelera: lo suyo se ha ido con él', () => {
     const copia = tras(base, unirTerminos('t2', ['t1']))
     expect(loQueDice(despuesDe(copia, base, borrar('terminos', 't2')), copia)).toEqual([

@@ -12,6 +12,7 @@ import { efectoDe, estaALaVista, situacionDe, type CambioDeFicha, type Efecto, t
 import type { Gesto } from './nucleo/escritura'
 import type { Foto } from './nucleo/informe-union'
 import type { ClaseDeAviso, ClaveDeFicha, Crudo, Enlace, Registro } from './nucleo/tipos'
+import { agrupar } from './nucleo/vista-comun'
 
 /** Una ficha, con lo que hace falta para enseñarla o enlazarla. */
 export interface Nombrada {
@@ -147,6 +148,10 @@ export interface Comparacion {
   readonly todoDeLaCopia: boolean
   /** ¿Pasó después la versión 1 esa definición a otro término? Entonces en este ya no se ve, aunque lo tenga puesto. */
   readonly laPasoLaV1: (l: Enlace) => boolean
+  /** Término → los que ya estaban unidos a él antes de importar. */
+  readonly unidosAntes: ReadonlyMap<Id, readonly Id[]>
+  /** De un término sin ficha, el nombre que recuerda el enlace más reciente. */
+  readonly nombreEnUnEnlace: (termino: Id) => string | undefined
 }
 
 /** Se sigue viendo porque algo la usa, o se quedó en la papelera sin lo suyo, que se vació. De cada ficha hay, como mucho, uno de estos. */
@@ -155,6 +160,8 @@ const DICEN_DONDE_ESTA: ReadonlySet<ClaseDeAviso> = new Set(['por-necesidad', 't
 export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean, efecto: Efecto = efectoDe(antes.calculo, ahora.calculo)): Comparacion {
   const loExplican = ahora.calculo.derivado.avisos.filter(({ clase }) => DICEN_DONDE_ESTA.has(clase))
   const yaNoVale = yaNoValeLaV1(ahora.crudo.enlaces.values())
+  const { destino } = antes.calculo.derivado
+  let enlaces: ReadonlyMap<Id, Enlace> | undefined
   return {
     antes,
     ahora,
@@ -165,6 +172,8 @@ export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean, efect
     porQueEsta: new Map(loExplican.map((a) => [claveDeFicha(a.tabla, a.id), a.frase])),
     todoDeLaCopia,
     laPasoLaV1: (l) => yaNoVale(l) && l.actualizadoEn === ahora.crudo.definiciones.get(l.definicionId)?.creadoEn,
+    unidosAntes: agrupar([...destino.keys()], (unido) => destino.get(unido) ?? unido),
+    nombreEnUnEnlace: (termino) => (enlaces ??= losMasRecientesConNombre(ahora.crudo)).get(termino)?.nombre,
   }
 }
 
@@ -196,15 +205,17 @@ export function nombrar(c: Comparacion, tabla: Tabla, id: Id): Nombrada {
 }
 
 /** El de ahora; si ya no se ve, el que tenía; si aquí no se vio nunca, el que esté guardado o el que recuerde un enlace. */
-function elNombre({ antes, ahora }: Comparacion, tabla: Tabla, id: Id): string {
+function elNombre({ antes, ahora, nombreEnUnEnlace }: Comparacion, tabla: Tabla, id: Id): string {
   const donde = [ahora.calculo.visto, antes.calculo.visto, ahora.crudo].find((fichas) => fichas[tabla].has(id))
-  if (!donde && tabla === 'terminos') return nombreQueRecuerdaUnEnlace(ahora.crudo, id) ?? nombreDe(ahora.crudo, tabla, id)
+  if (!donde && tabla === 'terminos') return nombreEnUnEnlace(id) ?? nombreDe(ahora.crudo, tabla, id)
   return nombreDe(donde ?? ahora.crudo, tabla, id)
 }
 
-function nombreQueRecuerdaUnEnlace({ enlaces }: Crudo, terminoId: Id): string | undefined {
-  for (const l of enlaces.values()) if (l.terminoId === terminoId && l.nombre) return l.nombre
-  return undefined
+/** Término → su enlace más reciente de los que recuerdan un nombre. */
+function losMasRecientesConNombre({ enlaces }: Crudo): ReadonlyMap<Id, Enlace> {
+  const ultimos = new Map<Id, Enlace>()
+  for (const l of enlaces.values()) if (l.nombre && l.actualizadoEn > (ultimos.get(l.terminoId)?.actualizadoEn ?? -1)) ultimos.set(l.terminoId, l)
+  return ultimos
 }
 
 // ---------------------------------------------------------------------------
@@ -233,8 +244,9 @@ export const cuantasSuyas = (n: number, tabla: Tabla): string => `${cuantas(n, t
 export const conMayuscula = (frase: string): string => frase.charAt(0).toUpperCase() + frase.slice(1)
 /** Lo que se dice si lo trajo la copia. Si después se ha hecho algo más, no se sabe quién lo hizo: se dice sin nombrarla, o se calla. */
 export const segun = ({ todoDeLaCopia }: Pick<Comparacion, 'todoDeLaCopia'>, deLaCopia: string, siNo = ''): string => (todoDeLaCopia ? deLaCopia : siNo)
+const LISTA = new Intl.ListFormat('es')
 /** «a», «a y b», «a, b y c». */
-export const lista = (partes: readonly string[]): string => new Intl.ListFormat('es').format(partes)
+export const lista = (partes: readonly string[]): string => LISTA.format(partes)
 
 /** Hasta cuántos se nombran en una frase. */
 export const HASTA = 10

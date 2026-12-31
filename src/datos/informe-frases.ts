@@ -17,8 +17,8 @@ import {
   type Comparacion,
   type Nombrada,
 } from './informe-linea'
-import { eraDe, type Union, type Uniones } from './informe-uniones'
-import { claveDeFicha, partirClave } from './nucleo/crudo'
+import { deCualesEra, type Union, type Uniones } from './informe-uniones'
+import { claveDeFicha, partirClave, porTexto } from './nucleo/crudo'
 import { estaALaVista } from './nucleo/efecto'
 
 /** Lo que un término o un documento lleva consigo. */
@@ -105,9 +105,12 @@ function loQueSoloSeVeiaPorEso(demas: readonly Nombrada[]): string[] {
   return [`También se ${una ? 'ha ido' : 'han ido'} ${cualesOCuantas(demas)}, que solo se ${una ? 'seguía' : 'seguían'} viendo por eso.`]
 }
 
-/** Hasta tres, por su nombre; si son más, cuántas de cada: una lista larga no se lee. */
+/** Hasta cuántas se dicen por su nombre dentro de una frase que habla de otra cosa: una lista larga no se lee. */
+const DE_PASO = 3
+
+/** Hasta tres, por su nombre; si son más, cuántas de cada. */
 export function cualesOCuantas(fichas: readonly Nombrada[]): string {
-  if (fichas.length <= 3) return lista(fichas.map(cual))
+  if (fichas.length <= DE_PASO) return lista(fichas.map(cual))
   return lista([...new Set(fichas.map((f) => f.tabla))].map((t) => cuantas(fichas.filter((f) => f.tabla === t).length, t)))
 }
 
@@ -131,15 +134,17 @@ export function fraseDeLaUnion(c: Comparacion, causa: Nombrada, { queda, pasan }
   return `${seUnio}: ${suyas} ${ahora} «${otra.nombre}».${seVan}`
 }
 
-/** «2 de ellas venían de «gracia», que se ha unido a «favor».» */
+/** «2 de ellas venían de «gracia», que se ha unido a «favor».» Si se le han unido muchos, cuántos: cada uno tiene su línea. */
 function deDondeVenian(c: Comparacion, uniones: Uniones, termino: Nombrada, suyas: readonly Nombrada[]): string[] {
-  return [...uniones].flatMap(([clave, { queda }]) => {
-    const { tabla, id } = partirClave(clave)
-    const n = tabla === 'terminos' && queda === termino.id ? suyas.filter((f) => eraDe(c, f.id, id)).length : 0
-    if (n === 0) return []
-    const cuales = n < suyas.length ? (n === 1 ? 'Una de ellas venía' : `${n} de ellas venían`) : n === 1 ? 'Venía' : 'Venían'
-    return [`${cuales} de «${nombrar(c, tabla, id).nombre}», que se ha unido a «${termino.nombre}».`]
-  })
+  const eran = suyas.map((f) => deCualesEra(c, f.id))
+  const unidos = new Set(eran.flat().filter((t) => uniones.get(claveDeFicha('terminos', t))?.queda === termino.id))
+  const decir = (deAlguno: ReadonlySet<Id>, cuales: string): string => {
+    const n = eran.filter((terminos) => terminos.some((t) => deAlguno.has(t))).length
+    const venian = n < suyas.length ? (n === 1 ? 'Una de ellas venía' : `${n} de ellas venían`) : n === 1 ? 'Venía' : 'Venían'
+    return `${venian} de ${cuales} unido a «${termino.nombre}».`
+  }
+  if (unidos.size > DE_PASO) return [decir(unidos, `${unidos.size} términos que se han`)]
+  return [...unidos].sort(porTexto).map((t) => decir(new Set([t]), `«${nombrar(c, 'terminos', t).nombre}», que se ha`))
 }
 
 // ---------------------------------------------------------------------------
