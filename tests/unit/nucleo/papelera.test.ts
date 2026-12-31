@@ -453,6 +453,21 @@ describe('Vaciar la papelera', () => {
       expect(movimientos(x)).toEqual(['e1', 'd1'].map((id) => `${id}: papelera → no se ve`))
     })
 
+    it('y lo mismo si ese término vaciado se ve porque algo lo usa: vale lo del letrero, sin marca propia', () => {
+      const base = crudoCon({
+        terminos: [borrada(termino('t1'), 50)],
+        definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 })], // d2 se guardó en otro aparato después del vaciado: t1 se ve por ella
+        enlaces: [enlace('d1', 't1'), enlace('d2', 't1')],
+        marcas: [marca('terminos', 't1', 50)],
+      })
+      const c = ver(base)
+      expect([situacion(c, 'terminos', 't1'), situacion(c, 'definiciones', 'd1'), c.derivado.conTerminoVaciado.get('d1')]).toEqual(['en uso', 'papelera', ['t1']])
+      const x = hacer(base, vaciarPapelera())
+      expect([x.cambios, movimientos(x)]).toEqual([{ 'marcas:t1': { con: { d1: 10 } } }, ['d1: papelera → no se ve']])
+      // Se vació con su término: si después se restaura, vuelve con él, y se dice antes (apartado 4, «Restaurar un término»).
+      expect(movimientos(hacer(x.crudo, restaurar('terminos', 't1'), 200))).toEqual(['t1: en uso → viva', 'd1: no se ve → viva'])
+    })
+
     it('lo mismo si de su término o su documento solo queda la marca', () => {
       const base = crudoCon({
         ediciones: [edicion('e1', 'o1')],
