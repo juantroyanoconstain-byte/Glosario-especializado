@@ -18,12 +18,12 @@ const NADA: Record<Accion, string> = {
 
 const NO_SE_SABE: Record<Accion, string> = {
   importar:
-    'No se sabe si se llegó a importar: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
+    'No se sabe si se llegó a importar: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se importó y no lo querías, usa «Deshacer la última importación».',
   deshacer:
-    'No se sabe si se llegó a deshacer la importación: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
+    'No se sabe si se llegó a deshacer la importación: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se deshizo y no lo querías, restaura la instantánea «Antes de deshacer la importación…».',
   restaurar:
-    'No se sabe si se llegó a restaurar la instantánea: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
-  unir: 'No se sabe si se llegaron a unir: se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
+    'No se sabe si se llegó a restaurar la instantánea: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos; si se restauró y no lo querías, restaura la instantánea «Antes de restaurar…», que se guardó justo antes.',
+  unir: 'No se sabe si se llegaron a unir: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
 }
 
 /**

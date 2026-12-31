@@ -45,11 +45,11 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     return repo.estado[tabla].get(id)?.nombre ?? ''
   }
 
-  /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen URL (de eso depende cuál se puede conservar). */
+  /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen enlace (de eso depende cuál se puede conservar). */
   const etiquetaCandidato = (tabla: TablaUnible, id: Id): string => {
     const nombre = `«${nombreDe(tabla, id)}»`
     if (tabla !== 'obras') return nombre
-    return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con URL' : 'sin URL'})`
+    return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con enlace' : 'sin enlace'})`
   }
 
   /** Lo que distingue a cada candidato: lo que tiene y cuándo se añadió. */
