@@ -8,6 +8,9 @@
  * P14. Vaciar la papelera, o no vaciarla nunca, da lo mismo en lo que se ve vivo.
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
+import { crudoVacio } from '../../../../src/datos/nucleo/crudo'
+import { fusionarCrudo } from '../../../../src/datos/nucleo/fusion'
+import { vista } from '../../../../src/datos/nucleo/vista'
 import { crearAzar } from './azar'
 import { apuntarPaso, crearLector, diarioVacio, seQuedoSola, type Diario } from './diario'
 import { comoEsta } from './guardado'
@@ -15,6 +18,7 @@ import type { Fallo } from './inspector'
 import { apuntarLoEscrito, loQueSeLeePeor, nadaEscrito, type Cuenta } from './lo-escrito'
 import { crearMundo, deAntesDeActualizarse, LE_FALTAN_FILAS, suceder, type Aparato, type Historia, type Mundo, type Paso, type Suceso } from './mundo'
 import { comparados, distintas, loVivo, retratoDe, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { huellaDeLosQueNoVuelven, marcasPropias } from './vaciados'
 
 /** Cuánto se ha comparado: una historia se deja a medias si una versión no deja hacer lo que la otra sí, porque ya no es la misma. */
 export interface Comparado extends Cuenta {
@@ -42,12 +46,15 @@ export function conActualizaciones(historia: Historia, semilla: number): Histori
 }
 
 /**
- * Solo lo que sabe hacer la versión 1: sin crear dos veces lo mismo, que ella lo guardaría encima, ni copias a las que les falte algo que no
- * tiene, ni definiciones de más de un término.
+ * Solo lo que sabe hacer la versión 1: sin crear dos veces lo mismo (salvo el mismo formulario guardado dos veces seguidas, que las dos
+ * versiones guardan encima; más tarde, la 1 se niega si lo creado está en la papelera, y la 2 crea otra ficha), ni copias a las que les
+ * falte algo que no tiene, ni definiciones de más de un término.
  */
 export const laSabeHacerLaV1 = ({ sucesos }: Historia): boolean => {
   const pedidos = sucesos.flatMap((s) => (s.que === 'gesto' ? [s.pedido] : []))
-  const creadas = pedidos.flatMap((p) => (p.op === 'crear' ? [p.id] : []))
+  const creaLoMismo = (a: Suceso | undefined, b: Suceso): boolean =>
+    a?.que === 'gesto' && b.que === 'gesto' && a.aparato === b.aparato && a.pedido.op === 'crear' && b.pedido.op === 'crear' && a.pedido.tabla === b.pedido.tabla && a.pedido.id === b.pedido.id
+  const creadas = sucesos.flatMap((s, i) => (s.que === 'gesto' && s.pedido.op === 'crear' && !creaLoMismo(sucesos[i - 1], s) ? [s.pedido.id] : []))
   const leFalta = sucesos.flatMap((s) => (s.que === 'copiar' ? (s.sin ?? []) : []))
   if (leFalta.some(([tabla]) => tabla !== 'marcas' && !(TABLAS as readonly string[]).includes(tabla))) return false
   if (pedidos.some((p) => 'en' in p && p.en && Object.keys(p.en).length !== 1)) return false
@@ -91,22 +98,22 @@ export function peorQueLaV1(historia: Historia, comparado = nadaComparado()): Fa
 
 /**
  * Con lo que haría el dueño: si un aparato con la 1 recibe una copia de la 2, que no sabe leer, lo actualiza; y lo que se ve «en uso» lo
- * restaura antes de cambiarlo, mandarlo a la papelera o unirlo.
+ * restaura antes de cambiarlo o unirlo, y antes de mandarlo a la papelera si no es un término (un término «en uso» se puede mandar otra vez).
  */
 function hacerEnLa2(mundo: Mundo, suceso: Suceso, n: number, diario: Diario): Paso | null {
   const a = mundo.aparatos[suceso.aparato]!
   if (suceso.que === 'importar' && a.version === 1 && mundo.copias.get(suceso.copia)?.version === 2) suceder(mundo, { que: 'actualizar', aparato: suceso.aparato, hora: suceso.hora }, n)
   if (suceso.que === 'gesto' && a.version === 2) {
     const { pedido: p } = suceso
-    const suyas = p.op === 'unir' ? [p.queda, ...p.otros] : p.op === 'corregir' || p.op === 'mandar' ? [p.id] : []
+    const suyas = p.op === 'unir' ? [p.queda, ...p.otros] : p.op === 'corregir' || (p.op === 'mandar' && p.tabla !== 'terminos') ? [p.id] : []
     for (const id of suyas) {
       if (!('tabla' in p) || !a.calculo.derivado.porNecesidad.has(`${p.tabla}:${id}`)) continue
       const paso = suceder(mundo, { ...suceso, pedido: { op: 'restaurar', tabla: p.tabla, id } }, n)
-      if (paso) apuntarPaso(diario, paso)
+      if (paso) apuntarPaso(diario, paso, mundo.aparatos[suceso.aparato]!.sabe)
     }
   }
   const paso = suceder(mundo, suceso, n)
-  if (paso) apuntarPaso(diario, paso)
+  if (paso) apuntarPaso(diario, paso, mundo.aparatos[suceso.aparato]!.sabe)
   return paso
 }
 
@@ -149,7 +156,8 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
       continue
     }
     // La clase admitida de antemano, en una definición; y en lo demás, que aquí no vuelve solo porque algo de otro aparato lo use.
-    if (seQuito(tabla, id)) {
+    const ultima = lector.ficha(tabla, id)
+    if (ultima?.vida === false && !ultima.vaciadaCon) {
       anotar(true, `volvía sola: lo último fue mandarla a la papelera (${tabla})`, k)
       continue
     }
@@ -157,7 +165,6 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
       anotar(true, `la vació un aparato que seguía en la versión 1 (${tabla})`, k)
       continue
     }
-    const ultima = lector.ficha(tabla, id)
     if (ultima && seQuedoSola(diario, b.sabe, ultima)) {
       anotar(true, `la versión 1 se la llevó con lo suyo, y lo recuperó sin ella (${tabla})`, k)
       continue
@@ -171,7 +178,9 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
       anotar(true, NO_LLEGO, k)
       continue
     }
-    const conQuien = tabla === 'definiciones' ? (conSuTermino.get(id) ?? conTerminoVaciado.get(id) ?? vaciadasConSuTermino.get(id)) : tabla === 'ediciones' ? [conSuDocumento.get(id) ?? conDocumentoVaciado.get(id) ?? vaciadasConSuDocumento.get(id)] : undefined
+    // Con quién se fue. La que se vació sola (la papelera la enseñaba con algo «en uso»), con eso: lo dice el diario, porque ya no cuelga de ello.
+    const conLoSuyo = tabla === 'definiciones' ? (conSuTermino.get(id) ?? conTerminoVaciado.get(id) ?? vaciadasConSuTermino.get(id)) : tabla === 'ediciones' ? [conSuDocumento.get(id) ?? conDocumentoVaciado.get(id) ?? vaciadasConSuDocumento.get(id)] : undefined
+    const conQuien = ultima?.vaciadaCon?.map((x) => x.slice(x.indexOf(':') + 1)) ?? conLoSuyo
     const deQue = tabla === 'definiciones' ? 'terminos' : 'obras'
     if (conQuien?.every((x) => x !== undefined && seQuito(deQue, x))) anotar(true, `volvía con lo suyo: se fue con él, y lo último de él fue mandarlo a la papelera (${tabla})`, k)
     else anotar(false, `peor que en la 1 (${tabla}): en la 2, ${situacion(conLa2, k)}`, k)
@@ -184,8 +193,14 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
 // ---------------------------------------------------------------------------
 
 /**
- * La historia, hecha entera otra vez sin vaciar nunca la papelera. Solo si todos los aparatos son nuevos, porque la 1 vacía de otra manera,
+ * La historia, hecha entera otra vez sin vaciar la papelera. Solo si todos los aparatos son nuevos, porque la 1 vacía de otra manera,
  * y no hay copias dañadas: a una que perdió la ficha y conserva su marca, sin vaciar no le quedaría nada que dijera que se borró.
+ *
+ * Lo vaciado no vuelve, tampoco con un solo aparato, y eso sí cambia lo que se ve vivo más tarde (apartados 2 y 4): lo que se vació solo,
+ * porque la papelera lo enseñaba con algo «en uso», no vuelve al restaurar eso; y un término vaciado no vuelve «en uso» por la fecha de
+ * una definición que tiene otra palabra en la papelera. Por eso el otro mundo lleva las marcas propias de lo que se vació solo, y nada
+ * más; y de lo segundo no se mira su huella: ese término y lo que se vería en él. Un gesto hecho donde ya se ve esa huella puede escribir
+ * otra cosa en cada mundo (un «no» a una preferida que en uno se ve y en otro no): desde ahí ya no son la misma historia.
  */
 export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado()): Fallo[] {
   const vacia = (s: Suceso): boolean => s.que === 'gesto' && s.pedido.op === 'vaciar'
@@ -193,17 +208,34 @@ export function cambiaPorVaciar(historia: Historia, comparado = nadaComparado())
   if (historia.aparatos.some((a) => a.version === 1) || !historia.sucesos.some(vacia) || historia.sucesos.some(danada)) return []
   comparado.historias++
   const [vaciando, sinVaciar] = [crearMundo(historia), crearMundo(historia)]
+  const conHuella = new Set<number>()
   for (const [n, suceso] of historia.sucesos.entries()) {
+    if (suceso.que === 'gesto' && conHuella.has(suceso.aparato)) return []
     const uno = suceder(vaciando, suceso, n)
     const otro = vacia(suceso) ? uno : suceder(sinVaciar, suceso, n)
+    if (uno?.que === 'gesto' && vacia(suceso)) soloLoQueSeVaciaSolo(sinVaciar, suceso.aparato, uno)
     // Una definición sin URL que sigue en la papelera puede impedir unir dos obras, o que la que queda se lleve la URL de la otra; vaciada, no.
     if ((uno?.que === 'negado') !== (otro?.que === 'negado')) return []
-    const [a, b] = [vaciando, sinVaciar].map((m) => loVivo(retratoDe(m.aparatos[suceso.aparato]!))) as [Retrato, Retrato]
-    const cambian = distintas(a, b)
+    const [con, sin] = [vaciando.aparatos[suceso.aparato]!, sinVaciar.aparatos[suceso.aparato]!]
+    const [a, b] = [loVivo(retratoDe(con)), loVivo(retratoDe(sin))]
+    const noVuelve = con.version === 2 ? huellaDeLosQueNoVuelven(con) : () => false
+    const todas = distintas(a, b)
+    const cambian = todas.filter((k) => !noVuelve(k))
+    if (cambian.length < todas.length) conHuella.add(suceso.aparato)
+    else conHuella.delete(suceso.aparato)
     if (cambian.length === 0) continue
     if (suceso.que === 'gesto' && suceso.pedido.op === 'unir' && suceso.pedido.tabla === 'obras' && cambian.every((k) => /^(obras|definiciones):/.test(k))) return []
-    return [{ propiedad: 'P14', clase: 'haber vaciado cambia lo que se ve vivo', detalle: comparados(a, b), n, admitida: false }]
+    return [{ propiedad: 'P14', clase: 'haber vaciado cambia lo que se ve vivo', detalle: comparados(a, b, cambian), n, admitida: false }]
   }
   comparado.hastaElFinal++
   return []
+}
+
+/** En el mundo en que no se vacía, ese aparato se queda con las marcas propias que acaba de dejar el vaciado en el otro, y con ninguna más. */
+function soloLoQueSeVaciaSolo(sinVaciar: Mundo, aparato: number, { antes, ensayo }: Extract<Paso, { que: 'gesto' }>): void {
+  const a = sinVaciar.aparatos[aparato]!
+  const propias = marcasPropias(antes, ensayo.crudo)
+  if (a.version !== 2 || propias.length === 0) return
+  const { crudo } = fusionarCrudo(a.crudo, { ...crudoVacio(), marcas: new Map(propias.map((id) => [id, ensayo.crudo.marcas.get(id)!])) })
+  sinVaciar.aparatos[aparato] = { ...a, crudo, calculo: vista(crudo) }
 }

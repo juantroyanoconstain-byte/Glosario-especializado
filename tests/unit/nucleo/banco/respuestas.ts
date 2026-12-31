@@ -3,6 +3,7 @@
  * el retrato, que mira la vista por su cuenta.
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
+import { nombreDe } from '../../../../src/datos/nucleo/avisos'
 import { crearConsultas } from '../../../../src/datos/nucleo/consultas'
 import { informeDeUnion } from '../../../../src/datos/nucleo/informe-union'
 import type { Calculo, ClaseDeAviso, Registro } from '../../../../src/datos/nucleo/tipos'
@@ -56,8 +57,19 @@ export function loQueNoSeAvisa({ crudo, calculo }: Momento): string[] {
   }
   const enPapelera = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'papelera'
 
+  // El de «sin su palabra» nombra a cada definición (apartado 8), y el diseño no dice de qué ficha es: vale en el término recuperado o en
+  // la definición, que entonces lo nombra a él. Su texto, en `losTextosQueNoSon`.
+  const sinPalabra = derivado.avisos.filter((a) => a.clase === 'sin-palabra')
+  const sinEstarViva = (tabla: Tabla, id: Id): boolean => seVe(r, `${tabla}:${id}`) && comoEsta(crudo, tabla, id) !== 'viva'
   for (const tabla of TABLAS) {
-    for (const { id } of visto[tabla].values()) exigir(seVe(r, `${tabla}:${id}`) && comoEsta(crudo, tabla, id) !== 'viva', tabla, id, 'se ve sin estar viva', 'por-necesidad', 'sin-palabra', 'circulo')
+    for (const { id } of visto[tabla].values()) {
+      const loDiceUnaSuya = tabla === 'terminos' && sinPalabra.some((a) => a.con.includes(`terminos:${id}`))
+      if (!(loDiceUnaSuya && sinEstarViva(tabla, id))) exigir(sinEstarViva(tabla, id), tabla, id, 'se ve sin estar viva', 'por-necesidad', 'circulo', ...(tabla === 'terminos' ? ['sin-palabra' as const] : []))
+    }
+  }
+  for (const a of sinPalabra) {
+    const terminos = a.tabla === 'terminos' ? [a.id] : a.con.flatMap((c) => (c.startsWith('terminos:') ? [c.slice('terminos:'.length)] : []))
+    if (!terminos.some((t) => sinEstarViva('terminos', t))) malos.push(`se avisa (sin-palabra) de ${a.tabla}:${a.id}, y no se ve en ningún término recuperado`)
   }
   /** El término lleva a este, por ser él o por haberse unido a él, y la definición está puesta en él. */
   const puestaEn = (d: Id, t: Id): boolean =>
@@ -83,6 +95,78 @@ export function loQueNoSeAvisa({ crudo, calculo }: Momento): string[] {
   for (const a of derivado.avisos) {
     if (!visto[a.tabla].has(a.id)) malos.push(`se avisa de ${a.tabla}:${a.id}, que no se ve`)
     if (!/^[A-ZÑ].+[.]$/u.test(a.frase) || /undefined|null|NaN|~/.test(a.frase)) malos.push(`una frase mal hecha: ${a.frase}`)
+  }
+  return malos
+}
+
+const RECUPERADO = 'Término sin nombre (recuperado)'
+const COMO_SE_DICE: Record<Tabla, readonly [que: string, o: string]> = {
+  terminos: ['El término', 'o'],
+  autores: ['El autor', 'o'],
+  obras: ['La obra', 'a'],
+  ediciones: ['La edición', 'a'],
+  definiciones: ['La definición', 'a'],
+}
+
+/**
+ * P12. Los avisos cuyo texto fija el apartado 8 lo dicen con esas palabras: lo que se ve «en uso» porque lo usa una definición, la
+ * definición que se ha quedado sin su palabra, la que está en la papelera con su letrero, la edición de una obra que ya no existe y el
+ * término con más de una preferida. Se mira la frase, esté en el aviso de la ficha que esté: el diseño no dice de cuál es.
+ */
+export function losTextosQueNoSon({ crudo, calculo: { visto, derivado } }: Momento): string[] {
+  const malos: string[] = []
+  const frases = (clase: ClaseDeAviso): string[] => derivado.avisos.filter((a) => a.clase === clase).map((a) => a.frase)
+  const exigir = (clase: ClaseDeAviso, frase: string): void => {
+    if (!frases(clase).includes(frase)) malos.push(`falta el aviso (${clase}) con su texto: ${frase} Hay: ${frases(clase).join(' | ') || 'ninguno'}`)
+  }
+  const cita = (id: Id): string => nombreDe(visto, 'definiciones', id)
+
+  for (const [clave, { desde, por }] of derivado.porNecesidad) {
+    const tabla = clave.slice(0, clave.indexOf(':')) as Tabla
+    const id = clave.slice(clave.indexOf(':') + 1)
+    const nombre = nombreDe(visto, tabla, id)
+    if (por.circulo.length > 0 || por.definiciones.length === 0) continue
+    if (desde === 'recreada' && nombre === RECUPERADO) {
+      for (const d of por.definiciones) exigir('sin-palabra', `La definición «${cita(d)}» se ha quedado sin su palabra: se enseña en «${RECUPERADO}». Ponle la que le corresponda.`)
+      continue
+    }
+    // Con varios motivos el diseño no dice cuál se nombra; sin ficha y sin marca nadie la vació: falta en los datos.
+    if (por.obras.length + por.ediciones.length + por.apuntes.length > 0 || (desde !== 'papelera' && !crudo.marcas.has(id))) continue
+    const [que, o] = COMO_SE_DICE[tabla]
+    const donde = desde === 'papelera' ? 'está en la papelera' : 'se vació de la papelera'
+    exigir('por-necesidad', `${que} «${nombre}» ${donde}, pero se sigue viendo porque l${o} usa una definición. Restáural${o} si quieres conservarl${o}.`)
+  }
+
+  for (const [d, terminos] of derivado.conTerminoVaciado) {
+    const nombres = terminos.map((t) => crudo.terminos.get(t)?.nombre ?? '')
+    if (nombres.length === 1 && nombres[0]) {
+      exigir('termino-vaciado', `La definición «${cita(d)}» se ha quedado sin su palabra, «${nombres[0]}», que se vació de la papelera: está en la papelera.`)
+    } else if (!frases('termino-vaciado').some((f) => f.startsWith(`La definición «${cita(d)}» se ha quedado sin su`) && f.endsWith('de la papelera: está en la papelera.') && nombres.every((n) => f.includes(`«${n}»`)))) {
+      malos.push(`el letrero de la definición ${d} no dice que sus palabras (${nombres.join(', ')}) se vaciaron de la papelera, y que está en la papelera`)
+    }
+  }
+  for (const [e, obraId] of derivado.conDocumentoVaciado) {
+    if (!crudo.marcas.has(obraId)) exigir('documento-vaciado', `La edición «${nombreDe(visto, 'ediciones', e)}» es de una obra que ya no existe: está en la papelera.`)
+  }
+
+  const ganadores = new Set(derivado.apagadas.values())
+  for (const ganador of ganadores) {
+    const deEnlace = (enlace: string): Id => visto.enlaces.get(enlace)?.definicionId ?? enlace.slice(0, enlace.lastIndexOf('~'))
+    const [queda, termino] = [deEnlace(ganador), visto.enlaces.get(ganador)?.terminoId ?? ganador.slice(ganador.lastIndexOf('~') + 1)]
+    const tambien = [...derivado.apagadas].filter(([, gana]) => gana === ganador).map(([apagada]) => cita(deEnlace(apagada)))
+    const principio = `En «${nombreDe(visto, 'terminos', termino)}»`
+    const medio = ` hay más de una definición marcada como preferida: se enseña «${cita(queda)}». También: `
+    const acepcion = visto.definiciones.get(queda)?.acepcion ?? ''
+    const vale = (f: string): boolean => {
+      const [antes, despues] = [f.slice(principio.length, f.indexOf(medio)), f.slice(f.indexOf(medio) + medio.length)]
+      const nombrados = [...despues.matchAll(/«([^»]*)»/g)].map((m) => m[1]!)
+      const deMas = tambien.length - 3
+      return f.startsWith(principio) && f.includes(medio) && antes.includes(acepcion) && !f.includes('más reciente') && f.endsWith('.')
+        && nombrados.length === Math.min(3, tambien.length) && nombrados.every((n) => tambien.includes(n)) && (deMas > 0) === despues.includes(`y ${deMas} más`)
+    }
+    if (!frases('preferidas').some(vale)) {
+      malos.push(`falta el aviso (preferidas) con su texto: ${principio}${acepcion && ` (con «${acepcion}»)`}${medio}${tambien.slice(0, 3).map((n) => `«${n}»`).join(', ')}${tambien.length > 3 ? ` y ${tambien.length - 3} más` : ''}. Hay: ${frases('preferidas').join(' | ') || 'ninguno'}`)
+    }
   }
   return malos
 }

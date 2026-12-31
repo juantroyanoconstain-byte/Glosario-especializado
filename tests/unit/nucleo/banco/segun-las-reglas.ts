@@ -5,14 +5,24 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
-import { comoEsta } from './guardado'
+import { comoEsta, unaVez } from './guardado'
 import { retrato, situacion } from './retrato'
 import type { Momento } from './sorpresas'
 import { elMayor, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
 
-/** De cada cosa que se ve, cómo se ve, con las claves del retrato. De las fichas, solo si están vivas, «en uso» o en la papelera. */
-function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
+/** Con qué se va cada ficha: una definición, con sus términos; una edición, con su documento. */
+type Suyos = [Tabla, Id][]
+
+/**
+ * De cada cosa que se ve, cómo se ve, con las claves del retrato. De las fichas, solo si están vivas, «en uso» o en la papelera. Y de las
+ * que no se han borrado y la papelera enseña con lo suyo, con qué.
+ */
+const loQueDicenLasReglas = unaVez(decirLasReglas)
+
+function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map<string, Suyos>; sinSuFecha: Set<string> } {
   const se = new Map<string, string>()
+  const enLaPapeleraCon = new Map<string, Suyos>()
+  const sinSuFecha = new Set<string>()
   const uniones = unionesSegunLasReglas(crudo)
   const viva = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'viva' || (tabla === 'terminos' && uniones.cabezas.has(id))
   const consta = (tabla: Tabla, id: Id | null): id is Id => id !== null && crudo[tabla].has(id)
@@ -23,21 +33,37 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
   const pedir = (tabla: Tabla, id: Id): void => void (viva(tabla, id) || enUso.add(`${tabla}:${id}`))
   const seVe = (tabla: Tabla, id: Id): boolean => viva(tabla, id) || enUso.has(`${tabla}:${id}`)
   /** Una que no se ha borrado, pero lo suyo sí: está en la papelera, a no ser que el dueño la viera allí y la vaciara con ello. */
-  const conLoSuyo = (ficha: Registro, suyos: [Tabla, Id][]): string => {
-    if (suyos.some(([tabla, id]) => comoEsta(crudo, tabla, id) === 'papelera')) return 'papelera'
-    return suyos.some(([tabla, id]) => borrada(tabla, id) > -Infinity && (crudo.marcas.get(id)?.con?.[ficha.id] ?? -1) >= ficha.existeEn) ? 'no se ve' : 'papelera'
+  const conLoSuyo = (tabla: Tabla, ficha: Registro, suyos: Suyos): string => {
+    const enLaPapelera = suyos.some(([suTabla, id]) => comoEsta(crudo, suTabla, id) === 'papelera')
+    const vaciadaConEllo = suyos.some(([suTabla, id]) => borrada(suTabla, id) > -Infinity && (crudo.marcas.get(id)?.con?.[ficha.id] ?? -1) >= ficha.existeEn)
+    if (!enLaPapelera && vaciadaConEllo) return 'no se ve'
+    enLaPapeleraCon.set(`${tabla}:${ficha.id}`, suyos)
+    return 'papelera'
   }
 
-  // Dónde está puesta cada definición (si no queda ninguno puesto, se le devuelve el último), y si alguien siguió con ella después de
-  // borrar el último de sus términos.
+  // Dónde está puesta cada definición. Si no le queda ninguno puesto, se le devuelve el último, y vuelve sin la marca de preferida: se
+  // había quitado con él.
   const sitios = [...crudo.definiciones.values()].filter((d) => comoEsta(crudo, 'definiciones', d.id) === 'viva').map((d) => {
     const suyos = uniones.enlacesDe(d).map(({ a, terminos, puesto }) => ({ l: a, t: terminos[0]!, puesto }))
     const quedan = suyos.filter((x) => x.puesto)
-    const puestos = quedan.length > 0 ? quedan : [elMayor(suyos, (x) => [Number(viva('terminos', x.t)), x.l.borradoEn ?? x.l.actualizadoEn, x.t])]
+    const devuelto = elMayor(suyos, (x) => [Number(viva('terminos', x.t)), x.l.borradoEn ?? x.l.actualizadoEn, x.t])
+    const puestos = quedan.length > 0 ? quedan : [{ ...devuelto, l: { ...devuelto.l, preferida: false } }]
     const sinVida = puestos.filter((x) => !viva('terminos', x.t))
+    const tieneUnoVivo = sinVida.length < puestos.length
     const ultima = Math.max(...sinVida.map((x) => borrada('terminos', x.t)))
-    const conPrueba = sinVida.filter((x) => Math.max(x.l.actualizadoEn, d.existeEn) > ultima)
-    const piden = sinVida.length === puestos.length ? conPrueba : []
+    // Sin ningún término vivo, hay prueba si alguien siguió con ella después de borrar el último de los suyos, y entonces los saca de la
+    // papelera. Con uno vivo no saca a ninguno, y en otro que esté «en uso» solo aparece si se le puso después de borrarlo: cuenta la fecha
+    // del enlace y no la suya, que cambia con solo corregirle una nota.
+    // Y si tiene alguno en la papelera sin vaciar, su fecha tampoco vale para los que se vaciaron: se ve en los otros, y una palabra vaciada
+    // no vuelve «en uso» solo porque se restaure la definición (caso A1). Para uno sin ficha y sin marca sí vale: nadie lo vació.
+    const hayUnoEnLaPapelera = sinVida.some((x) => comoEsta(crudo, 'terminos', x.t) === 'papelera')
+    const conPrueba = sinVida.filter((x) => {
+      if (tieneUnoVivo) return x.l.actualizadoEn > borrada('terminos', x.t)
+      const soloElEnlace = hayUnoEnLaPapelera && ['tapada', 'vaciada'].includes(comoEsta(crudo, 'terminos', x.t))
+      if (soloElEnlace && x.l.actualizadoEn <= ultima && d.existeEn > ultima) sinSuFecha.add(`${d.id}~${x.t}`)
+      return (soloElEnlace ? x.l.actualizadoEn : Math.max(x.l.actualizadoEn, d.existeEn)) > ultima
+    })
+    const piden = tieneUnoVivo ? [] : conPrueba
     for (const x of piden) pedir('terminos', x.t)
     return { d, puestos, posibles: puestos.filter((x) => !sinVida.includes(x) || conPrueba.includes(x)), piden }
   })
@@ -71,10 +97,11 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
 
   // Las definiciones, en los términos que se ven; y lo que usan, que tiene que verse.
   const grupos = new Map<string, { l: Enlace; donde: string }[]>()
+  const usadas = new Set<Id>()
   for (const { d, puestos, posibles } of sitios) {
     const ven = posibles.filter((x) => seVe('terminos', x.t))
     if (ven.length === 0) {
-      se.set(`definiciones:${d.id}`, conLoSuyo(d, puestos.map((x) => ['terminos', x.t])))
+      se.set(`definiciones:${d.id}`, conLoSuyo('definiciones', d, puestos.map((x) => ['terminos', x.t])))
       continue
     }
     se.set(`definiciones:${d.id}`, 'viva')
@@ -85,16 +112,24 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
     }
     if (!consta('obras', d.obraId)) continue
     pedir('obras', d.obraId)
-    if (consta('ediciones', d.edicionId) && crudo.ediciones.get(d.edicionId)!.obraId === d.obraId) pedir('ediciones', d.edicionId)
+    if (!consta('ediciones', d.edicionId) || crudo.ediciones.get(d.edicionId)!.obraId !== d.obraId) continue
+    pedir('ediciones', d.edicionId)
+    usadas.add(d.edicionId)
   }
   // De las preferidas de un término y una acepción, la que se marcó más tarde.
   for (const marcadas of grupos.values()) se.set(elMayor(marcadas, ({ l }) => [l.preferidaEn, l.segunV1 ?? -1, l.definicionId]).donde, 'preferida')
 
   // Los documentos: también los pide una edición que se tocó después de borrar el suyo. Los autores, los documentos que se ven.
   const ediciones = [...crudo.ediciones.values()].filter((e) => viva('ediciones', e.id))
-  for (const e of ediciones) if (consta('obras', e.obraId) && e.existeEn > borrada('obras', e.obraId)) pedir('obras', e.obraId)
+  const tocadasDespues = new Set(ediciones.filter((e) => consta('obras', e.obraId) && e.existeEn > borrada('obras', e.obraId)).map((e) => e.id))
+  for (const e of ediciones) if (tocadasDespues.has(e.id)) pedir('obras', e.obraId)
   for (const o of crudo.obras.values()) if (seVe('obras', o.id)) for (const id of [o.autorId, o.promulgadoPorId]) if (consta('autores', id)) pedir('autores', id)
-  for (const e of ediciones) se.set(`ediciones:${e.id}`, seVe('obras', e.obraId) ? 'viva' : conLoSuyo(e, [['obras', e.obraId]]))
+  // Con un documento que no está vivo, aunque se vea «en uso», solo se ven las ediciones que usa una definición que se ve y las de después
+  // de borrarlo. Las demás siguen con él: en la papelera o, si el dueño las vació con él, en ningún sitio; y vuelven al restaurarlo.
+  for (const e of ediciones) {
+    const conEl = viva('obras', e.obraId) || usadas.has(e.id) || tocadasDespues.has(e.id)
+    se.set(`ediciones:${e.id}`, conEl ? 'viva' : conLoSuyo('ediciones', e, [['obras', e.obraId]]))
+  }
 
   // La familia: todos los que se alcanzan de lazo en lazo. Uno que no está vivo une a los demás, pero no sale.
   const lazos = puestos(uniones.familias).map((x) => x.terminos)
@@ -113,12 +148,35 @@ function loQueDicenLasReglas(crudo: Crudo): Map<string, string> {
       if (!se.has(k)) se.set(k, enUso.has(k) ? 'en uso' : { viva: 'viva', papelera: 'papelera', tapada: 'no se ve', vaciada: 'no se ve', ausente: 'no se ve' }[comoEsta(crudo, tabla, id)])
     }
   }
-  return se
+  return { se, conLoSuyo: enLaPapeleraCon, sinSuFecha }
+}
+
+/**
+ * Las definiciones que, por su fecha, pedirían un término vaciado, y no lo piden porque tienen otra palabra en la papelera (apartado 2,
+ * c 2, caso A1): «d1~t1». No se ven en él, y él no se ve por ellas; si otra cosa lo pide, se ve igual, sin ellas.
+ */
+export const loQueNoPideLaFecha = (crudo: Crudo): ReadonlySet<string> => loQueDicenLasReglas(crudo).sinSuFecha
+
+/** Lo que no se ha borrado y la papelera enseña con lo suyo («definiciones:d1», «ediciones:e1»), y con qué: es lo que se vacía con ello. */
+export const loQueSeVaConLoSuyo = (crudo: Crudo): ReadonlyMap<string, Suyos> => loQueDicenLasReglas(crudo).conLoSuyo
+
+/**
+ * De eso, lo que «Vaciar» quita con su propia marca (apartado 4): lo que la papelera enseña con algo suyo que está en ella en lo guardado y
+ * se ve «en uso» (eso no se marca, y sin su marca lo suyo seguiría en la papelera), y la edición de un documento que no existe. Lo que se
+ * enseña con el letrero, porque todo lo suyo ya se vació, no: va a las listas de las marcas que había, aunque algo de eso se vea «en uso».
+ */
+export function loQueSeVaciaSolo({ crudo, calculo }: Momento): Map<string, Suyos> {
+  const r = retrato(calculo)
+  const sola = (k: string, [tabla, id]: Suyos[number]): boolean => {
+    const como = comoEsta(crudo, tabla, id)
+    return (como === 'papelera' && situacion(r, `${tabla}:${id}`) === 'en uso') || (como === 'ausente' && k.startsWith('ediciones:'))
+  }
+  return new Map([...loQueSeVaConLoSuyo(crudo)].filter(([k, suyos]) => situacion(r, k) === 'papelera' && suyos.some((x) => sola(k, x))))
 }
 
 /** Lo que se ve de otra manera que como dicen las reglas. */
 export function loQueNoSigueLasReglas({ crudo, calculo }: Momento): string[] {
-  const [debe, r] = [loQueDicenLasReglas(crudo), new Map(retrato(calculo))]
+  const [debe, r] = [loQueDicenLasReglas(crudo).se, new Map(retrato(calculo))]
   const { visto, derivado } = calculo
   for (const t of visto.terminos.values()) if (!crudo.terminos.has(t.id)) r.set(`nombre:${t.id}`, t.nombre)
   for (const [t, suyos] of derivado.ocultos) for (const apunte of suyos) r.set(`oculto:${t} ${apunte}`, 'sí')

@@ -1,0 +1,93 @@
+/**
+ * Historias cortas de un solo aparato, escritas a mano. Son lo mínimo que hace falta para llegar, con gestos corrientes y sin ningún
+ * otro aparato, a algo que P21 (apartado 12 de DATOS-v2.md) dice que no sale nunca: dos preferidas a la vez en un término, con su aviso,
+ * o un término ya vaciado que vuelve a verse «en uso».
+ *
+ * Salieron del perfil «un-aparato» y se encogieron a mano. Siguiendo al pie de la letra los apartados 2 a 4, todas fallan: el diseño
+ * promete una cosa en el apartado 12 y sus reglas dan otra. Quedan aquí para que quien decida la regla que falta la vea pasar.
+ */
+import type { Id, Tabla } from '../../../../src/dominio/tipos'
+import type { Historia } from './mundo'
+import { VACIAS, type Pedido, type Puestos } from './pedidos'
+
+const termino = (id: Id): Pedido => ({ op: 'crear', tabla: 'terminos', id, campos: { ...VACIAS.terminos, nombre: `palabra ficticia ${id.slice(1)}` } })
+const definicion = (id: Id, en: Puestos, acepcion = ''): Pedido => ({ op: 'crear', tabla: 'definiciones', id, campos: { ...VACIAS.definiciones, cita: `Cita ficticia ${id.slice(1)}.`, acepcion }, en })
+const aLaPapelera = (tabla: Tabla, id: Id): Pedido => ({ op: 'mandar', tabla, id })
+const restaurar = (tabla: Tabla, id: Id): Pedido => ({ op: 'restaurar', tabla, id })
+const otraAcepcion = (id: Id, acepcion: string): Pedido => ({ op: 'corregir', tabla: 'definiciones', id, campos: { acepcion } })
+const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
+
+const deUnAparato = (titulo: string, pedidos: readonly Pedido[]): Historia => ({
+  titulo,
+  aparatos: [{ version: 2, desfase: 0 }],
+  sucesos: pedidos.map((pedido, i) => ({ que: 'gesto', aparato: 0, hora: 1000 + 10 * (i + 1), pedido })),
+})
+const PREFERIDA = true
+
+export const CASOS_DE_UN_APARATO: readonly Historia[] = [
+  // La otra marcada no se ve cuando vuelve la primera: sigue con su término, que está «en uso» y solo enseña lo que lo hace necesario.
+  deUnAparato('dos preferidas: una vuelve sola de la papelera mientras su término sigue en ella', [
+    termino('t1'),
+    definicion('d1', { t1: PREFERIDA }),
+    aLaPapelera('definiciones', 'd1'),
+    definicion('d2', { t1: PREFERIDA }),
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
+  // Al volver, su «no» se escribe entero en el término que queda, y en el suyo sigue marcada.
+  deUnAparato('dos preferidas: una vuelve de la papelera mientras su término está unido a otro', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: PREFERIDA }),
+    aLaPapelera('definiciones', 'd1'),
+    definicion('d2', { t1: PREFERIDA }),
+    unir('t1', 't2'),
+    restaurar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
+  deUnAparato('dos preferidas: cambia de acepción la que se ve, y la otra vuelve sola mientras su término sigue en la papelera', [
+    termino('t1'),
+    definicion('d1', { t1: PREFERIDA }, 'una'),
+    definicion('d2', { t1: PREFERIDA }, 'otra'),
+    aLaPapelera('definiciones', 'd1'),
+    otraAcepcion('d2', 'una'),
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
+  // La que cambia sigue viva en otro término; en el que está en la papelera, las dos quedan marcadas en la misma acepción.
+  deUnAparato('dos preferidas: una cambia de acepción mientras uno de sus términos está en la papelera', [
+    termino('t1'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA, t3: false }),
+    definicion('d2', { t1: PREFERIDA }, 'una'),
+    aLaPapelera('terminos', 't1'),
+    otraAcepcion('d1', 'una'),
+    restaurar('terminos', 't1'),
+  ]),
+  deUnAparato('dos preferidas: una cambia de acepción mientras su término está unido a otro', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: PREFERIDA }),
+    definicion('d2', { t1: PREFERIDA, t2: PREFERIDA }, 'Una'),
+    unir('t1', 't2'),
+    otraAcepcion('d2', ''),
+    restaurar('terminos', 't1'),
+  ]),
+  // La expresión no cuenta mientras su otro término no está vivo: la papelera enseña la palabra, se vacía, y al restaurar el otro, cuenta.
+  deUnAparato('un término vaciado vuelve «en uso»: lo pide una expresión con otro, que se restaura después', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: false }),
+    definicion('d2', { t2: false }),
+    aLaPapelera('terminos', 't1'),
+    restaurar('definiciones', 'd1'),
+    { op: 'expresion', expresion: 't2', palabra: 't1' },
+    aLaPapelera('terminos', 't2'),
+    aLaPapelera('definiciones', 'd1'),
+    restaurar('definiciones', 'd2'),
+    { op: 'vaciar' },
+    restaurar('terminos', 't2'),
+  ]),
+]

@@ -60,7 +60,7 @@ function hacerRetrato({ visto, derivado }: Calculo): Retrato {
 }
 
 /** Los grupos que salen de ir de lazo en lazo. */
-function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
+export function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
   const grupoDe = new Map<Id, Id[]>()
   for (const { a, b } of lazos) {
     const [uno, otro] = [grupoDe.get(a) ?? [a], grupoDe.get(b) ?? [b]]
@@ -133,6 +133,16 @@ export function invariantes(c: Calculo): string[] {
   }
   for (const [id, { tabla }] of visto.marcas) if (visto[tabla].has(id)) malos.push(`${tabla}:${id} se ve, y consta que no`)
   return malos
+}
+
+/**
+ * P6. La vista no trae los enlaces de una definición que no se ve porque la tapa su propia marca (apartado 2, c): así nadie tiene que
+ * cruzarlos con las definiciones que se ven. De las que se vaciaron con su término, que tampoco se ven, el diseño no lo dice: no se mira.
+ */
+export function enlacesDeTapadas(crudo: Crudo, { visto }: Calculo): string[] {
+  return [...visto.enlaces.values()]
+    .filter((l) => comoEsta(crudo, 'definiciones', l.definicionId) === 'tapada')
+    .map((l) => `la vista trae el enlace ${l.id}, de una definición tapada por su marca`)
 }
 
 /** P6. De los términos que se unieron unos con otros, en círculo, se ve el de menor identificador, y ninguno más. */

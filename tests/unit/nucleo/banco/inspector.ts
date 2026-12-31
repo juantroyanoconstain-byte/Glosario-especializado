@@ -12,23 +12,25 @@ import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
 import { efectoDe } from '../../../../src/datos/nucleo/efecto'
 import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../../../src/datos/nucleo/fusion'
-import { restaurar, vaciarPapelera } from '../../../../src/datos/nucleo/gestos'
+import { restaurar } from '../../../../src/datos/nucleo/gestos'
 import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
 import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
-import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, texto, textoDe, type Parte } from './guardado'
+import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, seVacioConLoSuyo, texto, textoDe, type Parte } from './guardado'
 import { loQueNoVaPorDelante } from './hora-real'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
-import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo } from './reglas'
-import { circulosMalCortados, comparados, distintas, invariantes, loVivo, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
-import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
+import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
+import { circulosMalCortados, comparados, distintas, enlacesDeTapadas, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa, losTextosQueNoSon } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
+import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
+import { ordenesDistintos, vaciada, vaciadaSinLoSolo } from './vaciados'
 
-export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'PM', 'PV', 'PO'] as const
+export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'P20', 'P21', 'PM', 'PV', 'PO'] as const
 export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
 
 export interface Fallo {
@@ -69,6 +71,10 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const recienActualizados = new Map<number, Crudo>()
   /** Los aparatos que han vaciado el glosario: sus copias de antes traen lo que ya no tienen. */
   const vaciados = new Set<number>()
+  /** Las dos excepciones decididas a P14 y P17 (apartado 12) solo se admiten con más de un aparato. */
+  let variosAparatos = false
+  /** P21 es de las historias de un solo aparato (el perfil «un-aparato»): ahí no hay nadie más que pueda causar nada. */
+  let unSoloAparato = false
   let n: number | null = null
 
   const toca = (p: Propiedad, parte = FRECUENCIA[p]): boolean => {
@@ -83,22 +89,24 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
 
   /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
-    comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo)])
+    comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo), ...enlacesDeTapadas(m.crudo, m.calculo)])
     comprobar('PM', 'una marca vieja', () => marcasViejas(m.crudo))
     comprobar('PM', 'su copia no se podría leer', () => loQueNoSePodriaLeer(m.crudo), 0.25)
     comprobar('P6', 'no se ve lo que dicen las reglas', () => loQueNoSigueLasReglas(m))
     comprobar('P6', 'las consultas no contestan lo que se ve', () => loQueContestanMal(m.calculo), 0.25)
     comprobar('P12', 'los avisos no dicen lo que pasa', () => loQueNoSeAvisa(m), 0.5)
+    comprobar('P12', 'un aviso no lleva el texto del apartado 8', () => losTextosQueNoSon(m), 0.5)
     comprobar('P7', 'en el limbo', () => enElLimbo(m))
     if (toca('P7b')) for (const h of escondidasSinVaciar(diario, m.crudo, m.calculo)) mal(h.propiedad, h.clase, h.detalle)
     const lasDelDiario = [toca('P16'), toca('P17')]
     if (lasDelDiario.includes(true)) {
       // Si ningún aparato ha trabajado con la versión 1, no se admite ninguna clase.
       for (const h of [...contraElDiario(diario, sabe, m.crudo, m.calculo), ...apuntesContraElDiario(diario, sabe, m.crudo, m.calculo)]) {
-        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && enV1.size > 0)
+        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && (h.conVariosAparatos ? variosAparatos : enV1.size > 0))
       }
     }
     comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
+    if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
     comprobar('PV', 'el orden cambia la vista', () => {
       const otra = vista(barajado(az, m.crudo))
       const [a, b] = [retrato(m.calculo), retrato(otra)]
@@ -109,11 +117,13 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
 
   function trasGesto(paso: PasoGesto, mundo: Mundo): void {
     const { pedido, antes, ensayo, T, aparato } = paso
-    const clase = 'tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op
+    const clase = claseDe(pedido)
     comprobar('P4', clase, () => [...loQueNoLeToca(paso), ...loQueLeFalta(paso)])
     comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
     comprobar('P5', 'algo no queda por delante de lo que había', () => loQueNoVaPorDelante(antes.crudo, ensayo.crudo))
     comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
+    if (pedido.op === 'vaciar') comprobar('P20', 'vaciar no quita lo que la papelera enseñaba, y nada más', () => loQueVaciarCambiaDeMas(antes, ensayo))
+    if (unSoloAparato) comprobar('P21', `nadie lo dijo: ${clase}`, () => loQueNadieDijo(paso))
     comprobar('P15', clase, () => {
       const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
       return [...(igual ? [] : ['lo que se guarda no es lo ensayado']), ...loQueElEfectoDiceMal(antes, ensayo, ensayo.efecto)]
@@ -146,11 +156,12 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('PM', 'importar', () => [...loQueRetrocede(antes.crudo, despues.crudo), ...loQueRetrocede(llega, despues.crudo)])
     comprobar('P15', 'importar', () => [...loQueElEfectoDiceMal(antes, despues, efectoDe(antes.calculo, despues.calculo)), ...malContado(antes.crudo, llega, despues.crudo, gano)])
     comprobar('P12', 'importar', () => sinExplicacion(antes, despues))
-    if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS)) comprobar('P14', 'vaciar e importar no es importar y vaciar', () => {
-      const a = vista(fusionarCrudo(vaciada(antes).crudo, llega).crudo)
-      const b = vaciada(despues).calculo
-      return distintas(loVivo(retrato(a)), loVivo(retrato(b))).length > 0 ? [comparados(loVivo(retrato(a)), loVivo(retrato(b)))] : []
-    })
+    if (unSoloAparato && paso.copia.version === 2) comprobar('P21', 'importar su propia copia cambia algo', () => loQueCambiaSuPropiaCopia(antes, despues))
+    if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS) && toca('P14')) {
+      const conLoQueLlega = (m: Momento): Momento => conVista(fusionarCrudo(m.crudo, llega).crudo)
+      const distintos = ordenesDistintos('vaciar e importar no es importar y vaciar', conLoQueLlega(vaciada(antes)), vaciada(despues), () => conLoQueLlega(vaciadaSinLoSolo(antes)))
+      for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
+    }
     const gesto = ultimoGesto.get(aparato)
     if (gesto && gesto.ensayo.crudo === antes.crudo && toca('P18')) for (const [clase, detalle] of operarEImportar(gesto, paso)) mal(clase === 'el efecto' ? 'P15' : 'P18', clase, detalle)
     siempre(despues, mundo.aparatos[aparato]!.sabe)
@@ -163,6 +174,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       comprobar('P8', 'actualizarse cambia lo que se ve', () => comparar(retratoV1(paso.antes), retrato(paso.despues.calculo)), 1)
       comprobar('P8', 'no se guarda como dice el diseño', () => loQueSeConvierteMal(paso.antes, paso.despues.crudo), 1)
       comprobar('P7', 'en el limbo', () => enElLimbo(paso.despues))
+      if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(paso.despues))
       return
     }
     enV1.set(paso.aparato, [...anteriores, paso.despues])
@@ -191,8 +203,13 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     fallos,
     mirar(paso, mundo) {
       n = paso.n
-      apuntarPaso(diario, paso)
+      variosAparatos = mundo.aparatos.length > 1
+      unSoloAparato = mundo.aparatos.length === 1
+      apuntarPaso(diario, paso, mundo.aparatos[paso.aparato]!.sabe)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
+      // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
+      const suyo = mundo.aparatos[paso.aparato]!
+      if (paso.que === 'negado' && suyo.version === 2) comprobar('P5', `se niega: ${claseDe(paso.pedido)}`, () => loQueSeNiegaMal(paso.pedido, paso.motivo, suyo))
       if (paso.que === 'importar') trasImportar(paso, mundo)
       if (paso.que === 'gestoV1' || paso.que === 'importarEnV1' || paso.que === 'actualizar') trasLaV1(paso)
       if (paso.que === 'vaciarGlosario') {
@@ -223,10 +240,10 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       if (solo && solo !== 'P14') return
       // Un mundo entero junto, y vaciado antes o después de juntarlo. Sin copias dañadas: donde faltan filas, la papelera enseña de más.
       if (crudos.length > 1 && ![...mundo.copias.values()].some((c) => c.danada) && toca('P14')) {
-        const juntos = conVista(crudos.reduce((a, b) => fusionarCrudo(a, b).crudo))
-        const antes = conVista(crudos.map((c) => vaciada(conVista(c)).crudo).reduce((a, b) => fusionarCrudo(a, b).crudo))
-        const [a, b] = [loVivo(retrato(vaciada(antes).calculo)), loVivo(retrato(vaciada(juntos).calculo))]
-        if (distintas(a, b).length > 0) mal('P14', 'vaciar en todos y juntar no es juntar y vaciar', comparados(a, b))
+        const juntar = (suyos: readonly Crudo[]): Momento => conVista(suyos.reduce((a, b) => fusionarCrudo(a, b).crudo))
+        const cadaUno = (vaciar: (m: Momento) => Momento): Momento => vaciada(juntar(crudos.map((c) => vaciar(conVista(c)).crudo)))
+        const distintos = ordenesDistintos('vaciar en todos y juntar no es juntar y vaciar', cadaUno(vaciada), vaciada(juntar(crudos)), () => cadaUno(vaciadaSinLoSolo))
+        for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
       }
     },
   }
@@ -276,13 +293,14 @@ function loQueLeCambia(a: Momento, recienActualizado: Crudo, suya: Crudo): (read
   return [...con(loDemas).map((x) => ['', x] as const), ...(motivos.size > 0 ? con(suya) : []).map((x) => [[...motivos].sort().join(' y '), x] as const)]
 }
 
+/** La clase de un fallo en un gesto: lo que se pide y, si es de una tabla, de cuál. */
+const claseDe = (pedido: Pedido): string => ('tabla' in pedido ? `${pedido.op} ${pedido.tabla}` : pedido.op)
 const conVista = (crudo: Crudo): Momento => ({ crudo, calculo: vista(crudo) })
 const comparar = (a: Retrato, b: Retrato): string[] => (distintas(a, b).length > 0 ? [comparados(a, b)] : [])
 const nadieCrea = (): Id => {
   throw new Error('Este gesto no tenía que crear nada.')
 }
 const hacerEn = (m: Momento, gesto: Gesto): Ensayo => ensayar(m.crudo, m.calculo, gesto, fechaMayor(m.crudo) + 1, nadieCrea)
-const vaciada = (m: Momento): Momento => hacerEn(m, vaciarPapelera())
 
 /** Lo guardado, con las filas de cada tabla y las listas de las marcas en otro orden. */
 function barajado(az: Azar, c: Crudo): Crudo {
@@ -374,9 +392,12 @@ function enElLimbo({ crudo, calculo }: Momento): string[] {
 
 /** P5. Pedir dos veces lo mismo: la segunda no escribe nada, o dice que ya no se puede. */
 function repetirloEscribe({ pedido, ensayo, T, n }: PasoGesto): string[] {
-  if (pedido.op === 'crear' || pedido.op === 'vaciarGlosario') return []
+  if (pedido.op === 'vaciarGlosario') return []
+  // Un formulario nuevo guardado otra vez se guarda sobre lo que creó; si su identificador ya estaba usado, cada vez crea otra ficha.
+  if (pedido.op === 'crear' && (comoEsta(ensayo.crudo, pedido.tabla, pedido.id) !== 'viva' || seVacioConLoSuyo(ensayo.crudo, pedido.tabla, pedido.id))) return []
   // Si al guardarla ha aparecido en un término «en uso», o ha dejado de verse en uno, el mismo formulario ya no dice lo mismo.
-  if (pedido.op === 'corregir' && pedido.en && texto(terminosDe(retrato(ensayo.calculo), pedido.id).sort()) !== texto(Object.keys(pedido.en).sort())) return []
+  const formulario = pedido.op === 'crear' || pedido.op === 'corregir' ? pedido : undefined
+  if (formulario?.en && texto(terminosDe(retrato(ensayo.calculo), formulario.id).sort()) !== texto(Object.keys(formulario.en).sort())) return []
   try {
     // Con una fecha por encima de todo: la del gesto puede no pasar de lo que no tocó.
     const otra = ensayar(ensayo.crudo, ensayo.calculo, gestoDe(pedido), Math.max(T, fechaMayor(ensayo.crudo)) + 1, nuevosDe(pedido, n))
