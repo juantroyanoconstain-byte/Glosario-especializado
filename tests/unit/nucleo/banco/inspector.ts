@@ -73,6 +73,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const vaciados = new Set<number>()
   /** P21 es de las historias de un solo aparato (el perfil «un-aparato»): ahí no hay nadie más que pueda causar nada. */
   let unSoloAparato = false
+  let copias: Mundo['copias'] = new Map()
   let n: number | null = null
 
   const toca = (p: Propiedad, parte = FRECUENCIA[p]): boolean => {
@@ -98,7 +99,12 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
     comprobar('P21', 'dos preferidas guardadas en el mismo sitio', () => dosMarcadas(m.crudo))
     comprobar('P21', 'una definición se ve donde nadie la puso', () => dondeNadieLaPuso(diario, m.calculo))
+    // El generador no importa sus copias de la versión 1: que no le cambian nada se mira aquí, sin importarlas.
+    comprobar('P21', 'su propia copia de la versión 1 le cambia algo', () => lasSuyasDeLaV1(0).flatMap((suya) => loQueLeCambia(m, recienActualizados.get(0)!, suya).flatMap(([motivo, x]) => (motivo === '' ? [x] : []))), 0.2)
   }
+  /** Las copias que hizo ese aparato con la versión 1, si ya tiene la 2 y no ha vaciado el glosario. */
+  const lasSuyasDeLaV1 = (aparato: number): Crudo[] =>
+    recienActualizados.has(aparato) && !vaciados.has(aparato) ? [...copias.values()].filter((c) => c.version === 1 && c.de === aparato && !c.danada).map(crudoDeCopia) : []
 
   /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
@@ -216,6 +222,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     mirar(paso, mundo) {
       n = paso.n
       unSoloAparato = mundo.aparatos.length === 1
+      copias = mundo.copias
       apuntarPaso(diario, paso)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
       // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
@@ -241,12 +248,9 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       for (const [i, a] of mundo.aparatos.entries()) {
         if (a.version === 1) continue
         queSeRestaure(a)
-        const deEntonces = recienActualizados.get(i)
-        if (!deEntonces || vaciados.has(i) || !toca('P8')) continue
-        for (const c of mundo.copias.values()) {
-          if (c.version !== 1 || c.de !== i || c.danada) continue
-          for (const [motivo, x] of loQueLeCambia(a, deEntonces, crudoDeCopia(c))) mal('P8', `su propia copia de la versión 1 le cambia algo${motivo && `, ${motivo}`}`, x, motivo !== '')
-        }
+        const suyas = lasSuyasDeLaV1(i)
+        if (suyas.length === 0 || !toca('P8')) continue
+        for (const suya of suyas) for (const [motivo, x] of loQueLeCambia(a, recienActualizados.get(i)!, suya)) mal('P8', `su propia copia de la versión 1 le cambia algo${motivo && `, ${motivo}`}`, x, motivo !== '')
       }
       if (solo && solo !== 'P14') return
       // Un mundo entero junto, y vaciado antes o después de juntarlo. Sin copias dañadas: donde faltan filas, la papelera enseña de más.

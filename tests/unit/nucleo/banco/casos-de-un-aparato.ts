@@ -1,9 +1,9 @@
 /**
  * Historias cortas de un solo aparato, escritas a mano. Son lo mínimo que hace falta para llegar, con gestos corrientes y sin ningún
  * otro aparato, a algo que P21 (apartado 12 de DATOS-v2.md) dice que no sale nunca: dos preferidas a la vez en un término, con su aviso,
- * o un término ya vaciado que vuelve a verse «en uso».
+ * un término ya vaciado que vuelve a verse «en uso», o una copia del propio aparato que cambia algo.
  *
- * Salieron del perfil «un-aparato», se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
+ * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
  * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3).
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
@@ -17,10 +17,15 @@ export const restaurar = (tabla: Tabla, id: Id): Pedido => ({ op: 'restaurar', t
 const otraAcepcion = (id: Id, acepcion: string): Pedido => ({ op: 'corregir', tabla: 'definiciones', id, campos: { acepcion } })
 export const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
 
-const deUnAparato = (titulo: string, pedidos: readonly Pedido[]): Historia => ({
+/** Lo que hace, que casi siempre es un gesto: también se actualiza, y saca su copia y la importa. Si se actualiza, empieza en la versión 1. */
+const deUnAparato = (titulo: string, hechos: readonly (Pedido | 'copiar' | 'actualizar' | 'importar')[]): Historia => ({
   titulo,
-  aparatos: [{ version: 2, desfase: 0 }],
-  sucesos: pedidos.map((pedido, i) => ({ que: 'gesto', aparato: 0, hora: 1000 + 10 * (i + 1), pedido })),
+  aparatos: [{ version: hechos.includes('actualizar') ? 1 : 2, desfase: 0 }],
+  sucesos: hechos.map((x, i) => {
+    const suceso = { aparato: 0, hora: 1000 + 10 * (i + 1) }
+    if (typeof x !== 'string') return { ...suceso, que: 'gesto', pedido: x }
+    return x === 'actualizar' ? { ...suceso, que: x } : { ...suceso, que: x, copia: 'la suya' }
+  }),
 })
 export const PREFERIDA = true
 
@@ -84,6 +89,17 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     aLaPapelera('terminos', 't1'),
     definicion('d1', { t1: PREFERIDA, t2: PREFERIDA }),
     restaurar('terminos', 't1'),
+  ]),
+  // La versión 1 solo sabía de un término por definición: al pasarla a otro, dejó de ser la preferida del primero, aunque no lo apuntara.
+  deUnAparato('su propia copia de la versión 1 trae la marca de preferida de un término en el que ya no lo era', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: PREFERIDA }),
+    'copiar',
+    { op: 'corregir', tabla: 'definiciones', id: 'd1', campos: {}, en: { t2: PREFERIDA } },
+    'actualizar',
+    { op: 'terminos', id: 'd1', poner: ['t1'], quitar: [] },
+    'importar',
   ]),
   // La expresión no cuenta mientras su otro término no está vivo: la papelera enseña la palabra, se vacía, y al restaurar el otro, cuenta.
   deUnAparato('un término vaciado vuelve «en uso»: lo pide una expresión con otro, que se restaura después', [
