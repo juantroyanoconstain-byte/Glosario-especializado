@@ -39,9 +39,9 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     expect(texto.slice(inicio, hasta)).toBe(antes)
     expect(despues).not.toBe(antes)
     if (clase === 'corte') {
-      expect(antes).toMatch(/^[-\u2010\ufffe]?[\s\u0002\u0085\u00ad\u200b-\u200f\u2060\ufeff]*$/)
-      expect(['', '-', '\u2010']).toContain(despues)
-      expect(limpio).toContain(palabra)
+      expect(antes).toMatch(/^[-\u2010\u2011\ufffe]?[\s\u0002\u0085\u00ad\u200b-\u200f\u2060\ufeff]*$/)
+      expect(['', '-', '\u2010', '\u2011']).toContain(despues)
+      expect(limpio.replace(HACE_FALTA, '')).toContain(palabra)
     }
     if (clase !== 'salto' || elegido) continue
     // Un párrafo no se une: ni tras una línea en blanco, ni tras un signo que cierra frase.
@@ -50,7 +50,7 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     expect(texto.slice(0, inicio).replace(INVISIBLES, '').trimEnd()).not.toMatch(/[.;:!?…]["»”’)\]]*$/)
   }
   // Las dudas están donde dicen.
-  const enElSitio = { guion: /^[-\u2010\ufffe]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
+  const enElSitio = { guion: /^[-\u2010\u2011\ufffe]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
   for (const { inicio, fin, clase, frase } of dudas) {
     expect(limpio.slice(inicio, fin)).toMatch(enElSitio[clase])
     expect(frase).toMatch(/^\S.* No se ha (?:tocado|quitado)\.$/)
@@ -58,7 +58,7 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
   if (elegido) return
   // Lo limpio está limpio: no queda nada que quitar, y volver a limpiarlo no propone nada. (Un salto de Windows vale por uno corriente: el campo
   // de texto ya los cambia.)
-  if (cambios.length > 0) expect(limpio.replaceAll('\r\n', '\n')).not.toMatch(SUCIO)
+  if (cambios.length > 0) expect(limpio.replaceAll('\r\n', '\n').replace(HACE_FALTA, '')).not.toMatch(SUCIO)
   expect(limpiarTexto(limpio)).toMatchObject({ limpio, cambios: [] })
 }
 
@@ -74,6 +74,8 @@ function comprobarOpciones(texto: string, limpieza: Limpieza): void {
     }
   }
 }
+/** Lo que no se ve pero va dentro de un emoji o pegado a una palabra hebrea. */
+const HACE_FALTA = /(?<=[❤\u05d0-\u05ea])[\ufe0f\u200f]|\u200f(?=[\u05d0-\u05ea])|(?<=👩)\u200d(?=🌾)/gu
 const SUCIO = /[\u0002\u00ad\u200b-\u200f\u2060\ufeff\ufb00-\ufb06\t\v\f\r\u0085\u00a0\u2000-\u200a\u2028\u2029]| {2}| \n|\n |\n{3}|^\s|\s$/
 
 // ---------------------------------------------------------------------------
@@ -89,7 +91,10 @@ const LARGO_3 = 'su vida, según escribe el autor imaginario de estas líneas de
 
 const CASOS: readonly Caso[] = [
   // De un PDF
-  ['una frase en dos renglones', 'El testigo ficticio vio\nla lámpara encendida.', 'El testigo ficticio vio la lámpara encendida.', 'salto'],
+  ['una frase en dos renglones', 'El testigo ficticio vio la\nlámpara encendida.', 'El testigo ficticio vio la lámpara encendida.', 'salto'],
+  ['una frase corta en dos, que puede ser de unos versos', 'El testigo ficticio vio\nla lámpara encendida.', 'El testigo ficticio vio\nla lámpara encendida.', '', ['\n']],
+  ['dos renglones largos', 'Los pescadores de mentira recogen las redes y cuentan peces\nde colores que nadie ha visto.', 'Los pescadores de mentira recogen las redes y cuentan peces de colores que nadie ha visto.', 'salto'],
+  ['un punto y seguido en medio', 'La rana salta. El lago espera\ny nadie mira.', 'La rana salta. El lago espera y nadie mira.', 'salto'],
   ['un párrafo en tres', `${LARGO}\n${LARGO_2}\n${LARGO_3}`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto'],
   ['con saltos de Windows y espacios al final', `${LARGO} \r\n${LARGO_2}  \r\n${LARGO_3}\r\n`, `${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto espacio'],
   ['dos párrafos: el primero acaba en un renglón corto', `${LARGO}\n${LARGO_2}\nningún lago.\nOtro párrafo empieza aquí, en mitad de la página ficticia, y sigue después en\nel renglón de abajo.`,
@@ -108,28 +113,43 @@ const CASOS: readonly Caso[] = [
   ['una palabra partida: la tilde lo dice', 'La rana de buen cora-\nzón canta la can-\nción de la lám-\npara y de la pája-\nra.', 'La rana de buen corazón canta la canción de la lámpara y de la pájara.', 'corte corte corte corte'],
   ['una palabra partida: su terminación no es una palabra', 'Las ora-\nciones de la pa-\ndrina, la bon-\ndad de la rana y su ver-\nde sombra.', 'Las oraciones de la pa-\ndrina, la bon-\ndad de la rana y su ver-\nde sombra.', 'corte', ['-\n', '-\n', '-\n']],
   ['una palabra partida que está entera en el mismo texto', 'Una linterna es una lin-\nterna, y la CAN-\nCIÓN, una canción.', 'Una linterna es una linterna, y la CANCIÓN, una canción.', 'corte corte'],
+  ['las de un programa que marca donde parte', 'La cora\ufffezón y lo físico\ufffequímico, el cora\u0002\nzón y la lámpara\u0002.', 'La corazón y lo físico\ufffequímico, el corazón y la lámpara.', 'corte corte invisible', ['\ufffe']],
   ['una que se aclara con otra', 'La ora-\nción larga y la o-\nración corta.', 'La oración larga y la oración corta.', 'corte corte'],
   ['un guion que puede ser de la palabra', 'Un cuaderno físico-\nquímico de mentira.', 'Un cuaderno físico-\nquímico de mentira.', '', ['-\n']],
   ['un guion que es de la palabra, porque está entera más arriba', 'Lo lunar-lacustre es lunar-\nlacustre.', 'Lo lunar-lacustre es lunar-lacustre.', 'corte'],
+  ['un guion de los que no se parten es de la palabra', 'Lo físico\u2011\nquímico y Ana\u2011 Lucía.', 'Lo físico\u2011químico y Ana\u2011Lucía.', 'corte corte'],
+  ['tres trozos seguidos no se sabe', 'La mise-\nri-\ncordia de la rana.', 'La mise-\nri-\ncordia de la rana.', '', ['-\n', '-\n']],
+  ['las reglas del español no valen en otra lengua', 'Dans le lac, un porte-\nclés est à toi, et la fon-\ndue.', 'Dans le lac, un porte-\nclés est à toi, et la fon-\ndue.', '', ['-\n', '-\n']],
+  ['ni en una palabra de otra', `${LARGO} ${LARGO_2} un déjà-\nvu.`, `${LARGO} ${LARGO_2} un déjà-\nvu.`, '', ['-\n']],
+  ['ni en unas siglas', 'La IBM-\npública y la CIA-\nlacustre.', 'La IBM-\npública y la CIA-\nlacustre.', '', ['-\n', '-\n']],
   ['escrita de las dos maneras no se sabe', 'Lo autolunar, lo auto-lunar y lo auto-\nlunar.', 'Lo autolunar, lo auto-lunar y lo auto-\nlunar.', '', ['-\n']],
   ['un guion entre dos nombres o dos números', 'Ana-\nLucía vivió en 1802-\n1865.', 'Ana-\nLucía vivió en 1802-\n1865.', '', ['\n', '\n']],
   ['un guion que se queda abierto', 'Lo pre-\ny lo poslunar son inventos.\nTambién lo pre-\ny poslacustre.', 'Lo pre- y lo poslunar son inventos.\nTambién lo pre- y poslacustre.', 'salto salto', ['\n']],
   ['un guion opcional al final del renglón', 'La linter\u00ad\nna y la lámpa\u00ad\u200b \nra.', 'La linterna y la lámpara.', 'corte corte'],
-  ['los saltos ya perdidos: queda el guion y un espacio', 'El cora- zón de la linter- na, pre- y poslunar, y Ana- Lucía.', 'El corazón de la linter- na, pre- y poslunar, y Ana- Lucía.', 'corte', ['- ']],
+  ['los saltos ya perdidos: queda el guion y un espacio', 'El cora- zón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'El corazón de la pa- drina, pre- y poslunar, y Ana- Lucía.', 'corte', ['- ']],
   ['la raya no parte palabras', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', 'La rana —decía\nel autor– cruzó el lago –\nque no existe— de noche.', '', ['\n', '\n']],
+  ['un guion en vez de raya', 'El lago -dice el autor- es pequeño, y -añade- no tiene ranas; solo cora- zones.', 'El lago -dice el autor- es pequeño, y -añade- no tiene ranas; solo cora- zones.', '', ['- ']],
   ['letras pegadas en una', 'La conﬁanza del oﬁcio, la ﬂor y el eﬂuvio ﬁcticio, y Œdipe.', 'La confianza del oficio, la flor y el efluvio ficticio, y Œdipe.', 'letras letras letras letras letras'],
   ['las tildes sueltas se quedan como estaban', 'La la\u0301mpara  del cora-\nzo\u0301n.', 'La la\u0301mpara del corazo\u0301n.', 'espacio corte'],
   // De una página web
   ['párrafos separados por una línea', 'La rana salta.\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', ''],
   ['párrafos sin línea en blanco', `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, `${LARGO} ${LARGO_2} ${LARGO_3}\nLa rana, en cambio, no dice nada.\n«Es una lástima», añade el autor.`, ''],
+  ['un párrafo entero en cada renglón, y uno sin punto final', `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, `${LARGO} ${LARGO_2} su vida\nla rana, en cambio, no dice nada.`, '', ['\n']],
+  ['un título y su párrafo', `Lo que cuenta la rana\n${LARGO}\n${LARGO_2}\n${LARGO_3}`, `Lo que cuenta la rana\n${LARGO} ${LARGO_2} ${LARGO_3}`, 'salto salto', ['\n']],
   ['espacios raros', 'La\u00a0rana\u2009de  prueba\t—\u202fdice\u3000—\u00a0 salta.', 'La rana de prueba — dice — salta.', 'espacio espacio espacio espacio espacio espacio espacio'],
   ['lo que no se ve', '\ufeffLa ra\u00adna de prue\u200bba\u2060, salta\u200e.', 'La rana de prueba, salta.', 'invisible invisible invisible invisible invisible'],
   ['muchas líneas en blanco', 'La rana salta.\n \n\n\nEl lago espera.', 'La rana salta.\n\nEl lago espera.', 'espacio'],
   ['una lista con sus marcas', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', 'Hacen falta:\n• una lámpara;\n• un lago,\n• y una rana', ''],
+  ['una lista sin marcas', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', 'Hacen falta:\nuna lámpara;\nun lago;\ny una rana.', ''],
+  ['una lista con letras', 'a) una lámpara\nb) un lago\nc) una rana', 'a) una lámpara\nb) un lago\nc) una rana', ''],
   ['una lista sin puntuación', 'Hacen falta\n- Una lámpara\n- Un lago\n- Una rana', 'Hacen falta\n- Una lámpara\n- Un lago\n- Una rana', '', ['\n']],
   ['párrafos numerados', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', '12. La rana salta.\n13. El lago espera.\n14. Nadie mira.', ''],
   ['un diálogo', '—¿Quién salta?\n—La rana.\n—¡Qué lástima!', '—¿Quién salta?\n—La rana.\n—¡Qué lástima!', ''],
   ['unos versos: no se sabe, y se dejan', 'Lámpara pequeña\nque alumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', 'Lámpara pequeña\nque alumbras la orilla\nsin que nadie vea\ntu sombra amarilla.', '', ['\n', '\n', '\n']],
+  ['unos versos con comas y mayúsculas', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', 'Lámpara pequeña,\nQue alumbras la orilla,\nSin que nadie vea\nTu sombra amarilla.', '', ['\n', '\n', '\n']],
+  ['unos versos largos', 'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.',
+    'Lámpara que en la orilla del lago inventado alumbras,\nque sin que nadie te vea nos guías por la noche negra,\nque nunca te has apagado aunque soplara el viento,\nescucha la canción de la rana.', '', ['\n', '\n', '\n']],
+  ['unos versos de medidas distintas', 'Salta la rana\npor la orilla del lago inventado\nsin mirar\ncómo se apaga la lámpara\ndel pescador', 'Salta la rana\npor la orilla del lago inventado\nsin mirar\ncómo se apaga la lámpara\ndel pescador', '', ['\n', '\n', '\n', '\n']],
   ['unos versos en medio de un párrafo', `${LARGO}\n${LARGO_2} una canción:\nLámpara pequeña\nque alumbras la orilla\ncomo una pestaña.\nY así, según cuentan los que nunca han pasado por allí, acaba la canción de los\npescadores.`,
     `${LARGO} ${LARGO_2} una canción:\nLámpara pequeña\nque alumbras la orilla\ncomo una pestaña.\nY así, según cuentan los que nunca han pasado por allí, acaba la canción de los pescadores.`, 'salto salto', ['\n', '\n', '\n']],
   ['números de nota pegados', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', 'La rana12 salta,3 «el lago»7 espera.45 Nadie[8] mira (ni oye)9. Fin²³.', '', ['12', '3', '7', '45', '[8]', '9', '²³']],
@@ -140,7 +160,8 @@ const CASOS: readonly Caso[] = [
   ['otros saltos de línea', 'La rana salta.\vEl lago espera.\u2028Nadie mira.\u2029Fin.', 'La rana salta.\nEl lago espera.\nNadie mira.\n\nFin.', 'espacio espacio espacio'],
   ['solo sobra algo al principio y al final: lo quita la app al guardar', '\n  La rana salta. \n', '\n  La rana salta. \n', ''],
   ['al principio y al final, si hay algo más', '\n  La rana  salta. \n', 'La rana salta.', 'espacio espacio espacio'],
-  ['otros alfabetos', 'La palabra שָׁלוֹם\ny la palabra λύχνος.', 'La palabra שָׁלוֹם y la palabra λύχνος.', 'salto'],
+  ['otros alfabetos', 'La palabra שָׁלוֹם y la\npalabra λύχνος.', 'La palabra שָׁלוֹם y la palabra λύχνος.', 'salto'],
+  ['lo que no se ve, pero hace falta', 'La rana ❤\ufe0f  salta con 👩\u200d🌾 y \u200fשלום\u200f\u00a0al\u00adto.', 'La rana ❤\ufe0f salta con 👩\u200d🌾 y \u200fשלום\u200f alto.', 'espacio espacio invisible'],
   ['nada', '', '', ''],
   ['solo espacios', ' \n ', ' \n ', ''],
 ]
@@ -169,6 +190,7 @@ const SIGNOS = ['.', ',', ';', ':', '...', '…', '[…]', '«', '»', '“', '�
 const HUECOS: [string, number][] = [
   [' ', 40], ['\n', 14], ['', 9], ['-\n', 7], ['-', 3], ['- ', 3], ['  ', 3], ['\n\n', 3], [' \n', 2], ['\r\n', 2], ['\u00ad\n', 2], ['\u00ad', 2], ['\u200b', 2], ['\u00a0', 2],
   ['\ufeff', 1], ['\t', 1], ['\u2009', 1], ['\u2028', 1], ['\u2029', 1], ['\v', 1], ['\f', 1], ['\u0085', 1], ['\n \n\n', 1], ['-\u200b\n', 1], ['\u00ad \n', 1], ['\u2010\n', 1], ['\u200e \u00ad', 1],
+  ['\ufffe', 1], ['\ufffe\n', 1], ['\u2011', 1], ['\u2011\n', 1], ['\u0002\n', 1], ['\u0002', 1],
 ]
 
 describe('textos al azar', () => {
@@ -195,6 +217,18 @@ describe('textos al azar', () => {
     for (const clase of ['salto', 'corte', 'invisible', 'espacio', 'letras', 'duda: guion', 'duda: salto', 'duda: nota']) expect(cuenta[clase], clase).toBeGreaterThan(2_000)
   }, 60_000)
 
+  it('y lo que no se ve pero hace falta, en hebreo o en un emoji, se queda', () => {
+    const az = crearAzar(5)
+    const palabras = ['שלום\u200f', '\u200fשלום', '❤\ufe0f', '👩\u200d🌾', 'la', 'rana', 'de', 'cora', 'zón', 'Lucas']
+    const huecos = [' ', ' ', '  ', '\n', '\u00a0', '\n\n', '-\n', '\u00ad\n', ' \u200b', '. ']
+    for (let vez = 0; vez < 3_000; vez++) {
+      const texto = Array.from({ length: 2 + az.entero(9) }, () => az.elige(palabras) + az.elige(huecos)).join('') + 'שלום'
+      const limpieza = limpiarTexto(texto)
+      comprobar(texto, limpieza)
+      expect(limpieza.limpio.match(/[\u200d\u200f\ufe0f]/g)).toEqual(texto.match(/[\u200d\u200f\ufe0f]/g))
+    }
+  })
+
   it('un texto ya limpio se queda como está, sin cambios ni dudas', () => {
     const az = crearAzar(7)
     const frase = () => {
@@ -206,6 +240,35 @@ describe('textos al azar', () => {
       const texto = Array.from({ length: 1 + az.entero(4) }, parrafo).join(az.elige(['\n', '\n\n']))
       expect(limpiarTexto(texto)).toEqual({ limpio: texto, cambios: [], dudas: [] })
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Lo que decide el dueño
+// ---------------------------------------------------------------------------
+
+describe('resolver una duda', () => {
+  const PEGADO = 'Un cuaderno  físico-\nquímico de la CIA-\nlacustre,\nsin tapas.12'
+
+  it('hace lo elegido, deja las demás donde estaban y se sigue pudiendo deshacer todo', () => {
+    const limpieza = limpiarTexto(PEGADO)
+    expect(limpieza.limpio).toBe('Un cuaderno físico-\nquímico de la CIA-\nlacustre,\nsin tapas.12')
+    expect(limpieza.dudas.map((d) => [d.clase, limpieza.limpio.slice(d.inicio, d.fin)])).toEqual([['guion', '-\n'], ['guion', '-\n'], ['salto', '\n'], ['nota', '12']])
+
+    const [primera, segunda, tercera] = limpieza.dudas
+    const sin = resolverDuda(limpieza, segunda!, segunda!.opciones[1]!)
+    expect(sin.limpio).toBe('Un cuaderno físico-\nquímico de la CIA-lacustre,\nsin tapas.12')
+    expect(sin.dudas.map((d) => [d.clase, sin.limpio.slice(d.inicio, d.fin)])).toEqual([['guion', '-\n'], ['salto', '\n'], ['nota', '12']])
+    expect(sin.cambios.map((c) => c.palabra ?? c.clase)).toEqual(['espacio', 'CIA-lacustre'])
+
+    const todas = [primera!, tercera!].reduce((l, duda) => resolverDuda(l, l.dudas.find((d) => d.frase === duda.frase)!, duda.opciones[0]!), sin)
+    expect(todas.limpio).toBe('Un cuaderno físicoquímico de la CIA-lacustre, sin tapas.12')
+    expect(todas.dudas.map((d) => d.clase)).toEqual(['nota'])
+    expect(resumenDeLimpieza(todas.cambios)).toBe(
+      'Une 2 palabras partidas («físicoquímico» y «CIA-lacustre»); quita un salto a mitad de frase; y deja un solo espacio donde había varios o uno raro. Ninguna palabra cambia.',
+    )
+    expect(deshacerLimpieza(todas)).toBe(PEGADO)
+    expect(limpieza.limpio).toContain('físico-\nquímico') // la de antes no cambia
   })
 })
 
