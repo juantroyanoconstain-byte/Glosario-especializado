@@ -3,7 +3,8 @@ import { expect } from 'vitest'
 import type { Id, Tabla } from '../../src/dominio/tipos'
 import { informeDeImportar, type Informe } from '../../src/datos/informe'
 import { fechaMasAlta } from '../../src/datos/nucleo/crudo'
-import type { Contenido, Gesto } from '../../src/datos/nucleo/escritura'
+import type { Efecto } from '../../src/datos/nucleo/efecto'
+import { ensayar, type Contenido, type Gesto } from '../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
 import type { Foto } from '../../src/datos/nucleo/informe-union'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
@@ -56,3 +57,11 @@ export const enTexto = ({ lineas }: Informe): string[] => lineas.map((l) => `${l
 export const loQueDice = (aqui: Crudo, copia: Crudo): string[] => enTexto(alImportar(aqui, copia).informe)
 /** Lo que cuenta sin nombrarlo. */
 export const loQueCuenta = (aqui: Crudo, copia: Crudo): string[] => alImportar(aqui, copia).informe.contado.map((x) => x.frase)
+
+/** Lo que daría `repo.preparar`: cómo quedaría todo si se hace ese gesto. */
+export function planDe(antes: Foto, gesto: Gesto): { antes: Foto; despues: Foto; efecto: Efecto } {
+  const { crudo, calculo, efecto } = ensayar(antes.crudo, antes.calculo, gesto, fechaMasAlta(antes.crudo) + 1, () => {
+    throw new Error('Recuperar no crea nada.')
+  })
+  return { antes, despues: { crudo, calculo }, efecto }
+}

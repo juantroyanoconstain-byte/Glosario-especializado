@@ -6,11 +6,13 @@ import { fuentesDe } from './estado'
 import { avisosNuevos } from './importacion'
 import { dejanDeEstarDocumentadas } from './informe-borradores'
 import { cualesOCuantas, LO_SUYO } from './informe-frases'
-import { comparar, conMayuscula, cual, cuantasSuyas, nombrar, seVe, type Comparacion, type Nombrada } from './informe-linea'
+import { comparar, conMayuscula, cual, cuantas, cuantasSuyas, lista, nombrar, seVe, type Comparacion, type Nombrada } from './informe-linea'
+import { estadoGuardado } from './nucleo/crudo'
 import { estaALaVista, situacionDe, type Efecto } from './nucleo/efecto'
 import type { Gesto } from './nucleo/escritura'
 import { recuperar, restaurar } from './nucleo/gestos'
 import type { Foto } from './nucleo/informe-union'
+import type { Calculo } from './nucleo/tipos'
 
 type Ficha = Pick<Nombrada, 'tabla' | 'id'>
 
@@ -46,36 +48,45 @@ export interface LoQueVuelve {
  * Lo que pasaría al hacer `plan`, que es `repo.preparar` con el gesto de `linea`. `deAntesDeImportar`: con cómo se veía entonces se sabe qué va
  * a volver distinto, porque mientras no se veía ha podido cambiar aquello de lo que toma el enlace, la fecha o el autor.
  */
-export function loQueVolveria(plan: { antes: Foto; despues: Foto; efecto: Efecto }, linea: Ficha, deAntesDeImportar: Foto): LoQueVuelve {
+export function loQueVolveria(plan: { antes: Foto; despues: Foto; efecto: Efecto }, linea: Pick<Nombrada, 'tabla' | 'id' | 'nombre'>, deAntesDeImportar: Foto): LoQueVuelve {
   const c = comparar(plan.antes, plan.despues, false, plan.efecto)
   const suya = nombrar(c, linea.tabla, linea.id)
   const fichas = plan.efecto.fichas.filter((f) => !seVe(f.antes) && seVe(f.despues)).map((f) => nombrar(c, f.tabla, f.id))
-  return {
-    fichas,
-    frases: [
-      ...queVuelve(suya, fichas),
-      ...lasQueSeVeranEnEl(c, suya),
-      ...conOtroEnlace(deAntesDeImportar, plan.despues, suya, fichas),
-      ...aBorradores(deAntesDeImportar, plan.despues, suya, fichas),
-      ...sinLoQueEraSuyo(deAntesDeImportar, plan.despues, suya),
-      ...avisosNuevos(plan.antes.calculo, plan.despues.calculo),
-    ],
-  }
+  const frases = [
+    ...queVuelve(c, linea, fichas),
+    ...conOtroNombre(linea, suya),
+    ...lasQueSeVeranEnEl(c, suya),
+    ...conOtroEnlace(deAntesDeImportar, plan.despues, suya, fichas),
+    ...aBorradores(deAntesDeImportar, plan.despues, suya, fichas),
+    ...loQueSeQuedaEnOtro(deAntesDeImportar, c, suya),
+    ...avisosNuevos(plan.antes.calculo, plan.despues.calculo),
+  ]
+  // Dos que se llaman igual, y a los que les pasa lo mismo, tienen el mismo aviso: con decirlo una vez basta.
+  return { fichas, frases: [...new Set(frases)] }
 }
 
 const esLaMisma = (a: Ficha, b: Ficha): boolean => a.tabla === b.tabla && a.id === b.id
 
-/** «El término «gracia» y 2 definiciones suyas volverán a verse. También volverá a verse el documento «Carta».» */
-function queVuelve(suya: Nombrada, fichas: readonly Nombrada[]): string[] {
-  const suyas = fichas.filter((f) => f.tabla === LO_SUYO[suya.tabla])
-  const demas = fichas.filter((f) => !suyas.includes(f) && !esLaMisma(f, suya))
+/** «El término «gracia» y 2 definiciones suyas volverán a verse. También volverá a verse el documento «Carta».» Con el nombre que ha leído el dueño. */
+function queVuelve({ antes: { crudo } }: Comparacion, linea: Pick<Nombrada, 'tabla' | 'id' | 'nombre'>, fichas: readonly Nombrada[]): string[] {
+  const suyas = fichas.filter((f) => f.tabla === LO_SUYO[linea.tabla])
+  const demas = fichas.filter((f) => !suyas.includes(f) && !esLaMisma(f, linea))
   const conElla = suyas.length > 0 ? cuantasSuyas(suyas.length, suyas[0]!.tabla) : ''
   const volver = (n: number) => (n === 1 ? 'volverá a verse' : 'volverán a verse')
-  const quien = conMayuscula(cual(suya))
-  const primera = fichas.some((f) => esLaMisma(f, suya))
+  const quien = conMayuscula(cual(linea))
+  // Ya se veía, porque algo la usa: lo que cambia es que se queda.
+  const seQueda = estadoGuardado(crudo, linea.tabla, linea.id) === 'papelera' ? 'ya no estará en la papelera' : 'se conservará aunque nada lo use'
+  const primera = fichas.some((f) => esLaMisma(f, linea))
     ? `${quien}${conElla ? ` y ${conElla}` : ''} ${volver(1 + suyas.length)}.`
-    : `${quien} ya no estará en la papelera${conElla ? `, y ${volver(suyas.length)} ${conElla}` : ''}.`
+    : `${quien} ${seQueda}${conElla ? `, y ${volver(suyas.length)} ${conElla}` : ''}.`
   return [primera, ...(demas.length > 0 ? [`También ${volver(demas.length)} ${cualesOCuantas(demas)}.`] : [])]
+}
+
+/** Mientras no se veía ha podido cambiar por lo que traía la copia. */
+function conOtroNombre(linea: Pick<Nombrada, 'nombre'>, { tabla, nombre }: Nombrada): string[] {
+  if (nombre === linea.nombre) return []
+  const con = tabla === 'definiciones' ? 'con la cita' : tabla === 'obras' || tabla === 'ediciones' ? 'con el título' : 'con el nombre'
+  return [`Volverá ${con} «${nombre}», que es ${tabla === 'definiciones' ? 'la' : 'el'} que tiene ahora.`]
 }
 
 /** Las definiciones de un término unido a otro, que ahora se ven en el otro. */
@@ -115,13 +126,30 @@ function aBorradores(antes: Foto, despues: Foto, suya: Nombrada, fichas: readonl
 const lasQue = (suya: Nombrada, n: number, una: string, varias: string): string =>
   conMayuscula(suya.tabla === 'definiciones' && n === 1 ? una : `${cuantasSuyas(n, 'definiciones')} ${n === 1 ? una : varias}`)
 
-/** Un documento o un autor que se unió a otro: lo suyo pasó al otro, y al recuperarlo no vuelve a él. */
-function sinLoQueEraSuyo(antes: Foto, despues: Foto, { tabla, id }: Nombrada): string[] {
+/** Lo que era de un documento o de un autor y ahora es de otro, casi siempre porque se unieron: al recuperarlo se queda donde está. */
+function loQueSeQuedaEnOtro(antes: Foto, c: Comparacion, { tabla, id }: Ficha): string[] {
   if (tabla !== 'obras' && tabla !== 'autores') return []
-  const tieneAlgo = ({ calculo: { visto } }: Foto): boolean =>
-    tabla === 'obras'
-      ? [...visto.definiciones.values()].some((d) => d.obraId === id && d.borradoEn === null)
-      : [...visto.obras.values()].some((o) => (o.autorId === id || o.promulgadoPorId === id) && o.borradoEn === null)
-  if (!tieneAlgo(antes) || tieneAlgo(despues)) return []
-  return [tabla === 'obras' ? 'Volverá sin sus definiciones: ahora son de otro documento.' : 'Volverá sin sus documentos: ahora son de otro autor.']
+  const momentos = [antes.calculo, c.ahora.calculo]
+  const seQuedan = (tabla === 'obras' ? (['definiciones', 'ediciones'] as const) : (['obras'] as const)).flatMap((suya) =>
+    [...antes.calculo.visto[suya].keys()].flatMap((x) => {
+      if (!momentos.every((m) => estaALaVista(m, suya, x))) return []
+      const [era = [], es = []] = momentos.map((m) => deQuien(m, suya, x))
+      const otro = es[era.indexOf(id)]
+      return era.includes(id) && !es.includes(id) && otro ? [{ suya, otro }] : []
+    }),
+  )
+  if (seQuedan.length === 0) return []
+  const una = seQuedan.length === 1
+  const tablas = seQuedan.map((f) => f.suya)
+  const cuales = lista([...new Set(tablas)].map((t) => cuantas(tablas.filter((x) => x === t).length, t)))
+  const [otro = '', ...mas] = new Set(seQuedan.map((f) => f.otro))
+  const deCual = mas.length === 0 ? `«${nombrar(c, tabla, otro).nombre}»` : tabla === 'obras' ? 'otros documentos' : 'otros autores'
+  return [`No ${una ? 'vuelve' : 'vuelven'} con él ${cuales}, que ahora ${una ? 'es' : 'son'} de ${deCual}.`]
+}
+
+/** El documento de una definición o de una edición, o los autores de un documento. */
+function deQuien({ visto }: Calculo, tabla: 'definiciones' | 'ediciones' | 'obras', id: Id): (Id | null | undefined)[] {
+  if (tabla !== 'obras') return [visto[tabla].get(id)?.obraId]
+  const documento = visto.obras.get(id)
+  return [documento?.autorId, documento?.promulgadoPorId]
 }
