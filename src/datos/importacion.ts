@@ -45,7 +45,7 @@ export function fusionarListas(aqui: Listas | null, llega: Listas | null): Lista
 // Cuánto cambia
 // ---------------------------------------------------------------------------
 
-export interface Balance {
+interface Cuenta {
   /** Se ven, y este aparato no sabía nada de ellas. */
   anadidos: number
   /** Vuelven a verse: estaban en la papelera o vaciadas. */
@@ -56,7 +56,7 @@ export interface Balance {
   actualizados: number
 }
 
-export interface BalanceDeFusion extends Balance {
+export interface Balance extends Cuenta {
   /** Cambia algo suyo que no se nota: cosas de la papelera, una versión más reciente que dice lo mismo… */
   otros: number
   /** Las de la copia que no cambian nada: lo de aquí es igual o más reciente. */
@@ -70,9 +70,9 @@ const seVe = (s: Situacion): boolean => s === 'viva' || s === 'en uso'
  * tener otros términos, otra familia u otros versículos, o ser la preferida; pero si es porque la otra ficha aparece o se va, no:
  * eso ya se cuenta en ella.
  */
-function lasQueCambian(antes: Calculo, despues: Calculo): Map<ClaveDeFicha, keyof Balance> {
+function lasQueCambian(antes: Calculo, despues: Calculo): Map<ClaveDeFicha, keyof Cuenta> {
   const efecto = efectoDe(antes, despues)
-  const cambian = new Map<ClaveDeFicha, keyof Balance>()
+  const cambian = new Map<ClaveDeFicha, keyof Cuenta>()
   for (const { tabla, id, nueva, campos, ...se } of efecto.fichas) {
     const ficha = claveDeFicha(tabla, id)
     if (seVe(se.antes) !== seVe(se.despues)) cambian.set(ficha, seVe(se.antes) ? 'borrados' : nueva ? 'anadidos' : 'restaurados')
@@ -98,15 +98,19 @@ function lasQueCambian(antes: Calculo, despues: Calculo): Map<ClaveDeFicha, keyo
   return cambian
 }
 
-function contar(cambian: ReadonlyMap<ClaveDeFicha, keyof Balance>): Balance {
-  const balance: Balance = { anadidos: 0, restaurados: 0, borrados: 0, actualizados: 0 }
-  for (const que of cambian.values()) balance[que]++
-  return balance
+function contar(cambian: ReadonlyMap<ClaveDeFicha, keyof Cuenta>): Cuenta {
+  const cuenta: Cuenta = { anadidos: 0, restaurados: 0, borrados: 0, actualizados: 0 }
+  for (const que of cambian.values()) cuenta[que]++
+  return cuenta
 }
 
-export const balance = (antes: Calculo, despues: Calculo): Balance => contar(lasQueCambian(antes, despues))
+/** Al reemplazarlo todo, o al volver a una instantánea: da igual si lo que aparece se conocía ya, y no se queda nada de lo de aquí. */
+export function balanceDeReemplazo(antes: Calculo, despues: Calculo): Balance {
+  const { anadidos, restaurados, ...cuenta } = contar(lasQueCambian(antes, despues))
+  return { ...cuenta, anadidos: anadidos + restaurados, restaurados: 0, otros: 0, conservados: 0 }
+}
 
-export function balanceDeFusion(antes: Foto, despues: Foto, copia: Crudo): BalanceDeFusion {
+export function balanceDeFusion(antes: Foto, despues: Foto, copia: Crudo): Balance {
   const cambian = lasQueCambian(antes.calculo, despues.calculo)
   const tocadas = new Set<ClaveDeFicha>()
   for (const { tabla, poner, quitar } of diferencias(antes.crudo, despues.crudo)) {

@@ -4,7 +4,8 @@
  *
  * Hace falta para siempre: con esto se leen las copias y las bases de datos de entonces, antes de convertirlas a los
  * datos de hoy (`desdeV1`, en nucleo/desde-v1.ts). Por eso no se cambia aunque cambien los datos de la app, ni toma
- * nada de los archivos que cambian con ellos: lo nuevo va en los tipos de la versión que toque.
+ * nada de los archivos que cambian con ellos: lo nuevo va en los tipos de la versión que toque. Los de la 2
+ * (nucleo/tipos.ts) toman de aquí los campos que siguen igual, y por eso es aquí donde se dice qué lleva cada uno.
  */
 import type { ClaseAutor, ClaseDefinicion, EstadoVerificacion, Fecha, Id, Listas, Tabla } from '../../dominio/tipos'
 
@@ -19,27 +20,34 @@ export interface RegistroV1 {
 
 export interface TerminoV1 extends RegistroV1 {
   nombre: string
+  /** Otras grafías, el término en latín, etc. */
   variantes: string[]
 }
 
 export interface AutorV1 extends RegistroV1 {
   nombre: string
   clase: ClaseAutor
+  /** Varios tipos a la vez: una misma persona puede ser «Papa» y «Santo/a». */
   tipos: string[]
+  /** Fechas de vida o pontificado, en texto libre (opcional). */
   notaFechas: string
 }
 
 export interface ObraV1 extends RegistroV1 {
   titulo: string
   autorId: Id | null
+  /** Quien promulgó el documento, si no es su autor. */
   promulgadoPorId: Id | null
   tipoDocumento: string
   fecha: Fecha | null
+  /** De dónde sale la datación. */
   notaFecha: string
   idiomaOriginal: string
+  /** URL general de la obra. */
   url: string
 }
 
+/** Edición o traducción concreta que se consultó (puede haber varias por obra). */
 export interface EdicionV1 extends RegistroV1 {
   obraId: Id
   titulo: string
@@ -47,6 +55,7 @@ export interface EdicionV1 extends RegistroV1 {
   editorial: string
   lugar: string
   anio: string
+  /** Otros datos: número de edición, tomo… */
   detalles: string
   url: string
 }
@@ -54,23 +63,34 @@ export interface EdicionV1 extends RegistroV1 {
 /** La definición llevaba dentro su término y si era la preferida: en la versión 2 eso pasa a un enlace. */
 export interface DefinicionV1 extends RegistroV1 {
   terminoId: Id
+  /** Acepción opcional, p. ej. «obediencia de la fe». */
   acepcion: string
   obraId: Id | null
   edicionId: Id | null
+  /** Cita literal. */
   cita: string
   textoOriginal: string
+  /** Número, capítulo y versículos, cuestión y artículo, canon… */
   localizacion: string
+  /** Página en la edición; si no hay páginas fijas, posición o minuto. */
   pagina: string
+  /** Fecha propia, cuando no coincide con la de la obra. */
   fecha: Fecha | null
   clase: ClaseDefinicion
+  /** URL concreta del texto citado (si falta, vale la de la edición o la de la obra). */
   url: string
+  /** AAAA-MM-DD o vacío. */
   fechaConsulta: string
+  /** Fuente de segunda mano: obra, página o URL de donde se tomó la cita. */
   tomadaDe: string
   estado: EstadoVerificacion
+  /** AAAA-MM-DD o vacío. */
   fechaVerificacion: string
   cotejadaCon: string
   notaVerificacion: string
+  /** Paráfrasis o comentario personal: nunca se incluye al copiar la cita. */
   miNota: string
+  /** Como máximo una por término y acepción. */
   preferida: boolean
 }
 

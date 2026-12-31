@@ -1,9 +1,9 @@
-import { clave, limpiar } from '../dominio/normalizar'
-import { LISTAS_POR_DEFECTO, TABLAS, type Id, type Listas, type Registro, type RegistroPorTabla, type Tabla } from '../dominio/tipos'
+import { limpiar } from '../dominio/normalizar'
+import { LISTAS_POR_DEFECTO, type FichaPorTabla, type Listas, type Tabla } from '../dominio/tipos'
 import type { Fuentes } from '../dominio/validacion'
 import { abrirBaseDatos } from './apertura'
 import { NOMBRE_BD, type BaseDatos } from './bd'
-import { choqueDeTablas, crearCopia, leerCopiaObjeto, type Copia } from './copias'
+import { diferencias, type TablaGuardada } from './cambios'
 import { posiblesDuplicados } from './duplicados'
 import { ErrorOperacion } from './error-operacion'
 import {
@@ -19,28 +19,25 @@ import {
   mensajeAlLeer,
   mensajeDeError,
 } from './errores'
+import { crudoDesdeTablas, fuentesDe, mapa, type Estado } from './estado'
+import { choqueDeTablas, crearCopia, leerCopiaObjeto, vuelveIgual, type Copia } from './formato2'
+import { gestoDeFormulario, guardarEn, nuevoId, type Clon, type Destino, type EntradaPorTabla } from './guardar-en'
+import { avisosNuevos, balanceDeFusion, balanceDeReemplazo, fusionarListas, type Balance, type CopiaLeida } from './importacion'
 import {
-  clonarEstado,
-  diferencias,
-  estadoDesdeDatos,
-  estadoVacio,
-  fuentesDe,
-  hayCambios,
-  type Estado,
-} from './estado'
-import { fusionar, type InformeFusion } from './fusion'
-import { AlmacenInstantaneas, ErrorInstantanea, nombreBaseInstantaneas, type Instantanea } from './instantaneas'
-import { repararIntegridad } from './integridad'
-import {
-  guardar,
-  igual,
-  mandarAPapelera,
-  restaurar,
-  vaciarPapelera,
-  type Campos,
-} from './operaciones'
-import { crearReloj, type Reloj } from './reloj'
-import { unir, type InformeUnion, type TablaUnible } from './unir'
+  AlmacenInstantaneas,
+  ErrorInstantanea,
+  nombreBaseInstantaneas,
+  resumenDe,
+  type Instantanea,
+  type MotivoInstantanea,
+} from './instantaneas'
+import { crudoVacio, iguales, mismoCrudo, TABLAS_DEL_CRUDO } from './nucleo/crudo'
+import type { Efecto } from './nucleo/efecto'
+import { ensayarAhora, type Escritura, type Gesto } from './nucleo/escritura'
+import { fusionarCrudo, type Gano } from './nucleo/fusion'
+import type { Foto } from './nucleo/informe-union'
+import type { Crudo, Derivado } from './nucleo/tipos'
+import { vista } from './nucleo/vista'
 
 export { mensajeDeError } from './errores'
 
@@ -91,21 +88,34 @@ function textosDe(x: unknown): string[] {
   return Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []
 }
 
-/** ¿Está alguno de esos registros (identificadores por tabla) entre los leídos? Sí, si no hay ninguno que buscar. */
-function quedaAlguno(registros: [Tabla, Id[]][] | null, leidos: { [T in Tabla]: { id: Id }[] }): boolean {
-  if (!registros) return true
-  return registros.some(([tabla, ids]) => {
-    const hay = new Set(leidos[tabla].map((r) => r.id))
-    return ids.some((id) => hay.has(id))
-  })
+/** Lo que lee y escribe el repositorio. Los formularios a medias van aparte: no son datos, y anotarlos no es un cambio. */
+const TABLAS_DE_LA_BASE = [...TABLAS_DEL_CRUDO, 'ajustes'] as const
+
+/** Identificadores de lo guardado, por tabla. */
+type PorComprobar = [TablaGuardada, string[]][]
+
+/** ¿Está en lo leído alguno de esos registros? Sí, si no hay ninguno que buscar. */
+function quedaAlguno(registros: PorComprobar | null, leido: Crudo): boolean {
+  return !registros || registros.some(([tabla, ids]) => ids.some((id) => leido[tabla].has(id)))
 }
 
-/** ¿Está en la base alguno de esos registros (identificadores por tabla)? */
-async function quedaAlgunoEnLaBase(bd: BaseDatos, registros: [Tabla, Id[]][]): Promise<boolean> {
+/** ¿Está en la base alguno de esos registros? */
+async function quedaAlgunoEnLaBase(bd: BaseDatos, registros: PorComprobar): Promise<boolean> {
   for (const [tabla, ids] of registros) {
     if ((await bd.table(tabla).where(':id').anyOf(ids).limit(1).primaryKeys()).length > 0) return true
   }
   return false
+}
+
+/**
+ * Nunca se guarda nada que no se pueda sacar en una copia y volver a leer igual: con un solo registro así, la copia entera se rechazaría,
+ * y el dueño no lo sabría hasta que le hiciera falta. Si uno ya estaba así, se deja seguir: no se empeora nada, y tiene que poder
+ * mandarlo a la papelera o corregirlo.
+ */
+function exigirQueVuelva(antes: Crudo, despues: Crudo): void {
+  const seEstropea = (tabla: TablaGuardada, id: string) => !vuelveIgual(despues, tabla, id) && (!antes[tabla].has(id) || vuelveIgual(antes, tabla, id))
+  if (diferencias(antes, despues).some(({ tabla, poner }) => poner.some(({ id }) => seEstropea(tabla, id))))
+    throw new ErrorOperacion('No se guardó: una copia con esto no se podría volver a leer. Es un fallo de la app, no tuyo, y lo que ya tenías sigue igual.')
 }
 
 export type Origen = 'aqui' | 'otra-pestana'
@@ -123,19 +133,51 @@ export type Incidencia = 'conexion-perdida' | 'version-nueva' | 'datos-desaparec
  */
 const GRAVEDAD: Record<Incidencia, number> = { 'conexion-perdida': 1, 'version-nueva': 2, 'datos-desaparecidos': 3 }
 
-export interface InformeImportacion extends InformeFusion {
-  modo: 'fusionar' | 'reemplazar'
+/** Algo que ha hecho el dueño, ya guardado: cómo estaba todo, cómo quedó y qué cambia de lo que ve. */
+export interface Hecho {
+  hecho: true
+  antes: Foto
+  despues: Foto
+  efecto: Efecto
+}
+
+/** Lo que pasaría si se hiciera un gesto. Se le anuncia al dueño y, si dice que sí, se hace exactamente eso: `hacer(plan)`. */
+export interface Plan {
+  readonly gesto: Gesto
+  readonly escritura: Escritura
+  readonly antes: Foto
+  readonly despues: Foto
+  readonly efecto: Efecto
+}
+
+/** No se guardó nada: los datos han cambiado desde que se anunció. Este es el plan con los de ahora, para volver a anunciarlo. */
+export interface Caducado {
+  hecho: false
+  plan: Plan
+}
+
+export type ModoDeImportar = 'fusionar' | 'reemplazar'
+
+export interface InformeImportacion extends Balance {
+  modo: ModoDeImportar
   /** Grupos de posibles duplicados después de importar. */
   duplicados: number
   /** false si la copia no cambiaba nada (entonces tampoco se guarda instantánea). */
   cambios: boolean
+  /** Lo que hay que decir de lo que se ve ahora, y que antes no había que decir. */
+  avisos: string[]
+  /** Cómo estaba todo y cómo quedó: con las dos se dice por su nombre lo que ha cambiado. */
+  antes: Foto
+  despues: Foto
+  /** De quién se quedó cada cosa que no era igual en los dos lados; null al reemplazar, que no junta nada. */
+  gano: Gano | null
 }
 
 export interface UltimaImportacion {
   instantanea: string
   /** Cuándo se importó (ms): es también el «último cambio» que dejó la importación. */
   cuando: number
-  modo: 'fusionar' | 'reemplazar'
+  modo: ModoDeImportar
   /** Nombre del archivo importado (puede estar vacío). */
   archivo: string
 }
@@ -149,11 +191,11 @@ export interface ImportacionEsperada {
 }
 
 export interface InformeRestauracion {
-  /** Registros vivos que vuelven o aparecen. */
+  /** Fichas que aparecen o vuelven a verse. */
   anadidos: number
-  /** Registros vivos que desaparecen o van a la papelera. */
+  /** Fichas que dejan de verse o van a la papelera. */
   borrados: number
-  /** Registros vivos que siguen, pero con otro contenido (p. ej., ediciones hechas después de importar). */
+  /** Fichas que se siguen viendo, pero distintas (p. ej., cambios hechos después de importar). */
   modificados: number
   avisos: string[]
   /** false si los datos ya eran iguales a los de la instantánea. */
@@ -166,72 +208,22 @@ export interface TiposNuevos {
   tiposDocumento?: string[]
 }
 
-function unionTextos(a: string[], b: string[]): string[] {
-  const vistos = new Set(a.map(clave))
-  const salida = [...a]
-  for (const x of b) {
-    const k = clave(x)
-    if (!vistos.has(k)) {
-      vistos.add(k)
-      salida.push(x)
-    }
-  }
-  return salida
-}
-
-export function fusionarListas(local: Listas | null, entrante: Listas | null): Listas | null {
-  if (!entrante) return local
-  if (!local) return entrante
-  const tiposAutor = unionTextos(local.tiposAutor, entrante.tiposAutor)
-  const tiposDocumento = unionTextos(local.tiposDocumento, entrante.tiposDocumento)
-  if (tiposAutor.length === local.tiposAutor.length && tiposDocumento.length === local.tiposDocumento.length) return local
-  return { tiposAutor, tiposDocumento }
-}
-
-/** ¿Tienen los dos estados exactamente los mismos registros y marcas (comparando valores)? */
-export function estadosIguales(a: Estado, b: Estado): boolean {
-  for (const t of [...TABLAS, 'marcas'] as const) {
-    const ma = a[t] as Map<Id, unknown>
-    const mb = b[t] as Map<Id, unknown>
-    if (ma.size !== mb.size) return false
-    for (const [id, r] of ma) if (!mb.has(id) || !igual(r, mb.get(id))) return false
-  }
-  return true
-}
-
-/** Cuántos registros vivos aparecen, desaparecen o cambian al pasar de `antes` a `despues`. */
-function balance(antes: Estado, despues: Estado): { anadidos: number; borrados: number; modificados: number } {
-  let anadidos = 0
-  let borrados = 0
-  let modificados = 0
-  for (const t of TABLAS) {
-    const a = antes[t] as Map<Id, Registro>
-    const d = despues[t] as Map<Id, Registro>
-    for (const [id, r] of d) {
-      if (r.borradoEn !== null) continue
-      const previo = a.get(id)
-      if (!previo || previo.borradoEn !== null) anadidos++
-      else if (!igual(previo, r)) modificados++
-    }
-    for (const [id, r] of a) {
-      if (r.borradoEn !== null) continue
-      const ahora = d.get(id)
-      if (!ahora || ahora.borradoEn !== null) borrados++
-    }
-  }
-  return { anadidos, borrados, modificados }
-}
+const fotoDe = (crudo: Crudo): Foto => ({ crudo, calculo: vista(crudo) })
 
 /**
  * Acceso a los datos: los mantiene en memoria (para que todo vaya rápido) y guarda cada cambio
  * en la base de datos del navegador al momento, en una sola transacción.
+ *
+ * Tiene lo guardado y, calculado de ello, lo que se ve. Lo que se enseña o se cuenta sale siempre de lo que se ve; lo que se escribe
+ * en la base, en las copias y en las instantáneas, de lo guardado. Cómo quedaría lo que se ve se calcula ANTES de guardar: si eso
+ * fallara, no se guarda nada.
  */
 export class Repositorio {
   #bd: BaseDatos
   #instantaneas: AlmacenInstantaneas
-  #estado: Estado = estadoVacio()
+  /** Lo guardado y lo que se ve. Mientras no cambien los datos, es el mismo objeto: así se sabe si un plan sigue valiendo. */
+  #foto: Foto = fotoDe(crudoVacio())
   #ajustes = new Map<string, unknown>()
-  #reloj: Reloj = crearReloj()
   #oyentes = new Set<(origen: Origen) => void>()
   #oyentesIncidencias = new Set<(i: Incidencia | null) => void>()
   #incidencia: Incidencia | null = null
@@ -299,13 +291,23 @@ export class Repositorio {
     return abierto
   }
 
-  /** Datos actuales (no modificarlos: usar los métodos del repositorio). */
+  /** Lo que se ve ahora (no se modifica: para cambiar algo, los métodos del repositorio). */
   get estado(): Estado {
-    return this.#estado
+    return this.#foto.calculo.visto
+  }
+
+  /** Por qué se ve lo que se ve cuando no es, sin más, lo guardado; y los avisos. */
+  get derivado(): Derivado {
+    return this.#foto.calculo.derivado
+  }
+
+  /** Lo guardado y lo que se ve, juntos: para lo que tiene que mirar los dos, o comparar con después. */
+  get foto(): Foto {
+    return this.#foto
   }
 
   get fuentes(): Fuentes {
-    return fuentesDe(this.#estado)
+    return fuentesDe(this.estado)
   }
 
   /** Aumenta con cada cambio: sirve para saber si hay que recalcular algo (índice de búsqueda…). */
@@ -412,29 +414,22 @@ export class Repositorio {
    */
   async #leerTodo(primera = false): Promise<void> {
     const bd = this.#bd
-    const [terminos, autores, obras, ediciones, definiciones, marcas, ajustes] = await this.#conReintentos(() =>
-      bd.transaction('r', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], () =>
-        Promise.all([
-          bd.terminos.toArray(),
-          bd.autores.toArray(),
-          bd.obras.toArray(),
-          bd.ediciones.toArray(),
-          bd.definiciones.toArray(),
-          bd.marcas.toArray(),
-          bd.ajustes.toArray(),
-        ]),
-      ),
+    const { filas, ajustes } = await this.#conReintentos(() =>
+      bd.transaction('r', TABLAS_DE_LA_BASE, async () => ({
+        filas: new Map(await Promise.all(TABLAS_DEL_CRUDO.map((t) => bd.table<{ id: string }>(t).toArray().then((f) => [t, f] as const)))),
+        ajustes: await bd.ajustes.toArray(),
+      })),
     )
+    const crudo = crudoDesdeTablas((tabla) => filas.get(tabla) ?? [])
     const leidos = new Map(ajustes.map((a) => [a.clave, a.valor]))
     if (
       !primera &&
-      (this.#esOtraBase(leidos.get(AJUSTE.idBase), leidos.get(AJUSTE.revision)) ||
-        !quedaAlguno(this.#registrosPorComprobar(), { terminos, autores, obras, ediciones, definiciones }))
+      (this.#esOtraBase(leidos.get(AJUSTE.idBase), leidos.get(AJUSTE.revision)) || !quedaAlguno(this.#registrosPorComprobar(), crudo))
     ) {
       this.#marcarIncidencia('datos-desaparecidos')
       throw new ErrorDatosDesaparecidos()
     }
-    this.#estado = estadoDesdeDatos({ terminos, autores, obras, ediciones, definiciones, marcas })
+    if (!mismoCrudo(this.#foto.crudo, crudo)) this.#foto = fotoDe(crudo)
     this.#ajustes = leidos
     this.#version++
     // Lo que se ve ya es lo que hay en la base: ya no hay dudas sobre lo que se guardó.
@@ -456,9 +451,10 @@ export class Repositorio {
    * poner uno al abrir), una base nueva solo se nota en que ya no está ninguno de los registros que tiene esta
    * pestaña. Para comprobarlo: sus identificadores, por tabla. null si hay identificador o no hay registros.
    */
-  #registrosPorComprobar(): [Tabla, Id[]][] | null {
+  #registrosPorComprobar(): PorComprobar | null {
     if (this.#ajustes.has(AJUSTE.idBase)) return null
-    const registros = TABLAS.map((t): [Tabla, Id[]] => [t, [...this.#estado[t].keys()]]).filter(([, ids]) => ids.length > 0)
+    const { crudo } = this.#foto
+    const registros = TABLAS_DEL_CRUDO.map((tabla): PorComprobar[number] => [tabla, [...crudo[tabla].keys()]]).filter(([, ids]) => ids.length > 0)
     return registros.length > 0 ? registros : null
   }
 
@@ -468,7 +464,7 @@ export class Repositorio {
    */
   async #asegurarIdBase(): Promise<void> {
     if (this.#ajustes.has(AJUSTE.idBase)) return
-    await this.#encolar(() => this.#confirmar(this.#estado, { [AJUSTE.idBase]: crypto.randomUUID() })).catch(() => undefined)
+    await this.#encolar(() => this.#confirmar(this.#foto, { [AJUSTE.idBase]: crypto.randomUUID() })).catch(() => undefined)
   }
 
   /** Vuelve a leer todo de la base de datos (p. ej., porque otra pestaña cambió algo). */
@@ -537,8 +533,20 @@ export class Repositorio {
     return Array.isArray(h) ? h.filter((x): x is string => typeof x === 'string') : []
   }
 
+  /** Guarda (ver #escribir) y, si había algo que guardar, avisa. */
+  async #confirmar(nueva: Foto, ajustes: Record<string, unknown> = {}): Promise<void> {
+    if (await this.#escribir(nueva, ajustes)) this.#anunciar()
+  }
+
+  /** Los datos o los ajustes han cambiado: se avisa a lo que se ve en esta pestaña y a las otras. */
+  #anunciar(): void {
+    this.#avisar('aqui')
+    this.#canal?.postMessage({ tipo: 'cambio' })
+  }
+
   /**
-   * Guarda en la base de datos lo que cambia de `nuevo` respecto al estado actual, y lo adopta.
+   * Guarda en la base de datos lo que cambia de `nueva` respecto a lo que hay, y la adopta. Devuelve false si no había nada
+   * que guardar. No avisa a nadie: lo hace quien la llama (#anunciar), cuando haya terminado del todo.
    * Si otra pestaña o ventana guardó algo que esta aún no había leído, no guarda nada (para no pisarlo):
    * vuelve a leer los datos, para que se vean al día, y lanza ErrorCambioAjeno.
    * Si la base ya no es la que leyó esta pestaña (el navegador la borró), no guarda nada ni la vuelve a leer:
@@ -546,12 +554,12 @@ export class Repositorio {
    * Si al reintentar resulta que un intento anterior sí se guardó (la conexión se cortó justo después), ya está:
    * no se repite, aunque después haya guardado otra pestaña (entonces se lee todo, con lo suyo; ver #leidoTrasGuardar).
    */
-  async #confirmar(nuevo: Estado, ajustes: Record<string, unknown> = {}, ahora: number = this.#marcaDeCambio()): Promise<void> {
-    const cambios = diferencias(this.#estado, nuevo)
-    const hayDatos = hayCambios(cambios)
-    if (!hayDatos && Object.keys(ajustes).length === 0) return
+  async #escribir(nueva: Foto, ajustes: Record<string, unknown>, ahora: number = this.#marcaDeCambio()): Promise<boolean> {
+    const cambios = diferencias(this.#foto.crudo, nueva.crudo)
+    const hayDatos = cambios.length > 0
+    if (!hayDatos && Object.keys(ajustes).length === 0) return false
     // Las listas de tipos (de autor y de documento) también van en la copia: cambiarlas cuenta como cambio.
-    const cambianListas = AJUSTE.listas in ajustes && !igual(ajustes[AJUSTE.listas] ?? null, this.listasPersonalizadas)
+    const cambianListas = AJUSTE.listas in ajustes && !iguales(ajustes[AJUSTE.listas] ?? null, this.listasPersonalizadas)
     const leida = this.#revision()
     // El mismo identificador en cada intento (ver AJUSTE.operaciones).
     const operacion = crypto.randomUUID()
@@ -563,22 +571,10 @@ export class Repositorio {
       if (!this.#ajustes.has(AJUSTE.primerCambio)) todosAjustes[AJUSTE.primerCambio] = ahora
     }
     const bd = this.#bd
-    const poner = new Map<Tabla, Registro[]>()
-    for (const p of cambios.poner) {
-      const lista = poner.get(p.tabla)
-      if (lista) lista.push(p.registro)
-      else poner.set(p.tabla, [p.registro])
-    }
-    const quitar = new Map<Tabla, Id[]>()
-    for (const q of cambios.quitar) {
-      const lista = quitar.get(q.tabla)
-      if (lista) lista.push(q.id)
-      else quitar.set(q.tabla, [q.id])
-    }
     let resultado: 'guardado' | 'ya-estaba' | 'ya-estaba-y-otros'
     try {
       resultado = await this.#conReintentos(() =>
-        bd.transaction('rw', [bd.terminos, bd.autores, bd.obras, bd.ediciones, bd.definiciones, bd.marcas, bd.ajustes], async () => {
+        bd.transaction('rw', TABLAS_DE_LA_BASE, async () => {
           const enLaBase = (await bd.ajustes.get(AJUSTE.revision))?.valor ?? 0
           if (this.#esOtraBase((await bd.ajustes.get(AJUSTE.idBase))?.valor, enLaBase)) throw new ErrorDatosDesaparecidos()
           const guardadas = textosDe((await bd.ajustes.get(AJUSTE.operaciones))?.valor)
@@ -586,15 +582,10 @@ export class Repositorio {
           if (guardadas.includes(operacion)) return enLaBase === leida + 1 ? 'ya-estaba' : 'ya-estaba-y-otros'
           if (enLaBase !== leida) throw new ErrorCambioAjeno()
           if (porComprobar && !(await quedaAlgunoEnLaBase(bd, porComprobar))) throw new ErrorDatosDesaparecidos()
-          for (const tabla of TABLAS) {
-            const t = bd[tabla] as unknown as { bulkPut(x: Registro[]): Promise<unknown>; bulkDelete(x: Id[]): Promise<unknown> }
-            const q = quitar.get(tabla)
-            if (q?.length) await t.bulkDelete(q)
-            const p = poner.get(tabla)
-            if (p?.length) await t.bulkPut(p)
+          for (const { tabla, poner, quitar } of cambios) {
+            if (quitar.length > 0) await bd.table(tabla).bulkDelete(quitar)
+            if (poner.length > 0) await bd.table(tabla).bulkPut(poner)
           }
-          if (cambios.quitarMarcas.length) await bd.marcas.bulkDelete(cambios.quitarMarcas)
-          if (cambios.ponerMarcas.length) await bd.marcas.bulkPut(cambios.ponerMarcas)
           for (const [k, v] of Object.entries(todosAjustes)) {
             if (v === null || v === undefined) await bd.ajustes.delete(k)
             else await bd.ajustes.put({ clave: k, valor: v })
@@ -617,15 +608,14 @@ export class Repositorio {
     // Lo de esta pestaña ya estaba guardado y después otra guardó lo suyo: se lee todo, con lo de las dos.
     const leidoTodo = resultado === 'ya-estaba-y-otros' && (await this.#leidoTrasGuardar())
     if (!leidoTodo) {
-      this.#estado = nuevo
+      if (hayDatos) this.#foto = nueva
       for (const [k, v] of Object.entries(todosAjustes)) {
         if (v === null || v === undefined) this.#ajustes.delete(k)
         else this.#ajustes.set(k, v)
       }
       this.#version++
     }
-    this.#avisar('aqui')
-    this.#canal?.postMessage({ tipo: 'cambio' })
+    return true
   }
 
   /**
@@ -665,93 +655,99 @@ export class Repositorio {
   }
 
   /**
-   * Cambio libre y atómico: `fn` recibe una copia del estado para modificarla (con las funciones `...En`
-   * de operaciones) y todo se guarda junto. Si `fn` lanza un error, no se guarda nada.
+   * Lo que pasaría si se hiciera ese gesto con los datos de ahora, sin guardar nada. Se pide cuando el dueño pulsa, no al pintar la
+   * pantalla, y se le anuncia. Si no se puede hacer, lanza el ErrorOperacion que hay que enseñarle.
    */
-  modificar<R>(fn: (borrador: Estado, reloj: Reloj) => R, anadir: TiposNuevos = {}): Promise<R> {
+  preparar(gesto: Gesto): Plan {
+    const antes = this.#foto
+    const { escritura, crudo, calculo, efecto } = this.#ensayar(gesto)
+    return { gesto, escritura, antes, despues: { crudo, calculo }, efecto }
+  }
+
+  /** Lo que se hace con la hora de este aparato. La fecha que llevará la decide `ensayarAhora`, y nadie más. */
+  #ensayar(gesto: Gesto): ReturnType<typeof ensayarAhora> {
+    const { crudo, calculo } = this.#foto
+    const ensayo = ensayarAhora(crudo, calculo, gesto, Date.now(), nuevoId)
+    exigirQueVuelva(crudo, ensayo.crudo)
+    return ensayo
+  }
+
+  /**
+   * Hace un gesto (nucleo/gestos.ts, nucleo/unir.ts) y lo guarda.
+   *
+   * Con un plan, hace exactamente lo que se anunció, ni más ni menos; y si desde entonces cambiaron los datos, aquí o en otra pestaña, no
+   * hace nada: devuelve el plan de ahora, para volver a anunciarlo.
+   */
+  hacer(gesto: Gesto): Promise<Hecho>
+  hacer(plan: Plan): Promise<Hecho | Caducado>
+  hacer(que: Gesto | Plan): Promise<Hecho | Caducado> {
     return this.#encolar(async () => {
-      const borrador = clonarEstado(this.#estado)
-      const resultado = fn(borrador, this.#reloj)
-      await this.#confirmar(borrador, this.#listasConTipos(anadir))
-      return resultado
+      if (typeof que === 'function') return this.#hacerYGuardar(que)
+      const caducado = (): Caducado => ({ hecho: false, plan: this.preparar(que.gesto) })
+      if (que.antes.crudo !== this.#foto.crudo) return caducado()
+      try {
+        // Lo mismo, con la fecha de ahora: entre que se anuncia y se confirma puede pasar mucho tiempo.
+        return await this.#hacerYGuardar(() => que.escritura)
+      } catch (err) {
+        // Otra pestaña guardó antes, y ya se ha leído. Si lo que cambió la base era algo de esta, no: hay que decírselo.
+        if (err instanceof ErrorCambioAjeno && err.message !== MENSAJE_YA_GUARDADO) return caducado()
+        throw err
+      }
     })
   }
 
-  /** Crea (id = null) o modifica un registro. Con `anadir`, a la vez añade esos tipos nuevos a las listas. */
-  guardar<T extends Tabla>(tabla: T, id: Id | null, entrada: Campos<T>, anadir: TiposNuevos = {}): Promise<RegistroPorTabla[T]> {
+  async #hacerYGuardar(gesto: Gesto, ajustes: Record<string, unknown> = {}): Promise<Hecho> {
+    const antes = this.#foto
+    const { crudo, calculo, efecto } = this.#ensayar(gesto)
+    const despues = { crudo, calculo }
+    await this.#confirmar(despues, ajustes)
+    return { hecho: true, antes, despues, efecto }
+  }
+
+  /**
+   * Lo que se escribe en un formulario: `fn` lo pone, con las funciones de guardar-en.ts, en un clon de lo que se ve, y se guarda todo
+   * junto. Si `fn` lanza un error, no se guarda nada. Con `anadir`, a la vez añade esos tipos nuevos a las listas.
+   */
+  modificar<R>(fn: (e: Clon) => R, anadir: TiposNuevos = {}): Promise<Hecho & { resultado: R }> {
     return this.#encolar(async () => {
-      const { nuevo, registro } = guardar(this.#estado, tabla, id, entrada, this.#reloj)
-      await this.#confirmar(nuevo, this.#listasConTipos(anadir))
-      return registro
+      let resultado!: R
+      const gesto = gestoDeFormulario((e) => {
+        resultado = fn(e)
+      })
+      return { ...(await this.#hacerYGuardar(gesto, this.#listasConTipos(anadir))), resultado }
     })
+  }
+
+  /** Crea (destino null) o cambia una sola ficha, como su formulario, y la devuelve tal como se ve después. */
+  async guardar<T extends Tabla>(tabla: T, destino: Destino, entrada: EntradaPorTabla[T], anadir: TiposNuevos = {}): Promise<FichaPorTabla[T]> {
+    const { resultado: id, despues } = await this.modificar((e) => guardarEn[tabla](e, destino, entrada), anadir)
+    return mapa(despues.calculo.visto, tabla).get(id)!
   }
 
   /**
    * Los ajustes que añaden a las listas de tipos los que aún no están (sin repetir, sin distinguir mayúsculas ni
    * tildes). Se calcula dentro de la cola, con las listas al día: así no se pierde un tipo añadido en otra pestaña.
    */
-  #listasConTipos(anadir: TiposNuevos): Record<string, unknown> {
-    const actual = this.listas
-    let nuevas: Listas | null = null
-    for (const lista of ['tiposAutor', 'tiposDocumento'] as const) {
-      const conocidos = new Set(actual[lista].map(clave))
-      const extra: string[] = []
-      for (const v of (anadir[lista] ?? []).map(limpiar)) {
-        if (!v || conocidos.has(clave(v))) continue
-        conocidos.add(clave(v))
-        extra.push(v)
-      }
-      if (extra.length) nuevas = { ...(nuevas ?? actual), [lista]: [...actual[lista], ...extra] }
-    }
-    return nuevas ? { [AJUSTE.listas]: nuevas } : {}
-  }
-
-  mandarAPapelera(tabla: Tabla, id: Id): Promise<{ arrastrados: number }> {
-    return this.#encolar(async () => {
-      const { nuevo, arrastrados } = mandarAPapelera(this.#estado, tabla, id, this.#reloj)
-      await this.#confirmar(nuevo)
-      return { arrastrados }
-    })
-  }
-
-  restaurar(tabla: Tabla, id: Id): Promise<{ avisos: string[] }> {
-    return this.#encolar(async () => {
-      const { nuevo, avisos } = restaurar(this.#estado, tabla, id, this.#reloj)
-      await this.#confirmar(nuevo)
-      return { avisos }
-    })
-  }
-
-  vaciarPapelera(): Promise<{ borrados: number; avisos: string[] }> {
-    return this.#encolar(async () => {
-      const { nuevo, borrados, avisos } = vaciarPapelera(this.#estado, this.#reloj)
-      await this.#confirmar(nuevo)
-      return { borrados, avisos }
-    })
-  }
-
-  /**
-   * Une posibles duplicados: queda `conservar`, recibe lo que colgaba de los otros y los otros van a la papelera.
-   */
-  unir(tabla: TablaUnible, conservar: Id, otros: Id[]): Promise<InformeUnion> {
-    return this.#encolar(async () => {
-      const { nuevo, informe } = unir(this.#estado, tabla, conservar, otros, this.#reloj)
-      await this.#confirmar(nuevo)
-      return informe
-    })
+  #listasConTipos({ tiposAutor = [], tiposDocumento = [] }: TiposNuevos): Record<string, unknown> {
+    const limpios = (tipos: string[]) => tipos.map(limpiar).filter(Boolean)
+    const listas = fusionarListas(this.listas, { tiposAutor: limpios(tiposAutor), tiposDocumento: limpios(tiposDocumento) })
+    return listas === this.listas ? {} : { [AJUSTE.listas]: listas }
   }
 
   guardarListas(listas: Listas): Promise<void> {
-    return this.#encolar(() => this.#confirmar(this.#estado, { [AJUSTE.listas]: listas }))
+    return this.#encolar(() => this.#confirmar(this.#foto, { [AJUSTE.listas]: listas }))
   }
 
   guardarAjuste(claveAjuste: string, valor: unknown): Promise<void> {
-    return this.#encolar(() => this.#confirmar(this.#estado, { [claveAjuste]: valor }))
+    return this.#encolar(() => this.#confirmar(this.#foto, { [claveAjuste]: valor }))
   }
 
-  /** Copia completa de los datos (incluidas la papelera y las marcas de borrado). */
-  exportar(ahora: Date = new Date()): Copia {
-    return crearCopia(this.#estado, this.listasPersonalizadas, ahora, __VERSION_APP__)
+  /**
+   * Copia completa de lo guardado (también lo de la papelera y lo vaciado). Lleva lo que hay en el momento de pedirla, aunque cambie
+   * mientras se termina: la marca para `anotarCopia` es el `ultimoCambio` de ese mismo momento, no el de cuando ya está hecha.
+   */
+  exportar(ahora: Date = new Date()): Promise<Copia> {
+    return crearCopia(this.#foto.crudo, this.listasPersonalizadas, ahora, __VERSION_APP__)
   }
 
   /**
@@ -766,7 +762,7 @@ export class Repositorio {
         if (this.ultimoCambio !== marca) throw new ErrorCopiaIncompleta()
         try {
           // `marca` es 0 si aún no hubo cambios: cualquiera de después contará como no copiado.
-          await this.#confirmar(this.#estado, { [AJUSTE.ultimaCopia]: cuando, [AJUSTE.ultimoCambioCopiado]: marca })
+          await this.#confirmar(this.#foto, { [AJUSTE.ultimaCopia]: cuando, [AJUSTE.ultimoCambioCopiado]: marca })
           return
         } catch (err) {
           // Otra pestaña guardó algo antes (ya se releyó todo): se vuelve a mirar si la copia lo lleva todo.
@@ -781,10 +777,10 @@ export class Repositorio {
   // -------------------------------------------------------------------------
 
   /** Guarda una instantánea de los datos actuales. Si no se puede, lanza un error y no se hace nada más. */
-  async #instantaneaDeLoActual(motivo: 'importar' | 'restaurar', detalle: string): Promise<Instantanea> {
+  async #instantaneaDeLoActual(motivo: Exclude<MotivoInstantanea, 'migrar'>, detalle: string): Promise<Instantanea> {
     try {
       // Con la revisión que lee la operación: hasta que la base pase de ella, la operación aún puede hacerse.
-      return await this.#instantaneas.guardar(motivo, detalle, this.exportar(), Date.now(), {
+      return await this.#instantaneas.guardar(motivo, detalle, await this.exportar(), resumenDe(this.estado), Date.now(), {
         pendiente: true,
         revisionBase: this.#revision(),
       })
@@ -796,12 +792,12 @@ export class Repositorio {
   }
 
   /**
-   * Guarda `nuevo` después de haber guardado `instantanea` (la de los datos de antes, pendiente). En la misma
+   * Guarda `nueva` después de haber guardado `instantanea` (la de los datos de antes, pendiente). En la misma
    * transacción la anota como hecha; si sale bien, pone en orden las instantáneas (quedan las 3 últimas).
    * Si no se pudo guardar, los datos siguen como estaban y esa instantánea sobra: se quita. Se deja (pendiente,
    * sin contar ni verse) si no se sabe si se guardó (se perdió la conexión): al poner orden se mira si consta.
    */
-  async #confirmarTrasInstantanea(instantanea: Instantanea, nuevo: Estado, ajustes: Record<string, unknown>, ahora?: number): Promise<void> {
+  async #confirmarTrasInstantanea(instantanea: Instantanea, nueva: Foto, ajustes: Record<string, unknown>, ahora?: number): Promise<void> {
     try {
       // Si otra pestaña actualizó la app mientras se guardaba la instantánea, ni se intenta: no se guardó nada.
       this.#comprobarVigente()
@@ -811,7 +807,8 @@ export class Repositorio {
     }
     const hechas = [...this.#hechas().filter((id) => id !== instantanea.id), instantanea.id].slice(-MAXIMO_HECHAS)
     try {
-      await this.#confirmar(nuevo, { ...ajustes, [AJUSTE.instantaneasHechas]: hechas }, ahora)
+      await this.#escribir(nueva, { ...ajustes, [AJUSTE.instantaneasHechas]: hechas }, ahora)
+      this.#anunciar()
     } catch (err) {
       // Tras un conflicto con otra pestaña ya se releyó la base: si la instantánea consta como hecha, la operación
       // se hizo (y se da por buena). Si no consta, no se hizo y la instantánea sobra. Si se perdió la conexión, no
@@ -825,53 +822,31 @@ export class Repositorio {
     await this.#instantaneas.podar(this.#hechas(), { revisionActual: this.#revision() }).catch(() => undefined)
   }
 
-  /** Los datos pasan a ser exactamente los de la copia (más las reparaciones que necesite, si las necesita). */
-  #planReemplazo(copia: Copia): { nuevo: Estado; avisos: string[]; listas: Listas | null; cambios: boolean } {
-    const nuevo = estadoDesdeDatos(copia.datos)
-    const avisos = repararIntegridad(nuevo, this.#reloj)
-    const cambios = !estadosIguales(this.#estado, nuevo) || !igual(this.listasPersonalizadas, copia.listas)
-    return { nuevo, avisos, listas: copia.listas, cambios }
+  /** Cómo quedaría todo si lo guardado fuera exactamente eso, con esas listas de tipos. */
+  #conTodoLoGuardado(crudo: Crudo, listas: Listas | null): { despues: Foto; cambios: boolean } {
+    const despues = mismoCrudo(this.#foto.crudo, crudo) ? this.#foto : fotoDe(crudo)
+    return { despues, cambios: despues !== this.#foto || !iguales(this.listasPersonalizadas, listas) }
   }
 
   /**
-   * Importa una copia ya validada. Antes, si va a cambiar algo, guarda una instantánea de los datos actuales
+   * Importa una copia ya leída y comprobada. Antes, si va a cambiar algo, guarda una instantánea de los datos actuales
    * (si no se puede guardar, no importa nada).
-   * - «fusionar»: por cada registro gana el cambio más reciente; no se duplica ni se resucita nada.
+   * - «fusionar»: de cada cosa se queda el cambio más reciente; no se duplica ni se resucita nada.
    * - «reemplazar»: los datos pasan a ser exactamente los de la copia.
    */
-  importar(copia: Copia, modo: 'fusionar' | 'reemplazar', archivo = ''): Promise<InformeImportacion> {
+  importar(copia: Pick<CopiaLeida, 'crudo' | 'listas'>, modo: ModoDeImportar, archivo = ''): Promise<InformeImportacion> {
     return this.#encolar(async () => {
       this.#comprobarVigente()
-      let nuevo: Estado
-      let ajustes: Record<string, unknown> = {}
-      let informe: InformeFusion
-      let cambios: boolean
+      const antes = this.#foto
+      let { crudo, listas } = copia
+      let gano: Gano | null = null
       if (modo === 'fusionar') {
-        const choque = choqueDeTablas(this.#estado, copia.datos)
+        const choque = choqueDeTablas(antes.crudo, copia.crudo)
         if (choque) throw new ErrorOperacion(choque)
-        const fusion = fusionar(this.#estado, estadoDesdeDatos(copia.datos), this.#reloj)
-        nuevo = fusion.nuevo
-        informe = fusion.informe
-        const actuales = this.listasPersonalizadas
-        const listas = fusionarListas(actuales, copia.listas)
-        if (listas !== actuales) ajustes = { [AJUSTE.listas]: listas }
-        cambios = hayCambios(diferencias(this.#estado, nuevo)) || listas !== actuales
-      } else {
-        const plan = this.#planReemplazo(copia)
-        nuevo = plan.nuevo
-        ajustes = { [AJUSTE.listas]: plan.listas }
-        cambios = plan.cambios
-        const cuenta = balance(this.#estado, nuevo)
-        informe = {
-          anadidos: cuenta.anadidos,
-          actualizados: cuenta.modificados,
-          borrados: cuenta.borrados,
-          restaurados: 0,
-          otros: 0,
-          conservados: 0,
-          avisos: plan.avisos,
-        }
+        ;({ crudo, gano } = fusionarCrudo(antes.crudo, copia.crudo))
+        listas = fusionarListas(this.listasPersonalizadas, copia.listas)
       }
+      const { despues, cambios } = this.#conTodoLoGuardado(crudo, listas)
       if (cambios) {
         const nombre = archivo ? `«${archivo}»` : 'una copia'
         const instantanea = await this.#instantaneaDeLoActual(
@@ -881,10 +856,18 @@ export class Repositorio {
         // `cuando` coincide con el «último cambio» que deja la importación: así se sabe si hubo cambios después.
         const ahora = this.#marcaDeCambio(Math.max(Date.now(), instantanea.creadaEn))
         const puntero: UltimaImportacion = { instantanea: instantanea.id, cuando: ahora, modo, archivo }
-        ajustes = { ...ajustes, [AJUSTE.ultimaImportacion]: puntero }
-        await this.#confirmarTrasInstantanea(instantanea, nuevo, ajustes, ahora)
+        await this.#confirmarTrasInstantanea(instantanea, despues, { [AJUSTE.listas]: listas, [AJUSTE.ultimaImportacion]: puntero }, ahora)
       }
-      return { ...informe, modo, cambios, duplicados: posiblesDuplicados(nuevo).length }
+      return {
+        ...(modo === 'fusionar' ? balanceDeFusion(antes, despues, copia.crudo) : balanceDeReemplazo(antes.calculo, despues.calculo)),
+        modo,
+        cambios,
+        duplicados: posiblesDuplicados(despues.calculo).length,
+        avisos: avisosNuevos(antes.calculo, despues.calculo),
+        antes,
+        despues,
+        gano,
+      }
     })
   }
 
@@ -898,6 +881,16 @@ export class Repositorio {
     const puntero = this.ajuste<UltimaImportacion>(AJUSTE.ultimaImportacion)
     if (!puntero || typeof puntero.instantanea !== 'string') return null
     return (await this.#instantaneas.existe(puntero.instantanea)) ? puntero : null
+  }
+
+  /**
+   * Cómo estaba todo antes de la última importación, mientras siga guardada su instantánea; si no, null. Con esto se puede volver a decir
+   * qué cambió, aunque se haya recargado la app.
+   */
+  async fotoDeAntesDeImportar(): Promise<Foto | null> {
+    const importacion = await this.ultimaImportacion()
+    const contenido = importacion && (await this.#contenidoInstantanea(importacion.instantanea))
+    return contenido ? fotoDe((await leerInstantanea(contenido)).crudo) : null
   }
 
   /** true si los datos cambiaron después de esa importación (deshacerla también quitaría esos cambios). */
@@ -963,16 +956,23 @@ export class Repositorio {
    * importación por deshecha.
    */
   async #restaurarDesde(contenido: unknown, detalle: string, deshaciendo = false): Promise<InformeRestauracion> {
-    const lectura = leerCopiaObjeto(contenido)
-    if (!lectura.ok) throw new ErrorOperacion(`La instantánea no se puede usar, así que no se cambió nada. ${lectura.error}`)
-    const plan = this.#planReemplazo(lectura.copia)
-    const cuenta = balance(this.#estado, plan.nuevo)
-    if (plan.cambios) {
+    const antes = this.#foto
+    const { crudo, listas } = await leerInstantanea(contenido)
+    const { despues, cambios } = this.#conTodoLoGuardado(crudo, listas)
+    if (cambios) {
       const instantanea = await this.#instantaneaDeLoActual('restaurar', detalle)
-      await this.#confirmarTrasInstantanea(instantanea, plan.nuevo, { [AJUSTE.listas]: plan.listas, [AJUSTE.ultimaImportacion]: null })
+      await this.#confirmarTrasInstantanea(instantanea, despues, { [AJUSTE.listas]: listas, [AJUSTE.ultimaImportacion]: null })
     } else if (deshaciendo) {
-      await this.#confirmar(this.#estado, { [AJUSTE.ultimaImportacion]: null })
+      await this.#confirmar(antes, { [AJUSTE.ultimaImportacion]: null })
     }
-    return { ...cuenta, avisos: plan.avisos, cambios: plan.cambios }
+    const { anadidos, borrados, actualizados: modificados } = balanceDeReemplazo(antes.calculo, despues.calculo)
+    return { anadidos, borrados, modificados, avisos: avisosNuevos(antes.calculo, despues.calculo), cambios }
   }
+}
+
+/** Lo que hay en una instantánea, que puede ser de un formato antiguo. Si no se puede usar, aún no se ha cambiado nada. */
+async function leerInstantanea(contenido: unknown): Promise<CopiaLeida> {
+  const lectura = await leerCopiaObjeto(contenido)
+  if (!lectura.ok) throw new ErrorOperacion(`La instantánea no se puede usar, así que no se cambió nada. ${lectura.error}`)
+  return lectura
 }

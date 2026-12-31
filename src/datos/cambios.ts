@@ -10,8 +10,8 @@ export type TablaGuardada = (typeof TABLAS_DEL_CRUDO)[number]
 
 export interface CambiosDeTabla {
   tabla: TablaGuardada
-  poner: readonly { id: string }[]
-  quitar: readonly string[]
+  poner: { id: string }[]
+  quitar: string[]
 }
 
 /** Solo las tablas en las que cambia algo. Vacío: dicen lo mismo. */

@@ -1,7 +1,7 @@
 /**
  * Instantáneas: copias completas de los datos que la app guarda sola, en una base de datos aparte de este
- * navegador, antes de importar una copia, de restaurar otra instantánea o de actualizar la estructura de los
- * datos (migrar). Se conservan las 3 más recientes. No sustituyen a las copias que descargas: si el navegador
+ * navegador, antes de importar una copia, de restaurar otra instantánea, de vaciar el glosario o de actualizar la
+ * estructura de los datos (migrar). Se conservan las 3 más recientes. No sustituyen a las copias que descargas: si el navegador
  * borra sus datos, también las borra a ellas.
  *
  * Nunca se borra una instantánea para hacer sitio a otra: si la nueva no cabe, la operación no se hace. Las que
@@ -17,10 +17,10 @@
  * pestaña puede quedarse suspendida a mitad de una operación y terminarla horas después.
  */
 import Dexie, { type EntityTable } from 'dexie'
-import { TABLAS } from '../dominio/tipos'
 import { ErrorOperacion } from './error-operacion'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
-import { igual } from './operaciones'
+import { recuentos, type Estado } from './estado'
+import { iguales } from './nucleo/crudo'
 
 export const MAXIMO_INSTANTANEAS = 3
 
@@ -30,9 +30,9 @@ export const MAXIMO_INSTANTANEAS = 3
  */
 export const PLAZO_PENDIENTE = 60 * 60 * 1000
 
-export type MotivoInstantanea = 'importar' | 'migrar' | 'restaurar'
+export type MotivoInstantanea = 'importar' | 'migrar' | 'restaurar' | 'vaciar'
 
-/** Cuánto hay en una instantánea (solo para mostrarlo). */
+/** Cuánto se veía con lo que hay en una instantánea (solo para mostrarlo). Las que guardó la versión 1 llevan el que contó ella. */
 export interface ResumenInstantanea {
   terminos: number
   definiciones: number
@@ -86,20 +86,9 @@ function crearBase(nombre: string): BaseInstantaneas {
   return bd
 }
 
-/** Cuenta lo que hay en una copia, sin validarla (si no tiene la forma esperada, cuenta cero). */
-export function resumenDe(copia: unknown): ResumenInstantanea {
-  const resumen: ResumenInstantanea = { terminos: 0, definiciones: 0, autores: 0, obras: 0, ediciones: 0, papelera: 0 }
-  const datos = (copia as { datos?: unknown } | null)?.datos
-  if (!datos || typeof datos !== 'object') return resumen
-  for (const t of TABLAS) {
-    const lista = (datos as Record<string, unknown>)[t]
-    if (!Array.isArray(lista)) continue
-    for (const r of lista) {
-      if ((r as { borradoEn?: unknown } | null)?.borradoEn == null) resumen[t]++
-      else resumen.papelera++
-    }
-  }
-  return resumen
+export function resumenDe(visto: Estado): ResumenInstantanea {
+  const { enPapelera: papelera, ...cuantos } = recuentos(visto)
+  return { ...cuantos, papelera }
 }
 
 /** Error al guardar una instantánea: la operación que iba a hacerse no se hace. */
@@ -126,7 +115,7 @@ function mismosDatos(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
   const x = a as Record<string, unknown>
   const y = b as Record<string, unknown>
-  return x['schemaVersion'] === y['schemaVersion'] && igual(x['listas'] ?? null, y['listas'] ?? null) && igual(x['datos'], y['datos'])
+  return x['schemaVersion'] === y['schemaVersion'] && iguales(x['listas'] ?? null, y['listas'] ?? null) && iguales(x['datos'], y['datos'])
 }
 
 export class AlmacenInstantaneas {
@@ -143,9 +132,9 @@ export class AlmacenInstantaneas {
   }
 
   /**
-   * Guarda una instantánea nueva, sin borrar ninguna de las de antes (de eso se encarga `podar`, cuando la
-   * operación que la necesitaba ya terminó bien). Si no cabe o no se puede guardar, lanza ErrorInstantanea y
-   * no cambia nada. Con `pendiente`, no cuenta hasta que la operación conste como hecha (ver arriba); con ella va
+   * Guarda una instantánea nueva (la copia y cuánto se ve con ella), sin borrar ninguna de las de antes (de eso se
+   * encarga `podar`, cuando la operación que la necesitaba ya terminó bien). Si no cabe o no se puede guardar, lanza
+   * ErrorInstantanea y no cambia nada. Con `pendiente`, no cuenta hasta que la operación conste como hecha (ver arriba); con ella va
    * `revisionBase`, la revisión de los datos que leyó la operación.
    * Una de «migrar» igual a otra que ya está (dos pestañas que arrancan a la vez la versión nueva) no se repite.
    */
@@ -153,6 +142,7 @@ export class AlmacenInstantaneas {
     motivo: MotivoInstantanea,
     detalle: string,
     copia: unknown,
+    resumen: ResumenInstantanea,
     ahora: number = Date.now(),
     opciones: { pendiente?: boolean; revisionBase?: number } = {},
   ): Promise<Instantanea> {
@@ -178,7 +168,7 @@ export class AlmacenInstantaneas {
             motivo,
             detalle,
             versionApp: __VERSION_APP__,
-            resumen: resumenDe(copia),
+            resumen,
           }
           if (opciones.pendiente) {
             instantanea.pendiente = true

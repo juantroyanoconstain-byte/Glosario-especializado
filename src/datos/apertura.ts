@@ -3,11 +3,16 @@
  * antes de migrarla se guarda una instantánea completa de los datos tal como están.
  */
 import Dexie from 'dexie'
-import type { Datos, Listas } from '../dominio/tipos'
+import type { Listas } from '../dominio/tipos'
 import { crearBaseDatos, FORMATO_DE_VERSION_BD, NOMBRE_BD, VERSIONES_BD, type BaseDatos, type VersionBD } from './bd'
-import { FORMATO, recuentosDe } from './copias'
 import { ErrorOperacion } from './error-operacion'
-import type { AlmacenInstantaneas, Instantanea } from './instantaneas'
+import { crudoDesdeTablas } from './estado'
+import { crearCopia, FORMATO } from './formato2'
+import { resumenDe, type AlmacenInstantaneas, type Instantanea } from './instantaneas'
+import type { Crudo } from './nucleo/tipos'
+import { vista } from './nucleo/vista'
+import { convertirV1 } from './v1/convertir'
+import type { DatosV1 } from './v1/tipos'
 
 /** Abre la base tal como esté en el navegador (sin declarar versión: Dexie la lee de la base). */
 function abrirSinVersion(nombre: string): Dexie {
@@ -55,12 +60,19 @@ export function versionAbierta(bd: Dexie): number {
 }
 
 /**
- * Convierte las tablas guardadas por una versión de la base en una copia del formato que le corresponde
- * (el mismo que el de los archivos exportados por esa versión), para guardarla como instantánea.
- * Al restaurarla, pasa por las mismas migraciones que una copia antigua.
+ * Las tablas guardadas por una versión de la base, como una copia del formato que le corresponde (el mismo que el de los archivos que
+ * exportaba la app con esa versión), para guardarla como instantánea: al restaurarla, pasa por lo mismo que una copia antigua. Y lo
+ * guardado que llevan, para poder decir cuánto había.
  */
-export function copiaDesdeVolcado(volcado: Record<string, unknown[]>, versionBD: number, ahora: Date): unknown {
-  const lista = (t: string) => (Array.isArray(volcado[t]) ? volcado[t] : [])
+export async function copiaDesdeVolcado(volcado: Record<string, unknown[]>, versionBD: number, ahora: Date): Promise<{ copia: unknown; crudo: Crudo }> {
+  const lista = (t: string) => (Array.isArray(volcado[t]) ? volcado[t] : []) as { id: string }[]
+  const ajustes = lista('ajustes') as { clave?: unknown; valor?: unknown }[]
+  const listas = (ajustes.find((a) => a?.clave === 'listas')?.valor ?? null) as Listas | null
+  if (FORMATO_DE_VERSION_BD[versionBD] !== 1) {
+    const crudo = crudoDesdeTablas(lista)
+    return { copia: await crearCopia(crudo, listas, ahora, __VERSION_APP__), crudo }
+  }
+  // Las de la 1, tal como están: sin convertir ni comprobar nada.
   const datos = {
     terminos: lista('terminos'),
     autores: lista('autores'),
@@ -68,17 +80,11 @@ export function copiaDesdeVolcado(volcado: Record<string, unknown[]>, versionBD:
     ediciones: lista('ediciones'),
     definiciones: lista('definiciones'),
     marcas: lista('marcas'),
-  } as unknown as Datos
-  const ajustes = lista('ajustes') as { clave?: unknown; valor?: unknown }[]
-  const listas = (ajustes.find((a) => a?.clave === 'listas')?.valor ?? null) as Listas | null
+  } as unknown as DatosV1
+  const recuentos = Object.fromEntries(Object.entries(datos).map(([t, registros]) => [t, (registros as unknown[]).length]))
   return {
-    formato: FORMATO,
-    schemaVersion: FORMATO_DE_VERSION_BD[versionBD] ?? versionBD,
-    exportedAt: ahora.toISOString(),
-    appVersion: __VERSION_APP__,
-    recuentos: recuentosDe(datos),
-    listas,
-    datos,
+    copia: { formato: FORMATO, schemaVersion: 1, exportedAt: ahora.toISOString(), appVersion: __VERSION_APP__, recuentos, listas, datos },
+    crudo: convertirV1(datos),
   }
 }
 
@@ -134,11 +140,13 @@ export async function abrirBaseDatos(
     // Otra pestaña pudo migrarla entre medias: manda la versión de los datos volcados.
     if (volcado.version > ultima) throw new ErrorOperacion(MENSAJE_DATOS_MAS_NUEVOS)
     if (volcado.version > 0 && volcado.version < ultima) {
-      const copia = copiaDesdeVolcado(volcado.tablas, volcado.version, ahora())
+      const { copia, crudo } = await copiaDesdeVolcado(volcado.tablas, volcado.version, ahora())
       instantanea = await almacen.guardar(
         'migrar',
         `Antes de actualizar la estructura de los datos (de la versión ${volcado.version} a la ${ultima})`,
         copia,
+        // Si no se pudiera calcular lo que se va a ver, falla aquí, antes de haber tocado nada.
+        resumenDe(vista(crudo).visto),
       )
     }
   }

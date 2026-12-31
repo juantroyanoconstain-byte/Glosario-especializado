@@ -4,7 +4,6 @@ import type { Autor, Definicion, Edicion, Fecha, Id, Obra, Termino } from './tip
 
 /** Acceso de solo lectura a los registros vivos (no borrados) que necesita la validación. */
 export interface Fuentes {
-  termino(id: Id | null | undefined): Termino | undefined
   autor(id: Id | null | undefined): Autor | undefined
   obra(id: Id | null | undefined): Obra | undefined
   edicion(id: Id | null | undefined): Edicion | undefined
@@ -70,10 +69,12 @@ export function urlEfectiva(def: Definicion, f: Fuentes): string {
 /**
  * Lo que le falta a una definición para estar DOCUMENTADA.
  * Si la lista no está vacía, la definición es un borrador: va a «Borradores» y no sale en la ficha.
+ *
+ * Su término no se mira aquí: no es un campo suyo, sino de sus enlaces, y una definición que se ve viva se ve siempre en alguno
+ * (el dueño no puede guardarla sin término, y lo que se calcula de lo guardado nunca la deja sin ninguno).
  */
 export function faltantes(def: Definicion, f: Fuentes): Problema[] {
   const p: Problema[] = []
-  if (!vivo(f.termino(def.terminoId))) p.push({ campo: 'termino', mensaje: 'Falta el término.' })
 
   const obra = obraDe(def, f)
   if (!obra) {

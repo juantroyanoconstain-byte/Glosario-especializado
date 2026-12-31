@@ -1,6 +1,8 @@
 import { clave, comparar } from '../dominio/normalizar'
-import type { Id } from '../dominio/tipos'
-import { vivos, type Estado } from './estado'
+import type { FichaPorTabla, Id } from '../dominio/tipos'
+import { vivos } from './estado'
+import { claveDeFicha } from './nucleo/crudo'
+import type { Calculo } from './nucleo/tipos'
 
 export interface GrupoDuplicados {
   tabla: 'terminos' | 'autores' | 'obras'
@@ -35,15 +37,18 @@ function agrupar<R extends { id: Id; creadoEn: number }>(
 /**
  * Posibles duplicados: términos o autores con el mismo nombre normalizado,
  * y obras con el mismo título normalizado y el mismo nombre de autor.
+ * No cuentan los que están en la papelera, aunque se vean porque algo los usa: no se pueden unir sin restaurarlos.
  */
-export function posiblesDuplicados(e: Estado): GrupoDuplicados[] {
-  const nombreAutor = (id: Id | null) => (id ? clave(e.autores.get(id)?.nombre ?? '') : '')
+export function posiblesDuplicados({ visto, derivado }: Calculo): GrupoDuplicados[] {
+  const suyos = <T extends GrupoDuplicados['tabla']>(tabla: T): FichaPorTabla[T][] =>
+    vivos(visto, tabla).filter((r) => !derivado.porNecesidad.has(claveDeFicha(tabla, r.id)))
+  const nombreAutor = (id: Id | null) => (id ? clave(visto.autores.get(id)?.nombre ?? '') : '')
   return [
-    ...agrupar('terminos', vivos(e, 'terminos'), (t) => clave(t.nombre), (t) => t.nombre),
-    ...agrupar('autores', vivos(e, 'autores'), (a) => clave(a.nombre), (a) => a.nombre),
+    ...agrupar('terminos', suyos('terminos'), (t) => clave(t.nombre), (t) => t.nombre),
+    ...agrupar('autores', suyos('autores'), (a) => clave(a.nombre), (a) => a.nombre),
     ...agrupar(
       'obras',
-      vivos(e, 'obras'),
+      suyos('obras'),
       (o) => `${clave(o.titulo)}\u0000${nombreAutor(o.autorId)}`,
       (o) => o.titulo,
     ),
