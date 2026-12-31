@@ -44,6 +44,11 @@ describe('Términos de una definición, y definiciones de un término', () => {
   it('de lo que no existe, nada', () => {
     expect([terminosDe('d9'), definicionesDe('t9')]).toEqual([[], []])
   })
+
+  it('de una que no se ve, porque se vació, tampoco: la vista no entrega sus enlaces', () => {
+    const vaciada = { terminos: [termino('t1')], definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1')], marcas: [marca('definiciones', 'd1', 50)] }
+    expect(preguntar(vaciada).enlacesDeDefinicion('d1')).toEqual([])
+  })
 })
 
 describe('Familias', () => {

@@ -106,6 +106,7 @@ export function invariantes(c: Calculo): string[] {
   const preferidas = new Map<string, Id>()
   const conTermino = new Set<Id>()
   for (const l of visto.enlaces.values()) {
+    if (!visto.definiciones.has(l.definicionId)) malos.push(`el enlace ${l.id} es de una definición que no se ve`)
     if (l.borradoEn !== null || !vivo('definiciones', l.definicionId) || !vivo('terminos', l.terminoId)) continue
     conTermino.add(l.definicionId)
     if (!l.preferida) continue
