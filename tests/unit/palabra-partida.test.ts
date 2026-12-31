@@ -25,7 +25,7 @@ const COMPUESTAS = `
   histórico-crítico lectura-oración así-así islam-política álbum-póster buque-escuela franco-español arte-vida causa-efecto mar-tierra autor-lector
   kilómetro-hora obispo-prior porte-clés déjà-vu garçon-ne vis-à dar-lo di-me rana-sol día-noche león-pez baúl-mundo país-isla CIA-soviética
   ONU-pública IBM-papel ONU-CIA BOE-TO el-ciencias la-rancia mi-tías no-sé qué-más pan-té rana-ñandú sopa-ñoquis
-  Abraham-preguntó Miriam-baila Fictum-propone huí-por huís-para fluído-que constituído-por jesuíta-que viúda-que él-cayó nó-volvió
+  Abraham-preguntó Miriam-baila Fictum-propone médium-vidente vademécum-ficticio huí-por huís-para fluído-que constituído-por jesuíta-que viúda-que él-cayó nó-volvió
 `.trim().split(/\s+/)
 
 const mitades = (con: string): [string, string] => [con.split('-')[0]!, con.split('-')[1]!]
@@ -51,7 +51,7 @@ describe('las dos mitades', () => {
 const ENTERAS = `
   a á acercóse al algún allá añadir aquél así aun aún ay bar bien cable cada cal can casa ciencia ciencias cien cinco cual cuál cuales cuan cuatro cubre da
   dad dar dé decid del día días dio dió don dos drama déjale e edad él el eras es ese ésa eso ésto está éste fe fé feria fin fiel flor fue fué gas gen
-  gloria gran gris grito hombre hoy ir irá iré la lago lar las le les león libre lid lió lo los luz mal mar más me menos mes mi mí mía mías miento
+  gloria gran gris grito ha has he hombre hoy ir irá iré la lago lar las le les león libre lid lió lo los luz mal mar más me menos mes mi mí mía mías miento
   mil mis muy nada nido no nos noble o obra oír once oro os padre pan par país para pez pía pie pié píos por qué que quid quien quién raíz rana
   rancia real red ría ríe rey río rió roca saber sal se sé ser si sí sido sin sol son su sur tal tan té te tener tía tías tío todo tomo tras tres
   tí tu tú un una unidad uno va van vé ven ver vez vía vías vida vio vió voz y ya yo zar
@@ -85,6 +85,7 @@ describe('si el texto está en español', () => {
     'The frog jumps to the lake', // inglés
     'La grenouille est dans un lac très petit',
     'La rana salta nel lago che non è suo',
+    'La rana della luna salta nel lago',
     'Rana saltat et non est in lacu',
     'A rã salta do lago em paz',
     'Der Frosch ist im See und schläft',

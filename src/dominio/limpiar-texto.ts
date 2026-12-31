@@ -73,10 +73,9 @@ export function limpiarTexto(texto: string): Limpieza {
 }
 
 /** La misma limpieza, con una duda resuelta como ha elegido el dueño. Si ya lo estaba, vale lo último que elija. */
-export function resolverDuda(limpieza: Limpieza, duda: DudaDeTexto, { cambio }: OpcionDeDuda): Limpieza {
+export function resolverDuda(limpieza: Limpieza, { cambio }: OpcionDeDuda): Limpieza {
   const fuera = limpieza.cambios.filter((c) => c.inicio < cambio.inicio || c.inicio >= cambio.inicio + cambio.antes.length)
-  const suSitio = duda.opciones[0]!.cambio.inicio
-  const quedan = limpieza.dudas.filter((d) => d.clase !== 'nota' && d.opciones[0]!.cambio.inicio !== suSitio)
+  const quedan = limpieza.dudas.filter((d) => d.clase !== 'nota' && d.opciones[0]!.cambio.inicio !== cambio.inicio)
   return componer(deshacerLimpieza(limpieza), [...fuera, cambio].sort(porSitio), quedan)
 }
 
@@ -127,7 +126,7 @@ function aplicar(texto: string, cambios: readonly CambioDeTexto[]): string {
   return limpio + texto.slice(hasta)
 }
 
-/** Una duda antes de saber dónde queda en el texto limpio, y entre qué palabras. La primera de sus opciones abarca todo su sitio. */
+/** Una duda antes de saber dónde queda en el texto limpio, y entre qué palabras. Todas sus opciones son del mismo sitio. */
 interface DudaSinSitio extends Pick<DudaDeTexto, 'clase' | 'puedeSer'> {
   opciones: readonly Pick<OpcionDeDuda, 'cambio'>[]
 }
@@ -369,7 +368,7 @@ function losCortes(piezas: readonly Pieza[]): Corte[] {
     const [siguiente, otra] = [piezas[i + 1], piezas[i + 2]]
     if (abreUnInciso(piezas, i)) enUnInciso = haHabidoIncisos = true
     if (!siguiente || a.clase === 'signo') return []
-    if (siguiente.clase === 'palabra' && a.clase === 'palabra' && a.detras.despues !== '' && ES_ESCONDIDO.test(a.detras.antes)) {
+    if (a.detras.despues !== '' && ES_ESCONDIDO.test(a.detras.antes)) { // entre dos palabras: los de otros sitios ya cuentan como un trozo
       return [{ a, b: siguiente, hueco: a.detras, enUnInciso: false, bastaUnIndicio: true }]
     }
     if (a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
