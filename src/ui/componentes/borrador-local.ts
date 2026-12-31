@@ -7,7 +7,7 @@
  */
 import type { Id, Tabla } from '../../dominio/tipos'
 import { mapa, type Estado } from '../../datos/estado'
-import { igual } from '../../datos/operaciones'
+import { iguales } from '../../datos/nucleo/crudo'
 import { confirmar } from '../avisos'
 import { h, type Hijo } from '../h'
 import { abrirDeNuevo } from '../navegacion'
@@ -167,7 +167,7 @@ export type Valores = Record<string, unknown>
  */
 export function combinar<V extends Valores>(base: V, escrito: V, guardado: V): V {
   const salida: Valores = { ...guardado }
-  for (const k of Object.keys(guardado)) if (!igual(escrito[k], base[k])) salida[k] = escrito[k]
+  for (const k of Object.keys(guardado)) if (!iguales(escrito[k], base[k])) salida[k] = escrito[k]
   return salida as V
 }
 
@@ -210,12 +210,12 @@ export function recuperarEdicion<V extends Valores>(clave: string, guardado: V):
   if (!esObjeto(leido) || leido['v'] !== 1 || !esObjeto(leido['base']) || !esObjeto(leido['escrito'])) return sinBorrador
   const base = conLaFormaDe(leido['base'], guardado)
   const escrito = combinar(base, conLaFormaDe(leido['escrito'], guardado), guardado)
-  if (igual(escrito, guardado)) {
+  if (iguales(escrito, guardado)) {
     borrarBorradorLocal(clave)
     return sinBorrador
   }
   // Una copia: lo que se escriba después en el formulario no toca lo guardado (con lo que se compara).
-  return { escrito: structuredClone(escrito), base: guardado, recuperado: { cambiadoDespues: !igual(base, guardado) } }
+  return { escrito: structuredClone(escrito), base: guardado, recuperado: { cambiadoDespues: !iguales(base, guardado) } }
 }
 
 /** Lo que se anota en el borrador de una pantalla «Editar…» (ver recuperarEdicion). */
