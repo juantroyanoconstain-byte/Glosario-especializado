@@ -292,6 +292,19 @@ describe('resolver una duda', () => {
     expect(limpieza.limpio).toContain('físico-\nquímico') // la de antes no cambia
   })
 
+  it('vale la duda tal como salió la primera vez, y se puede elegir otra cosa después', () => {
+    const limpieza = limpiarTexto(PEGADO)
+    const [primera, segunda] = limpieza.dudas
+    const dos = resolverDuda(resolverDuda(limpieza, primera!, primera!.opciones[0]!), segunda!, segunda!.opciones[1]!)
+    expect(dos.limpio).toBe('Un cuaderno físicoquímico de la CIA-lacustre,\nsin tapas.12')
+    expect(dos.dudas.map((d) => d.clase)).toEqual(['salto', 'nota'])
+
+    const otra = resolverDuda(dos, primera!, primera!.opciones[1]!)
+    expect(otra.limpio).toBe('Un cuaderno físico-químico de la CIA-lacustre,\nsin tapas.12')
+    expect(otra.cambios).toHaveLength(dos.cambios.length)
+    expect(deshacerLimpieza(otra)).toBe(PEGADO)
+  })
+
   it.each([
     ['queda un espacio', 'Dos\nCartas\ninventadas\n… que nadie\n... lee.', 'Dos Cartas inventadas … que nadie ... lee.'],
     ['detrás de un guion, nada', 'El 12-\nV-\n1998, el lago-\n19 y el pleito rana-\n«pez».', 'El 12-V-1998, el lago-19 y el pleito rana-«pez».'],

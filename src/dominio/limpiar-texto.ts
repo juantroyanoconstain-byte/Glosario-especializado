@@ -67,10 +67,11 @@ export function limpiarTexto(texto: string): Limpieza {
   return componer(texto, cambios, huecos.flatMap((h) => h.duda ?? []))
 }
 
-/** La misma limpieza, con una duda resuelta como ha elegido el dueño. */
+/** La misma limpieza, con una duda resuelta como ha elegido el dueño. Si ya lo estaba, vale lo último que elija. */
 export function resolverDuda(limpieza: Limpieza, duda: DudaDeTexto, { cambio }: OpcionDeDuda): Limpieza {
   const fuera = limpieza.cambios.filter((c) => c.inicio < cambio.inicio || c.inicio >= cambio.inicio + cambio.antes.length)
-  const quedan = limpieza.dudas.filter((d) => d !== duda && d.clase !== 'nota')
+  const suSitio = duda.opciones[0]!.cambio.inicio
+  const quedan = limpieza.dudas.filter((d) => d.clase !== 'nota' && d.opciones[0]!.cambio.inicio !== suSitio)
   return componer(deshacerLimpieza(limpieza), [...fuera, cambio].sort(porSitio), quedan)
 }
 
