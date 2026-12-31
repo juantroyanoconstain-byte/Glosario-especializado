@@ -46,12 +46,21 @@ test.describe('La barra de guardar', () => {
   })
 
   test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
-    await cargarCuatroFuentes(page)
     await page.setViewportSize({ width: 320, height: 568 })
-    await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
-    const altos = await page.locator('.acciones-formulario > .boton').evaluateAll((b) => b.map((x) => Math.round(x.getBoundingClientRect().height)))
-    expect(altos).toHaveLength(3)
-    expect(new Set(altos).size, altos.join(', ')).toBe(1)
+    await irA(page, 'nueva')
+    await expect(page.locator('.acciones-formulario')).toBeVisible()
+    await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+    // «Cancelar» no se cuenta: en un teléfono va al final del formulario.
+    const botones = await page.locator('.acciones-formulario > .boton:visible').evaluateAll((todos) =>
+      todos.map((b) => {
+        const texto = document.createRange()
+        texto.selectNodeContents(b)
+        return { alto: Math.round(b.getBoundingClientRect().height), renglones: new Set([...texto.getClientRects()].map((r) => Math.round(r.top))).size }
+      }),
+    )
+    expect(botones).toHaveLength(2)
+    expect(Math.max(...botones.map((b) => b.renglones)), 'uno no cabe en un renglón').toBeGreaterThan(1)
+    expect(new Set(botones.map((b) => b.alto)).size, JSON.stringify(botones)).toBe(1)
   })
 
   test('con el renglón «Faltan 3 datos», los botones siguen centrados en la barra donde ese renglón no sale', async ({ page }) => {
