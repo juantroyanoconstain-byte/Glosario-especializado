@@ -143,6 +143,30 @@ describe('Los términos de una definición', () => {
     expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
+
+  it('y lo mismo si el dueño había restaurado ese término: lo supuesto no se guarda, y el efecto dice que deja de verse en él', () => {
+    const restaurado = crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' }), termino('t1')], definiciones: [definicion('d1')] })
+    expect(seVeEn(ver(restaurado), 'd1')).toEqual(['p-d1'])
+    const x = hacer(restaurado, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }) })
+    expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
+    expect(situacion(x.calculo, 'terminos', 'p-d1')).toBe('viva')
+    expect(x.efecto.enlaces).toEqual([
+      { definicionId: 'd1', terminoId: 'p-d1', aparece: false },
+      { definicionId: 'd1', terminoId: 't1', aparece: true },
+    ])
+  })
+
+  it('marcarla como preferida en el término que se le había supuesto guarda ese enlace, y ya es suyo de verdad', () => {
+    const restaurado = crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' }), termino('t1')], definiciones: [definicion('d1')] })
+    const marcada = hacer(restaurado, fijarPreferida('d1', 'p-d1', true))
+    expect(marcada.cambios).toEqual({
+      'definiciones:d1': SIGUE_VIVA,
+      'enlaces:d1~p-d1': enlace('d1', 'p-d1', { nombre: 'Término sin nombre (recuperado)', actualizadoEn: T, preferida: true, preferidaEn: T }),
+    })
+    const x = hacer(marcada.crudo, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }), T + 1)
+    expect(seVeEn(x.calculo, 'd1')).toEqual(['p-d1*', 't1'])
+  })
 })
 
 describe('La preferida', () => {

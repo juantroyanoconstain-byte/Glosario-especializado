@@ -19,6 +19,9 @@ import type { Momento } from './sorpresas'
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
 
+/** ¿Hay guardado algún enlace de esa definición, puesto o quitado? Si no hay ninguno, se le supone uno. */
+const tieneEnlaces = (crudo: Crudo, definicion: Id): boolean => [...crudo.enlaces.values()].some((l) => l.definicionId === definicion)
+
 /** Las fichas de una tabla que no estaban guardadas antes del gesto. */
 const nuevas = ({ antes, ensayo }: Gesto, tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
 
@@ -295,7 +298,11 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
    * En un término «en uso» se ven solo las definiciones con prueba, y tocarla puede dársela: ahí puede aparecer. Y si se veía por ella y
    * ahora tiene uno vivo, ese término ya no hace falta y vuelve a la papelera (apartado 2, c 1).
    */
-  const quedaEn = (id: Id, terminos: readonly Id[], pedidos: readonly Id[] = []): void => {
+  const quedaEn = (id: Id, losQueTenia: readonly Id[], pedidos: readonly Id[] = []): void => {
+    // El enlace supuesto nunca se guarda (apartado 2, a): con el primero de verdad deja de existir, aunque el dueño hubiera restaurado su
+    // término. Solo sigue en él si el gesto habla de ese mismo término: entonces el enlace de verdad es ese.
+    const yaNoSeSupone = !tieneEnlaces(antes.crudo, id) && tieneEnlaces(ensayo.crudo, id)
+    const terminos = losQueTenia.filter((t) => !(yaNoSeSupone && t === `p-${id}` && !pedidos.includes(t)))
     const fijos = (ts: readonly Id[]): Id[] => ts.filter((t) => pedidos.includes(t) || ![a, d].some((r) => situacion(r, `terminos:${t}`) === 'en uso')).sort()
     exigir(texto(fijos(terminosDe(d, id))) === texto(fijos(terminos)), `la definición ${id} tenía que quedar en ${terminos.join(', ')} y está en ${terminosDe(d, id).join(', ')}`)
   }
