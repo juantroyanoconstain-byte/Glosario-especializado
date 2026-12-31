@@ -180,7 +180,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
-    d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota'), h('span', null, d.miNota)) : '',
+    d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota', h('span', { class: 'obligatorio' }, ' (no se copia con la cita)')), h('span', null, d.miNota)) : '',
     h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', { 'aria-label': `Ver fuente completa de ${cual}` }, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(
       'footer',

@@ -388,6 +388,8 @@ test.describe('Copiar o compartir la cita', () => {
     await expect(page).toHaveURL(EN_UNA_FICHA)
     await abrirPalabra(page)
     const tarjeta = page.locator('.tarjeta').filter({ hasText: 'Catecismo Inventado' })
+    // Donde se lee la nota se dice también que no sale al copiar.
+    await expect(tarjeta.locator('.mi-nota')).toHaveText('Mi nota (no se copia con la cita)Nota personal inventada que no debe copiarse.')
 
     await tarjeta.getByRole('button', { name: /^Copiar la cita de / }).click()
     const dialogo = page.getByRole('dialog', { name: 'Copiar o compartir la cita' })

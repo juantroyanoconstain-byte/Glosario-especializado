@@ -6,7 +6,7 @@ export function seccionConsulta({ texto }: Formulario, zonaEdicion: HTMLElement)
   return tramo(
     'consulta',
     'Dónde consultarla',
-    h('p', { class: 'ayuda' }, 'Con un enlace que lleve al texto citado, o con la edición que usaste: editorial, año y página.'),
+    h('p', { class: 'ayuda' }, 'Con un enlace que lleve al texto citado y el día en que lo consultaste, o con la edición que usaste: editorial, año y página.'),
     texto('url', 'Enlace concreto de la cita', {
       tipo: 'url',
       modoEntrada: 'url',

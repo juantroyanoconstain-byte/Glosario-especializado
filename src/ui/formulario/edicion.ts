@@ -67,6 +67,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
     if (s.edicion && s.edicion !== 'nueva' && !ediciones.some((x) => x.id === s.edicion)) s.edicion = ''
     const radios = grupoRadios({
       leyenda: 'Edición o traducción que usaste',
+      ayuda: 'Hace falta si no hay ningún enlace.',
       nombre: 'edicion',
       opciones: [
         { valor: '', etiqueta: 'No indicar edición' },
