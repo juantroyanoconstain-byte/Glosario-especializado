@@ -58,7 +58,8 @@ function seFueCon(c: Comparacion, ficha: ClaveDeFicha): ClaveDeFicha | null {
   }
   if (tabla === 'ediciones') {
     const documento = elQueSeLaLlevo(c, id)
-    if (documento !== undefined) return haCaido(c, 'obras', documento) ? claveDeFicha('obras', documento) : null
+    // Si el documento ya estaba borrado, y solo se veía porque algo lo usaba, no se la llevó él: devolverlo no la traería.
+    if (documento !== undefined && haCaido(c, 'obras', documento) && seBorroSola(c, 'obras', documento)) return claveDeFicha('obras', documento)
     if (!c.ahora.crudo.ediciones.has(id)) {
       const suyo = c.antes.calculo.visto.ediciones.get(id)?.obraId ?? ''
       return haCaido(c, 'obras', suyo) && !c.ahora.crudo.obras.has(suyo) ? claveDeFicha('obras', suyo) : null

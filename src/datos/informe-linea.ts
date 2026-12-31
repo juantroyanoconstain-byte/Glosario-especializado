@@ -1,13 +1,14 @@
 /**
- * Una línea del informe de una importación: qué lleva, cómo se dice y contra qué se compara. Las escriben informe-perdidas.ts e
- * informe-cambios.ts; las junta y las ordena informe.ts.
+ * Una línea del informe de una importación: qué lleva, cómo se dice y contra qué se compara. Las escriben los demás informe-*.ts, cada uno las
+ * de su clase; las junta y las ordena informe.ts.
  */
+import { enumerar } from '../dominio/enumerar'
 import type { Id, Tabla } from '../dominio/tipos'
 import type { Problema } from '../dominio/validacion'
 import { nombreDe } from './nucleo/avisos'
 import { crearConsultas, type Consultas } from './nucleo/consultas'
 import { borradaDesde, claveDeFicha, estadoGuardado, existenciaDe, iguales, marcaDe } from './nucleo/crudo'
-import { efectoDe, situacionDe, type CambioDeFicha, type Efecto, type Situacion } from './nucleo/efecto'
+import { efectoDe, estaALaVista, situacionDe, type CambioDeFicha, type Efecto, type Situacion } from './nucleo/efecto'
 import type { Gesto } from './nucleo/escritura'
 import type { Foto } from './nucleo/informe-union'
 import type { ClaseDeAviso, ClaveDeFicha, Crudo, Registro } from './nucleo/tipos'
@@ -49,6 +50,8 @@ export const CLASES_DE_LINEA = [
   'separada',
   /** Una definición que ya no está en uno de sus términos, y sigue en otro. */
   'palabras',
+  /** Un término sin uno de sus versículos o de su familia, o una expresión sin una de sus palabras. */
+  'apuntes',
   'preferida',
   /** Estaba en la papelera o no se veía, y ha vuelto. */
   'vuelve',
@@ -69,6 +72,26 @@ export interface Linea extends Nombrada {
   textos: readonly TextoCambiado[]
   /** Solo en la que ha pasado a Borradores: lo que le falta. */
   faltan: readonly Problema[]
+}
+
+export type QueSeCuenta =
+  | Tabla
+  | 'mas-datos'
+  | 'en-otro-termino'
+  | 'versiculos'
+  | 'familias'
+  | 'expresiones'
+  | 'capitulos'
+  | 'no-han-entrado'
+
+/** Lo que no quita nada de lo que había: lo nuevo, y lo de la copia que no ha entrado. No va por su nombre, que pueden ser miles: se cuenta. */
+export interface Contado {
+  que: QueSeCuenta
+  cuantas: number
+  /** Entera, en español llano: con ella basta. */
+  frase: string
+  /** Solo de los términos nuevos: los que nombra la frase, para enlazarlos. */
+  terminos: readonly Nombrada[]
 }
 
 // ---------------------------------------------------------------------------
@@ -112,6 +135,10 @@ export const seVe = (s: Situacion): boolean => s === 'viva' || s === 'en uso'
 const PUESTO: Record<Situacion, number> = { viva: 3, 'en uso': 2, papelera: 1, 'no se ve': 0 }
 /** Negativo: está peor que antes (se veía y está en la papelera, o ya no está ni en ella). Positivo: ha vuelto. */
 export const loQueSeMueve = ({ antes, despues }: Pick<CambioDeFicha, 'antes' | 'despues'>): number => PUESTO[despues] - PUESTO[antes]
+
+/** ¿Se ve ahora, y no porque haya vuelto? Lo que ha vuelto trae otra vez lo suyo: eso no es nuevo. */
+export const seVeSinHaberVuelto = (c: Comparacion, tabla: Tabla, id: Id): boolean =>
+  estaALaVista(c.ahora.calculo, tabla, id) && (estaALaVista(c.antes.calculo, tabla, id) || c.cambios.get(claveDeFicha(tabla, id))?.nueva === true)
 
 /** ¿La han borrado o vaciado a ella, y no solo a lo que la usa o a lo que la lleva consigo? */
 export function seBorroSola({ antes, ahora }: Pick<Comparacion, 'antes' | 'ahora'>, tabla: Tabla, id: Id): boolean {
@@ -170,6 +197,15 @@ export const conMayuscula = (frase: string): string => frase.charAt(0).toUpperCa
 export const segun = ({ todoDeLaCopia }: Pick<Comparacion, 'todoDeLaCopia'>, deLaCopia: string, siNo = ''): string => (todoDeLaCopia ? deLaCopia : siNo)
 /** «a», «a y b», «a, b y c». */
 export const lista = (partes: readonly string[]): string => new Intl.ListFormat('es').format(partes)
+
+/** Hasta cuántos se nombran en una frase. */
+export const HASTA = 10
+/** Todos o, si son muchos, los primeros: «a, b, c… y 302 más». */
+export const losPrimeros = (partes: readonly string[]): string =>
+  partes.length > HASTA ? `${partes.slice(0, HASTA).join(', ')} y ${partes.length - HASTA} más` : lista(partes)
+/** «lago», «lagos» e «isla» */
+export const nombres = (fichas: readonly Pick<Nombrada, 'nombre'>[]): string =>
+  fichas.length > HASTA ? losPrimeros(fichas.map((f) => `«${f.nombre}»`)) : enumerar(fichas.map((f) => f.nombre))
 
 /** Una línea sin lo que casi ninguna lleva. */
 export const linea = (l: Pick<Linea, 'clase' | 'frase'> & Nombrada & Partial<Linea>): Linea => ({ con: [], recuperar: null, textos: [], faltan: [], ...l })

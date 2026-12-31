@@ -73,7 +73,7 @@ function enLaPapelera(c: Comparacion, causa: Nombrada, suyas: readonly Nombrada[
     const otro = nombrar(c, 'terminos', eraDe).nombre
     return decir(causa, [], `ya no está unido a «${otro}», y está en la papelera con ${cuantasVan} que se ${una ? 'veía' : 'veían'} en «${otro}».`, '')
   }
-  if (suya && donde === 'en uso') return `${c.porQueEsta.get(claveDeFicha(tabla, id))} ${conMayuscula(cuantasVan)} ya no se ${una ? 've' : 'ven'}: ${una ? 'está' : 'están'} en la papelera con él.`
+  if (suya && donde === 'en uso') return [c.porQueEsta.get(claveDeFicha(tabla, id)), ...lasSuyasYaNoSeVen(suyas)].join(' ')
   if (seBorroSola(c, tabla, id)) {
     const [uno, varios] = [`: en la copia ${borrado}`, `: en la copia, ${elLa(tabla)} ${borrado}`]
     return decir(causa, suyas, `está en la papelera${segun(c, uno)}.`, `están en la papelera${segun(c, varios)}.`)
@@ -83,6 +83,16 @@ function enLaPapelera(c: Comparacion, causa: Nombrada, suyas: readonly Nombrada[
   const con = conQuien(c, tabla, id)
   if (con) return decir(causa, [], `está en la papelera con ${con}${porQueSoloLeQueda(c, id)}.`, '')
   return decir(causa, [], `está en la papelera: ya lo estaba, y solo se seguía viendo porque algo ${esFemenina(tabla) ? 'la' : 'lo'} usaba.`, '')
+}
+
+/** El término o el documento se sigue viendo porque algo lo usa, y lo suyo no: está en la papelera, o se vació con él. */
+function lasSuyasYaNoSeVen(suyas: readonly Nombrada[]): string[] {
+  const decir = (fichas: readonly Nombrada[], uno: string, varios: string): string[] =>
+    fichas[0] ? [`${conMayuscula(cuantasSuyas(fichas.length, fichas[0].tabla))} ${fichas.length === 1 ? `ya no se ve: ${uno}` : `ya no se ven: ${varios}`}.`] : []
+  return [
+    ...decir(suyas.filter((f) => f.donde === 'papelera'), 'está en la papelera', 'están en la papelera'),
+    ...decir(suyas.filter((f) => f.donde === 'no se ve'), 'se vació con él', 'se vaciaron con él'),
+  ]
 }
 
 /** Lo que solo se veía por lo que se ha ido: ya estaba borrado. */
@@ -124,7 +134,7 @@ function deDondeVenian(c: Comparacion, uniones: Uniones, termino: Nombrada, suya
     const { tabla, id } = partirClave(clave)
     const n = tabla === 'terminos' && queda === termino.id ? suyas.filter((f) => eraDe(c, f.id, id)).length : 0
     if (n === 0) return []
-    const cuales = n < suyas.length ? `${n} de ellas ${n === 1 ? 'venía' : 'venían'}` : n === 1 ? 'Venía' : 'Venían'
+    const cuales = n < suyas.length ? (n === 1 ? 'Una de ellas venía' : `${n} de ellas venían`) : n === 1 ? 'Venía' : 'Venían'
     return [`${cuales} de «${nombrar(c, tabla, id).nombre}», que se ha unido a «${termino.nombre}».`]
   })
 }

@@ -8,6 +8,7 @@ import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
 import type { Foto } from '../../src/datos/nucleo/informe-union'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
 import { loQueElInformeDiceMal } from './informe-comprobado'
+import { loQueElInformeCuentaMal } from './informe-cuentas-comprobadas'
 import { hacer } from './nucleo/ayudas-gestos'
 import { ver } from './nucleo/ayudas-vista'
 import { gestoDe, type Puestos } from './nucleo/banco/pedidos'
@@ -32,9 +33,10 @@ export interface Importado {
 
 /** Junta lo de aquí con una copia, como «Fusionar», y comprueba de paso todo lo que un informe tiene que cumplir siempre. */
 export function alImportar(aqui: Crudo, copia: Crudo): Importado {
-  const [antes, despues] = [foto(aqui), foto(fusionarCrudo(aqui, copia).crudo)]
-  const informe = informeDeImportar(antes, despues)
-  expect(loQueElInformeDiceMal(informe, antes, despues)).toEqual([])
+  const { crudo, gano } = fusionarCrudo(aqui, copia)
+  const [antes, despues] = [foto(aqui), foto(crudo)]
+  const informe = informeDeImportar(antes, despues, { gano, copia })
+  expect([...loQueElInformeDiceMal(informe, antes, despues), ...loQueElInformeCuentaMal(informe, antes, despues, copia)]).toEqual([])
   return { informe, antes, despues }
 }
 
@@ -42,3 +44,5 @@ export function alImportar(aqui: Crudo, copia: Crudo): Importado {
 export const enTexto = ({ lineas }: Informe): string[] => lineas.map((l) => `${l.clase}: ${l.frase}`)
 /** Lo que dice el informe al importar esa copia en ese aparato. */
 export const loQueDice = (aqui: Crudo, copia: Crudo): string[] => enTexto(alImportar(aqui, copia).informe)
+/** Lo que cuenta sin nombrarlo. */
+export const loQueCuenta = (aqui: Crudo, copia: Crudo): string[] => alImportar(aqui, copia).informe.contado.map((x) => x.frase)

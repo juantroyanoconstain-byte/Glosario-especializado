@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { informeDeImportar } from '../../src/datos/informe'
 import { loQueElInformeDiceMal } from './informe-comprobado'
+import { loQueElInformeCuentaMal } from './informe-cuentas-comprobadas'
 import { conActualizaciones } from './nucleo/banco/dos-mundos'
 import { inventar, PERFILES, type Perfil } from './nucleo/banco/generador'
 import { repetir, type Paso } from './nucleo/banco/mundo'
@@ -26,11 +27,13 @@ function mirar(perfil: Perfil, cuantas: number) {
     const semilla = PERFILES[perfil].desde + i
     const alPasar = (paso: Paso) => {
       if (paso.que !== 'importar' || paso.antes.version !== 2 || paso.despues.version !== 2) return
-      const informe = informeDeImportar(paso.antes, paso.despues)
+      const informe = informeDeImportar(paso.antes, paso.despues, { gano: paso.gano, copia: paso.llega })
       cuenta.importaciones++
       cuenta.lineas += informe.lineas.length
       const donde = `${perfil} ${semilla}, paso ${paso.n}`
-      if (malos.length < HASTA) malos.push(...loQueElInformeDiceMal(informe, paso.antes, paso.despues).map((mal) => `${donde}: ${mal}`))
+      if (malos.length >= HASTA) return
+      const mal = [...loQueElInformeDiceMal(informe, paso.antes, paso.despues), ...loQueElInformeCuentaMal(informe, paso.antes, paso.despues, paso.llega)]
+      malos.push(...mal.map((m) => `${donde}: ${m}`))
     }
     // En las que nadie se actualiza hasta el final, aquí se actualizan por el camino: con la 1.0.0 no hay informe que mirar.
     if ('sinActualizar' in PERFILES[perfil]) repetir(conActualizaciones(inventar(perfil, semilla).historia, i), alPasar)

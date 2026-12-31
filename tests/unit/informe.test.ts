@@ -59,7 +59,7 @@ describe('lo que se ha ido a la papelera', () => {
     const copia = tras(base, borrar('terminos', 't1'))
     const aqui = despuesDe(copia, base, ponerVersiculo('t1', versiculo('2'), false))
     expect(loQueDice(aqui, copia)).toEqual([
-      'papelera: El término «lago» está en la papelera, pero se sigue viendo porque se le puso un versículo después. Restáuralo si quieres conservarlo. 2 definiciones suyas ya no se ven: están en la papelera con él.',
+      'papelera: El término «lago» está en la papelera, pero se sigue viendo porque se le puso un versículo después. Restáuralo si quieres conservarlo. 2 definiciones suyas ya no se ven: están en la papelera.',
     ])
   })
 
