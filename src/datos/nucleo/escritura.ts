@@ -9,7 +9,7 @@
  * Nada de esto guarda, ni mira el reloj, ni inventa identificadores: la fecha y los identificadores los da quien llama.
  */
 import type { Id, Tabla } from '../../dominio/tipos'
-import { claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, marcaDe, partirClave, partirEnlace } from './crudo'
+import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, marcaDe, partirClave, partirEnlace } from './crudo'
 import { efectoDe, enlaceALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import type {
   Apunte,
@@ -207,8 +207,10 @@ export function aplicar(crudo: Crudo, e: Escritura, T: number): Crudo {
     const { definicionId, terminoId } = partirEnlace(id)
     const previo = llega ?? crudo.enlaces.get(id)
     if (!nuevo.definiciones.has(definicionId) || (!previo && !existe)) imposible(`el enlace ${id} no existe`)
+    // Uno nuevo nace sin fecha de preferida: de eso no se ha dicho nada. Con la de hoy sería un «no» que nadie dijo, y le ganaría al
+    // «sí» de otro enlace de la misma definición cuando sus dos términos se unen.
     nuevo.enlaces.set(id, {
-      ...(previo ?? { id, definicionId, terminoId, nombre: '', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: T }),
+      ...(previo ?? { id, definicionId, terminoId, nombre: '', actualizadoEn: T, borradoEn: null, preferida: false, preferidaEn: 0 }),
       ...(existe && { nombre: existe.nombre, actualizadoEn: T, borradoEn: existe.borrado ? T : null }),
       ...(preferida !== undefined && { preferida, preferidaEn: T }),
     })
@@ -291,7 +293,8 @@ const deUnaDefinicion = (e: Escritura, id: Id): Partial<Campos<'definiciones'>> 
 /**
  * Lo que vale para todos los gestos y para los formularios, y que por eso se decide aquí, una sola vez y al final:
  *
- * 1. Si el gesto deja marcada una preferida, la que se veía en su mismo término y acepción deja de serlo.
+ * 1. Si el gesto deja marcada una preferida, la que se veía en su mismo término y acepción deja de serlo. Y las marcadas de ese
+ *    término y acepción que no se ven porque siguen con él: si no, al restaurarlo habría dos, sin que nadie hubiera visto más de una.
  * 2. Si cambia algún enlace de una definición, el que se le había devuelto a la vista para que no se quedara sin término
  *    queda puesto: si no, al ponerle otro desaparecería de donde el dueño la estaba viendo.
  *
@@ -323,7 +326,10 @@ function completar(crudo: Crudo, antes: Calculo, gesto: Escritura): Escritura {
 /** ¿Dice el gesto si ese enlace es el preferido? Entonces vale lo que dice. */
 const diceSiEsPreferida = (e: Escritura, id: string): boolean => e.enlaces.get(id)?.preferida !== undefined
 
-/** Las que se veían preferidas donde el gesto deja otra: porque la marca, o porque una marcada cambia de acepción. */
+/**
+ * Las que se veían preferidas donde el gesto deja otra: porque la marca, o porque una marcada cambia de acepción. Y las marcadas de
+ * ahí que no se ven porque siguen con su término.
+ */
 function lasQueDejanDeSerPreferidas(antes: Calculo, e: Escritura): string[] {
   const { visto } = antes
   const acepcionNueva = (definicionId: Id): string | undefined => deUnaDefinicion(e, definicionId)?.acepcion
@@ -337,8 +343,22 @@ function lasQueDejanDeSerPreferidas(antes: Calculo, e: Escritura): string[] {
     ...deAntes.filter((id) => acepcionNueva(partirEnlace(id).definicionId) !== undefined && !e.enlaces.get(id)?.existe?.borrado),
   ]
   const grupos = new Set(marcadas.map(grupoNuevo))
-  return deAntes.filter((id) => !marcadas.includes(id) && grupos.has(grupoNuevo(id)))
+  const conSuTermino = marcadasConSuTermino(antes).filter((id) => !diceSiEsPreferida(e, id))
+  return [...deAntes, ...conSuTermino].filter((id) => !marcadas.includes(id) && grupos.has(grupoNuevo(id)))
 }
+
+/**
+ * Las marcadas que no se ven porque siguen con su término: en la papelera con él, o sin enseñar en él mientras se ve «en uso».
+ * Al restaurarlo vuelven con su marca.
+ */
+const marcadasConSuTermino = ({ visto, derivado }: Calculo): string[] => {
+  const enLaPapeleraConEl = (l: Enlace) => l.borradoEn === null && (derivado.conSuTermino.get(l.definicionId)?.includes(l.terminoId) ?? false)
+  return [...visto.enlaces.values()].filter((l) => l.preferida && (enLaPapeleraConEl(l) || estaOculto(derivado, l))).map((l) => l.id)
+}
+
+/** ¿Es de los que un término que se ve «en uso» tiene sin enseñar? Se ve quitado, y sigue puesto. */
+const estaOculto = (derivado: Calculo['derivado'], l: Enlace): boolean =>
+  derivado.ocultos.get(l.terminoId)?.includes(claveDeApunte('enlaces', l.id)) ?? false
 
 const quedaViva = (e: Escritura, definicionId: Id): boolean => e.existencia.get(claveDeFicha('definiciones', definicionId))?.borrada === false
 
@@ -359,15 +379,16 @@ const lasQueVuelvenDondeHayOtra = (antes: Calculo, despues: Calculo, e: Escritur
 
 /**
  * Las que la vista tenía apagadas donde ya no se vería la que les ganaba. Las que tampoco se verían ahí no se tocan: si su término se
- * une a otro, lo suyo se ve en el que queda; y si llegaban de uno que se restaura, vuelven con él, y escribirlas las dejaría
- * puestas en los dos. Tampoco las que siguen ahí por otro término en el que no estaban marcadas: la marca se fue con el primero.
+ * va a la papelera, su grupo se va entero y con él vuelve igual; si se une a otro, lo suyo se ve en el que queda; y si llegaban de
+ * uno que se restaura, vuelven con él, y escribirlas las dejaría puestas en los dos. Tampoco las que siguen ahí por otro término en
+ * el que no estaban marcadas: la marca se fue con el primero.
  */
 function lasQueSaldrian(antes: Calculo, despues: Calculo, e: Escritura): string[] {
   const sigueIgual = (id: string, gana: string) =>
     grupoDePreferida(despues, gana) === grupoDePreferida(antes, gana) && grupoDePreferida(despues, id) === null
   const sigueMarcada = (id: string) => {
     const l = despues.visto.enlaces.get(id)
-    return l?.borradoEn === null && (l.preferida || despues.derivado.apagadas.has(id))
+    return l !== undefined && enlaceALaVista(despues, l) && (l.preferida || despues.derivado.apagadas.has(id))
   }
   return [...antes.derivado.apagadas].filter(([id, gana]) => !sigueIgual(id, gana) && sigueMarcada(id) && !diceSiEsPreferida(e, id)).map(([id]) => id)
 }
@@ -392,7 +413,8 @@ export function escribirEnlace(e: Escritura, crudo: Crudo, c: Calculo, id: strin
 function elQueLlega(crudo: Crudo, { visto, derivado }: Calculo, id: string): Enlace | undefined {
   const seVe = visto.enlaces.get(id)
   if (!seVe) return undefined
-  const borradoEn = derivado.devueltos.has(id) ? seVe.actualizadoEn : seVe.borradoEn // uno devuelto está quitado, aunque se vea puesto
+  // Uno devuelto está quitado, aunque se vea puesto; y uno que su término tiene sin enseñar está puesto, aunque se vea quitado.
+  const borradoEn = derivado.devueltos.has(id) ? seVe.actualizadoEn : estaOculto(derivado, seVe) ? null : seVe.borradoEn
   const suyo = crudo.enlaces.get(id)
   if (!suyo) {
     const { segunV1: _, ...enlace } = seVe

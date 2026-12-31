@@ -1,4 +1,4 @@
-/** Los apartados a) y e) de la vista (vista.ts): qué enlaces cuentan y una sola preferida. */
+/** Los apartados a), e) y g) de la vista (vista.ts): qué enlaces cuentan, una sola preferida y cuáles no se entregan. */
 import { clave } from '../../dominio/normalizar'
 import { idEnlace, idProvisional, porTexto, segunV1 } from './crudo'
 import type { Enlace } from './tipos'
@@ -70,4 +70,15 @@ export function dejarUnaPreferida(v: EnCurso): void {
       }
     }
   }
+}
+
+/**
+ * g) Los enlaces de una definición que no se ve (vaciada, sola o con su término, o que no consta) no se entregan: nadie los
+ * enseña, y así quien los lee no tiene que mirar si su definición está. Se quitan al final: hasta aquí pasan de un término
+ * unido al otro como los demás. Siguen guardados y, si ella vuelve a verse, vuelven con ella.
+ */
+export function quitarLosDeLasQueNoSeVen(v: EnCurso): void {
+  const sobran: string[] = []
+  for (const l of v.enlaces.filas.values()) if (!v.definiciones.filas.has(l.definicionId)) sobran.push(l.id)
+  for (const id of sobran) v.enlaces.quitar(id)
 }

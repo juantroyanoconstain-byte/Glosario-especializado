@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TABLAS, type Tabla } from '../../../src/dominio/tipos'
 import { claveDeAviso } from '../../../src/datos/nucleo/avisos'
-import { APUNTES, type Aviso, type Crudo } from '../../../src/datos/nucleo/tipos'
+import { APUNTES, type Aviso, type Calculo, type Crudo } from '../../../src/datos/nucleo/tipos'
 import { vista } from '../../../src/datos/nucleo/vista'
 import { autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { situacion, ver } from './ayudas-vista'
@@ -75,6 +75,73 @@ describe('Lo que no se enseña («visto.marcas»)', () => {
     const c = ver(crudoCon({ terminos: [termino('t1')], marcas: [marca('obras', 't1', 50)] }))
     expect(situacion(c, 'terminos', 't1')).toBe('viva')
     expect(c.visto.marcas.size).toBe(0)
+  })
+})
+
+describe('Los enlaces de una definición que no se ve', () => {
+  /** Los enlaces que entrega la vista, y cómo: puesto («sí» o «preferida») o «quitado». */
+  const enlaces = ({ visto }: Calculo) =>
+    Object.fromEntries([...visto.enlaces.values()].map((l) => [l.id, l.borradoEn !== null ? 'quitado' : l.preferida ? 'preferida' : 'sí']))
+  const SUYA = marca('definiciones', 'd1', 50)
+
+  it('no se entregan: quien los lee no tiene que mirar si su definición está', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d2', 't1')],
+      marcas: [SUYA],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('no se ve')
+    expect(enlaces(c)).toEqual({ 'd2~t1': 'sí' })
+  })
+
+  it('tampoco los que le quitaron, ni los que le llegan de un término unido a otro', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1'), termino('t2'), borrada(termino('x'), 40, 't1')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'x'), enlace('d1', 't2', { actualizadoEn: 30, borradoEn: 30 })],
+      marcas: [SUYA],
+    }))
+    expect(enlaces(c)).toEqual({})
+  })
+
+  it('ni los de la que se vació con su término, aunque él se siga viendo porque otra lo usa', () => {
+    const c = ver(crudoCon({
+      terminos: [borrada(termino('t1'), 50)],
+      definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1'), enlace('d2', 't1')],
+      marcas: [marca('terminos', 't1', 50, { con: { d1: 10 } })],
+    }))
+    expect([situacion(c, 'terminos', 't1'), situacion(c, 'definiciones', 'd1')]).toEqual(['en uso', 'no se ve'])
+    expect(enlaces(c)).toEqual({ 'd2~t1': 'sí' })
+  })
+
+  it('ni los de una de la que solo queda la marca, o que no consta (una copia dañada)', () => {
+    const c = ver(crudoCon({ terminos: [termino('t1')], enlaces: [enlace('d1', 't1'), enlace('d-que-no-consta', 't1')], marcas: [SUYA] }))
+    expect(enlaces(c)).toEqual({})
+  })
+
+  it('los de una que está en la papelera sí, aunque su término no se vea: dicen de qué palabras era', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1'), borrada(termino('t2'), 50)],
+      definiciones: [borrada(definicion('d1'), 40), definicion('d2'), definicion('d3')],
+      enlaces: [enlace('d1', 't1'), enlace('d2', 't2'), enlace('d3', 'vaciado')],
+      marcas: [marca('terminos', 'vaciado', 50)],
+    }))
+    expect(['d1', 'd2', 'd3'].map((d) => situacion(c, 'definiciones', d))).toEqual(['papelera', 'papelera', 'papelera'])
+    expect(enlaces(c)).toEqual({ 'd1~t1': 'sí', 'd2~t2': 'sí', 'd3~vaciado': 'sí' })
+  })
+
+  it('si vuelve a verse, los trae como están guardados: no se ha quitado nada', () => {
+    const guardado = crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1', { preferida: true })],
+      marcas: [SUYA],
+    })
+    const c = ver(guardado)
+    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+    expect(c.visto.enlaces).toBe(guardado.enlaces)
   })
 })
 
