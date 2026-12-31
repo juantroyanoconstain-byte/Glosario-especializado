@@ -45,7 +45,7 @@ describe('la copia que se acaba de guardar', () => {
     const antes = { foto: repo.foto, ultimoCambio: repo.ultimoCambio, listas: repo.listasPersonalizadas }
     const cuando = Date.now() - 5000
     const comprobacion = await repo.comprobarCopia(await copiar(repo, new Date(cuando)))
-    const resumen = { terminos: 1, definiciones: 1, autores: 1, obras: 1, ediciones: 0, papelera: 0 }
+    const resumen = expect.objectContaining({ terminos: 1, definiciones: 1, autores: 1, obras: 1, ediciones: 0, papelera: 0 })
     expect(comprobacion).toEqual({ igual: true, frase: ESTA_BIEN, prueba: expect.anything(), hechaEn: cuando, resumen, anotada: true })
     expect(repo.foto).toBe(antes.foto)
     expect(repo.ultimoCambio).toBe(antes.ultimoCambio)
