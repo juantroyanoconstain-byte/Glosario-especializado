@@ -3,8 +3,8 @@
  * otro aparato, a algo que P21 (apartado 12 de DATOS-v2.md) dice que no sale nunca: dos preferidas a la vez en un término, con su aviso,
  * o un término ya vaciado que vuelve a verse «en uso».
  *
- * Salieron del perfil «un-aparato» y se encogieron a mano. Siguiendo al pie de la letra los apartados 2 a 4, todas fallan: el diseño
- * promete una cosa en el apartado 12 y sus reglas dan otra. Quedan aquí para que quien decida la regla que falta la vea pasar.
+ * Salieron del perfil «un-aparato», se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
+ * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3).
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
@@ -25,7 +25,7 @@ const deUnAparato = (titulo: string, pedidos: readonly Pedido[]): Historia => ({
 export const PREFERIDA = true
 
 export const CASOS_DE_UN_APARATO: readonly Historia[] = [
-  // La otra marcada no se ve cuando vuelve la primera: sigue con su término, que está «en uso» y solo enseña lo que lo hace necesario.
+  // La otra no se ve cuando vuelve la primera: sigue con su término, que está «en uso» y solo enseña lo que lo hace necesario.
   deUnAparato('dos preferidas: una vuelve sola de la papelera mientras su término sigue en ella', [
     termino('t1'),
     definicion('d1', { t1: PREFERIDA }),
@@ -35,7 +35,7 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     restaurar('definiciones', 'd1'),
     restaurar('terminos', 't1'),
   ]),
-  // Al volver, su «no» se escribe entero en el término que queda, y en el suyo sigue marcada.
+  // Mientras están unidos, lo que se ve es del que queda; al volver el suyo, lo que manda es lo que lleva guardado en él.
   deUnAparato('dos preferidas: una vuelve de la papelera mientras su término está unido a otro', [
     termino('t1'),
     termino('t2'),
@@ -56,7 +56,7 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     restaurar('definiciones', 'd1'),
     restaurar('terminos', 't1'),
   ]),
-  // La que cambia sigue viva en otro término; en el que está en la papelera, las dos quedan marcadas en la misma acepción.
+  // La que cambia sigue viva en otro término; en el que está en la papelera coincide con la otra, y ninguna de las dos se ve.
   deUnAparato('dos preferidas: una cambia de acepción mientras uno de sus términos está en la papelera', [
     termino('t1'),
     termino('t3'),
@@ -73,6 +73,16 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     definicion('d2', { t1: PREFERIDA, t2: PREFERIDA }, 'Una'),
     unir('t1', 't2'),
     otraAcepcion('d2', ''),
+    restaurar('terminos', 't1'),
+  ]),
+  // Un formulario nuevo que se guarda dos veces se guarda sobre lo mismo: vuelve a poner su marca donde ya se había marcado otra.
+  deUnAparato('dos preferidas: un formulario se guarda otra vez mientras uno de sus términos está en la papelera', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: PREFERIDA, t2: PREFERIDA }),
+    definicion('d2', { t1: PREFERIDA, t2: false }),
+    aLaPapelera('terminos', 't1'),
+    definicion('d1', { t1: PREFERIDA, t2: PREFERIDA }),
     restaurar('terminos', 't1'),
   ]),
   // La expresión no cuenta mientras su otro término no está vivo: la papelera enseña la palabra, se vacía, y al restaurar el otro, cuenta.

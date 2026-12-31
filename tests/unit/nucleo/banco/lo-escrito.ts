@@ -7,7 +7,7 @@
 import { clave as plegada } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import { claveDeFicha, idEnlace, partirEnlace } from '../../../../src/datos/nucleo/crudo'
-import type { Termino } from '../../../../src/datos/nucleo/tipos'
+import type { Enlace, Termino } from '../../../../src/datos/nucleo/tipos'
 import type { Diario } from './diario'
 import { texto } from './guardado'
 import type { Fallo } from './inspector'
@@ -156,7 +156,10 @@ export function apuntarLoEscrito(escrito: Escrito, conLa1: Paso, conLa2: Paso, s
   const { T: fecha, antes: era, ensayo } = conLa2
   const queda = alQueSeUnen(conLa2)
   for (const l of ensayo.calculo.visto.enlaces.values()) if (l.terminoId === queda && l.preferida) escrito.alUnir.push({ ...vez, fecha, ...delEnlace(l) })
-  for (const l of ensayo.crudo.enlaces.values()) if (l.preferidaEn === fecha && !l.preferida && era.calculo.derivado.apagadas.has(l.id)) escrito.apagadas.push({ ...vez, fecha, ...delEnlace(l) })
+  // Si la apagada llegaba de un término que se unió a ese, su «no» se escribe en el enlace de aquel.
+  const { apagadas, destino } = era.calculo.derivado
+  const estabaApagada = (l: Enlace): boolean => apagadas.has(idEnlace(l.definicionId, destino.get(l.terminoId) ?? l.terminoId))
+  for (const l of ensayo.crudo.enlaces.values()) if (l.preferidaEn === fecha && !l.preferida && estabaApagada(l)) escrito.apagadas.push({ ...vez, fecha, ...delEnlace(l) })
 }
 
 // ---------------------------------------------------------------------------
