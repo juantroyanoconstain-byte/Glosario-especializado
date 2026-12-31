@@ -158,7 +158,7 @@ function componer(texto: string, cambios: readonly CambioDeTexto[], dudas: reado
 function comoSeDice({ clase, puedeSer, opciones }: DudaSinSitio, limpio: string, { inicio, fin }: { inicio: number; fin: number }): Pick<DudaDeTexto, 'frase' | 'opciones'> {
   const conBoton = (boton: (despues: string) => string) => opciones.map(({ cambio }): OpcionDeDuda => ({ boton: boton(cambio.despues), cambio }))
   if (clase === 'salto') {
-    const palabras = (renglon: string) => renglon.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [renglon]
+    const palabras = (renglon: string) => renglon.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [renglon.replaceAll(DE_UN_PDF, '-').trim()]
     const [delante, detras] = losDosLados(limpio, inicio, fin)
     return {
       frase: `El salto de línea entre «${palabras(delante).at(-1)}» y «${palabras(detras)[0]}» ${puedeSer}. No se ha tocado.`,
@@ -166,26 +166,31 @@ function comoSeDice({ clase, puedeSer, opciones }: DudaSinSitio, limpio: string,
     }
   }
   const [a, b] = lasDeAlLado(limpio, inicio, fin)
+  const junto = (con: string) => (a + con + b).trim()
   const conGuion = opciones.find(({ cambio }) => /[-\u2010\u2011]/.test(cambio.despues))!.cambio.despues
-  return { frase: `No se sabe si «${a}${conGuion}${b}» ${puedeSer}. No se ha tocado.`, opciones: conBoton((despues) => `Es «${a}${despues}${b}»`) }
+  return { frase: `No se sabe si «${junto(conGuion)}» ${puedeSer}. No se ha tocado.`, opciones: conBoton((despues) => (junto(despues) ? `Es «${junto(despues)}»` : 'Sobra')) }
 }
 
-/** Las palabras pegadas a un sitio, con sus guiones; o el signo, si es lo que hay. */
+/** Las palabras de los dos lados de un sitio, con sus guiones y con los signos que haya en medio. */
 function lasDeAlLado(texto: string, inicio: number, fin: number): [string, string] {
   const [delante, detras] = losDosLados(texto, inicio, fin)
-  return [LA_DE_DELANTE.exec(delante)?.[0] ?? '', LA_DE_DETRAS.exec(detras)?.[0] ?? '']
+  return [LA_DE_DELANTE.exec(delante)![0], LA_DE_DETRAS.exec(detras)![0]]
 }
-const LA_DE_DELANTE = /(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)$/u
-const LA_DE_DETRAS = /^(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)/u
+const LA_DE_DELANTE = /(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*)?[^\s\p{L}\p{M}\p{N}\ufffe]*$/u
+const LA_DE_DETRAS = /^[^\s\p{L}\p{M}\p{N}\ufffe]*(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*)?/u
 
-/** Lo que se ve en el mismo renglón de un sitio, delante y detrás, y los guiones que no: si siguen ahí, es que se pregunta por ellos. */
+/**
+ * Lo que se ve en el mismo renglón de un sitio, delante y detrás, y los guiones que no (como U+FFFE): si siguen ahí, es que se pregunta por ellos. Solo lo
+ * que hay cerca: así, un renglón larguísimo con muchas dudas no se lee entero para cada una.
+ */
 function losDosLados(texto: string, inicio: number, fin: number): [string, string] {
   let [desde, hasta] = [inicio, fin]
-  while (desde > 0 && !ACABA_UN_RENGLON.test(texto[desde - 1]!)) desde--
-  while (hasta < texto.length && !ACABA_UN_RENGLON.test(texto[hasta]!)) hasta++
-  const loQueSeVe = (renglon: string) => [...renglon].filter((c) => claseDe(c) !== 'invisible' || ES_ESCONDIDO.test(c)).join('')
+  while (desde > Math.max(0, inicio - CERCA) && !ACABA_UN_RENGLON.test(texto[desde - 1]!)) desde--
+  while (hasta < Math.min(texto.length, fin + CERCA) && !ACABA_UN_RENGLON.test(texto[hasta]!)) hasta++
+  const loQueSeVe = (renglon: string) => [...renglon].map((c) => (ES_ESCONDIDO.test(c) ? DE_UN_PDF : claseDe(c) === 'invisible' ? '' : c)).join('')
   return [loQueSeVe(texto.slice(desde, inicio)), loQueSeVe(texto.slice(fin, hasta))]
 }
+const CERCA = 100
 const ACABA_UN_RENGLON = /[\n\v\f\r\u0085\u2028\u2029]/
 
 // ---------------------------------------------------------------------------
@@ -474,10 +479,10 @@ function losDemasEscondidos(texto: string, piezas: readonly Pieza[]): DudaSinSit
     if (!noSeVe(pieza) || pieza.detras.duda?.clase === 'guion') return []
     const [delante, detras] = [piezas[i - 1]?.detras, pieza.detras]
     const [hayDelante, hayDetras] = [delante?.saltos === 0 && delante.despues === ' ' && !noSeVe(piezas[i - 1]), detras.saltos === 0 && detras.despues === ' ']
-    const [empieza, acaba] = [!delante || delante.saltos > 0, i === piezas.length - 1 || detras.saltos > 0]
+    const acaba = i === piezas.length - 1 || detras.saltos > 0
     const inicio = hayDelante ? delante!.inicio : pieza.inicio
     const antes = texto.slice(inicio, hayDetras ? detras.inicio + detras.antes.length : pieza.fin)
-    const quedaUno = hayDelante ? !acaba : hayDetras && !empieza
+    const quedaUno = hayDelante ? !acaba : hayDetras && delante?.despues === ''
     return [{
       clase: 'guion',
       puedeSer: NO_SE_VE,
@@ -498,8 +503,8 @@ function lasEnteras(piezas: readonly Pieza[], cortes: readonly Corte[]): Set<str
     if (!esEntera(pieza)) return
     enteras.add(claveDeTermino(pieza.texto))
     const [guion, otra] = [piezas[i + 1], piezas[i + 2]]
-    const pegadas = guion !== undefined && GUION.test(guion.texto) && pieza.detras.despues + guion.detras.despues === ''
-    if (pegadas && esEntera(otra)) enteras.add(`${claveDeTermino(pieza.texto)}-${claveDeTermino(otra.texto)}`)
+    // «pre- y» no hace falta mirarlo: nunca es un corte. Y las de «cora- zón» son dos mitades.
+    if (guion && GUION.test(guion.texto) && pieza.detras.despues === '' && esEntera(otra)) enteras.add(`${claveDeTermino(pieza.texto)}-${claveDeTermino(otra.texto)}`)
   })
   return enteras
 }
