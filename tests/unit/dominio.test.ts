@@ -14,7 +14,14 @@ import { comparar, letraIndice, plegar, slug, urlSegura } from '../../src/domini
 import type { Fecha } from '../../src/dominio/tipos'
 import { erroresDefinicion, estaDocumentada, faltantes } from '../../src/dominio/validacion'
 import { fuentesDe } from '../../src/datos/estado'
-import { estadoConBasicos } from './ayudas'
+import { clonarVisto } from '../../src/datos/nucleo/formularios'
+import { conBasicos } from './ayudas'
+
+/** Lo que se ve, para cambiarlo a mano en la prueba. */
+function basicos() {
+  const { a, b } = conBasicos()
+  return { e: clonarVisto(a.e), b }
+}
 
 describe('fechas', () => {
   it('muestran solo lo introducido, con su precisión', () => {
@@ -133,7 +140,7 @@ describe('normalización', () => {
 
 describe('validación de definiciones', () => {
   it('sin localización no está documentada y el error señala ese campo', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     const f = fuentesDe(e)
     expect(estaDocumentada(b.definicion, f)).toBe(true)
     const sinLocalizacion = { ...b.definicion, localizacion: '' }
@@ -142,7 +149,7 @@ describe('validación de definiciones', () => {
   })
 
   it('exige dónde consultarla: URL con fecha de consulta, o edición con editorial, año y página', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     const sinObraUrl = { ...b.obra, url: '' }
     e.obras.set(sinObraUrl.id, sinObraUrl)
     const f = fuentesDe(e)
@@ -168,7 +175,7 @@ describe('validación de definiciones', () => {
   })
 
   it('la fecha puede venir de la obra, o marcarse desconocida a propósito', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     e.obras.set(b.obra.id, { ...b.obra, fecha: null })
     const f = fuentesDe(e)
     expect(faltantes(b.definicion, f).map((p) => p.campo)).toEqual(['fecha'])
@@ -176,7 +183,7 @@ describe('validación de definiciones', () => {
   })
 
   it('una cita tomada de segunda mano no puede estar verificada', () => {
-    const { b } = estadoConBasicos()
+    const { b } = basicos()
     const d = { ...b.definicion, estado: 'verificada' as const, fechaVerificacion: '2026-01-02', cotejadaCon: 'Edición de prueba' }
     expect(erroresDefinicion(d)).toEqual([])
     expect(erroresDefinicion({ ...d, tomadaDe: 'Libro Ficticio, p. 3' }).map((p) => p.campo)).toEqual(['tomadaDe'])
@@ -187,21 +194,21 @@ describe('validación de definiciones', () => {
   })
 
   it('rechaza enlaces javascript:', () => {
-    const { b } = estadoConBasicos()
+    const { b } = basicos()
     expect(erroresDefinicion({ ...b.definicion, url: 'javascript:alert(1)' }).map((p) => p.campo)).toEqual(['url'])
   })
 })
 
 describe('formato de las citas', () => {
   it('breve: «cita» — Autor, Obra, localización (fecha).', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     expect(citaBreve(b.definicion, fuentesDe(e))).toBe(
       '«Cita inventada para las pruebas.» — Autor Ficticio, Tratado Inventado de Pruebas, cap. 1 (1900).',
     )
   })
 
   it('completa: con edición, página, URL y fecha de consulta, y nunca «Mi nota»', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     const d = { ...b.definicion, edicionId: b.edicion.id, pagina: '12', miNota: 'NOTA PERSONAL SECRETA' }
     const texto = citaCompleta(d, fuentesDe(e))
     expect(texto).toContain('«Cita inventada para las pruebas.»')
@@ -212,7 +219,7 @@ describe('formato de las citas', () => {
   })
 
   it('completa: el tipo de documento no se repite cuando es igual que el título (sin contar mayúsculas)', () => {
-    const { e, b } = estadoConBasicos()
+    const { e, b } = basicos()
     e.obras.set(b.obra.id, { ...b.obra, titulo: 'Regla', tipoDocumento: 'regla' })
     expect(citaCompleta(b.definicion, fuentesDe(e))).toContain('— Autor Ficticio, Regla (1900), cap. 1.')
     e.obras.set(b.obra.id, { ...b.obra, titulo: 'Regla Inventada', tipoDocumento: 'Regla' })
