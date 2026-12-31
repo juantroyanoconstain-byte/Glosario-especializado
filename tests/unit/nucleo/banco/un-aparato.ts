@@ -13,7 +13,7 @@ import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Calculo, ClaseDeAviso, ClaveDeFicha } from '../../../../src/datos/nucleo/tipos'
 import { comoEsta } from './guardado'
 import type { Paso } from './mundo'
-import { comparados, distintas, retrato, situacion, terminosDe, type Retrato } from './retrato'
+import { comparados, distintas, gruposDe, retrato, situacion, terminosDe, type Retrato } from './retrato'
 import type { Momento } from './sorpresas'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
@@ -143,8 +143,9 @@ function lasQueLaUsan(momentos: readonly Calculo[], tabla: Tabla, id: Id): strin
  *   en la papelera; y lo que usa algo que el gesto nombra o mueve, entre la papelera y «en uso»;
  * - al unir autores o documentos, la referencia de las fichas que usaban al absorbido;
  * - un enlace, un versículo, una expresión o una familia de una ficha nombrada, o de una que ha cambiado de sitio con ellas (una
- *   definición deja de verse en un término «en uso» cuando otro de los suyos vuelve a estar vivo); y la marca de preferida, solo en un
- *   término que el gesto nombra o en uno de la definición que nombra.
+ *   definición deja de verse en un término «en uso» cuando otro de los suyos vuelve a estar vivo; una familia cambia para todos los
+ *   suyos cuando cambia uno, aunque ese no se vea); y la marca de preferida, solo en un término que el gesto nombra o en uno de la
+ *   definición que nombra.
  * Nada que no se veía aparece si el gesto no lo crea, y nada deja de verse: eso solo lo hace «Vaciar» (P20). Y una definición que se ve
  * en algún término vivo no aparece ni desaparece de ningún otro que el gesto no nombre (apartado 2, c: cuenta la fecha del enlace; si
  * no, corregirle una nota la haría aparecer donde el dueño no la espera).
@@ -180,6 +181,12 @@ export function loQueNadieDijo(paso: Gesto): string[] {
   const cambiaLoSuyo = (ficha: string): boolean => tocada(ficha) || (ficha.startsWith('definiciones:') && loSuyo('definiciones', ficha.slice('definiciones:'.length)).some(tocada))
   /** Una referencia que se ve vacía (la edición es de otro documento) se ve como está guardada en la papelera, y vuelve a verse si deja de serlo. */
   const conReferenciaVacia = (ficha: string): boolean => momentos.some((c) => c.derivado.referenciasVacias.has(ficha as ClaveDeFicha))
+  /**
+   * La familia entera de un término, antes o después, también los que no se ven: por uno que está en la papelera sigue pasando la familia,
+   * y al restaurar un término que se había unido a ese, sus lazos vuelven con él y los demás dejan de ser de la misma.
+   */
+  const deSuFamilia = (termino: Id): Id[] =>
+    momentos.flatMap(({ visto }) => gruposDe([...visto.familias.values()].filter((x) => x.borradoEn === null)).filter((grupo) => grupo.includes(termino)).flat())
   /** Las definiciones que el gesto nombra se ven, antes o después, en ese término: su grupo es de los que el gesto toca. */
   const esDeUnaDicha = (termino: Id): boolean => [...dichas].some((f) => f.startsWith('definiciones:') && [a, d].some((r) => r.has(`en:${f.slice('definiciones:'.length)}~${termino}`)))
 
@@ -196,7 +203,7 @@ export function loQueNadieDijo(paso: Gesto): string[] {
       continue
     }
     if (DE_TERMINO.test(k)) {
-      const suyos = k.startsWith('familia:') ? [k.slice('familia:'.length), ...[a, d].flatMap((r) => r.get(k)?.split(' ') ?? [])] : partirEnlace(k.slice(k.indexOf(':') + 1))
+      const suyos = k.startsWith('familia:') ? [k.slice('familia:'.length), ...deSuFamilia(k.slice('familia:'.length))] : partirEnlace(k.slice(k.indexOf(':') + 1))
       if (!suyos.some((t) => tocada(`terminos:${t}`))) mal(k, 'el gesto no habla de ese término')
       continue
     }

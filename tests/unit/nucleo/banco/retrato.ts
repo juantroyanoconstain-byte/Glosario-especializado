@@ -60,7 +60,7 @@ function hacerRetrato({ visto, derivado }: Calculo): Retrato {
 }
 
 /** Los grupos que salen de ir de lazo en lazo. */
-function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
+export function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
   const grupoDe = new Map<Id, Id[]>()
   for (const { a, b } of lazos) {
     const [uno, otro] = [grupoDe.get(a) ?? [a], grupoDe.get(b) ?? [b]]

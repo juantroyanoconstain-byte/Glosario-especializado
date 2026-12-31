@@ -75,10 +75,13 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
   const nuevas = (tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
   // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta. Y la
   // que llegaba de otro y seguía con el suyo sin verse, porque está «en uso»: si se le quita la marca, se escribe entera igual (apartado 3).
+  // También la que llega de otro y está en la papelera: al restaurarla, si en el que queda ya se ve otra preferida, su «no» se escribe entero.
+  const llegaba = (l: Enlace): boolean =>
+    [...antes.crudo.enlaces.values()].some((o) => o.definicionId === l.definicionId && o.borradoEn === null && antes.calculo.derivado.destino.get(o.terminoId) === l.terminoId)
   for (const x of cambios) {
     const l = x.despues as Enlace | undefined
     if (x.tabla !== 'enlaces' || x.parte !== 'existencia' || l?.borradoEn !== null) continue
-    if (retrato(antes.calculo).has(`en:${x.id}`) || seguiaConElSinVerse(antes, l)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
+    if (retrato(antes.calculo).has(`en:${x.id}`) || seguiaConElSinVerse(antes, l) || llegaba(l)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
   }
   switch (p.op) {
     case 'crear':
