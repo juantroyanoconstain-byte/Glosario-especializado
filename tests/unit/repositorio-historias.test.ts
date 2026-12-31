@@ -76,7 +76,7 @@ async function hacerla(historia: Historia, az: Azar, { pestanas = 1, cortes = 0,
   /** Hace algo en una pestaña cualquiera de ese aparato. */
   const enUna = async <R>(i: number, antes: Aparato, hacer: (repo: Repositorio) => Promise<R>): Promise<R> => {
     const repo = az.elige(repos[i]!)
-    if (antes.version === 2 && !mismoCrudo(repo.foto.crudo, antes.crudo)) {
+    if (antes.version === 2 && repos[i]!.some((otra) => otra.revision > repo.revision)) {
       // En la otra se guardó algo que esta aún no ha leído: haga lo que haga, no puede escribir nada encima.
       cuenta.atrasadas++
       await hacer(repo).catch((err: unknown) => expect(err).toBeInstanceOf(ErrorOperacion))
