@@ -21,8 +21,8 @@ export function vistaBorradores(ctx: Contexto): Vista {
   const { repo } = ctx
   const ind = indice(repo)
 
-  const filaBorrador = ({ definicion: d, faltan, terminos }: Borrador): HTMLElement => {
-    const t = terminos[0]
+  const filaBorrador = ({ definicion: d, faltan }: Borrador): HTMLElement => {
+    const t = repo.estado.terminos.get(d.terminoId)
     const nombre = t?.nombre ?? ''
     const deDonde = [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
     // Lo que se viene a hacer es completarla. Lo demás, como en la tarjeta de una definición: con «···».

@@ -2,7 +2,7 @@ import { fechaLarga, valorOrden } from '../../dominio/fechas'
 import { comparar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type Definicion, type Id, type Obra, type Termino } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva } from '../../dominio/validacion'
-import { indice, slugDe, terminosDeDefinicion } from '../consultas'
+import { indice, slugDe } from '../consultas'
 import { barra } from '../componentes/barra'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
@@ -33,16 +33,16 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
   // tienen alguna definición tomada de cada documento.
   const suyas: Definicion[] = []
   const terminosDe = new Map<Id, Set<Id>>()
-  for (const [terminoId, lista] of ind.documentadasPor) {
+  for (const lista of ind.documentadasPor.values()) {
     for (const d of lista) {
       if (autorDe(d, f)?.id === a.id) suyas.push(d)
       if (!d.obraId) continue
       const terminos = terminosDe.get(d.obraId)
-      if (terminos) terminos.add(terminoId)
-      else terminosDe.set(d.obraId, new Set([terminoId]))
+      if (terminos) terminos.add(d.terminoId)
+      else terminosDe.set(d.obraId, new Set([d.terminoId]))
     }
   }
-  const nombreTermino = (d: Definicion) => terminosDeDefinicion(d.id, repo)[0]?.nombre ?? ''
+  const nombreTermino = (d: Definicion) => e.terminos.get(d.terminoId)?.nombre ?? ''
   suyas.sort(
     (x, y) =>
       comparar(nombreTermino(x), nombreTermino(y)) ||

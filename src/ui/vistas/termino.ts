@@ -18,7 +18,7 @@ import {
 } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva, obraDe } from '../../dominio/validacion'
 import type { Repositorio } from '../../datos/repositorio'
-import { cuentaDe, indice, ordenarDefiniciones, preferidasDe, slugDe } from '../consultas'
+import { cuentaDe, indice, ordenarDefiniciones, slugDe } from '../consultas'
 import { barra } from '../componentes/barra'
 import { estadoVacio } from '../componentes/estados'
 import { figuraDefiniciones } from '../componentes/lista-terminos'
@@ -153,8 +153,8 @@ export interface Ficha {
 /** La ficha de `t`, para poner en una columna. */
 export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): Ficha {
   const f = repo.fuentes
-  const documentadas = [...(indice(repo).documentadasPor.get(t.id) ?? [])]
-  const borradores = indice(repo).borradores.filter(({ terminos }) => terminos.some((x) => x.id === t.id))
+  const documentadas = indice(repo).documentadasPor.get(t.id) ?? []
+  const borradores = indice(repo).borradores.filter(({ definicion }) => definicion.terminoId === t.id)
   const cuenta = cuentaDe(t, repo)
   const datos = datosDeTermino(cuenta)
   const slug = slugDe(t, repo)
@@ -211,7 +211,6 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
   const visibles = () =>
     ordenarDefiniciones(
       (seleccion()?.defs ?? documentadas).filter((d) => cumpleFiltros(d, filtros, repo)),
-      t.id,
       repo,
       inverso,
     )
@@ -353,7 +352,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       selector('Clase', 'clase', 'Todas'),
       selector('Estado', 'estado', 'Todos'),
     ),
-    preferidasDe(t.id, repo).size > 0 ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
+    documentadas.some((d) => d.preferida) ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
   )
 
   const etiquetas = new Map<Id | undefined, HTMLElement>()
