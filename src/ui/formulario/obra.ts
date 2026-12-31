@@ -7,7 +7,7 @@ import { limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
 import { campoFecha, campoTexto, casilla, grupoRadios, leyenda } from '../componentes/campos'
 import { conSuNumero } from '../componentes/cita'
-import { h, vaciarYPoner } from '../h'
+import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
 import { tramo, type Formulario } from './comun'
@@ -212,13 +212,14 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     } else if (r.tipo === 'existente') {
       const o = r.obra
       const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
+      const idCual = idUnico('registrado')
       vaciarYPoner(
         zonaObra,
         h(
           'div',
           { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
           icono('hecho'),
-          h('p', null, h('strong', null, 'Documento registrado: '), h('cite', null, o.titulo)),
+          h('p', { id: idCual }, h('strong', null, 'Documento registrado: '), h('cite', null, o.titulo)),
           h('p', null, `${autor?.nombre ?? 'sin autor'} · ${o.tipoDocumento || 'sin tipo de documento'} · `, conSuNumero(fechaCorta(o.fecha) || 'sin fecha')),
           h(
             'p',
@@ -229,6 +230,8 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
               {
                 type: 'button',
                 class: 'boton llano',
+                // «Es otro…», sin más, no dice de qué se habla: un lector de pantalla lo lee con el documento registrado.
+                'aria-describedby': idCual,
                 onclick: () => {
                   s.obraElegida = 'nueva'
                   s.edicion = ''
