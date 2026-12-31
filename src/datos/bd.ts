@@ -18,6 +18,8 @@ export interface FormularioAnotado {
   texto: string | null
   /** Cuándo se anotó (ms). Siempre avanza, aunque el reloj retroceda. */
   cuando: number
+  /** Solo si el mismo formulario se quedó a medias en varias pestañas: lo de todas, con `texto` al final. */
+  todos?: string[]
 }
 
 /** La base, con la estructura de hoy: guarda cada cosa como la maneja el núcleo (`Crudo`). */

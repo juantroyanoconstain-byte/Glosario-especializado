@@ -147,12 +147,12 @@ describe('lo escrito se anota en los dos almacenes', () => {
 describe('al abrir vale lo más reciente de los dos', () => {
   const VIEJO = '{"cita":"lo de antes"}'
   const NUEVO = '{"cita":"lo de después"}'
-  const casos: { que: string; local: [string | null, number | null]; base: [string | null, number]; vale: string | null }[] = [
+  const casos: { que: string; local: [string | null, number | null]; base: [string | null, number]; vale: string | null; queda?: number }[] = [
     { que: 'la base va por delante (el navegador se cerró de golpe)', local: [VIEJO, 5], base: [NUEVO, 9], vale: NUEVO },
     { que: 'localStorage no llegó a guardar nada', local: [null, null], base: [NUEVO, 9], vale: NUEVO },
     { que: 'localStorage va por delante (la base no se pudo escribir)', local: [NUEVO, 9], base: [VIEJO, 5], vale: NUEVO },
     { que: 'lo de localStorage es de antes de anotar la fecha: lo dejó la 1.0.0 y después se siguió aquí', local: [VIEJO, null], base: [NUEVO, 9], vale: NUEVO },
-    { que: 'misma fecha y otro texto: lo escribió después la 1.0.0 en otra pestaña', local: [NUEVO, 5], base: [VIEJO, 5], vale: NUEVO },
+    { que: 'misma fecha y otro texto: lo escribió después la 1.0.0 en otra pestaña', local: [NUEVO, 5], base: [VIEJO, 5], vale: NUEVO, queda: 2 },
     { que: 'misma fecha y ya no está: la 1.0.0 lo guardó o lo descartó', local: [null, 5], base: [VIEJO, 5], vale: null },
     { que: 'ya no hacía falta, y localStorage no llegó a quitarlo', local: [VIEJO, 5], base: [null, 9], vale: null },
     { que: 'ya no hacía falta, y la base no se enteró', local: [null, 9], base: [VIEJO, 5], vale: null },
@@ -160,7 +160,7 @@ describe('al abrir vale lo más reciente de los dos', () => {
     { que: 'los dos dicen lo mismo, pero la base no se enteró de la última vez', local: [NUEVO, 9], base: [NUEVO, 5], vale: NUEVO },
     { que: 'los dos dicen lo mismo, pero no se enteró localStorage', local: [NUEVO, 5], base: [NUEVO, 9], vale: NUEVO },
   ]
-  it.each(casos)('$que', async ({ local: [aqui, cuando], base: [alli, cuandoAlli], vale }) => {
+  it.each(casos)('$que', async ({ local: [aqui, cuando], base: [alli, cuandoAlli], vale, queda = vale === null ? 0 : 1 }) => {
     const bd = crearBaseDatos(nombre)
     anotarAbierto({ cerrar: () => bd.close() })
     await bd.formularios.put({ clave: 'nueva', texto: alli, cuando: T + cuandoAlli })
@@ -170,6 +170,8 @@ describe('al abrir vale lo más reciente de los dos', () => {
     aLas(20)
     const { f } = await pestana()
     expect(f.leer('nueva')).toBe(vale)
+    // Lo más viejo no queda esperando debajo, salvo que lo pisara la 1.0.0: ella no sabe si lo suyo es lo último.
+    expect(f.aMedias()).toHaveLength(queda)
     // Y los dos quedan de acuerdo: da igual cuál falte la próxima vez.
     expect(navegador.getItem(PREFIJO + 'nueva')).toBe(vale)
     expect((await enLaBase(bd))['nueva']).toMatchObject({ texto: vale, cuando: Number(navegador.getItem(CUANDO + 'nueva')) })
@@ -317,6 +319,185 @@ describe('con dos pestañas en el mismo formulario', () => {
     await pestana()
     expect(navegador.datos).toEqual(antes)
     expect(una.f.leer('nueva')).toBe(escrito('sigo escribiendo'))
+  })
+})
+
+describe('si el mismo formulario se queda a medias en varias pestañas', () => {
+  const TODOS = 'glosario-espiritual:formulario-todos:'
+  const [A, B, C] = ['de A', 'de B', 'de C'].map(escrito) as [string, string, string]
+  /** Lo que va saliendo al volver a abrir la app y acabar cada vez lo que se recupera. */
+  async function loQueSale(): Promise<string[]> {
+    const { f } = await pestana()
+    const salen: string[] = []
+    for (let texto = f.leer('nueva'); texto !== null && salen.length < 10; texto = f.leer('nueva')) {
+      salen.push(texto)
+      await f.anotar('nueva', null)
+    }
+    return salen
+  }
+
+  it('queda lo último de cada una, en los dos almacenes; y cada una cambia y quita solo lo suyo', async () => {
+    const [una, otra] = [await pestana(), await pestana()]
+    await una.f.anotar('nueva', A, null)
+    aLas(1000)
+    await otra.f.anotar('nueva', B, null)
+    // En su sitio de siempre, lo último: es lo que lee la 1.0.0.
+    expect(navegador.getItem(PREFIJO + 'nueva')).toBe(B)
+    expect(await enLaBase(una.bd)).toEqual({ nueva: { clave: 'nueva', texto: B, cuando: T + 1000, todos: [A, B] } })
+    expect(una.f.aMedias()).toEqual([
+      { clave: 'nueva', de: null, cuando: T + 1000 },
+      { clave: 'nueva', de: null, cuando: null },
+    ])
+    aLas(2000)
+    await una.f.anotar('nueva', escrito('de A, y más'), A)
+    expect(otra.f.leer('nueva')).toBe(escrito('de A, y más'))
+    aLas(3000)
+    await una.f.anotar('nueva', null, escrito('de A, y más'))
+    expect(otra.f.leer('nueva')).toBe(B)
+    expect(otra.f.aMedias()).toEqual([{ clave: 'nueva', de: null, cuando: T + 3000 }])
+    // Con lo de una sola, todo está como siempre. También si en las dos se ha escrito lo mismo.
+    const comoSiempre = { nueva: { clave: 'nueva', texto: B, cuando: T + 3000 } }
+    expect([...navegador.datos.keys()].sort()).toEqual([CUANDO + 'nueva', PREFIJO + 'nueva'])
+    expect(await enLaBase(una.bd)).toEqual(comoSiempre)
+    aLas(4000)
+    await una.f.anotar('nueva', B, null)
+    expect(await enLaBase(una.bd)).toEqual(comoSiempre)
+  })
+
+  it('tras un cierre de golpe, la base tiene lo de todas', async () => {
+    const [una, otra, tercera] = [await pestana(), await pestana(), await pestana()]
+    await una.f.anotar('nueva', A, null)
+    await otra.f.anotar('nueva', B, null)
+    await tercera.f.anotar('nueva', C, null)
+    ponerNavegador(new Navegador())
+    expect(await loQueSale()).toEqual([C, B, A])
+  })
+
+  it.each([0, 1, 2, 3, 4])('si se corta la luz tras %i pasos en localStorage, no falta lo de ninguna', async (pasos) => {
+    const { f, bd } = await pestana()
+    // Lo de la primera no llegó a la base.
+    bd.close()
+    await f.anotar('nueva', A, null)
+    const alEscribir = new Map(navegador.datos)
+    navegador.admite = pasos
+    aLas(1000)
+    await f.anotar('nueva', B, null)
+    ponerNavegador(new Navegador(navegador.datos))
+    expect(await loQueSale()).toContain(A)
+
+    // Y al acabar la de encima, igual: sale lo de debajo.
+    ponerNavegador(new Navegador([...alEscribir, [TODOS + 'nueva', JSON.stringify([A, B])], [PREFIJO + 'nueva', B], [CUANDO + 'nueva', String(T + 2000)]]))
+    const otra = await pestana()
+    otra.bd.close()
+    navegador.admite = pasos
+    aLas(3000)
+    await otra.f.anotar('nueva', null, B)
+    ponerNavegador(new Navegador(navegador.datos))
+    expect(await loQueSale()).toContain(A)
+  })
+
+  it('al salir sin haber escrito nada más, no se cambia nada; pero si la base no pudo, se vuelve a intentar', async () => {
+    const [una, otra] = [await pestana(), await pestana()]
+    await una.f.anotar('nueva', A, null)
+    aLas(1000)
+    escriturasFallan(nombre, corte)
+    vi.spyOn(Date, 'now').mockImplementation(() => hora)
+    await otra.f.anotar('nueva', B, null)
+    vi.restoreAllMocks()
+    vi.spyOn(Date, 'now').mockImplementation(() => hora)
+    aLas(2000)
+    const antes = new Map(navegador.datos)
+    for (const { f, suyo } of [{ ...una, suyo: A }, { ...otra, suyo: B }]) await f.asegurar('nueva', suyo)
+    expect(navegador.datos).toEqual(antes)
+    expect(await enLaBase(una.bd)).toEqual({ nueva: { clave: 'nueva', texto: B, cuando: T + 1000, todos: [A, B] } })
+  })
+
+  it('al salir, lo que otra pestaña recuperó y ya guardó no vuelve; lo que se ha perdido, sí', async () => {
+    const [una, otra] = [await pestana(), await pestana()]
+    await una.f.anotar('nueva', A, null)
+    await otra.f.anotar('nueva', null)
+    await una.f.asegurar('nueva', A)
+    expect(una.f.leer('nueva')).toBeNull()
+    // Se borran los datos del sitio con el formulario abierto.
+    await una.f.anotar('nueva', B, A)
+    ponerNavegador(new Navegador())
+    await una.f.asegurar('nueva', B)
+    expect(una.f.leer('nueva')).toBe(B)
+  })
+
+  it('con localStorage lleno, la otra no puede ver lo de esta: al salir se vuelve a anotar, y quedan las dos', async () => {
+    const [una, otra] = [await pestana(), await pestana()]
+    await una.f.anotar('obras:o-1', A, null)
+    navegador.admite = 0
+    await una.f.anotar('obras:o-1', escrito('de A, y más'), A)
+    navegador.admite = Infinity
+    aLas(1000)
+    await otra.f.anotar('obras:o-1', B, null)
+    aLas(2000)
+    await una.f.asegurar('obras:o-1', escrito('de A, y más'))
+    expect(otra.f.leer('obras:o-1')).toBe(B)
+    expect((await enLaBase(una.bd))['obras:o-1']?.todos).toEqual([escrito('de A, y más'), A, B])
+    // Ya cupo, y la otra lo ha podido ver: si lo recupera y lo acaba, no vuelve.
+    await otra.f.descartarTodos()
+    await una.f.asegurar('obras:o-1', escrito('de A, y más'))
+    expect(una.f.aMedias()).toEqual([])
+  })
+
+  it('al descartarlos no queda lo de ninguna, ni vuelve; lo que no se puede leer no espera turno', async () => {
+    const [una, otra] = [await pestana(), await pestana()]
+    navegador.setItem(PREFIJO + 'nueva', '{"v":1')
+    await una.f.anotar('nueva', A, null)
+    await otra.f.anotar('nueva', B, null)
+    expect((await enLaBase(una.bd))['nueva']?.todos).toEqual([A, B])
+    // Aunque la 1.0.0 haya quitado lo de encima, lo demás sigue contando.
+    navegador.removeItem(PREFIJO + 'nueva')
+    expect(una.f.aMedias()).toHaveLength(2)
+    await una.f.descartarTodos()
+    expect(una.f.aMedias()).toEqual([])
+    expect([...navegador.datos.keys()]).toEqual([CUANDO + 'nueva'])
+    ponerNavegador(new Navegador())
+    expect(await loQueSale()).toEqual([])
+  })
+
+  it('si lo de las demás no se puede leer, vale lo de encima', async () => {
+    const { f } = await pestana()
+    await f.anotar('nueva', A, null)
+    for (const roto of ['[1', '7', 'null', '[1,{}]']) {
+      navegador.setItem(TODOS + 'nueva', roto)
+      expect(f.leer('nueva')).toBe(A)
+      expect(f.aMedias()).toHaveLength(1)
+    }
+  })
+
+  // La 1.0.0 no sabe de otras pestañas: al cerrarse escribe en su sitio de siempre, sin fecha, y al guardar o cancelar lo quita.
+  describe('y una de ellas es de la 1.0.0', () => {
+    const DE_LA_V1 = escrito('de la 1.0.0')
+
+    it('se cierra la última y lo pisa: no se pierde lo que se escribió después en la nueva', async () => {
+      const { f } = await pestana()
+      await f.anotar('nueva', A, null)
+      navegador.setItem(PREFIJO + 'nueva', DE_LA_V1)
+      expect(await loQueSale()).toEqual([DE_LA_V1, A])
+      // También si había algo de más pestañas.
+      await f.anotar('nueva', A, null)
+      await f.anotar('nueva', B, null)
+      navegador.setItem(PREFIJO + 'nueva', DE_LA_V1)
+      expect(await loQueSale()).toEqual([DE_LA_V1, B, A])
+    })
+
+    it('lo pisa o lo quita mientras la nueva sigue abierta: al salir de la nueva, lo suyo vuelve, sin tapar lo de la otra', async () => {
+      const { f, bd } = await pestana()
+      await f.anotar('nueva', A, null)
+      navegador.setItem(PREFIJO + 'nueva', DE_LA_V1)
+      aLas(1000)
+      await f.asegurar('nueva', A)
+      expect((await enLaBase(bd))['nueva']).toEqual({ clave: 'nueva', texto: DE_LA_V1, cuando: T + 1000, todos: [A, DE_LA_V1] })
+      await f.descartarTodos()
+      await f.anotar('nueva', B, null)
+      navegador.removeItem(PREFIJO + 'nueva')
+      await f.asegurar('nueva', B)
+      expect(f.leer('nueva')).toBe(B)
+    })
   })
 })
 
