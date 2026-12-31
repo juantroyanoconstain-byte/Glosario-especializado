@@ -433,9 +433,11 @@ async function vestidos(page: Page, cambio: () => void): Promise<number> {
   await cdp.send('Tracing.end')
   await fin
   await cdp.detach()
-  const veces = sucesos.filter((s) => s.name === 'UpdateLayoutTree')
+  // El del cambio está entero: acaba antes de dejar de grabar. Si algo se mueve en la pantalla (un mensaje breve que se va),
+  // de vez en cuando se deja de grabar a mitad de otro, de después: ese llega sin su cuenta.
+  const veces = sucesos.flatMap((s) => (s.name === 'UpdateLayoutTree' && s.args.elementCount !== undefined ? [s.args.elementCount] : []))
   expect(veces.length).toBeGreaterThan(0)
-  return veces.reduce((n, s) => n + s.args.elementCount!, 0)
+  return veces.reduce((n, cuantos) => n + cuantos, 0)
 }
 
 test('con el glosario entero a la vista, un mensaje breve o una fila nueva no obligan a repasar toda la página', async ({ page }) => {
