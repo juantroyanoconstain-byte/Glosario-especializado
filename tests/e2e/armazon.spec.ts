@@ -132,17 +132,17 @@ test.describe('Lo que hay en cada destino', () => {
   })
 
   test('Localizar y Biblia dicen que todavía no están, y sus botones llevan a algo que ya sirve', async ({ page }) => {
-    for (const [destino, salidas] of [
-      ['localizar', [['Ir a Biblia', 'biblia'], ['Añadir una definición a mano', 'nueva']]],
-      ['biblia', [['Añadir una definición a mano', 'nueva'], ['Ir al Glosario', 'glosario']]],
-    ] satisfies [Destino, [string, Destino][]][]) {
+    const AUN_NO = 'Todavía no está en esta versión'
+    const salidas: [string, Destino][] = [['Añadir una definición a mano', 'nueva'], ['Ir al Glosario', 'glosario']]
+    for (const destino of ['localizar', 'biblia'] satisfies Destino[]) {
       for (const [texto, adonde] of salidas) {
         await irA(page, destino)
-        await expect(page.getByRole('heading', { level: 2 })).toHaveText('Todavía no está en esta versión')
+        await expect(page.getByRole('heading', { level: 2 })).toHaveText(AUN_NO)
         // Ni un buscador ni nada apagado: lo que se ve, funciona.
         await expect(page.locator('#contenido').locator('input, [disabled], [aria-disabled]')).toHaveCount(0)
         await page.locator('#contenido').getByRole('link', { name: texto }).click()
         await expect(page).toHaveURL(direccionDe(adonde))
+        await expect(page.getByText(AUN_NO)).toHaveCount(0)
       }
     }
   })
