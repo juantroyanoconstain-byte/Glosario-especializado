@@ -53,15 +53,12 @@ function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map
     // Sin ningún término vivo, hay prueba si alguien siguió con ella después de borrar el último de los suyos, y entonces los saca de la
     // papelera. Con uno vivo no saca a ninguno, y en otro que esté «en uso» solo aparece si se le puso después de borrarlo: cuenta la fecha
     // del enlace y no la suya, que cambia con solo corregirle una nota.
-    // Y si tiene alguno en la papelera sin vaciar, su fecha tampoco vale para los que se vaciaron: se ve en los otros, y una palabra vaciada
-    // no vuelve «en uso» solo porque se restaure la definición (caso A1). Para uno sin ficha y sin marca sí vale: nadie lo vació.
+    // Y si tiene alguno en la papelera sin vaciar, no saca a los que se vaciaron, ni por su fecha ni por la del enlace: se ve en los otros, y
+    // una palabra vaciada no vuelve «en uso» por ella (caso A1). Uno sin ficha y sin marca sí: nadie lo vació.
     const hayUnoEnLaPapelera = sinVida.some((x) => comoEsta(crudo, 'terminos', x.t) === 'papelera')
-    const conPrueba = sinVida.filter((x) => {
-      if (tieneUnoVivo) return x.l.actualizadoEn > borrada('terminos', x.t)
-      const soloElEnlace = hayUnoEnLaPapelera && ['tapada', 'vaciada'].includes(comoEsta(crudo, 'terminos', x.t))
-      return (soloElEnlace ? x.l.actualizadoEn : Math.max(x.l.actualizadoEn, d.existeEn)) > ultima
-    })
-    const piden = tieneUnoVivo ? [] : conPrueba
+    const noLePide = (x: (typeof sinVida)[number]): boolean => hayUnoEnLaPapelera && ['tapada', 'vaciada'].includes(comoEsta(crudo, 'terminos', x.t))
+    const piden = tieneUnoVivo ? [] : sinVida.filter((x) => !noLePide(x) && Math.max(x.l.actualizadoEn, d.existeEn) > ultima)
+    const conPrueba = sinVida.filter((x) => (tieneUnoVivo || (piden.length > 0 && noLePide(x)) ? x.l.actualizadoEn > borrada('terminos', x.t) : piden.includes(x)))
     for (const x of piden) pedir('terminos', x.t)
     return { d, puestos, posibles: puestos.filter((x) => !sinVida.includes(x) || conPrueba.includes(x)), piden }
   })

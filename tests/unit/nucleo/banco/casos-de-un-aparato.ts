@@ -195,6 +195,23 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
       { op: 'unir', tabla: 'obras', queda, otros: [queda === 'o1' ? 'o2' : 'o1'] },
     ]),
   ),
+  // Al marcarla en t1, su enlace a él queda con fecha posterior a su borrado; y al quitarla de t3 ya no tiene ninguno vivo.
+  deUnAparato('un término vaciado vuelve a verse al quitar una definición del único término vivo que tenía', [
+    termino('t1'),
+    termino('t2'),
+    termino('t3'),
+    definicion('d1', { t1: false }),
+    definicion('d2', { t2: false }),
+    aLaPapelera('terminos', 't1'),
+    aLaPapelera('terminos', 't2'),
+    restaurar('definiciones', 'd1'),
+    restaurar('definiciones', 'd2'),
+    { op: 'preferida', id: 'd1', termino: 't1', si: true },
+    ponerEn('d1', 't3'),
+    VACIAR,
+    ponerEn('d1', 't2'),
+    quitarDe('d1', 't3'),
+  ]),
   // La expresión es posterior a su borrado, y lo mantiene «en uso» mientras el otro término esté vivo (apartado 2, c).
   deUnAparato('un término que solo se ve «en uso» por una expresión se va a la papelera con el otro, y vuelve con él', [
     termino('t1'),

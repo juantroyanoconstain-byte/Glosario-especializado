@@ -102,16 +102,18 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
  * el ÚLTIMO de sus términos que no están vivos. Compararla con cada uno por separado sacaría de la papelera un término
  * por algo que se hizo antes de borrar otro.
  *
- * Haberla restaurado no es prueba en un término vaciado si ella tiene otro en la papelera: se ve en ese, y el vaciado no hace
- * falta. Si lo fuera, restaurarla sola devolvería a la vista, también con un solo aparato, una palabra que el dueño ya vació.
+ * En un término vaciado no hay prueba que valga si ella tiene otro en la papelera: se ve en ese, y el vaciado no hace falta. Si no,
+ * restaurarla sola, o quitarla del único vivo, devolvería a la vista, también con un solo aparato, una palabra que el dueño ya vació.
  */
 function enlacesConPrueba(v: EnCurso, d: Definicion, puestos: readonly Enlace[]): Enlace[] {
   const noVivos = puestos.filter((l) => !v.vivos.has(l.terminoId))
   const ultimo = ultimoBorrado(v, noVivos)
-  const hayOtroEnLaPapelera = noVivos.some((l) => estadoGuardado(v.crudo, 'terminos', l.terminoId) === 'papelera')
-  const soloCuentaElEnlace = (l: Enlace) => hayOtroEnLaPapelera && estaVaciado(v, l.terminoId)
-  return noVivos.filter((l) => (soloCuentaElEnlace(l) ? l.actualizadoEn : Math.max(l.actualizadoEn, d.existeEn)) > ultimo)
+  return noVivos.filter((l) => !sobraElVaciado(v, l, noVivos) && Math.max(l.actualizadoEn, d.existeEn) > ultimo)
 }
+
+/** ¿Es de un término vaciado, y la definición tiene otro en la papelera? */
+const sobraElVaciado = (v: EnCurso, l: Enlace, puestos: readonly Enlace[]): boolean =>
+  estaVaciado(v, l.terminoId) && puestos.some((x) => estadoGuardado(v.crudo, 'terminos', x.terminoId) === 'papelera')
 
 const ultimoBorrado = (v: EnCurso, enlaces: readonly Enlace[]): number =>
   enlaces.reduce((ultimo, l) => Math.max(ultimo, borradaDesde(v.crudo, 'terminos', l.terminoId)), -Infinity)
@@ -165,8 +167,9 @@ function ensenarTermino(v: EnCurso, id: Id, nombre: string | undefined, por: Par
  * En un término que se ve por necesidad se ve solo lo que lo hace necesario: las definiciones con prueba, y los versículos
  * y expresiones posteriores a su borrado. Lo demás se fue con él y sigue con él: aquí se ve quitado, y vuelve al restaurarlo.
  *
- * Una definición que ya se ve en un término vivo no pide ninguno, y en uno de estos se ve como un versículo: solo si se la pusieron
- * después de borrarlo. Su propia fecha no cuenta: corregirla, o restaurarla, la haría aparecer donde el dueño no la puso.
+ * Una definición que ya se ve en un término vivo no pide ninguno, y la que tiene otro en la papelera no pide el vaciado. Donde no lo pide se
+ * ve como un versículo: solo si se la pusieron después de borrarlo. Su propia fecha no cuenta: corregirla, o restaurarla, la haría aparecer
+ * donde el dueño no la puso.
  */
 function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   if (pedidos.size === 0) return
@@ -179,7 +182,8 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   const esDeAntes = (a: Apunte, termino: Id) => pedidos.has(termino) && !esPosterior(v, a, termino)
   const seVeAhi = (d: Definicion, l: Enlace): boolean => {
     const puestos = v.enlaces.puestosDe(d.id)
-    return puestos.some((x) => v.vivos.has(x.terminoId)) ? esPosterior(v, l, l.terminoId) : enlacesConPrueba(v, d, puestos).includes(l)
+    const noLoPide = puestos.some((x) => v.vivos.has(x.terminoId)) || sobraElVaciado(v, l, puestos)
+    return noLoPide ? esPosterior(v, l, l.terminoId) : enlacesConPrueba(v, d, puestos).includes(l)
   }
 
   // Primero se decide y después se quita: que haya prueba en un enlace depende de los demás de su definición.
