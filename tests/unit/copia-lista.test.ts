@@ -11,6 +11,7 @@ import type { Crudo } from '../../src/datos/nucleo/tipos'
 import type { Repositorio } from '../../src/datos/repositorio'
 import type { Listas } from '../../src/dominio/tipos'
 import { crudoAlAzar, listasAlAzar } from './ayudas-formato2'
+import { dondeSeHaceUnaCopia, pantallasQueHacenUnaCopia } from './ayudas-planes'
 import { abrir, borrarBase, cierreForzado, conDatos, leida, limpiarTrasPrueba, nombreNuevo, nombres } from './ayudas-repositorio'
 import { crearAzar } from './nucleo/banco/azar'
 
@@ -197,5 +198,20 @@ describe('se vuelve a leer siempre, y tiene que decir lo mismo', () => {
       vi.spyOn(repo, 'exportar').mockResolvedValueOnce(mala)
       expect((await prepararCopia(repo)).problema).not.toBeNull()
     }
+  })
+})
+
+describe('ninguna pantalla hace una copia por su cuenta', () => {
+  it('todas salen de prepararCopia, que las vuelve a leer', () => {
+    expect(pantallasQueHacenUnaCopia(), 'Usa copiaAPunto(repo), y si la copia trae un problema, dilo').toEqual([])
+  })
+
+  it.each([
+    ['la del repositorio', 'const copia = await repo.exportar()\ndescargar(copia)', [1]],
+    ['con otro nombre', "const { exportar } = repo\nawait ctx.repo['exportar'](ahora)\nconst x = repo.exportar.bind(repo)", [1, 2, 3]],
+    ['hecha a mano', "import {\n  crearCopia,\n  textoCopia as texto,\n} from '../datos/formato2'", [2, 3]],
+    ['la que ya está leída', "import { botonesCopia } from './exportar'\nawait copiaAPunto(repo).preparar() // y no repo.exportar()", []],
+  ])('%s', (_nombre, codigo, lineas) => {
+    expect(dondeSeHaceUnaCopia('pantalla.ts', codigo)).toEqual(lineas)
   })
 })
