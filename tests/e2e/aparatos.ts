@@ -20,6 +20,18 @@ export async function aparatoDe(texto: string): Promise<Aparato> {
   return new Aparato(copia.crudo, Date.now() - DIA)
 }
 
+/** Tres términos, con una definición documentada cada uno, todas del mismo documento: de aquí parten los dos aparatos de dos-aparatos.spec.ts. */
+export function deLosDosAparatos(): Aparato {
+  const a = new Aparato(undefined, Date.now() - 20 * DIA)
+  const { obra } = crearBasicos(a, 'lago inventado')
+  for (const nombre of ['isla de mentira', 'monte ficticio']) {
+    const { id } = a.guardar('terminos', null, { nombre, variantes: [] })
+    a.guardar('definiciones', null, { ...definicionVacia(id), obraId: obra.id, cita: `Cita inventada: ${nombre}.`, localizacion: 'cap. 2', fechaConsulta: '2026-01-01' })
+  }
+  a.avanzar(DIA)
+  return a
+}
+
 /** El identificador de un término, por su nombre. */
 export const terminoDe = (a: Aparato, nombre: string): string => [...a.e.terminos.values()].find((t) => t.nombre === nombre)!.id
 
