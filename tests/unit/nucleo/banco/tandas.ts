@@ -43,11 +43,12 @@ export function probar(perfil: Perfil, semilla: number, cuanto = 1, hecho = nada
 }
 const de = (historia: Historia, fallos: readonly Fallo[]): Encontrado[] => fallos.map((f) => ({ ...f, historia }))
 
-/** Solo P13: esa historia, si la 1.0.0 sabe hacerla, comparada con ella. */
+/** Solo P13: esa historia, si la 1.0.0 sabe hacerla, comparada con ella. «Recuperar», que ella no tiene, no se hace en ninguna de las dos. */
 export function conLaV1(historia: Historia, semilla: number, hecho = nadaHecho()): Encontrado[] {
-  if (!laSabeHacerLaV1(historia)) return []
+  const sinRecuperar: Historia = { ...historia, sucesos: historia.sucesos.filter((s) => s.que !== 'gesto' || s.pedido.op !== 'recuperar') }
+  if (!laSabeHacerLaV1(sinRecuperar)) return []
   contarVez(hecho.veces, 'P13')
-  const enDosMundos = conActualizaciones(historia, semilla)
+  const enDosMundos = conActualizaciones(sinRecuperar, semilla)
   return de(enDosMundos, peorQueLaV1(enDosMundos, hecho.conLaV1))
 }
 

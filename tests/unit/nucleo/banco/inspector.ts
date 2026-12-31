@@ -73,6 +73,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const vaciados = new Set<number>()
   /** P21 es de las historias de un solo aparato (el perfil «un-aparato»): ahí no hay nadie más que pueda causar nada. */
   let unSoloAparato = false
+  /** Y si en ella el dueño ha recuperado algo de lo que había vaciado: lo que eso usa se vuelve a ver. */
+  let haRecuperado = false
   let copias: Mundo['copias'] = new Map()
   let n: number | null = null
 
@@ -96,7 +98,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   /** P21, en lo que tiene un aparato cuando no hay otro. Lo que cambia cada gesto se mira con el gesto. */
   const conUnSoloAparato = (m: Momento): void => {
     if (!unSoloAparato) return
-    comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
+    comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m, haRecuperado))
     comprobar('P21', 'dos preferidas guardadas en el mismo sitio', () => dosMarcadas(m.crudo))
     comprobar('P21', 'una definición se ve donde nadie la puso', () => dondeNadieLaPuso(diario, m.calculo))
     // El generador no importa sus copias de la versión 1: que no le cambian nada se mira aquí, sin importarlas.
@@ -142,7 +144,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('P5', 'algo no queda por delante de lo que había', () => loQueNoVaPorDelante(antes.crudo, ensayo.crudo))
     comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
     if (pedido.op === 'vaciar') comprobar('P20', 'vaciar no quita lo que la papelera enseñaba, y nada más', () => loQueVaciarCambiaDeMas(antes, ensayo))
-    if (unSoloAparato) comprobar('P21', `nadie lo dijo: ${clase}`, () => loQueNadieDijo(paso))
+    if (unSoloAparato) comprobar('P21', `nadie lo dijo: ${clase}`, () => loQueNadieDijo(paso, haRecuperado))
     comprobar('P15', clase, () => {
       const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
       return [...(igual ? [] : ['lo que se guarda no es lo ensayado']), ...loQueElEfectoDiceMal(antes, ensayo, ensayo.efecto)]
@@ -224,6 +226,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       unSoloAparato = mundo.aparatos.length === 1
       copias = mundo.copias
       apuntarPaso(diario, paso)
+      if (paso.que === 'gesto' && paso.pedido.op === 'recuperar') haRecuperado = true
       if (paso.que === 'gesto') trasGesto(paso, mundo)
       // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
       const suyo = mundo.aparatos[paso.aparato]!

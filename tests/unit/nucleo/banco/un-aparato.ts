@@ -11,8 +11,8 @@
  */
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
-import type { Calculo, ClaseDeAviso, ClaveDeFicha } from '../../../../src/datos/nucleo/tipos'
-import { comoEsta } from './guardado'
+import type { Calculo, ClaseDeAviso, ClaveDeFicha, Crudo } from '../../../../src/datos/nucleo/tipos'
+import { comoEsta, loVaciado } from './guardado'
 import type { Paso } from './mundo'
 import { comparados, distintas, gruposDe, retrato, situacion, terminosDe, type Retrato } from './retrato'
 import type { Momento } from './sorpresas'
@@ -43,17 +43,22 @@ const DE_OTRO_APARATO: readonly ClaseDeAviso[] = ['sin-palabra', 'devuelta', 'ci
  * Nada tapado que se vea, nada recreado, ningún enlace devuelto, ninguna preferida apagada y nada con el letrero de que lo suyo se vació.
  * Lo que se ve «en uso» desde la papelera sí puede salir. Y una referencia que se ve vacía, también: el dueño puede cambiar de documento
  * una edición mientras la definición que la usa está en la papelera, y al restaurarla se ve sin edición, con su aviso.
+ *
+ * Lo vaciado no se ve nunca, si el dueño no ha recuperado nada. Si ha recuperado algo (`haRecuperado`), lo que eso usa se ve «en uso»: una
+ * definición sola hace que se vea su término (apartado 3, fila «Recuperar»). Que se vea solo por eso lo mira `loQueNadieDijo`, gesto a gesto.
  */
-export function avisosDeOtroAparato({ crudo, calculo: { visto, derivado } }: Momento): string[] {
+export function avisosDeOtroAparato({ crudo, calculo: { visto, derivado } }: Momento, haRecuperado = false): string[] {
   const malos: string[] = []
   for (const tabla of TABLAS) {
     for (const id of visto[tabla].keys()) {
       const esta = comoEsta(crudo, tabla, id)
-      if (esta === 'tapada' || esta === 'vaciada') malos.push(`${tabla}:${id} se vació, y se ve`)
+      if ((esta === 'tapada' && !haRecuperado) || esta === 'vaciada') malos.push(`${tabla}:${id} se vació, y se ve`)
       if (esta === 'ausente') malos.push(`${tabla}:${id} se ve recreada: no tiene ficha`)
     }
   }
-  for (const [ficha, { desde }] of derivado.porNecesidad) if (desde !== 'papelera') malos.push(`${ficha} se ve «en uso», y no sale de la papelera: ${desde}`)
+  for (const [ficha, { desde }] of derivado.porNecesidad) {
+    if (desde !== 'papelera' && !(desde === 'tapada' && haRecuperado)) malos.push(`${ficha} se ve «en uso», y no sale de la papelera: ${desde}`)
+  }
   for (const id of derivado.devueltos) malos.push(`el enlace ${id} se ve devuelto`)
   for (const [id, gana] of derivado.apagadas) malos.push(`${id} está marcada a la vez que ${gana}, y se ve sin marca`)
   for (const id of derivado.conTerminoVaciado.keys()) malos.push(`la definición ${id} lleva el letrero de que su palabra se vació`)
@@ -96,6 +101,7 @@ function lasQueNombra({ pedido: p, antes, ensayo }: Gesto, a: Retrato): Set<stri
     }
     case 'mandar':
     case 'restaurar':
+    case 'recuperar':
       return new Set(de(p.tabla, p.id))
     case 'unir':
       return new Set(de(p.tabla, p.queda, ...p.otros))
@@ -150,8 +156,11 @@ function lasQueLaUsan(momentos: readonly Calculo[], tabla: Tabla, id: Id): strin
  * Nada que no se veía aparece si el gesto no lo crea, y nada deja de verse: eso solo lo hace «Vaciar» (P20). Y una definición que se ve
  * en algún término vivo no aparece ni desaparece de ningún otro que el gesto no nombre (apartado 2, c: cuenta la fecha del enlace; si
  * no, corregirle una nota la haría aparecer donde el dueño no la espera).
+ *
+ * `haRecuperado`: el dueño ha recuperado algo, ahora o antes. Entonces lo vaciado aparece si el gesto cambia algo que lo usa, o con lo que se
+ * vació; y mientras siga vaciado, y se vea solo porque algo lo usa, deja de verse cuando eso cambia.
  */
-export function loQueNadieDijo(paso: Gesto): string[] {
+export function loQueNadieDijo(paso: Gesto, haRecuperado = paso.pedido.op === 'recuperar'): string[] {
   const { pedido: p, antes, ensayo } = paso
   if (p.op === 'vaciar' || p.op === 'vaciarGlosario') return []
   const [a, d] = [retrato(antes.calculo), retrato(ensayo.calculo)]
@@ -191,6 +200,11 @@ export function loQueNadieDijo(paso: Gesto): string[] {
   /** Las definiciones que el gesto nombra se ven, antes o después, en ese término: su grupo es de los que el gesto toca. */
   const esDeUnaDicha = (termino: Id): boolean => [...dichas].some((f) => f.startsWith('definiciones:') && [a, d].some((r) => r.has(`en:${f.slice('definiciones:'.length)}~${termino}`)))
 
+  /** ¿Cambia con el gesto algo que usa a esa ficha, o algo con lo que va? */
+  const cambiaAlgoSuyo = (tabla: Tabla, id: Id): boolean => [...lasQueLaUsan(momentos, tabla, id), ...loSuyo(tabla, id)].some(cambiaLoSuyo)
+  /** Está vaciada, y solo se ve mientras algo de lo recuperado la use. */
+  const seVePorLoRecuperado = (crudo: Crudo, tabla: Tabla, id: Id): boolean => haRecuperado && loVaciado(crudo).has(`${tabla}:${id}`) && cambiaAlgoSuyo(tabla, id)
+
   for (const k of cambian) {
     if (k.startsWith('capitulo:')) {
       if (p.op !== 'capitulo') mal(k, 'cambia un capítulo')
@@ -211,12 +225,14 @@ export function loQueNadieDijo(paso: Gesto): string[] {
     if (dichas.has(k)) continue
     const [tabla, id] = [k.slice(0, k.indexOf(':')) as Tabla, k.slice(k.indexOf(':') + 1)]
     const [era, es] = [situacion(a, k), situacion(d, k)]
-    if (era === 'no se ve') mal(k, 'aparece sin que el gesto la cree')
-    else if (es === 'no se ve') mal(k, 'deja de verse, y no se ha vaciado la papelera')
-    else if (contenidoDe(a, k) !== contenidoDe(d, k)) {
+    if (era === 'no se ve') {
+      if (!seVePorLoRecuperado(antes.crudo, tabla, id)) mal(k, 'aparece sin que el gesto la cree')
+    } else if (es === 'no se ve') {
+      if (!seVePorLoRecuperado(ensayo.crudo, tabla, id)) mal(k, 'deja de verse, y no se ha vaciado la papelera')
+    } else if (contenidoDe(a, k) !== contenidoDe(d, k)) {
       if (!usabaAlAbsorbido(tabla, id) && !conReferenciaVacia(k)) mal(k, 'cambia por dentro sin que el gesto la nombre')
     } else if ([era, es].includes('en uso')) {
-      if (![...lasQueLaUsan(momentos, tabla, id), ...loSuyo(tabla, id)].some(cambiaLoSuyo)) mal(k, 'pasa a «en uso», o deja de estarlo, sin que cambie nada que la use')
+      if (!cambiaAlgoSuyo(tabla, id)) mal(k, 'pasa a «en uso», o deja de estarlo, sin que cambie nada que la use')
     } else if (!loSuyo(tabla, id).some(tocada)) mal(k, 'pasa de viva a la papelera, o al revés, sin que cambie nada suyo')
   }
 

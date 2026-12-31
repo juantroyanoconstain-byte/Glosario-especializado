@@ -192,23 +192,31 @@ export const grupoDe = (crudo: Crudo, definicion: Id, termino: Id): string => `$
 /** Una definición marcada como preferida en lo guardado, y dónde. */
 export interface Marcada {
   definicion: Id
+  /** En el que lleva la marca: lo suyo puede verse en otro, al que se unió. */
+  termino: Id
   grupo: string
   /** La marcó la versión 1, y en la 2 no se ha dicho nada de esa marca. */
   soloEnLaV1: boolean
 }
 
 /**
- * Las marcadas de las definiciones que se ven, también en la papelera, se vea su marca o no: la de una que se fue con su término, la que
- * él tiene sin enseñar porque está «en uso», la que otra le tapa (apartado 3). De lo vaciado, que no se ve de ninguna manera, no.
+ * ¿Se cuenta con esa definición en ese término? Si se ve, aunque sea en la papelera; o si se vació con él y él se sigue viendo, porque lo usa
+ * otra: volvería con él al restaurarlo. De lo demás que está vaciado, que no se ve de ninguna manera, no se sabe nada (apartado 3).
  */
-export function marcadasGuardadas(crudo: Crudo): Marcada[] {
+export function seCuentaConElla(crudo: Crudo, definicion: Id, termino: Id): boolean {
   const { se } = loQueDicenLasReglas(crudo)
-  return [...crudo.enlaces.values()].flatMap((l) => {
-    const d = crudo.definiciones.get(l.definicionId)
-    if (!d || !llevaLaMarca(crudo, l) || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
-    return [{ definicion: d.id, grupo: grupoDe(crudo, d.id, l.terminoId), soloEnLaV1: l.preferidaEn === 0 }]
-  })
+  if ((se.get(`definiciones:${definicion}`) ?? 'no se ve') !== 'no se ve') return true
+  return comoEsta(crudo, 'definiciones', definicion) === 'viva' && ['viva', 'en uso'].includes(se.get(`terminos:${dondeAcaba(crudo, termino)}`) ?? 'no se ve')
 }
+
+/**
+ * Las marcadas con las que se cuenta, se vea su marca o no: la de una que se fue con su término, la que él tiene sin enseñar porque está «en
+ * uso», la que se vació con él y volvería con él, la que otra le tapa (apartado 3).
+ */
+export const marcadasGuardadas = (crudo: Crudo): Marcada[] =>
+  [...crudo.enlaces.values()]
+    .filter((l) => l.borradoEn === null && llevaLaMarca(crudo, l) && crudo.definiciones.has(l.definicionId) && seCuentaConElla(crudo, l.definicionId, l.terminoId))
+    .map((l) => ({ definicion: l.definicionId, termino: l.terminoId, grupo: grupoDe(crudo, l.definicionId, l.terminoId), soloEnLaV1: l.preferidaEn === 0 }))
 
 /**
  * P21. Con un solo aparato, en lo guardado no hay dos marcadas en un término y una acepción, se vean o no (apartado 3). Se mira donde acaban:

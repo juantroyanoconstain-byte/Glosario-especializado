@@ -4,7 +4,8 @@
  * una que deja de serlo sin que se diga, un término ya vaciado que vuelve a verse «en uso», o una copia del propio aparato que cambia algo.
  *
  * Salieron de las tandas al azar, se encogieron a mano y fallaban todas: lo que promete el apartado 12 pedía una regla que faltaba. La de
- * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3).
+ * las preferidas es que en lo guardado nunca hay dos marcadas en el mismo sitio, se vean o no (apartado 3). Las últimas son de «Recuperar»:
+ * lo que estaba vaciado no pudo perder la marca cuando se marcó otra en su sitio, y la pierde al volver.
  */
 import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
@@ -14,6 +15,8 @@ export const termino = (id: Id): Pedido => ({ op: 'crear', tabla: 'terminos', id
 export const definicion = (id: Id, en: Puestos, acepcion = ''): Pedido => ({ op: 'crear', tabla: 'definiciones', id, campos: { ...VACIAS.definiciones, cita: `Cita ficticia ${id.slice(1)}.`, acepcion }, en })
 export const aLaPapelera = (tabla: Tabla, id: Id): Pedido => ({ op: 'mandar', tabla, id })
 export const restaurar = (tabla: Tabla, id: Id): Pedido => ({ op: 'restaurar', tabla, id })
+export const recuperar = (tabla: Tabla, id: Id): Pedido => ({ op: 'recuperar', tabla, id })
+export const VACIAR: Pedido = { op: 'vaciar' }
 const otraAcepcion = (id: Id, acepcion: string): Pedido => ({ op: 'corregir', tabla: 'definiciones', id, campos: { acepcion } })
 export const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
 
@@ -159,7 +162,84 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     aLaPapelera('terminos', 't2'),
     aLaPapelera('definiciones', 'd1'),
     restaurar('definiciones', 'd2'),
-    { op: 'vaciar' },
+    VACIAR,
     restaurar('terminos', 't2'),
+  ]),
+  // La otra está en la papelera con su término cuando vuelve la vaciada: no se ve ninguna de las dos marcas, y al restaurar el término saldrían las dos.
+  deUnAparato('dos preferidas: se recupera una que se vació mientras la otra está en la papelera con su término', [
+    termino('t1'),
+    definicion('d1', { t1: PREFERIDA }),
+    aLaPapelera('definiciones', 'd1'),
+    VACIAR,
+    definicion('d2', { t1: PREFERIDA }),
+    aLaPapelera('terminos', 't1'),
+    recuperar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
+  // La otra también se vació, después, con su término: ninguna se ve, y con el término volvería marcada.
+  deUnAparato('dos preferidas: se recupera una que se vació antes que su término, y después él, que trae la otra', [
+    termino('t1'),
+    definicion('d1', { t1: PREFERIDA }),
+    aLaPapelera('definiciones', 'd1'),
+    VACIAR,
+    definicion('d2', { t1: PREFERIDA }),
+    aLaPapelera('terminos', 't1'),
+    VACIAR,
+    recuperar('definiciones', 'd1'),
+    restaurar('terminos', 't1'),
+  ]),
+  // La que sigue viva en otro término cambia a la acepción de una vaciada, que no se ve en ningún sitio: allí nadie puede quitarle la marca a esta.
+  deUnAparato('dos preferidas: un término se recupera con las suyas, y otra ha pasado mientras tanto a la acepción de una de ellas', [
+    termino('t1'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA }, 'una'),
+    definicion('d2', { t1: PREFERIDA }, 'otra'),
+    definicion('d3', { t1: PREFERIDA, t3: false }),
+    aLaPapelera('terminos', 't1'),
+    VACIAR,
+    otraAcepcion('d3', 'una'),
+    recuperar('terminos', 't1'),
+  ]),
+  // Lo mismo, sin recuperar ninguna de las dos marcadas: con otra definición vuelve a verse el término, y con él, al restaurarlo, las dos.
+  deUnAparato('dos preferidas: se recupera otra definición, su término se ve «en uso», y al restaurarlo vuelven las dos marcadas', [
+    termino('t1'),
+    termino('t3'),
+    definicion('d1', { t1: PREFERIDA }, 'una'),
+    definicion('d2', { t1: false }),
+    definicion('d3', { t1: PREFERIDA, t3: false }, 'otra'),
+    aLaPapelera('terminos', 't1'),
+    VACIAR,
+    otraAcepcion('d3', 'una'),
+    recuperar('definiciones', 'd2'),
+    restaurar('terminos', 't1'),
+  ]),
+  // Un documento trae sus ediciones, y no las definiciones que lo citaban: esas se vaciaron por su cuenta. Sin él, una sola lo hace volver «en uso».
+  deUnAparato('lo que se recupera trae lo que se vació con ello, y lo que usa se ve «en uso» mientras lo use', [
+    { op: 'crear', tabla: 'autores', id: 'a1', campos: { ...VACIAS.autores, nombre: 'Autor Ficticio' } },
+    { op: 'crear', tabla: 'obras', id: 'o1', campos: { ...VACIAS.obras, titulo: 'Obra Ficticia', autorId: 'a1' } },
+    { op: 'crear', tabla: 'ediciones', id: 'e1', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 1' } },
+    { op: 'crear', tabla: 'ediciones', id: 'e2', campos: { ...VACIAS.ediciones, obraId: 'o1', titulo: 'Edición Ficticia 2' } },
+    termino('t1'),
+    termino('t2'),
+    { op: 'crear', tabla: 'definiciones', id: 'd1', campos: { ...VACIAS.definiciones, cita: 'Cita ficticia 1.', obraId: 'o1', edicionId: 'e1' }, en: { t1: PREFERIDA, t2: false } },
+    definicion('d2', { t1: false }),
+    aLaPapelera('definiciones', 'd1'),
+    aLaPapelera('obras', 'o1'),
+    aLaPapelera('autores', 'a1'),
+    aLaPapelera('terminos', 't1'),
+    aLaPapelera('terminos', 't2'),
+    VACIAR,
+    recuperar('definiciones', 'd1'),
+    aLaPapelera('definiciones', 'd1'),
+    restaurar('definiciones', 'd1'),
+    recuperar('definiciones', 'd2'),
+    recuperar('ediciones', 'e2'),
+    aLaPapelera('terminos', 't1'),
+    restaurar('obras', 'o1'),
+    aLaPapelera('definiciones', 'd1'),
+    aLaPapelera('obras', 'o1'),
+    VACIAR,
+    recuperar('obras', 'o1'),
+    recuperar('terminos', 't1'),
   ]),
 ]

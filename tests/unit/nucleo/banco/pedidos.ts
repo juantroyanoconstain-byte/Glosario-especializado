@@ -18,6 +18,7 @@ import {
   quitarExpresion,
   quitarVersiculo,
   reabrirCapitulo,
+  recuperar,
   restaurar,
   sacarDeFamilia,
   terminarCapitulo,
@@ -42,6 +43,7 @@ export type Pedido =
   | { op: 'vaciar' }
   | { op: 'unir'; tabla: TablaUnible; queda: Id; otros: readonly Id[] }
   // Lo que la versión 1 no sabe hacer.
+  | { op: 'recuperar'; tabla: Tabla; id: Id }
   | { op: 'terminos'; id: Id; poner: readonly Id[]; quitar: readonly Id[] }
   | { op: 'preferida'; id: Id; termino: Id; si: boolean }
   | { op: 'versiculo'; termino: Id; ref: Ref; otraForma: boolean }
@@ -96,6 +98,8 @@ export function gestoDe(p: Exclude<Pedido, { op: 'vaciarGlosario' }>): Gesto {
       return mandarAPapelera(p.tabla, p.id)
     case 'restaurar':
       return restaurar(p.tabla, p.id)
+    case 'recuperar':
+      return recuperar(p.tabla, p.id)
     case 'vaciar':
       return vaciarPapelera()
     case 'unir':
@@ -229,6 +233,8 @@ export function enEspanol(p: Pedido): string {
       return `manda a la papelera ${QUE[p.tabla]} ${p.id}`
     case 'restaurar':
       return `restaura ${QUE[p.tabla]} ${p.id}`
+    case 'recuperar':
+      return `recupera ${QUE[p.tabla]} ${p.id}`
     case 'vaciar':
       return 'vacía la papelera'
     case 'unir':
