@@ -1,5 +1,9 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import type { Autor, Definicion, Edicion, Marca, Obra, Termino } from '../dominio/tipos'
+import { TABLAS_DEL_CRUDO } from './nucleo/crudo'
+import type { ApuntePorTabla, GuardadaPorTabla, Marca as MarcaGuardada } from './nucleo/tipos'
+import { convertirV1 } from './v1/convertir'
+import type { DatosV1 } from './v1/tipos'
 
 /** Nombre de la base de datos del glosario en el navegador. No cambiarlo nunca: se perderían de vista los datos. */
 export const NOMBRE_BD = 'glosario-espiritual'
@@ -49,8 +53,47 @@ export const VERSIONES_BD: readonly VersionBD[] = [
   },
 ]
 
-/** Formato de copia (copias.ts) que corresponde a los datos de cada versión de la base de datos. */
-export const FORMATO_DE_VERSION_BD: Readonly<Record<number, number>> = { 1: 1 }
+/**
+ * La versión 2. Está definida y probada, pero la app aún no la usa: no está en VERSIONES_BD.
+ *
+ * Guarda cada cosa como la maneja el núcleo (`Crudo`): las tablas de la 1, una por cada clase de apunte y «formularios», para lo que
+ * se está escribiendo, que no viaja en las copias. Sin índices: la app lo lee todo a la memoria.
+ *
+ * Los datos de la 1 se convierten igual que una copia suya. Va todo en la transacción en la que el navegador cambia la estructura: o
+ * se convierte entera o se queda como estaba. Los ajustes no se tocan: actualizar no es un cambio del dueño, y no puede contar como
+ * algo que le falte por copiar.
+ */
+export const VERSION_BD_2: VersionBD = {
+  numero: 2,
+  tablas: { enlaces: 'id', versiculos: 'id', familias: 'id', expresiones: 'id', capitulos: 'id', formularios: 'clave' },
+  migrar: async (tx) => {
+    const datos: DatosV1 = {
+      terminos: await tx.table('terminos').toArray(),
+      autores: await tx.table('autores').toArray(),
+      obras: await tx.table('obras').toArray(),
+      ediciones: await tx.table('ediciones').toArray(),
+      definiciones: await tx.table('definiciones').toArray(),
+      marcas: await tx.table('marcas').toArray(),
+    }
+    const crudo = convertirV1(datos)
+    for (const tabla of TABLAS_DEL_CRUDO) await tx.table(tabla).bulkPut([...crudo[tabla].values()])
+    // La marca que su ficha ya había superado no pasa a la 2 (desdeV1).
+    await tx.table('marcas').bulkDelete(datos.marcas.map((m) => m.id).filter((id) => !crudo.marcas.has(id)))
+  },
+}
+
+/** Una base con la estructura de la versión 2. */
+export type BaseDatos2 = Dexie & { [T in keyof GuardadaPorTabla]: EntityTable<GuardadaPorTabla[T], 'id'> } & {
+  [T in keyof ApuntePorTabla]: EntityTable<ApuntePorTabla[T], 'id'>
+} & {
+  marcas: EntityTable<MarcaGuardada, 'id'>
+  ajustes: EntityTable<Ajuste, 'clave'>
+  /** Qué más lleva cada uno lo decide quien los anota. */
+  formularios: EntityTable<{ clave: string }, 'clave'>
+}
+
+/** Formato de copia que corresponde a los datos de cada versión de la base de datos: el 1, en copias.ts; el 2, en formato2.ts. */
+export const FORMATO_DE_VERSION_BD: Readonly<Record<number, number>> = { 1: 1, 2: 2 }
 
 export function crearBaseDatos(nombre: string = NOMBRE_BD, versiones: readonly VersionBD[] = VERSIONES_BD): BaseDatos {
   const bd = new Dexie(nombre) as BaseDatos
