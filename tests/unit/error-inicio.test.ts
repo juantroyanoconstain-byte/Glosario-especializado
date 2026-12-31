@@ -58,7 +58,11 @@ describe('si el glosario no se puede abrir al arrancar, se dice el motivo y qué
   })
 
   it('se perdió la conexión (iPhone o iPad), también si llega tal cual del navegador', () => {
-    const esperado = { explicacion: 'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».', detalle: null }
+    const esperado = {
+      explicacion:
+        'El navegador dejó de dar acceso a tus datos mientras se abrían. La app no ha borrado nada. Pulsa «Recargar»; si sigue igual, cierra del todo la app o el navegador y vuelve a abrir.',
+      detalle: null,
+    }
     expect(textoErrorApertura(new ErrorConexion())).toEqual(esperado)
     expect(textoErrorApertura(corte())).toEqual(esperado)
   })

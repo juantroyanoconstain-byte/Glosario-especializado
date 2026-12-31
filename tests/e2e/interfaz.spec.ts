@@ -113,7 +113,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.evaluate(() => {
       void Promise.reject(new Error('fallo inesperado ficticio'))
     })
-    await expect(aviso.locator('.error-incidencia')).toHaveText('Error inesperado: fallo inesperado ficticio')
+    await expect(aviso.locator('.error-incidencia')).toHaveText(/^Algo ha fallado\. .* \(Error inesperado: fallo inesperado ficticio\)$/)
     await expect(aviso).toHaveAttribute('role', 'alert')
     await expect(termino).toBeFocused()
     await page.keyboard.type(' y algo más')
