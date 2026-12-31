@@ -484,6 +484,21 @@ describe('de cuándo son las copias', () => {
     expect(repo.situacionDeLasCopias(ahora + 3 * DIA).comprobada?.dias).toBe(3)
   })
 
+  it('si la hora iba adelantada al comprobar una, y ya va bien, la que se hace después no cuenta como comprobada hasta que se comprueba', async () => {
+    const repo = await abrir()
+    aLas('2027-03-01T10:00:00')
+    await conDatos(repo)
+    await repo.comprobarCopia(await copiar(repo))
+    const cuando = aLas('2026-12-31T10:00:00')
+    await termino(repo, 'segundo término')
+    const texto = await copiar(repo)
+    await repo.anotarCopia(cuando, repo.ultimoCambio)
+    expect(repo.situacionDeLasCopias()).toMatchObject({ ultima: { cuando, dias: 0, alDia: true }, ultimaComprobada: false })
+    await termino(repo, 'tercer término')
+    expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', anotada: true })
+    expect(repo.situacionDeLasCopias()).toMatchObject({ comprobada: { cuando, dias: 0, alDia: false }, ultimaComprobada: true })
+  })
+
   it('una copia que no dice cuándo se hizo también vale: se hizo, como muy tarde, ahora', async () => {
     const repo = await abrir()
     await conDatos(repo)

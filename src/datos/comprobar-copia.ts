@@ -200,7 +200,7 @@ export interface CopiasAnotadas {
 export function loQueSeAnota(
   copia: Pick<CopiaLeida, 'hechaEn' | 'huella'>,
   igual: boolean,
-  { ultimaCopia, ultimoCambioCopiado, copiaComprobada, ultimoCambio }: CopiasAnotadas,
+  { ultimaCopia, ultimoCambioCopiado, ultimoCambio }: CopiasAnotadas,
   ahora: number,
 ): Partial<CopiasAnotadas> | null {
   if (igual) {
@@ -211,7 +211,6 @@ export function loQueSeAnota(
     return { ultimaCopia: ultima, ultimoCambioCopiado: lleva, copiaComprobada: { hecha, comprobada: ahora, ultimoCambio: lleva } }
   }
   if (ultimaCopia === null || ultimoCambioCopiado === null || copia.hechaEn !== ultimaCopia || copia.huella !== 'coincide') return null
-  if (copiaComprobada && copiaComprobada.hecha > ultimaCopia) return null
   return { copiaComprobada: { hecha: ultimaCopia, comprobada: ahora, ultimoCambio: ultimoCambioCopiado } }
 }
 
@@ -241,7 +240,7 @@ export function situacionDeLasCopias(anotadas: CopiasAnotadas, ahora: number): S
     dias: diasDesde(copiaComprobada.hecha, ahora),
     alDia: (ultimoCambio ?? 0) <= copiaComprobada.ultimoCambio,
   }
-  return { ultima, comprobada, ultimaComprobada: comprobada !== null && comprobada.cuando >= (ultimaCopia ?? 0) }
+  return { ultima, comprobada, ultimaComprobada: comprobada !== null && comprobada.cuando === ultimaCopia }
 }
 
 /** Días del calendario, no de 24 horas: a las nueve de la mañana, lo de anoche fue ayer. */
