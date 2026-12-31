@@ -507,7 +507,9 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
       }),
     )
   const noEsta = 'algo-que-no-existe'
-  for (const destino of ['borradores', 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
+  // Al editar una definición, su obra lleva dos: «Editar los datos de la obra» y «Es otra obra con el mismo título».
+  const conSuObra = copiaV1().datos.definiciones.find((d) => d.obraId && !d.borradoEn)!.id
+  for (const destino of [{ definicion: conSuObra }, 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
     await irA(page, destino)
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     const separados = await bajados()
@@ -516,14 +518,6 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
     // (Un píxel es su borde, que no se ve.)
     expect(separados.filter((d) => Math.abs(d) > 1), rutaDe(destino)).toEqual([])
   }
-  // Con sitio, los dos de cada borrador van uno encima de otro: ahí no se corre ninguno.
-  await page.setViewportSize(COMPUTADOR)
-  await page.evaluate(() => delete document.documentElement.dataset.letra)
-  await irA(page, 'borradores')
-  const botones = page.locator('.item-borrador').first().locator('.acciones > .boton')
-  await expect(botones).toHaveCount(2)
-  const [completar, mandar] = await botones.evaluateAll((dos) => dos.map((b) => b.getBoundingClientRect()).map(({ left, width }) => ({ left, width })))
-  expect(mandar).toEqual(completar)
 })
 
 test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, nada se pega al borde de su recuadro', async ({ page }) => {

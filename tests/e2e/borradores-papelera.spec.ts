@@ -10,8 +10,9 @@ const PALABRAS = ['Aflicción inventada', 'Zozobra de mentira']
 
 /** Manda a la papelera el borrador de un término, confirmando el diálogo. */
 async function borrarBorrador(page: Page, termino: string): Promise<void> {
-  await page.getByRole('button', { name: `Mandar a la papelera la definición de «${termino}»` }).click()
+  await page.getByRole('button', { name: `Más acciones de la definición de «${termino}»` }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await page.getByRole('dialog', { name: '¿Mandar esta definición a la papelera?' }).getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.item-borrador', { hasText: termino })).toHaveCount(0)
 }
 
