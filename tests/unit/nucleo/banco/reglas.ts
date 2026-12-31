@@ -332,9 +332,10 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
   }
   if (dice?.marca === false) return null
   // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría, o si lo guardado
-  // la llevaba de cuando estuvo ahí, aunque hoy la tape un «no» dicho en un término unido.
+  // la llevaba de cuando estuvo ahí, aunque hoy la tape un «no» dicho en un término unido. Si la trae de uno unido y ahí ya hay otra, se
+  // escribe en los dos: ninguno de los dos «no» está de más porque esté el otro.
   if (aMano) {
-    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id)) return null
+    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id, ...losQueLlegan(ensayo.crudo, x.id))) return null
     return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
   }
   if (!guardado?.preferida || guardado.borradoEn !== null) return 'le escribe un «no» y no llevaba la marca'
@@ -365,15 +366,27 @@ function pierdeLaMarca(paso: Gesto, definicion: Id, termino: Id): boolean {
   return laTapaba !== undefined && (seVe.get(`en:${laTapaba}`) !== 'preferida' || cambiaDeAcepcion(paso, definicion) || cambiaDeAcepcion(paso, partirEnlace(laTapaba)[0]))
 }
 
-/** Si el gesto no dijera nada de su marca, ¿la tendría al quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos. */
-function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string): boolean {
+/** Los otros enlaces guardados de esa definición que se ven donde ese: los de los términos que se le han unido, o al que se ha unido el suyo. */
+function losQueLlegan(crudo: Crudo, id: string): string[] {
+  const [definicion, termino] = partirEnlace(id)
+  const alMismo = (otro: Id): boolean => otro !== termino && dondeAcaba(crudo, otro) === dondeAcaba(crudo, termino)
+  return [...crudo.enlaces.values()].filter((l) => l.definicionId === definicion && alMismo(l.terminoId)).map((l) => l.id)
+}
+
+/**
+ * Si el gesto no dijera nada de su marca (la de ese enlace y, si se dicen, la de otros de la misma definición), ¿la tendría donde acaba al
+ * quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos.
+ */
+function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, ...otros: readonly string[]): boolean {
   const [definicion, termino] = partirEnlace(id)
   const donde = `${definicion}~${dondeAcaba(ensayo.crudo, termino)}`
   const enlaces = new Map(ensayo.crudo.enlaces)
-  const [era, ahora] = [antes.crudo.enlaces.get(id), enlaces.get(id)!]
-  if (ahora.actualizadoEn === T) enlaces.set(id, { ...ahora, preferida: era?.preferida ?? false, preferidaEn: era?.preferidaEn ?? 0 })
-  else if (era) enlaces.set(id, era)
-  else enlaces.delete(id)
+  for (const uno of [id, ...otros]) {
+    const [era, ahora] = [antes.crudo.enlaces.get(uno), enlaces.get(uno)!]
+    if (ahora.actualizadoEn === T) enlaces.set(uno, { ...ahora, preferida: era?.preferida ?? false, preferidaEn: era?.preferidaEn ?? 0 })
+    else if (era) enlaces.set(uno, era)
+    else enlaces.delete(uno)
+  }
   const { visto, derivado } = vista({ ...ensayo.crudo, enlaces })
   return Boolean(visto.enlaces.get(donde)?.preferida) || derivado.apagadas.has(donde)
 }

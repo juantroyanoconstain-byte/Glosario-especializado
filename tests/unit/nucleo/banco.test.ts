@@ -19,7 +19,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
-import { CASOS_DE_UN_APARATO } from './banco/casos-de-un-aparato'
+import { CASOS_DE_UN_APARATO, LO_QUE_SE_RECUPERA } from './banco/casos-de-un-aparato'
 import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, EXPRESION_CON_UNA_PALABRA_VACIADA, SE_VA_LA_PREFERIDA_DE_OTRO, VACIADA_CON_SU_TERMINO_EN_USO, VACIADA_QUE_SE_SIGUE_VIENDO } from './banco/casos-de-varios-aparatos'
 import { cambiaPorVaciar, conActualizaciones, nadaComparado } from './banco/dos-mundos'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
@@ -119,10 +119,13 @@ describe('el banco de historias', () => {
     expect(contados(comprobar(historia, 'P22'), historia)).toBe('')
   })
 
-  // La historia vaciando y la misma sin vaciar se dejan de comparar cuando un gesto ya no es el mismo en las dos (dos-mundos.ts). Este lo es.
-  it.skipIf(HISTORIAS || PERFIL)('lo que se hace con algo vaciado que se sigue viendo es el mismo gesto: P14 lo compara hasta el final', () => {
+  // La historia vaciando y la misma sin vaciar se dejan de comparar cuando un gesto ya no es el mismo en las dos (dos-mundos.ts). Estos lo son.
+  it.skipIf(HISTORIAS || PERFIL).each([
+    ['lo que se hace con algo vaciado que se sigue viendo', VACIADA_QUE_SE_SIGUE_VIENDO],
+    ['recuperar lo que, sin vaciar, está en la papelera', LO_QUE_SE_RECUPERA],
+  ])('%s es el mismo gesto: P14 lo compara hasta el final', (_titulo, historia) => {
     const comparado = nadaComparado()
-    expect(cambiaPorVaciar(VACIADA_QUE_SE_SIGUE_VIENDO, comparado)).toEqual([])
+    expect(cambiaPorVaciar(historia, comparado)).toEqual([])
     expect(comparado).toMatchObject({ historias: 1, hastaElFinal: 1 })
   })
 
