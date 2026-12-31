@@ -11,6 +11,7 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearCopia, textoCopia, type Copia } from '../../src/datos/formato2'
 import type { CopiaLeida } from '../../src/datos/importacion'
+import { resumenDe } from '../../src/datos/instantaneas'
 import { crearConsultas } from '../../src/datos/nucleo/consultas'
 import { idEnlace, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
 import { restaurar } from '../../src/datos/nucleo/gestos'
@@ -492,7 +493,8 @@ describe.each(FOTOS_V1)('La base de la 1.0.0 (foto «%s»), abierta por la app d
     const [deActualizar, ...deEntonces] = (await repo.instantaneas()).map(({ id, motivo, detalle }) => ({ id, motivo, detalle }))
     expect(deActualizar).toMatchObject({ motivo: 'migrar', detalle: 'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)' })
     expect(deEntonces).toEqual([...INSTANTANEAS[foto]].reverse().slice(0, 2))
-    // La de antes de actualizar lleva lo que había, por si se quiere volver a ello.
+    // La de antes de actualizar dice cuánto se ve ahora, y lleva lo que había, por si se quiere volver a ello.
+    expect((await repo.instantaneas())[0]!.resumen).toEqual(resumenDe(repo.estado))
     await repo.restaurarInstantanea(deActualizar!.id)
     expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(copiaV1(foto)))
   })
