@@ -103,7 +103,8 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   if (!ok) return false
   try {
     await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
-    avisar(['Enviado a la papelera.', esUltima && `«${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.`].filter(Boolean).join(' '), 'exito', {
+    const queda = indice(repo).borradoresPor.get(d.terminoId) ? 'solo con borradores' : 'sin definir'
+    avisar(['Ya está en la papelera.', esUltima && `«${termino?.nombre ?? ''}» queda ${queda}.`].filter(Boolean).join(' '), 'exito', {
       accion: deshacerBorrado(repo, 'definiciones', d.id),
     })
     return true

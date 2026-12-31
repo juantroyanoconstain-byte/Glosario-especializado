@@ -695,6 +695,25 @@ test.describe('Lo que se busca', () => {
     await expect(definiciones.getByRole('link', { name: /^cita ficticia/ })).toHaveCount(3)
   })
 
+  test('lo que tiene un término se dice igual en la lista, al buscarlo, en su ficha y al ir a añadirle una definición', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio'], ['brújula ficticia'], ['cántaro ficticio']))
+    for (const [nombre, su, tiene, grupo] of [
+      ['abrigo ficticio', 'abrigo-ficticio', '1 definición', 'terminos'],
+      ['brújula ficticia', 'brujula-ficticia', 'solo borradores', 'borradores'],
+      ['cántaro ficticio', 'cantaro-ficticio', 'sin definir', 'borradores'],
+    ] as const) {
+      await irA(page, 'glosarioConLosQueFaltan')
+      await expect(renglon(page, nombre)).toContainText(tiene)
+      await page.getByLabel('Buscar en mi glosario').fill(nombre)
+      await expect(page.locator(`[data-grupo="${grupo}"] a`)).toContainText(tiene)
+      await irA(page, { termino: su })
+      await expect(page.locator('.dos-datos')).toContainText(tiene)
+      await irA(page, 'nueva')
+      await campo(page, 'termino').getByRole('combobox').fill(nombre)
+      await expect(campo(page, 'termino')).toContainText(`Ya lo tienes: «${nombre}» (${tiene}).`)
+    }
+  })
+
   test('de una cita larga se ven tres renglones, y del cuarto no asoma ni lo señalado', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaCuatroFuentesCon(ID_FUENTES.defTratado, { cita: `Una cita con ${'esta palabra remarcada y '.repeat(30)}nada más.` }))

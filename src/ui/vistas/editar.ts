@@ -179,7 +179,7 @@ async function mandarAPapelera(
   try {
     await repo.mandarAPapelera(tabla, id)
     borrador.borrar()
-    avisar('Enviado a la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
+    avisar('Ya está en la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
     return true
   } catch (err) {
     avisar(mensajeDe(err), 'error')

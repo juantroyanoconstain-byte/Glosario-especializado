@@ -4,6 +4,7 @@
  */
 import { dondeEstan } from '../../busqueda/buscador'
 import { referenciaBreve } from '../../dominio/cita'
+import { textoDefiniciones } from '../../dominio/datos-termino'
 import { plegar } from '../../dominio/normalizar'
 import type { Autor, Definicion, Id, Termino } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
@@ -161,7 +162,7 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
         h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
         ' ',
         nombre(t?.nombre ?? '', lasQueFaltan(palabras, d?.cita ?? '')),
-        t && ind.documentadasPor.has(t.id) ? '' : [' ', h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas')],
+        t && !ind.documentadasPor.has(t.id) ? [' ', h('span', { class: 'etiqueta sin-documentar' }, textoDefiniciones(cuentaDe(t, repo)))] : '',
         d ? h('span', { class: 'resultado-cita' }, d.cita ? citaVisible(d.cita, palabras) : '(sin cita)') : '',
       ),
     )

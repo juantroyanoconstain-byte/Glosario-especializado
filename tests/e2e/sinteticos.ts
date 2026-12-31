@@ -266,9 +266,10 @@ export function juntarCopias(...textos: string[]): string {
   })
 }
 
-/** Un solo término con esas definiciones, todas de la misma obra inventada: «cap. 1», «cap. 2»… */
-export function copiaConMuchasDefiniciones(termino: string, cuantas: number): string {
-  const { datos } = JSON.parse(copiaConTerminos(Array.from({ length: cuantas }, () => termino))) as Copia
+/** Un solo término con esas definiciones, todas de la misma obra inventada: «cap. 1», «cap. 2»…; y, aparte, esos borradores. */
+export function copiaConMuchasDefiniciones(termino: string, cuantas: number, borradores = 0): string {
+  const suyos = (n: number) => Array.from({ length: n }, () => termino)
+  const { datos } = JSON.parse(copiaConTerminos(suyos(cuantas), suyos(borradores))) as Copia
   const terminos = datos.terminos.slice(0, 1)
   const definiciones = datos.definiciones.map((d, i) => ({ ...d, terminoId: terminos[0]!.id, cita: `Cita inventada número ${i + 1}.` }))
   return copia({ ...datos, terminos, definiciones })

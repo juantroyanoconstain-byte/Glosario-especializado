@@ -15,7 +15,7 @@ export async function restaurar(repo: Repositorio, tabla: Tabla, id: Id): Promis
   }
 }
 
-/** El botón del mensaje «Enviado a la papelera.». */
+/** El botón del mensaje «Ya está en la papelera.». */
 export const deshacerBorrado = (repo: Repositorio, tabla: Tabla, id: Id): AccionAviso => ({
   texto: 'Deshacer',
   alPulsar: () => void restaurar(repo, tabla, id),

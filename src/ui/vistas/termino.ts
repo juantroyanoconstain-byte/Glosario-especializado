@@ -385,8 +385,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
     if (!primero) {
       return estadoVacio({
         icono: 'libro',
-        titulo: `«${t.nombre}» todavía no tiene definiciones`,
-        texto: 'Añade la primera: una cita literal, con el documento del que sale.',
+        titulo: `«${t.nombre}» está sin definir`,
+        texto: 'Añade su primera definición: una cita literal, con el documento del que sale.',
         acciones: [h('a', { class: 'boton primario', href: enlace(nueva) }, icono('suma', true), 'Añadir definición')],
       })
     }
@@ -395,8 +395,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       icono: 'lapiz',
       titulo: `«${t.nombre}» solo tiene ${unoSolo ? 'un borrador' : 'borradores'}`,
       texto: unoSolo
-        ? ['Saldrá aquí cuando esté completo. Le falta: ', loQueFalta(primero.faltan), '.']
-        : `Tiene ${borradores.length} definiciones a medias. Cada una saldrá aquí cuando esté completa.`,
+        ? ['Saldrá aquí cuando lo completes. Le falta: ', loQueFalta(primero.faltan), '.']
+        : `Tiene ${borradores.length} definiciones a medias. Cada una saldrá aquí cuando la completes.`,
       acciones: [
         unoSolo
           ? h('a', { class: 'boton primario', href: enlace({ vista: 'definicion', id: primero.definicion.id }) }, icono('lapiz', true), 'Completar el borrador')

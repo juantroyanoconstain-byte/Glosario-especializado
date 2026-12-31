@@ -373,6 +373,15 @@ test.describe('Lo que se hace con cada definición', () => {
     await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia'])
   })
 
+  test('si es la última y aún le queda algún borrador, el mensaje lo dice: no está «sin definir»', async ({ page }) => {
+    await importarFusionando(page, copiaConMuchasDefiniciones('abrigo ficticio', 1, 1))
+    await irA(page, { termino: 'abrigo-ficticio' })
+    await enElMenuDe(tarjetas(page), 'Mandar a la papelera')
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Ya está en la papelera. «abrigo ficticio» queda solo con borradores.'])
+    await expect(page.locator('.dos-datos')).toContainText('solo borradores')
+  })
+
   test('con qué se cotejó solo se dice de las verificadas: si dejó de estarlo, ya no vale', async ({ page }) => {
     await importarFusionando(page, copiaCuatroFuentesCon(ID_FUENTES.defTratado, { cotejadaCon: 'una edición inventada de antes' }))
     await irA(page, { termino: SLUG_FUENTES })

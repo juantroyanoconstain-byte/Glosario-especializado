@@ -178,7 +178,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
         zonaLista,
         estadoVacio({
           titulo: 'Ningún término definido todavía',
-          texto: 'Aquí salen los que ya tienen alguna definición completa.',
+          texto: 'Aquí salen los que ya tienen alguna definición documentada.',
           acciones: [
             h(
               'button',
