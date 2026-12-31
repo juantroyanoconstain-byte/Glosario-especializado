@@ -11,7 +11,7 @@
 import { clave } from '../../dominio/normalizar'
 import type { Id, Tabla } from '../../dominio/tipos'
 import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, idEnlace, marcaDe, partirClave, partirEnlace, yaNoValeLaV1 } from './crudo'
-import { efectoDe, enlaceALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
+import { efectoDe, enlaceALaVista, estaALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import type {
   Apunte,
   ApuntePorTabla,
@@ -367,18 +367,26 @@ export interface Marcada {
 }
 
 /**
- * Todas las marcadas de las definiciones que la vista conoce, se vean o no: apagadas, en la papelera (por su cuenta, con su término o
- * con su documento), en un término que se ve «en uso» sin enseñarlas, o debajo de un «no» dicho en el término al que se unió el suyo.
- * No las de lo vaciado, que no se ve de ninguna manera, ni la que puso la versión 1 en un término del que ella misma la sacó después.
+ * ¿Cuenta la vista con esa definición en ese término? Se ve, aunque sea en la papelera; o se vació con él y él se sigue viendo, porque lo usa
+ * otra: volvería con él al restaurarlo.
  */
-export function marcadasDe(crudo: Crudo, { visto, derivado }: Calculo): Marcada[] {
+const cuentaCon = (c: Calculo, definicionId: Id, terminoId: Id): boolean =>
+  c.visto.definiciones.has(definicionId) || (c.derivado.vaciadasConSuTermino.has(definicionId) && estaALaVista(c, 'terminos', terminoId))
+
+/**
+ * Todas las marcadas con las que cuenta la vista, se vean o no: apagadas, en la papelera (por su cuenta, con su término o con su
+ * documento), en un término que se ve «en uso» sin enseñarlas o vaciadas con él, o debajo de un «no» dicho en el término al que se unió el
+ * suyo. No las demás de lo vaciado, que no se ve de ninguna manera, ni la que puso la versión 1 en un término del que ella misma la sacó
+ * después.
+ */
+export function marcadasDe(crudo: Crudo, c: Calculo): Marcada[] {
   const marcadas = new Map<string, Marcada>()
   const yaNoVale = yaNoValeLaV1(crudo.enlaces.values())
   for (const l of crudo.enlaces.values()) {
     if (!l.preferida || l.borradoEn !== null || (l.preferidaEn === 0 && yaNoVale(l))) continue
-    const d = visto.definiciones.get(l.definicionId)
-    if (!d) continue
-    const terminoId = derivado.destino.get(l.terminoId) ?? l.terminoId
+    const terminoId = c.derivado.destino.get(l.terminoId) ?? l.terminoId
+    const d = c.visto.definiciones.get(l.definicionId) ?? crudo.definiciones.get(l.definicionId)
+    if (!d || !cuentaCon(c, d.id, terminoId)) continue
     const id = idEnlace(d.id, terminoId)
     const suya = marcadas.get(id)
     if (suya) suya.enlaces.push(l.id)
@@ -432,10 +440,12 @@ function lasQueLaTraerian({ antes, e, nuevo, despues }: Momento): string[] {
  * En lo guardado no quedan dos marcadas en un término y una acepción, se vean o no: si no, por algún camino (restaurar el término,
  * deshacer una unión…) acabarían las dos a la vista, con un aviso que un solo aparato no puede causar.
  *
- * Manda la que marca el gesto o, si cambia de acepción una que estaba marcada y ahí sigue, ella; las demás dejan de estarlo, estén donde
- * estén. La que cambia no le quita el sitio a nadie, y deja de estar marcada ella, si la vista no la daba por marcada (estaba apagada, o
- * debajo de un «no»), si se va de ahí con el mismo gesto, o si su término no la enseña y sí a otra: el dueño vería dejar de ser la
- * preferida, en un término del que no va el gesto, a una que no ha tocado.
+ * Lo que estaba vaciado y vuelve no le quita el sitio a nadie: mientras no se veía, nadie pudo quitarle la marca al marcar otra.
+ *
+ * Entre las demás, manda la que marca el gesto o, si cambia de acepción una que estaba marcada y ahí sigue, ella; las otras dejan de
+ * estarlo, estén donde estén. La que cambia no le quita el sitio a nadie, y deja de estar marcada ella, si la vista no la daba por marcada
+ * (estaba apagada, o debajo de un «no»), si se va de ahí con el mismo gesto, o si su término no la enseña y sí a otra: el dueño vería dejar
+ * de ser la preferida, en un término del que no va el gesto, a una que no ha tocado.
  *
  * Manda también la que vuelve sola y se queda siendo ahí la preferida, si las marcas de ese sitio las traía todas la versión 1, que al
  * marcar otra no se la quitaba a la que estaba en la papelera. Si alguna se ha puesto después, o el gesto no lleva ninguna, no se toca
@@ -444,6 +454,8 @@ function lasQueLaTraerian({ antes, e, nuevo, despues }: Momento): string[] {
 function lasQueYaNoMandan({ antes, e, nuevo, despues }: Momento): string[] {
   const elQueQueda = new Set([...e.existencia.values()].map(({ unidoA }) => unidoA))
   const laMarcaElGesto = (m: Marcada) => e.enlaces.get(idEnlace(m.definicionId, m.terminoId))?.preferida === true
+  const seRecupera = (m: Marcada) => quedaViva(e, m.definicionId) && !antes.visto.definiciones.has(m.definicionId)
+  const estabaVaciada = (m: Marcada) => !laMarcaElGesto(m) && (seRecupera(m) || !cuentaCon(antes, m.definicionId, m.terminoId))
   const cambiaDeAcepcion = (m: Marcada) => {
     const era = antes.visto.definiciones.get(m.definicionId)
     return era !== undefined && clave(era.acepcion) !== m.acepcion
@@ -453,16 +465,23 @@ function lasQueYaNoMandan({ antes, e, nuevo, despues }: Momento): string[] {
   const vuelvePreferida = (m: Marcada) => quedaViva(e, m.definicionId) && grupoDePreferida(despues, idEnlace(m.definicionId, m.terminoId)) !== null
   const esDeLaV1 = (m: Marcada) => m.enlaces.every((id) => nuevo.enlaces.get(id)?.preferidaEn === 0)
 
-  const grupos = agrupar(marcadasDe(nuevo, despues), (m) => grupoDe(m.terminoId, m.acepcion))
-  return [...grupos.values()].flatMap((suyas) => {
-    if (suyas.length < 2 || suyas.some((m) => elQueQueda.has(m.terminoId))) return []
+  /** De las que ya estaban, todas menos la que manda. */
+  const sobranEntre = (suyas: readonly Marcada[]): readonly Marcada[] => {
     const [delGesto, llegan] = [suyas.filter(laMarcaElGesto), suyas.filter(cambiaDeAcepcion)]
     const algunaSeVeia = suyas.some(seVeiaPreferida)
     const vuelven = !algunaSeVeia && llegan.length === 0 && suyas.every(esDeLaV1) ? suyas.filter(vuelvePreferida) : []
     const cambian = llegan.filter((m) => estaMarcada(antes, m) && sigueAhi(m) && (seVeiaPreferida(m) || !algunaSeVeia))
     const mandan = delGesto.length > 0 ? delGesto : [...cambian, ...vuelven]
-    const sobran = mandan.length > 0 ? suyas.filter((m) => !mandan.includes(m)) : llegan
-    return sobran.flatMap((m) => m.enlaces)
+    return mandan.length > 0 ? suyas.filter((m) => !mandan.includes(m)) : llegan
+  }
+
+  const grupos = agrupar(marcadasDe(nuevo, despues), (m) => grupoDe(m.terminoId, m.acepcion))
+  return [...grupos.values()].flatMap((todas) => {
+    if (todas.length < 2 || todas.some((m) => elQueQueda.has(m.terminoId))) return []
+    const suyas = todas.filter((m) => !estabaVaciada(m))
+    // Si ninguna estaba, la que se recupera cede ante las que siguen vaciadas con su término, que ahora se ve: son posteriores.
+    const ceden = todas.filter(suyas.length > 0 ? estabaVaciada : seRecupera)
+    return [...(suyas.length > 1 ? sobranEntre(suyas) : []), ...ceden].flatMap((m) => m.enlaces)
   })
 }
 

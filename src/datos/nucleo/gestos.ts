@@ -28,7 +28,7 @@ import {
   marcaDe,
   porTexto,
 } from './crudo'
-import { estaALaVista, situacionDe } from './efecto'
+import { estaALaVista, situacionDe, type Situacion } from './efecto'
 import { escrituraVacia, type Escritura, type Gesto, type Suelto } from './escritura'
 import type { Calculo, Crudo, Obra, Registro, Termino } from './tipos'
 
@@ -114,9 +114,36 @@ export const restaurar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
   const situacion = situacionDe(c, tabla, id)
   if (situacion === 'no se ve') throw new ErrorOperacion('No se encontró en la papelera.')
   if (situacion === 'viva') return e
-  if (tabla === 'ediciones' && !crudo.obras.has(crudo.ediciones.get(id)?.obraId ?? '')) {
-    throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
-  }
+  exigirSuObra(crudo, tabla, id)
+  dejarViva(e, crudo, c, tabla, id)
+  return e
+}
+
+/** Una edición no se ve sin su documento: si de él no queda nada guardado, no puede volver. */
+function exigirSuObra(crudo: Crudo, tabla: Tabla, id: Id): void {
+  if (tabla !== 'ediciones' || crudo.obras.has(crudo.ediciones.get(id)?.obraId ?? '')) return
+  throw new ErrorOperacion('No se puede restaurar esta edición: su obra ya no existe, y una edición no se puede ver sin su obra.')
+}
+
+const YA_SE_VE: Record<Exclude<Situacion, 'no se ve'>, string> = {
+  viva: 'No hace falta recuperarlo: ya se ve.',
+  'en uso': 'No hace falta recuperarlo: se sigue viendo. Restáuralo si quieres conservarlo.',
+  papelera: 'No hace falta recuperarlo: está en la papelera. Restáuralo si quieres conservarlo.',
+}
+
+/**
+ * Devuelve algo que se vació, aquí o en otro aparato, y sigue guardado: solo, con su término o con su documento. Escribe lo mismo que
+ * «Restaurar»: con eso cae la marca que lo tapaba, y vuelve lo que se vació con él. Una definición sola hace que su término se vea porque
+ * ella lo usa, y una edición, su documento.
+ *
+ * Es solo para lo que no se ve en ningún sitio. Desde que se dijo al importar ha podido volver: entonces lo dice, y ya está «Restaurar».
+ */
+export const recuperar = (tabla: Tabla, id: Id): Gesto => (crudo, c) => {
+  const e = escrituraVacia()
+  const situacion = situacionDe(c, tabla, id)
+  if (situacion !== 'no se ve') throw new ErrorOperacion(YA_SE_VE[situacion])
+  if (!crudo[tabla].has(id)) throw new ErrorOperacion('No se puede recuperar: no queda nada guardado.')
+  exigirSuObra(crudo, tabla, id)
   dejarViva(e, crudo, c, tabla, id)
   return e
 }
