@@ -92,13 +92,13 @@ export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
   const trae = diferencias(aqui.crudo, fusionarCrudo(aqui.crudo, copia.crudo).crudo)
   if (trae.length > 0) {
     const algo = loMasReciente(trae)
-    const que = algo ? `lleva cosas que aquí no están o son distintas, como ${nombrar(copia.crudo, algo)}` : 'en ella se vació la papelera, y aquí no'
+    const que = algo ? `lleva cosas que aquí no están o son distintas, como ${nombrar(copia.crudo, algo.tabla, algo.id)}` : 'en ella se vació la papelera, y aquí no'
     return no('distinta', `${SE_LEE} no es de lo que hay ahora en este aparato: ${que}. Quizá es de otro aparato o de otro momento.`)
   }
   // No trae nada: aquí está todo lo suyo, igual o más reciente. Y si lo único que le falta es lo que deja «Vaciar la papelera»…
   const falta = loMasReciente(diferencias(copia.crudo, aqui.crudo))
   if (!falta) return no('de-antes', `${SE_LEE} es de antes de vaciar la papelera. ${HAZ_OTRA}`)
-  const algo = nombrar(aqui.crudo, falta)
+  const algo = nombrar(aqui.crudo, falta.tabla, falta.id)
   if (copia.hechaEn === null || falta.cuando >= copia.hechaEn) {
     return no('de-antes', `${SE_LEE} es de antes de tus últimos cambios (el último, en ${algo}). ${HAZ_OTRA}`)
   }
@@ -107,7 +107,7 @@ export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
 
 /** Algo guardado, y la fecha de su último cambio. */
 interface Cambio {
-  tabla: Exclude<TablaGuardada, 'marcas'>
+  tabla: TablaGuardada
   id: string
   cuando: number
 }
@@ -132,8 +132,8 @@ function fechaDe(registro: { id: string; actualizadoEn?: number; existeEn?: numb
   return Math.max(registro.actualizadoEn ?? 0, registro.existeEn ?? 0, registro.preferidaEn ?? 0)
 }
 
-/** «el término «…»», «la definición «…»». De un apunte, lo que une. */
-function nombrar(crudo: Crudo, { tabla, id }: Cambio): string {
+/** Algo de lo guardado, para una frase: «el término «…»», «la definición «…»». De un apunte, lo que une. */
+export function nombrar(crudo: Crudo, tabla: TablaGuardada, id: string): string {
   const ficha = (suya: Tabla, suyo: Id = '') => `${QUE[suya].que.toLowerCase()} «${nombreDe(crudo, suya, suyo)}»`
   switch (tabla) {
     case 'enlaces':
@@ -148,6 +148,8 @@ function nombrar(crudo: Crudo, { tabla, id }: Cambio): string {
       const { libro = '', capitulo = '' } = crudo.capitulos.get(id) ?? {}
       return `el capítulo ${buscarLibro(libro)?.nombre ?? libro} ${capitulo}`
     }
+    case 'marcas':
+      return 'la papelera'
     default:
       return ficha(tabla, id)
   }
