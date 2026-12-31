@@ -1,5 +1,6 @@
 import { leerCopia } from '../../datos/formato2'
 import { copiaDelFuturo, type CopiaLeida } from '../../datos/importacion'
+import { informeDesdeLaInstantanea, loDicho } from '../../datos/informe'
 import { loQueSeQuitaria } from '../../datos/informe-quitar'
 import { resumenDe, type ResumenInstantanea } from '../../datos/instantaneas'
 import { TABLAS_DEL_CRUDO } from '../../datos/nucleo/crudo'
@@ -63,7 +64,8 @@ function informeImportacion(inf: InformeImportacion, nombrado: InformePintado | 
     inf.duplicados
       ? h('p', null, `Hay ${inf.duplicados} ${inf.duplicados === 1 ? 'grupo' : 'grupos'} de posibles duplicados: revísalos más abajo.`)
       : '',
-    inf.cambios ? h('p', { class: 'ayuda' }, PUEDES_DESHACER) : '',
+    // Si algo se ha ido y no se puede recuperar, ya se ha dicho con eso.
+    inf.cambios && !inf.informe?.comoVolver ? h('p', { class: 'ayuda' }, PUEDES_DESHACER) : '',
   )
 }
 
@@ -179,6 +181,13 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alVerInforme }: 
     alVerInforme(false)
   }
 
+  /** Se vuelve a hacer con lo que hay en la memoria: es de esta importación, aunque en otra pestaña se haya traído después otra copia. */
+  const nombrar = ({ informe, antes, despues }: InformeImportacion): InformePintado | null => {
+    if (!informe) return null
+    const dicho = loDicho(informe, despues.crudo)
+    return pintarInforme(repo, { informe, antes, despues, rehacer: () => informeDesdeLaInstantanea(antes, repo.foto, { dicho, cambiosDespues: true }) })
+  }
+
   /** Lo que se ve al terminar: el informe o por qué no se pudo (los dos pueden recibir el foco). */
   const ponerResultado = (r: ResultadoImportacion): HTMLElement => {
     if ('error' in r) {
@@ -187,7 +196,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alVerInforme }: 
       poner(error)
       return error
     }
-    const suyo = r.informe.informe && pintarInforme(r.informe.informe, repo)
+    const suyo = nombrar(r.informe)
     const informe = informeImportacion(r.informe, suyo)
     poner(informe)
     nombrado = suyo

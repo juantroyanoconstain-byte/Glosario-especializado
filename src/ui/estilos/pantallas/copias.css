@@ -120,8 +120,11 @@
   }
 }
 
-/* La app lleva el foco a lo que acaba de pasar, para que se lea en voz alta; no se toca, así que no lleva aro. */
-.zona-importacion [tabindex='-1']:focus,
+/*
+ * La app lleva el foco a lo que acaba de pasar, para que se lea en voz alta; no se toca, así que no lleva aro. (Un renglón del informe, sí: por él
+ * se sigue recuperando.)
+ */
+.zona-importacion [tabindex='-1']:not(li):focus,
 .estado-proteccion:focus,
 .zona-deshacer p:focus,
 .zona-instantaneas :focus:not(button),
@@ -163,6 +166,34 @@
 
 .vista-copias .informe ul {
   gap: var(--e2);
+}
+
+/*
+ * «Recuperar», debajo de su frase y a la derecha, a la altura de «Ver cuáles»: al abrirlo, ninguno de los dos se mueve de su sitio, y lo que sale
+ * ocupa el renglón entero. Si no caben los dos (con la letra muy grande), «Ver cuáles» baja.
+ */
+.lo-que-cambio li > span {
+  display: block;
+}
+
+.lo-que-cambio li > .boton {
+  float: right;
+  margin-left: var(--e3);
+}
+
+.lo-que-cambio li[data-registro] > :is(.boton, details) {
+  margin-top: var(--e1);
+}
+
+.lo-que-cambio li[data-registro]:not(:last-child) {
+  margin-bottom: var(--e2);
+}
+
+/* El aire de los lados, sin margen negativo: al lado de algo que flota, no todos los navegadores lo cuentan igual. */
+.lo-que-cambio li[data-registro] > details > summary {
+  position: relative;
+  left: calc(-1 * var(--aire));
+  margin-inline: 0;
 }
 
 /* Lo que decía y lo que dice: los renglones, como se escribieron */

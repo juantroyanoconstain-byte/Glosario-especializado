@@ -2,7 +2,7 @@
  * Lo que la pantalla añade a las frases de un informe (src/datos/informe.ts), que ya vienen escritas: por dónde se parten para enlazar cada
  * nombre, y qué se queda sin decir en ellas. Sin nada de pantalla: así se puede probar sin navegador.
  */
-import type { Informe, Linea, Nombrada } from '../datos/informe'
+import type { ClaseDeLinea, Informe, Linea, Nombrada } from '../datos/informe'
 
 /** Un trozo de una frase. `de`: es el nombre de esa ficha. */
 export interface Trozo {
@@ -43,6 +43,7 @@ export function repartir(frase: string, fichas: readonly Nombrada[]): FraseRepar
 
 /** Un grupo de renglones de los que solo se enseñan los primeros. */
 export interface GrupoRepartido {
+  clase: ClaseDeLinea
   titulo: string
   primeras: readonly Linea[]
   /** Los que faltan: van detrás de un botón. */
@@ -51,5 +52,5 @@ export interface GrupoRepartido {
 
 /** null: son pocos renglones, y se enseñan todos seguidos. */
 export function enGrupos({ grupos, lineas }: Pick<Informe, 'grupos' | 'lineas'>): GrupoRepartido[] | null {
-  return grupos && grupos.map(({ clase, titulo, primeras }) => ({ titulo, primeras, resto: lineas.filter((l) => l.clase === clase).slice(primeras.length) }))
+  return grupos && grupos.map(({ clase, titulo, primeras }) => ({ clase, titulo, primeras, resto: lineas.filter((l) => l.clase === clase).slice(primeras.length) }))
 }

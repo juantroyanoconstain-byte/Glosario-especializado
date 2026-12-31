@@ -222,7 +222,7 @@ body {
 }
 
 /* La app lleva el foco a estos sitios para que se lean en voz alta; no se tocan, así que no llevan aro. */
-:is(h1, h2, main):focus {
+:is(h1, h2, h3, main):focus {
   outline: none;
 }
 

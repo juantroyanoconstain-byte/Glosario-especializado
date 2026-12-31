@@ -1,3 +1,4 @@
+import { informeDeRestaurar } from '../../datos/informe'
 import { loQueSeQuitaria } from '../../datos/informe-quitar'
 import { MAXIMO_INSTANTANEAS, type Instantanea, type ResumenInstantanea } from '../../datos/instantaneas'
 import type { Foto } from '../../datos/nucleo/informe-union'
@@ -44,7 +45,8 @@ function informeRestauracion(inf: InformeRestauracion, como: string, nombrado: I
     ),
     partes.length ? h('p', null, `${enumerar(partes)}.`) : '',
     nombrado ? nombrado.el : listaAvisos(inf.avisos),
-    inf.cambios ? h('p', { class: 'ayuda' }, 'Cómo estaban justo antes quedó guardado en la instantánea más reciente.') : '',
+    // Si algo se ha ido y no se puede recuperar, ya se ha dicho con eso.
+    inf.cambios && !inf.informe?.comoVolver ? h('p', { class: 'ayuda' }, 'Cómo estaban justo antes quedó guardado en la instantánea más reciente.') : '',
   )
 }
 
@@ -99,7 +101,8 @@ export function seccionInstantaneas({ repo }: Contexto, { alVolverAtras, conQueC
   }
   const decirResultado = (donde: HTMLElement, inf: InformeRestauracion, como: string) => {
     quitarResultado()
-    nombrado = inf.informe && pintarInforme(inf.informe, repo)
+    const { informe, antes, despues } = inf
+    nombrado = informe && pintarInforme(repo, { informe, antes, despues, rehacer: () => informeDeRestaurar(antes, repo.foto) })
     vaciarYPoner(donde, informeRestauracion(inf, como, nombrado))
   }
   const decirQueNo = (donde: HTMLElement, porque: string) => {

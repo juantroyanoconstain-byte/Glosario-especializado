@@ -62,8 +62,8 @@ describe('muchos renglones: los primeros de cada clase, y los demás detrás de 
       ],
     })
     expect(grupos).toEqual([
-      { titulo: '5 fichas ya no se ven', primeras: vistas.slice(0, 3), resto: vistas.slice(3) },
-      { titulo: '2 uniones', primeras: unidas, resto: [] },
+      { clase: 'no-se-ve', titulo: '5 fichas ya no se ven', primeras: vistas.slice(0, 3), resto: vistas.slice(3) },
+      { clase: 'unida', titulo: '2 uniones', primeras: unidas, resto: [] },
     ])
   })
 
