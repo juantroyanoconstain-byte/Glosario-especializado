@@ -130,7 +130,7 @@ export function archivoParaCompartir(texto: string, ahora: Date): File | null {
 export const seDejaCompartir = (): boolean => archivoParaCompartir('{}', new Date()) !== null
 
 /** Abre el menú de compartir. Solo vale dentro del toque: antes de llamarla no se puede esperar a nada. */
-export async function compartir(archivo: File): Promise<'hecho' | 'cancelado' | 'fallo'> {
+export async function enviarArchivo(archivo: File): Promise<'hecho' | 'cancelado' | 'fallo'> {
   try {
     await navigator.share({ files: [archivo], title: archivo.name })
     return 'hecho'
@@ -184,7 +184,7 @@ export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): B
       }
     }
     const cuando = Date.now()
-    const como = await compartir(copia.archivo)
+    const como = await enviarArchivo(copia.archivo)
     if (como === 'fallo') avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
     if (como === 'hecho') await anotarYAvisar(repo, cuando, copia.marca, `Copia enviada o guardada: ${copia.archivo.name}.`)
   }

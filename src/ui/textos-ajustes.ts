@@ -3,10 +3,11 @@
  * probar sin navegador. (Se llama así porque en la versión 1 todo eso estaba en Ajustes.)
  */
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
+import { momentoDeCopia } from '../datos/formato2'
 import type { InformeUnion } from '../datos/nucleo/informe-union'
 import type { TablaUnible } from '../datos/nucleo/unir'
 import type { InformeImportacion } from '../datos/repositorio'
-import { fechaHora, mensajeDe, plural } from './texto'
+import { fechaDia, fechaHora, horaDelDia, mensajeDe, plural } from './texto'
 
 export type Accion = 'importar' | 'deshacer' | 'restaurar' | 'unir'
 
@@ -49,26 +50,31 @@ export function textoSiFalla(accion: Accion, err: unknown): string {
 }
 
 /**
- * El momento que marca `texto` si es una fecha y hora en ISO 8601 que existe, como la que escribe `toISOString()`
- * («2026-12-19T10:00:00.000Z»); si no, NaN. `Date.parse` sola no basta: lee «1» como el 01-01-2001, pasa el 30-02 al
- * 02-03 y a un día sin hora le pone una.
- */
-function momentoISO(texto: string): number {
-  const dia = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.exec(texto)?.[1]
-  const msDia = dia === undefined ? NaN : Date.parse(dia)
-  if (Number.isNaN(msDia) || new Date(msDia).toISOString().slice(0, 10) !== dia) return NaN
-  return Date.parse(texto)
-}
-
-/**
  * La primera línea de lo que se enseña al elegir una copia para importar, con su fecha y su hora en la hora de este
  * dispositivo: «Copia del 19-12-2026 a las 11:00 (versión 1.0.0 de la app).». Si `exportedAt` falta o no es una fecha y
  * hora que exista (un archivo editado a mano), «Copia de fecha desconocida…»: la copia no se rechaza por eso.
  */
 export function textoCopiaElegida(exportedAt: string, appVersion: string): string {
-  const ms = momentoISO(exportedAt)
-  const cuando = Number.isNaN(ms) ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
+  const ms = momentoDeCopia(exportedAt)
+  const cuando = ms === null ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
   return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
+}
+
+/** Si lo que trae el archivo no es lo que la app escribió en él. No se rechaza (puede ser la única copia que quede): se dice y se pregunta. */
+export const ARCHIVO_CAMBIADO =
+  'Este archivo se ha dañado, o alguien lo ha cambiado a mano: lo que trae no es lo que la app escribió en él. Si tienes otra copia, trae mejor esa.'
+
+/**
+ * Antes de juntar una copia que dice que se hizo, o que trae cambios, en un momento que aquí aún no ha llegado (`copiaDelFuturo`): al
+ * juntar vale lo último que se hizo, y con la hora mal puesta no se sabe qué es lo último.
+ */
+export function textoHoraMalPuesta({ que, cuando }: { que: 'hecha' | 'cambios'; cuando: number }, ahora: number): string {
+  const dice = que === 'hecha' ? 'dice que se hizo' : 'trae cambios hechos'
+  const aqui = `${horaDelDia(ahora).startsWith('01:') ? 'es la' : 'son las'} ${horaDelDia(ahora)} del ${fechaDia(ahora)}`
+  return (
+    `La hora de uno de tus aparatos no es buena: esta copia ${dice} el ${fechaHora(cuando)}, y aquí ${aqui}. ` +
+    'Ponla bien en el aparato que esté mal antes de seguir: si no, al juntar los datos podría quedar algo que no es lo último que hiciste.'
+  )
 }
 
 /** Lo último de un informe: el botón está justo debajo. */

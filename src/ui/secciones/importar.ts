@@ -1,44 +1,46 @@
-import { TABLAS } from '../../dominio/tipos'
-import { leerCopia, type Copia } from '../../datos/copias'
+import { leerCopia } from '../../datos/formato2'
+import { copiaDelFuturo, type CopiaLeida } from '../../datos/importacion'
+import { resumenDe, type ResumenInstantanea } from '../../datos/instantaneas'
+import { TABLAS_DEL_CRUDO } from '../../datos/nucleo/crudo'
+import { vista } from '../../datos/nucleo/vista'
 import type { InformeImportacion, Repositorio } from '../../datos/repositorio'
 import { avisar, confirmar, enfocarAviso } from '../avisos'
 import { estadoError } from '../componentes/estados'
 import { botonesCopia } from '../componentes/exportar'
+import { marca } from '../componentes/marca'
+import { parrafos } from '../componentes/parrafos'
 import { sinPartir } from '../componentes/sin-partir'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { icono } from '../svg'
 import { plural } from '../texto'
-import { enumerar, lineasImportacion, PUEDES_DESHACER, textoCopiaElegida, textoSiFalla } from '../textos-ajustes'
+import { ARCHIVO_CAMBIADO, enumerar, lineasImportacion, PUEDES_DESHACER, textoCopiaElegida, textoHoraMalPuesta, textoSiFalla } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
 import { focoLibre, listaAvisos, sinEstrenar } from './comun'
 import type { Seccion } from './tipos'
 
 const TAMANO_MAXIMO = 50 * 1024 * 1024
 
-/** De qué archivo se trata, de cuándo es y qué trae. */
-function resumenCopia({ copia: c, archivo, migradaDesde }: CopiaElegida): HTMLElement {
-  const vivos = (t: (typeof TABLAS)[number]) => c.datos[t].filter((r) => r.borradoEn === null).length
-  const enPapelera = TABLAS.reduce((n, t) => n + c.datos[t].filter((r) => r.borradoEn !== null).length, 0)
-  const borrados = [enPapelera ? `${enPapelera} en la papelera` : '', c.datos.marcas.length ? `${plural(c.datos.marcas.length, 'borrado', 'borrados')} del todo` : ''].filter(Boolean)
-  const vacia = TABLAS.every((t) => vivos(t) === 0) && !borrados.length
+/** De qué archivo se trata, de cuándo es y qué trae: lo que se ve en él, como se vería aquí. */
+function resumenCopia({ copia, archivo, trae }: CopiaElegida): HTMLElement {
+  const nadaALaVista = Object.values(trae).every((n) => n === 0)
+  const vacia = nadaALaVista && TABLAS_DEL_CRUDO.every((tabla) => copia.crudo[tabla].size === 0)
   return h(
     'div',
     { class: 'resumen-copia' },
     h('strong', null, archivo),
-    h('p', null, sinPartir(textoCopiaElegida(c.exportedAt, c.appVersion)), migradaDesde ? ' Es de antes de los últimos cambios de la app: se ha puesto al día al leerla.' : ''),
+    h('p', null, sinPartir(textoCopiaElegida(copia.exportedAt, copia.appVersion)), copia.migradaDesde ? ' Es de antes de los últimos cambios de la app: se ha puesto al día al leerla.' : ''),
+    copia.huella === 'no-coincide' ? marca('aviso', 'No está como la hizo la app', 'ojo') : null,
     vacia
       ? h('div', null, 'No trae nada: se hizo con el glosario vacío.')
-      : h(
-          'ul',
-          null,
-          h('li', null, `${plural(vivos('terminos'), 'término', 'términos')} y ${plural(vivos('definiciones'), 'definición', 'definiciones')}`),
-          h(
-            'li',
+      : nadaALaVista
+        ? h('div', null, 'En ella no se ve nada: solo lleva lo que se quitó al vaciar la papelera.')
+        : h(
+            'ul',
             null,
-            enumerar([plural(vivos('autores'), 'autor u organización', 'autores y organizaciones'), plural(vivos('obras'), 'documento', 'documentos'), plural(vivos('ediciones'), 'edición', 'ediciones')]),
+            h('li', null, `${plural(trae.terminos, 'término', 'términos')} y ${plural(trae.definiciones, 'definición', 'definiciones')}`),
+            h('li', null, enumerar([plural(trae.autores, 'autor u organización', 'autores y organizaciones'), plural(trae.obras, 'documento', 'documentos'), plural(trae.ediciones, 'edición', 'ediciones')])),
+            trae.papelera ? h('li', null, `${trae.papelera} en la papelera`) : null,
           ),
-          borrados.length ? h('li', null, enumerar(borrados)) : null,
-        ),
   )
 }
 
@@ -59,12 +61,13 @@ function informeImportacion(inf: InformeImportacion): HTMLElement {
 
 type Modo = 'fusionar' | 'reemplazar'
 
-/** La copia elegida para importar, ya leída y validada. */
+/** La copia elegida para importar, ya leída y comprobada. */
 interface CopiaElegida {
-  copia: Copia
+  copia: CopiaLeida
   /** Nombre del archivo. */
   archivo: string
-  migradaDesde: number | null
+  /** Cuánto se ve en ella. */
+  trae: ResumenInstantanea
 }
 
 /** Cómo terminó una importación: su informe o por qué no se pudo. */
@@ -170,22 +173,30 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
   /** Con el glosario por estrenar, elegir una copia es el paso siguiente; con una ya elegida, no. */
   const pintarElegir = () => elegir.classList.toggle('primario', sinEstrenar(repo) && !zonaImportacion.querySelector('.maneras'))
 
-  const confirmarReemplazo = (archivo: string): Promise<boolean> => {
+  const confirmarReemplazo = ({ copia, archivo }: CopiaElegida): Promise<boolean> => {
     const copiaAntes = botonesCopia(repo, { ayuda: false, claseDescargar: 'boton', textoDescargar: 'Hacer una copia de lo actual' })
     return confirmar({
       titulo: '¿Reemplazar todos tus datos?',
-      texto: h(
-        'div',
-        null,
-        h('p', null, `Todo lo que tienes ahora en este aparato se sustituirá por el contenido de la copia «${archivo}».`),
-        h(
-          'p',
-          null,
-          'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
-        ),
+      texto: parrafos([
+        copia.huella === 'no-coincide' ? ARCHIVO_CAMBIADO : '',
+        `Todo lo que tienes ahora en este aparato se sustituirá por el contenido de la copia «${archivo}».`,
+        'Antes, la app guarda sola una instantánea de lo actual: podrás volver atrás con «Deshacer la última importación». Aun así, conviene que tengas también una copia de lo actual fuera de la app:',
         copiaAntes.el,
-      ),
+      ]),
       aceptar: 'Reemplazar mis datos',
+      peligro: true,
+    })
+  }
+
+  /** Juntar no pregunta nada, salvo que haya algo raro en la copia. */
+  const confirmarFusion = ({ copia }: CopiaElegida): boolean | Promise<boolean> => {
+    const ahora = Date.now()
+    const horaMal = copiaDelFuturo(copia, ahora)
+    if (copia.huella !== 'no-coincide' && !horaMal) return true
+    return confirmar({
+      titulo: '¿Juntar esta copia con lo que ya tienes?',
+      texto: parrafos([copia.huella === 'no-coincide' ? ARCHIVO_CAMBIADO : '', horaMal ? textoHoraMalPuesta(horaMal, ahora) : '']),
+      aceptar: 'Seguir',
       peligro: true,
     })
   }
@@ -213,20 +224,18 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
     if (llevarFoco) enfocarAviso(resultado)
   }
 
-  // Una importación cada vez, aunque se salga de Copias y se vuelva (ver `importaciones`); y un solo diálogo de
-  // «Reemplazar» aunque se pulse dos veces.
+  // Una importación cada vez, aunque se salga de Copias y se vuelva (ver `importaciones`); y una sola pregunta aunque se
+  // pulse dos veces.
   let confirmando = false
   const importar = async (elegida: CopiaElegida, modo: Modo, eleccion: HTMLElement) => {
     if (confirmando || importacion.enCurso) return
-    if (modo === 'reemplazar') {
-      confirmando = true
-      try {
-        if (!(await confirmarReemplazo(elegida.archivo))) return
-      } finally {
-        confirmando = false
-      }
-      if (importacion.enCurso) return
+    confirmando = true
+    try {
+      if (!(await (modo === 'reemplazar' ? confirmarReemplazo(elegida) : confirmarFusion(elegida)))) return
+    } finally {
+      confirmando = false
     }
+    if (importacion.enCurso) return
     marcarImportando(eleccion, true)
     empezarImportacion(repo, elegida, modo)
   }
@@ -270,12 +279,12 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alImportar }: Op
       vaciarYPoner(zonaImportacion, estadoError('No se importó nada: no se pudo leer el archivo.'))
       return
     }
-    const lectura = leerCopia(texto)
-    if (!lectura.ok) {
-      vaciarYPoner(zonaImportacion, estadoError(`No se importó nada. ${lectura.error}`))
+    const copia = await leerCopia(texto)
+    if (!copia.ok) {
+      vaciarYPoner(zonaImportacion, estadoError(`No se importó nada. ${copia.error}`))
       return
     }
-    pintarEleccion({ copia: lectura.copia, archivo: archivo.name, migradaDesde: lectura.migradaDesde })
+    pintarEleccion({ copia, archivo: archivo.name, trae: resumenDe(vista(copia.crudo).visto) })
   })
 
   // Si se salió de Copias mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.

@@ -11,10 +11,15 @@ export function fechaDia(ms: number): string {
   return `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()}`
 }
 
+/** «16:04» (hora local). */
+export function horaDelDia(ms: number): string {
+  const d = new Date(ms)
+  return `${dos(d.getHours())}:${dos(d.getMinutes())}`
+}
+
 /** «18-12-2026 a las 16:04» (hora local). */
 export function fechaHora(ms: number): string {
-  const d = new Date(ms)
-  return `${fechaDia(ms)} a las ${dos(d.getHours())}:${dos(d.getMinutes())}`
+  return `${fechaDia(ms)} a las ${horaDelDia(ms)}`
 }
 
 /** Los días del calendario que han pasado. */
