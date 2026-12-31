@@ -9,6 +9,7 @@ import { crearBaseDatos, type BaseDatos, type FormularioAnotado } from '../../sr
 import { Formularios, formularios } from '../../src/datos/formularios'
 import { textoCopia } from '../../src/datos/formato2'
 import { basesV1, formulariosBV1, formulariosV1, sembrarBases } from '../datos/v1/cargar'
+import { fallarEn, sinFallos } from './ayudas-cortes'
 import { abrir, anotarAbierto, conDatos, corte, DIA, escriturasFallan, limpiarTrasPrueba, nombreNuevo, sinEspacio } from './ayudas-repositorio'
 
 const PREFIJO = 'glosario-espiritual:formulario:'
@@ -63,6 +64,7 @@ beforeEach(() => {
   ponerNavegador(new Navegador())
 })
 afterEach(async () => {
+  sinFallos()
   vi.unstubAllGlobals()
   limpiarTrasPrueba()
   await Dexie.delete(nombre)
@@ -155,6 +157,8 @@ describe('al abrir vale lo más reciente de los dos', () => {
     { que: 'ya no hacía falta, y localStorage no llegó a quitarlo', local: [VIEJO, 5], base: [null, 9], vale: null },
     { que: 'ya no hacía falta, y la base no se enteró', local: [null, 9], base: [VIEJO, 5], vale: null },
     { que: 'los dos dicen lo mismo', local: [NUEVO, 9], base: [NUEVO, 9], vale: NUEVO },
+    { que: 'los dos dicen lo mismo, pero la base no se enteró de la última vez', local: [NUEVO, 9], base: [NUEVO, 5], vale: NUEVO },
+    { que: 'los dos dicen lo mismo, pero no se enteró localStorage', local: [NUEVO, 5], base: [NUEVO, 9], vale: NUEVO },
   ]
   it.each(casos)('$que', async ({ local: [aqui, cuando], base: [alli, cuandoAlli], vale }) => {
     const bd = crearBaseDatos(nombre)
@@ -171,6 +175,25 @@ describe('al abrir vale lo más reciente de los dos', () => {
     expect((await enLaBase(bd))['nueva']).toMatchObject({ texto: vale, cuando: Number(navegador.getItem(CUANDO + 'nueva')) })
     ponerNavegador(new Navegador())
     expect((await pestana()).f.leer('nueva')).toBe(vale)
+  })
+
+  it('si en la base ya no cabe nada, se trae igual todo lo que tenía más reciente', async () => {
+    const bd = crearBaseDatos(nombre)
+    anotarAbierto({ cerrar: () => bd.close() })
+    // De la primera va por delante localStorage; de las demás, la base.
+    await bd.formularios.bulkPut([
+      { clave: 'a', texto: VIEJO, cuando: T + 5 },
+      { clave: 'b', texto: NUEVO, cuando: T + 9 },
+      { clave: 'c', texto: NUEVO, cuando: T + 9 },
+    ])
+    for (const [clave, texto, cuando] of [['a', NUEVO, 9], ['b', VIEJO, 5]] as const) {
+      navegador.setItem(PREFIJO + clave, texto)
+      navegador.setItem(CUANDO + clave, String(T + cuando))
+    }
+    fallarEn(1, 'no cabe')
+    const { f } = await pestana()
+    expect(['a', 'b', 'c'].map((clave) => f.leer(clave))).toEqual([NUEVO, NUEVO, NUEVO])
+    expect((await enLaBase(bd))['a']?.texto).toBe(VIEJO)
   })
 
   it('al abrir los datos de la app, antes de enseñar nada', async () => {

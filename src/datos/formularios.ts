@@ -11,7 +11,7 @@
  * escrito sigue a la vista, y lo que importa es no estorbar.
  */
 import { TABLAS, type Id, type Tabla } from '../dominio/tipos'
-import type { BaseDatos } from './bd'
+import type { BaseDatos, FormularioAnotado } from './bd'
 
 /** Lo escrito en cada formulario, con su clave detrás. No cambiarlo nunca: se perdería lo que dejó a medias la versión anterior. */
 const PREFIJO = 'glosario-espiritual:formulario:'
@@ -49,15 +49,18 @@ export class Formularios {
   async conectar(bd: BaseDatos): Promise<void> {
     this.#bd = bd
     await this.#enLaBase(async (tabla) => {
+      const atrasadas: FormularioAnotado[] = []
+      const olvidadas: string[] = []
       for (const { clave, texto, cuando } of await tabla.toArray()) {
         const aqui = this.#ultimo(clave)
         if (cuando > aqui.cuando) this.#poner(clave, { texto, cuando })
-        else if (texto !== aqui.texto || cuando < aqui.cuando) await tabla.put({ clave, ...aqui })
-        else if (texto === null && cuando < Date.now() - RECORDAR_LO_BORRADO) {
-          await tabla.delete(clave)
-          this.#olvidar(clave)
-        }
+        else if (texto !== aqui.texto || cuando < aqui.cuando) atrasadas.push({ clave, ...aqui })
+        else if (texto === null && cuando < Date.now() - RECORDAR_LO_BORRADO) olvidadas.push(clave)
       }
+      // Lo último: si en la base ya no se puede escribir, lo que tenía más reciente ya está donde lo leen los formularios.
+      await tabla.bulkPut(atrasadas)
+      await tabla.bulkDelete(olvidadas)
+      for (const clave of olvidadas) this.#olvidar(clave)
     })
   }
 
