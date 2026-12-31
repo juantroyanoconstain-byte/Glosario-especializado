@@ -122,12 +122,13 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
   it('y si el enlace tampoco recuerda su nombre, «Término sin nombre (recuperado)»', () => {
     const c = ver(crudoCon({ definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1', { nombre: '' })] }))
     expect(c.visto.terminos.get('t1')?.nombre).toBe('Término sin nombre (recuperado)')
+    // El aviso es de la definición, y nombra el término que le falta: él no lleva otro.
     expect(c.derivado.avisos).toEqual([
       {
         clase: 'sin-palabra',
-        tabla: 'terminos',
-        id: 't1',
-        con: ['definiciones:d1'],
+        tabla: 'definiciones',
+        id: 'd1',
+        con: ['terminos:t1'],
         frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
       },
     ])
@@ -359,7 +360,7 @@ describe('El enlace supuesto: una definición sin ningún enlace, ni quitado (un
       por: { definiciones: ['d1'], obras: [], ediciones: [], apuntes: [], circulo: [] },
       parcial: true,
     })
-    expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['sin-palabra'])
+    expect(c.derivado.avisos.map((a) => [a.clase, a.tabla, a.id, a.con])).toEqual([['sin-palabra', 'definiciones', 'd1', ['terminos:p-d1']]])
   })
 
   it('si el dueño puso ahí otra definición, se ven las dos, y las dos lo hacen necesario', () => {
@@ -369,10 +370,15 @@ describe('El enlace supuesto: una definición sin ningún enlace, ni quitado (un
     }))
     expect([seVeEn(c, 'd1'), seVeEn(c, 'd2')]).toEqual([['p-d1'], ['p-d1']])
     expect(c.derivado.porNecesidad.get('terminos:p-d1')).toMatchObject({ desde: 'recreada', por: { definiciones: ['d1', 'd2'] } })
-    expect(c.derivado.avisos.map((a) => [a.clase, a.con])).toEqual([['sin-palabra', ['definiciones:d1', 'definiciones:d2']]])
-    expect(c.derivado.avisos[0]?.frase).toBe(
-      'Las definiciones «Cita ficticia d1.» y «Cita ficticia d2.» se han quedado sin su palabra: se enseñan en «Término sin nombre (recuperado)». Ponles la que les corresponda.',
-    )
+    // Cada una lleva su aviso, con su frase: el término no lleva ninguno.
+    expect(c.derivado.avisos.map((a) => [a.clase, a.tabla, a.id, a.con])).toEqual([
+      ['sin-palabra', 'definiciones', 'd1', ['terminos:p-d1']],
+      ['sin-palabra', 'definiciones', 'd2', ['terminos:p-d1']],
+    ])
+    expect(c.derivado.avisos.map((a) => a.frase)).toEqual([
+      'La definición «Cita ficticia d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+      'La definición «Cita ficticia d2.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+    ])
   })
 
   it('cada una se nombra por el principio de su cita: con varias así, no se repite la misma frase', () => {
@@ -446,6 +452,12 @@ describe('c) Un término necesario por un versículo o por una expresión', () =
     const c = ver(crudoCon({ versiculos: [versiculo('t1', '1')] }))
     expect(c.visto.terminos.get('t1')?.nombre).toBe('Término sin nombre (recuperado)')
     expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['por-necesidad'])
+  })
+
+  it('y si además lo usa una definición que se ha quedado sin su palabra, el aviso es el de ella', () => {
+    const c = ver(crudoCon({ definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1', { nombre: '' })], versiculos: [versiculo('t1', '1')] }))
+    expect(c.derivado.porNecesidad.get('terminos:t1')).toMatchObject({ desde: 'recreada', por: { definiciones: ['d1'], apuntes: ['versiculos:t1~lucas.1.1'] } })
+    expect(c.derivado.avisos.map((a) => [a.clase, a.tabla, a.id, a.con])).toEqual([['sin-palabra', 'definiciones', 'd1', ['terminos:t1']]])
   })
 
   it('una expresión, si la otra palabra está viva o le pasa lo mismo', () => {

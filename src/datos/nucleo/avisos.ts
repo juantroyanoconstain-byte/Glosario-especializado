@@ -21,7 +21,16 @@ export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'
 
   for (const [clave, necesidad] of d.porNecesidad) {
     const { tabla, id } = partirClave(clave)
-    const { clase, frase } = porNecesidad(crudo, visto, tabla, id, necesidad)
+    const nombre = nombreDe(visto, tabla, id)
+    if (sinSuPalabra(necesidad, nombre)) {
+      // El aviso es de cada definición, y nombra el término que le falta: él no lleva otro por ellas.
+      for (const x of necesidad.por.definiciones) {
+        const frase = `${cual('definiciones', x)} se ha quedado sin su palabra: se enseña en «${nombre}». Ponle la que le corresponda.`
+        avisar('sin-palabra', 'definiciones', x, [claveDeFicha(tabla, id)], frase)
+      }
+      continue
+    }
+    const { clase, frase } = porNecesidad(crudo, visto, tabla, id, nombre, necesidad)
     avisar(clase, tabla, id, quienLaNecesita(id, necesidad), frase)
   }
 
@@ -97,19 +106,13 @@ const quienLaNecesita = (id: Id, { por }: Necesidad): Aviso['con'] => [
   ...por.apuntes,
 ]
 
-function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, { desde, por }: Necesidad): Pick<Aviso, 'clase' | 'frase'> {
-  const nombre = nombreDe(visto, tabla, id)
+/** Un término del que no queda ni el nombre, hecho para las definiciones que se enseñan en él. De un círculo se dice que lo es. */
+const sinSuPalabra = ({ desde, por }: Necesidad, nombre: string): boolean =>
+  desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0 && por.circulo.length === 0
+
+function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, nombre: string, { desde, por }: Necesidad): Pick<Aviso, 'clase' | 'frase'> {
   if (por.circulo.length > 0) {
     return { clase: 'circulo', frase: `Varios términos se unieron unos con otros, en círculo: se ve «${nombre}», con lo de todos.` }
-  }
-  if (desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0) {
-    // Cada una, por el principio de su cita: si hay varias sin su palabra, no sale varias veces la misma frase.
-    const cuales = hastaTres(por.definiciones.map((d) => nombreDe(visto, 'definiciones', d)))
-    const frase =
-      por.definiciones.length === 1
-        ? `La definición ${cuales} se ha quedado sin su palabra: se enseña en «${nombre}». Ponle la que le corresponda.`
-        : `Las definiciones ${cuales} se han quedado sin su palabra: se enseñan en «${nombre}». Ponles la que les corresponda.`
-    return { clase: 'sin-palabra', frase }
   }
 
   // Sin ficha y sin marca, nadie la vació: falta en los datos (una copia dañada).
