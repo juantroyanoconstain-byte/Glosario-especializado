@@ -111,4 +111,11 @@ describe('«Unir» autores: los tipos que recibe el que se queda no se añaden e
     expect(textoTipos(sinNuevos.tipos, 'recibe')).toBe('')
     expect(textoUnion('autores', 'Autora Ficticia', sinNuevos, 0)).toBe('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera.')
   })
+
+  it('al terminar, se dice cuántas definiciones han pasado a Borradores, si ha pasado alguna', () => {
+    const informe = dosAutores([], [])
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 1)).toMatch(/Ojo: 1 definición ha pasado a Borradores: ya no sale en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 2)).toMatch(/Ojo: 2 definiciones han pasado a Borradores: ya no salen en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 0)).not.toContain('Borradores')
+  })
 })

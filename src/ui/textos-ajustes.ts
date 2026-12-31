@@ -169,14 +169,8 @@ export function textoTipos(tipos: string[], tiempo: Tiempo): string {
   return `También ${tiempo} ${tipos.length === 1 ? 'el tipo' : 'los tipos'}: ${enumerar(tipos)}.`
 }
 
-/** Aviso (no debería hacer falta nunca) si alguna definición documentada dejara de estarlo al unir. */
-export function textoDesdocumentadas(n: number): string {
-  if (!n) return ''
-  return `Ojo: ${plural(n, 'definición documentada pasa', 'definiciones documentadas pasan')} a «Borradores» (dejarían de salir en la ficha).`
-}
-
-/** Lo que se dice al terminar de unir. `desdocumentadas`: las que han dejado de estar documentadas. */
-export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, desdocumentadas: number): string {
+/** Lo que se dice al terminar de unir. `aBorradores`: cuántas definiciones han dejado de estar documentadas (casi nunca hay ninguna). */
+export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, aBorradores: number): string {
   let texto: string
   switch (tabla) {
     case 'terminos':
@@ -194,7 +188,7 @@ export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion
     textoCompletados(inf.completados, 'recibió'),
     textoTipos(inf.tipos, 'recibió'),
     ...inf.avisos,
-    textoDesdocumentadas(desdocumentadas),
+    aBorradores ? `Ojo: ${plural(aBorradores, 'definición ha pasado', 'definiciones han pasado')} a Borradores: ya no ${aBorradores === 1 ? 'sale' : 'salen'} en la ficha.` : '',
   ]
     .filter(Boolean)
     .join(' ')
