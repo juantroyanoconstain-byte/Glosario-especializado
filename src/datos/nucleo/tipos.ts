@@ -7,15 +7,8 @@
  * - Las fechas internas son milisegundos desde 1970 (UTC). Lo que no cambia de la versión 1 se toma de ella.
  */
 import type { IdLibro, Ref } from '../../dominio/biblia/libros'
-import type {
-  Autor as AutorV1,
-  Definicion as DefinicionV1,
-  Edicion as EdicionV1,
-  Id,
-  Obra as ObraV1,
-  Tabla,
-  Termino as TerminoV1,
-} from '../../dominio/tipos'
+import type { Id, Tabla } from '../../dominio/tipos'
+import type { AutorV1, DefinicionV1, EdicionV1, ObraV1, TerminoV1 } from '../v1/tipos'
 
 // ---------------------------------------------------------------------------
 // Fichas: las cinco tablas de siempre
