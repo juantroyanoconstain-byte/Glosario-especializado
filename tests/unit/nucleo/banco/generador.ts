@@ -293,7 +293,7 @@ const JUGADAS: Record<string, Jugada> = {
     },
   }),
   corregirObra: ({ az, m }) => algo(az, m.aLaVista.obras, (id) => ({ op: 'corregir', tabla: 'obras', id, campos: az.elige([{ titulo: titulo(az) }, { autorId: autor(az, m, 0.8) }, { promulgadoPorId: autor(az, m, 0.7) }]) })),
-  crearEdicion: ({ az, m, nuevo }) => algo(az, m.aLaVista.obras, (obraId) => ({ op: 'crear', tabla: 'ediciones', id: nuevo('e'), campos: { obraId, titulo: `Edición Ficticia ${az.entero(4)}` } })),
+  crearEdicion: ({ az, m, nuevo }) => algo(az, m.aLaVista.obras, (obraId) => crearEdicion(nuevo('e'), obraId, `Edición Ficticia ${az.entero(4)}`)),
   moverEdicion: ({ az, m }) => algo(az, m.aLaVista.ediciones, (id) => algo(az, m.aLaVista.obras, (obraId) => ({ op: 'corregir', tabla: 'ediciones', id, campos: { obraId } }))),
   versiculo: ({ az, m }) => algo(az, m.aLaVista.terminos, (termino) => ({ op: 'versiculo', termino, ref: az.elige(REFS), otraForma: az.prob(0.2) })),
   sinVersiculo: ({ az, m }) =>
@@ -315,6 +315,10 @@ const JUGADAS: Record<string, Jugada> = {
     return { op: 'crearTerminos', plan, ids: terminos.map(() => nuevo('t')) }
   },
 }
+/** La mitad de las ediciones tienen dirección. Cuáles, lo dice su identificador y no el azar: así las historias siguen siendo las que eran. */
+const crearEdicion = (id: Id, obraId: Id, titulo: string): Pedido => ({
+  op: 'crear', tabla: 'ediciones', id, campos: { obraId, titulo, url: Number(id.slice(1)) % 2 === 1 ? `https://fuentes.invalid/${id}` : '' },
+})
 const autor = (az: Azar, m: Mirada, p: number): Id | null => (m.aLaVista.autores.length > 0 && az.prob(p) ? az.elige(m.aLaVista.autores) : null)
 const dos = (az: Azar, xs: readonly Id[], hacer: (x: Id, y: Id) => Pedido): Pedido | null => {
   const [x, y] = varios(az, xs, 2)
@@ -348,7 +352,7 @@ function dirigida(mesa: Mesa): Pedido | null {
     if (tabla !== 'obras') return []
     return [
       { op: 'corregir', tabla, id, campos: { titulo: titulo(az) } },
-      { op: 'crear', tabla: 'ediciones', id: nuevo('e'), campos: { obraId: id, titulo: `Edición Ficticia ${az.entero(4)}` } },
+      crearEdicion(nuevo('e'), id, `Edición Ficticia ${az.entero(4)}`),
       enUnaDefinicion((d) => ({ op: 'corregir', tabla: 'definiciones', id: d, campos: { obraId: id, edicionId: null } })),
     ]
   }
@@ -454,7 +458,7 @@ function choque(az: Azar, uno: Mirada, otro: Mirada, nuevo: (letra: string) => I
       const solo = autorId !== null && uno.aLaVista.autores.includes(autorId) && uno.obrasDe(autorId).length === 1
       return {
         uno: [{ op: 'mandar', tabla: 'obras', id: obra }, ...(solo ? [{ op: 'mandar', tabla: 'autores', id: autorId } as const] : [])],
-        otro: [az.prob(0.5) ? crearDefinicion(x, { obraId: obra }) : { op: 'crear', tabla: 'ediciones', id: nuevo('e'), campos: { obraId: obra, titulo: 'Edición Ficticia 5' } }],
+        otro: [az.prob(0.5) ? crearDefinicion(x, { obraId: obra }) : crearEdicion(nuevo('e'), obra, 'Edición Ficticia 5')],
       }
     },
     // Los dos dicen de qué término es una definición, y no dicen lo mismo; o uno se la quita a uno que el otro une a otro.
@@ -673,7 +677,8 @@ function base(emitir: (s: { que: 'gesto'; aparato: number; pedido: Pedido }) => 
   const [autorId, otroAutor] = [crear('autores', nuevo('a'), { nombre: 'Autor Ficticio 0' }), crear('autores', nuevo('a'), { nombre: 'Autor Ficticio 1' })]
   const obraId = crear('obras', nuevo('o'), { titulo: 'Obra Ficticia 0', autorId, url: 'https://fuentes.invalid/0' })
   const otraObra = crear('obras', nuevo('o'), { titulo: 'Obra Ficticia 1', autorId: otroAutor, promulgadoPorId: autorId })
-  const edicionId = crear('ediciones', nuevo('e'), { obraId, titulo: 'Edición Ficticia 0' })
+  const edicionId = nuevo('e')
+  emitir({ que: 'gesto', aparato: 0, pedido: crearEdicion(edicionId, obraId, 'Edición Ficticia 0') })
   crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 0.', obraId, edicionId }, { [t1]: true })
   crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 1.' }, version === 1 ? { [t1]: false } : { [t1]: false, [t2]: false })
   crear('definiciones', nuevo('d'), { cita: 'Cita ficticia 2.', obraId: otraObra }, { [t3]: false })

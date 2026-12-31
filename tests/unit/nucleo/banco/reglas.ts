@@ -644,10 +644,12 @@ function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir'
         }
       }
     }
-    // Ninguna definición cambia la URL ni la fecha que muestra: ni las suyas, ni las que toma de su edición o de su obra.
+    // Ninguna definición cambia la URL ni la fecha que muestra: ni las suyas, ni las que toma de su edición o de su obra. Solo si vuelve a
+    // enseñar la edición que tenía guardada, que era de otra de las que se unen, muestra la de esa edición.
     for (const f of antes.calculo.visto.definiciones.values()) {
       const [era, es] = [loQueMuestra(antes.calculo, f.id), loQueMuestra(ensayo.calculo, f.id)]
-      exigir(era.url === es.url, `definiciones:${f.id} mostraba la URL «${era.url}» y ahora «${es.url}»`)
+      const vuelve = f.edicionId === null ? visto.ediciones.get(visto.definiciones.get(f.id)!.edicionId ?? '') : undefined
+      exigir(es.url === (f.url || vuelve?.url || era.url), `definiciones:${f.id} mostraba la URL «${era.url}» y ahora «${es.url}»`)
       exigir(era.fecha === 'null' || era.fecha === es.fecha, `definiciones:${f.id} mostraba la fecha ${era.fecha} y ahora ${es.fecha}`)
     }
     return malos
