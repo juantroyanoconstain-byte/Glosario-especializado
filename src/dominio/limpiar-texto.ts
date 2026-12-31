@@ -5,8 +5,8 @@
  *
  * NUNCA cambia una palabra, una tilde, un número ni un signo. Se parte el texto con la función de siempre (`partir`) y solo se toca lo que hay
  * entre trozo y trozo, que son espacios, saltos y caracteres que no se ven. La única excepción es el guion de una palabra partida al final del
- * renglón, y solo cuando es seguro que es de eso. Lo dudoso no se toca y se dice: un guion que puede ser de la palabra («físico-químico»), un salto
- * que puede ser de otro párrafo y un número que puede ser el de una nota.
+ * renglón, y solo cuando es seguro que es de eso. Lo dudoso no se toca y se dice: un guion que puede ser de la palabra («físico-químico»), uno que no se
+ * ve y puede ser de verdad («1-4» no es «14»), un salto que puede ser de otro párrafo y un número que puede ser el de una nota.
  */
 import { claveDeTermino } from './biblia/claves'
 import { ARTICULOS_Y_PREPOSICIONES } from './biblia/formas'
@@ -17,9 +17,9 @@ import { partir, type Trozo } from './palabras'
 
 /**
  * «salto»: el que hay a mitad de una frase. «corte»: el de una palabra partida. «lineas»: las que hay en blanco de más. «renglon»: un salto de línea raro o con
- * espacios. «borde»: lo que sobra al principio y al final.
+ * espacios. «borde»: lo que sobra al principio y al final. «guion»: uno que no se veía y el dueño ha dicho que es de verdad.
  */
-export type ClaseDeCambio = 'salto' | 'corte' | 'lineas' | 'renglon' | 'borde' | 'invisible' | 'espacio' | 'letras'
+export type ClaseDeCambio = 'salto' | 'corte' | 'guion' | 'lineas' | 'renglon' | 'borde' | 'invisible' | 'espacio' | 'letras'
 
 export interface CambioDeTexto {
   clase: ClaseDeCambio
@@ -57,10 +57,11 @@ export interface Limpieza {
 }
 
 export function limpiarTexto(texto: string): Limpieza {
-  const sobra = loQueSobra(texto)
-  const trozos = partir(texto)
+  const visto = conSusGuiones(texto)
+  const sobra = loQueSobra(visto)
+  const trozos = partir(visto)
   const dentro = trozos.map((trozo) => dentroDelTrozo(trozo, sobra))
-  const huecos = losHuecos(texto, trozos, sobra)
+  const huecos = losHuecos(visto, trozos, sobra)
   const visibles = trozos.map((trozo) => ({ ...trozo, texto: [...trozo.texto].map(comoSeVe).join('') }))
   const comoVenian = losRenglones(lasPiezas(visibles, huecos))
   decidirGuiones(texto, visibles, huecos)
@@ -68,7 +69,7 @@ export function limpiarTexto(texto: string): Limpieza {
 
   const cambios = [...dentro.flat(), ...huecos.flatMap(cambioDelHueco)].sort(porSitio)
   if (cambios.every((c) => c.clase === 'borde')) cambios.length = 0 // ya lo quita la app al guardar: si es lo único, no se propone nada
-  return componer(texto, cambios, huecos.flatMap((h) => h.duda ?? []))
+  return componer(texto, cambios, [...huecos.flatMap((h) => h.duda ?? []), ...losDemasEscondidos(texto, lasPiezas(visibles, huecos))])
 }
 
 /** La misma limpieza, con una duda resuelta como ha elegido el dueño. Si ya lo estaba, vale lo último que elija. */
@@ -101,6 +102,7 @@ export function resumenDeLimpieza(cambios: readonly CambioDeTexto[]): string {
   // De lo del principio y el final no se dice nada: la app lo quita siempre, al guardar.
   const hace = [
     ...cuantos('corte', `une una palabra partida (${palabras})`, `une # palabras partidas (${palabras})`),
+    ...cuantos('guion', 'pone un guion que no se veía', 'pone # guiones que no se veían'),
     ...cuantos('salto', 'quita un salto de línea a mitad de frase', 'quita # saltos de línea a mitad de frase'),
     ...cuantos('lineas', 'quita líneas en blanco de más', 'quita líneas en blanco de más en # sitios'),
     ...cuantos('renglon', 'arregla un salto de línea raro o con espacios', 'arregla # saltos de línea raros o con espacios'),
@@ -149,7 +151,7 @@ function componer(texto: string, cambios: readonly CambioDeTexto[], dudas: reado
     const sitio = { inicio: enElLimpio(inicio), fin: enElLimpio(inicio + antes.length) }
     return { ...duda, ...sitio, ...comoSeDice(duda, limpio, sitio) }
   })
-  const notas = numerosDeNota(limpio).map((nota): DudaDeTexto => ({ clase: 'nota', ...nota, puedeSer: '', opciones: [] }))
+  const notas = numerosDeNota(limpio.replace(ESCONDIDOS, (guiones) => DE_UN_PDF.repeat(guiones.length))).map((nota): DudaDeTexto => ({ clase: 'nota', ...nota, puedeSer: '', opciones: [] }))
   return { limpio, cambios: conPalabra, dudas: [...conSitio, ...notas].sort(porSitio) }
 }
 
@@ -177,12 +179,12 @@ function lasDeAlLado(texto: string, inicio: number, fin: number): [string, strin
 const LA_DE_DELANTE = /(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)$/u
 const LA_DE_DETRAS = /^(?:[\p{L}\p{M}\p{N}]+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}]+)*|\S)/u
 
-/** Lo que se ve en el mismo renglón de un sitio, delante y detrás. */
+/** Lo que se ve en el mismo renglón de un sitio, delante y detrás, y los guiones que no: si siguen ahí, es que se pregunta por ellos. */
 function losDosLados(texto: string, inicio: number, fin: number): [string, string] {
   let [desde, hasta] = [inicio, fin]
   while (desde > 0 && !ACABA_UN_RENGLON.test(texto[desde - 1]!)) desde--
   while (hasta < texto.length && !ACABA_UN_RENGLON.test(texto[hasta]!)) hasta++
-  const loQueSeVe = (renglon: string) => [...renglon].filter((c) => claseDe(c) !== 'invisible').join('')
+  const loQueSeVe = (renglon: string) => [...renglon].filter((c) => claseDe(c) !== 'invisible' || ES_ESCONDIDO.test(c)).join('')
   return [loQueSeVe(texto.slice(desde, inicio)), loQueSeVe(texto.slice(fin, hasta))]
 }
 const ACABA_UN_RENGLON = /[\n\v\f\r\u0085\u2028\u2029]/
@@ -305,10 +307,46 @@ function lasPiezas(trozos: readonly Trozo[], huecos: readonly Hueco[]): Pieza[] 
 const GUION = /^[-\u2010\u2011\ufffe]$/
 /** El «guion que no se parte»: si está, es de la palabra. */
 const NO_SE_PARTE = '\u2011'
-/** Lo ponen algunos programas donde el PDF partía una palabra. */
+/** Lo ponen algunos programas donde el PDF partía una palabra. Tampoco se ve, pero `partir` lo cuenta como un signo. */
 const DE_UN_PDF = '\ufffe'
-/** El guion opcional y el carácter que usan otros programas para lo mismo. */
-const GUION_QUE_NO_SE_VE = /[\u00ad\u0002]/
+/** El guion opcional, el de Word y el carácter que usan otros programas para lo mismo; y U+001E, el «guion que no se parte» de Word. */
+const ESCONDIDOS = /[\u0002\u001e\u001f\u00ad]+/g
+const ES_ESCONDIDO = /[\u0002\u001e\u001f\u00ad]/
+const NO_SE_PARTE_EN_WORD = '\u001e'
+
+/**
+ * Un guion que no se ve puede ser uno opcional, que sobra, o uno de verdad: algunos PDF copian así todos los suyos. Solo es seguro que sobra pegado a dos
+ * letras o a un signo, o donde el final de un renglón parte una palabra; y ni ahí, si en el mismo texto hay otro donde nadie pone uno opcional, junto a un
+ * número o a un espacio. Los que pueden ser de verdad se cambian aquí por otro que mide lo mismo y sí cuenta como un trozo.
+ */
+function conSusGuiones(texto: string): string {
+  const escondidos = [...texto.matchAll(ESCONDIDOS)]
+  if (escondidos.length === 0) return texto
+  const trozos = partir(texto)
+  const hayBlanco = (t: string) => [...t].some((c) => claseDe(c) === 'blanco')
+  let i = 0
+  const como = escondidos.map(({ 0: guiones, index }): 'sobra' | 'no se sabe' | 'es de verdad' => {
+    while (trozos[i] && trozos[i]!.fin <= index) i++
+    const b = trozos[i]
+    const a = b && b.inicio < index ? b : trozos[i - 1] // está dentro de un trozo o entre dos
+    if (!a) return b ? 'no se sabe' : 'sobra'
+    if (hayBlanco(texto.slice(a.fin, index))) return 'es de verdad'
+    if (!b) return 'sobra'
+    const detras = texto.slice(index + guiones.length, b.inicio)
+    const entrePalabras = a.clase === 'palabra' && b.clase === 'palabra'
+    if (!hayBlanco(detras)) return entrePalabras || a.clase === 'signo' || b.clase === 'signo' ? 'sobra' : 'es de verdad'
+    const saltos = cuantosSaltos(detras)
+    if (!entrePalabras || saltos === 0) return 'es de verdad'
+    return saltos === 1 ? 'sobra' : 'no se sabe'
+  })
+  const esDeWord = (guiones: string) => guiones.startsWith(NO_SE_PARTE_EN_WORD)
+  const todos = como.some((c, k) => c === 'es de verdad' && !esDeWord(escondidos[k]![0]))
+  let k = 0
+  return texto.replace(ESCONDIDOS, (guiones) => {
+    const sobra = como[k++] === 'sobra' && !todos
+    return esDeWord(guiones) ? NO_SE_PARTE + guiones.slice(1) : sobra ? guiones : DE_UN_PDF + guiones.slice(1)
+  })
+}
 
 interface Corte {
   a: Pieza
@@ -331,16 +369,17 @@ function losCortes(piezas: readonly Pieza[]): Corte[] {
     const [siguiente, otra] = [piezas[i + 1], piezas[i + 2]]
     if (abreUnInciso(piezas, i)) enUnInciso = haHabidoIncisos = true
     if (!siguiente || a.clase === 'signo') return []
-    if (siguiente.clase === 'palabra' && a.clase === 'palabra' && a.detras.despues !== '' && GUION_QUE_NO_SE_VE.test(a.detras.antes)) {
+    if (siguiente.clase === 'palabra' && a.clase === 'palabra' && a.detras.despues !== '' && ES_ESCONDIDO.test(a.detras.antes)) {
       return [{ a, b: siguiente, hueco: a.detras, enUnInciso: false, bastaUnIndicio: true }]
     }
     if (a.detras.despues !== '' || !GUION.test(siguiente.texto)) return []
     const { saltos, despues } = siguiente.detras
     const b = otra?.clase === 'signo' ? undefined : otra
-    if (b && despues === '' && siguiente.texto !== DE_UN_PDF) return [] // «físico-químico», en el mismo renglón
+    const pegado = b !== undefined && despues === '' // «físico-químico», en el mismo renglón
+    if (pegado && siguiente.texto !== DE_UN_PDF) return []
     if (b && SUELTAS.has(claveDeTermino(b.texto))) return []
     const corte = { a, guion: siguiente, hueco: siguiente.detras, enUnInciso, bastaUnIndicio: !(saltos > 0 ? enUnInciso : haHabidoIncisos) }
-    if (saltos === 0) enUnInciso = false // «…el autor- es» o «…el autor-, es»: lo cierra este
+    if (!b || (saltos === 0 && !pegado)) enUnInciso = false // «…el autor- es» o «…el autor-, es»: lo cierra este
     return b ? [{ ...corte, b }] : []
   })
 }
@@ -390,13 +429,16 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
       const juntar = (con: string): CambioDeTexto => ({ clase: 'corte', inicio, antes, despues: con })
       const [sinGuion, conGuion] = [juntar(''), juntar(!guion || guion.texto === DE_UN_PDF ? '-' : guion.texto)]
       const que = queEs(corte, conocidas, enEspañol)
-      const cual = guion && que !== 'otra cosa' && (segundas.has(a) || primeras.has(b)) ? 'no se sabe' : que
+      const escondido = ES_ESCONDIDO.test(texto[inicio]!)
+      const sePregunta = segundas.has(a) || primeras.has(b) || (escondido && hueco.despues === ' ')
+      const cual = guion && que !== 'otra cosa' && sePregunta ? 'no se sabe' : que
+      const noSeVe = guion !== undefined && (escondido || guion.texto === DE_UN_PDF)
       hueco.duda = undefined
       if (cual === 'partida' || cual === 'con guion') {
         Object.assign(hueco, cual === 'partida' ? sinGuion : conGuion)
         seUnen = true
-      } else if (cual === 'no se sabe' || (corte.enUnInciso && hueco.saltos > 0)) {
-        hueco.duda = dudaDeGuion(corte, cual === 'no se sabe' ? [sinGuion, conGuion] : [conGuion])
+      } else if (cual === 'no se sabe' || noSeVe || (corte.enUnInciso && hueco.saltos > 0)) {
+        hueco.duda = dudaDeGuion(corte, cual === 'no se sabe' ? [sinGuion, conGuion] : noSeVe ? [conGuion, sinGuion] : [conGuion], noSeVe)
       } else if (hueco.saltos > 0) hueco.duda = dudaDeSalto(hueco, '', false)
     }
     if (!seUnen) return
@@ -404,15 +446,42 @@ function decidirGuiones(texto: string, trozos: readonly Trozo[], huecos: readonl
 }
 
 /** Las `juntas` son la palabra con su guion y, si puede serlo, sin él. */
-function dudaDeGuion({ guion, hueco, enUnInciso }: Corte, juntas: readonly CambioDeTexto[]): DudaSinSitio {
-  const conGuion = juntas.at(-1)!
-  const opciones = [...juntas]
-  if (enUnInciso && hueco.saltos > 0 && guion?.texto !== DE_UN_PDF) opciones.push({ ...conGuion, clase: 'salto', despues: `${conGuion.despues} ` })
+function dudaDeGuion({ hueco, enUnInciso }: Corte, juntas: readonly CambioDeTexto[], noSeVe: boolean): DudaSinSitio {
+  const conGuion = juntas.find((junta) => junta.despues !== '')!
+  const opciones = juntas.map((junta) => (noSeVe && hueco.antes === '' && junta === conGuion ? { ...junta, clase: 'guion' as const } : junta))
+  const conEspacio = noSeVe && hueco.despues === ' '
+  if (conEspacio || (enUnInciso && hueco.saltos > 0)) opciones.push({ ...conGuion, clase: noSeVe ? 'guion' : 'salto', despues: `${conGuion.despues} ` })
+  if (conEspacio) opciones.push({ ...conGuion, clase: 'invisible', despues: ' ' })
   const puedeSer =
-    juntas.length === 1 ? 'lleva guion o si el guion cierra un inciso'
+    noSeVe ? NO_SE_VE
+    : juntas.length === 1 ? 'lleva guion o si el guion cierra un inciso'
     : enUnInciso ? 'lleva guion, si es una palabra partida al final de un renglón o si el guion cierra un inciso'
     : 'lleva guion o es una palabra partida al final de un renglón'
   return { clase: 'guion', puedeSer, opciones: opciones.map((cambio) => ({ cambio })) }
+}
+
+const NO_SE_VE = 'lleva guion: en lo pegado hay uno que no se ve'
+
+/** Los guiones que no se ven y no van entre dos palabras o números: el que abre un inciso, el de una lista, el de «pre- y poslunar»… */
+function losDemasEscondidos(texto: string, piezas: readonly Pieza[]): DudaSinSitio[] {
+  const noSeVe = (pieza?: Pieza) => pieza !== undefined && pieza.detras.clase !== 'corte' && (ES_ESCONDIDO.test(texto[pieza.inicio]!) || pieza.texto === DE_UN_PDF)
+  return piezas.flatMap((pieza, i): DudaSinSitio[] => {
+    if (!noSeVe(pieza) || pieza.detras.duda?.clase === 'guion') return []
+    const [delante, detras] = [piezas[i - 1]?.detras, pieza.detras]
+    const [hayDelante, hayDetras] = [delante?.saltos === 0 && delante.despues === ' ' && !noSeVe(piezas[i - 1]), detras.saltos === 0 && detras.despues === ' ']
+    const [empieza, acaba] = [!delante || delante.saltos > 0, i === piezas.length - 1 || detras.saltos > 0]
+    const inicio = hayDelante ? delante!.inicio : pieza.inicio
+    const antes = texto.slice(inicio, hayDetras ? detras.inicio + detras.antes.length : pieza.fin)
+    const quedaUno = hayDelante ? !acaba : hayDetras && !empieza
+    return [{
+      clase: 'guion',
+      puedeSer: NO_SE_VE,
+      opciones: [
+        { cambio: { clase: 'guion', inicio, antes, despues: `${hayDelante ? ' ' : ''}-${hayDetras ? ' ' : ''}` } },
+        { cambio: { clase: 'invisible', inicio, antes, despues: quedaUno ? ' ' : '' } },
+      ],
+    }]
+  })
 }
 
 /** Las palabras del texto que no están partidas, y las que llevan un guion por dentro. */
@@ -566,7 +635,8 @@ function losRenglones(piezas: readonly Pieza[]): Renglon[] {
   const huecos: Hueco[] = []
   for (const { texto, detras, partida } of piezas) {
     const actual = todos.at(-1)!
-    actual.texto += texto
+    // Uno que no se ve puede ser la marca de una lista. En otro sitio no se cuenta: que no tape el punto con que acaba una frase.
+    actual.texto += texto !== DE_UN_PDF ? texto : actual.texto === '' ? '-' : ''
     if (partida) actual.partida = true
     if (detras.saltos > 0 && detras.despues.startsWith('\n')) {
       huecos.push(detras)

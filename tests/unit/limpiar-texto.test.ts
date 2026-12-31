@@ -12,15 +12,20 @@ import { crearAzar } from './nucleo/banco/azar'
 // Lo que nunca puede pasar
 // ---------------------------------------------------------------------------
 
-const INVISIBLES = /[\u0002\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff\u{e0000}-\u{e0fff}]/gu
+const INVISIBLES = /[\u0002\u001e\u001f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe0f\ufeff\u{e0000}-\u{e0fff}]/gu
 const separarLetras = (texto: string) => texto.replace(/[\ufb00-\ufb06]/g, (letras) => letras.normalize('NFKC'))
 /** El texto como se lee: sin lo que no se ve y con un espacio donde haya cualquier cosa en blanco. */
 const comoSeLee = (texto: string) => separarLetras(texto.replace(INVISIBLES, '')).replace(/[\s\u0085]+/g, ' ').trim()
 
-/** El texto pegado con solo los guiones de corte resueltos, que es lo único que puede juntar dos palabras. */
+/** El texto pegado con solo los guiones resueltos, que es lo único que puede juntar dos palabras o poner un signo que no se veía. */
 function soloConLosCortes(texto: string, cambios: readonly CambioDeTexto[]): string {
-  return [...cambios].reverse().reduce((t, { clase, inicio, antes, despues }) => (clase === 'corte' ? t.slice(0, inicio) + despues + t.slice(inicio + antes.length) : t), texto)
+  const esDeUnGuion = ({ clase, antes }: CambioDeTexto) => clase === 'corte' || clase === 'guion' || antes.includes('\ufffe')
+  return [...cambios].reverse().reduce((t, cambio) => (esDeUnGuion(cambio) ? t.slice(0, cambio.inicio) + cambio.despues + t.slice(cambio.inicio + cambio.antes.length) : t), texto)
 }
+
+/** Los guiones que no se ven, y dónde sobran: pegados a dos letras o a un signo, o donde el final de un renglón parte una palabra. */
+const ESCONDIDOS = /[\u0002\u001e\u001f\u00ad]+/g
+const SOBRA_AHI = /^(?:[^\s\p{N}]-(?:[^\s\p{N}]|\s*$)|\p{N}-(?:[^\s\p{L}\p{N}]|[ºª]|\s*$)|(?:[^\s\p{L}\p{N}]|[ºª])-\p{N}|[\p{L}\p{M}]-[^\S\n]*\n[^\S\n]*\p{L})/u
 
 /** Con `elegido`, también ha decidido el dueño: entonces sí se puede haber quitado un salto que la app no quitaría. */
 function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
@@ -39,7 +44,7 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     expect(texto.slice(inicio, hasta)).toBe(antes)
     expect(despues).not.toBe(antes)
     if (clase === 'corte') {
-      expect(antes).toMatch(/^[-\u2010\u2011\ufffe]?[\s\u0002\u0085\u00ad\u200b-\u200f\u2060\ufeff]*$/)
+      expect(antes).toMatch(/^[-\u2010\u2011\ufffe]?[\s\u0002\u001e\u001f\u0085\u00ad\u200b-\u200f\u2060\ufeff]*$/)
       expect(['', '-', '\u2010', '\u2011']).toContain(despues)
       if (palabra !== undefined) expect(limpio.replace(HACE_FALTA, '')).toContain(palabra)
     }
@@ -47,7 +52,7 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
     // Un párrafo no se une: ni tras una línea en blanco, ni tras un signo que cierra frase.
     expect(antes.replace(/\r\n/g, '\n').match(/[\n\r\v\f\u0085\u2028]/g)).toHaveLength(1)
     expect(antes).not.toContain('\u2029')
-    expect(texto.slice(0, inicio).replace(INVISIBLES, '').trimEnd()).not.toMatch(/[.;:!?…]["»”’)\]]*$/)
+    expect(texto.slice(0, inicio).replaceAll('\u001e', '\u2011').replace(INVISIBLES, '').trimEnd()).not.toMatch(/[.;:!?…]["»”’)\]]*$/)
   }
   // Cada palabra que se une se dice una vez, entera: la lleva el primero de sus cortes.
   const cortes = cambios.filter((c) => c.clase === 'corte')
@@ -56,15 +61,24 @@ function comprobar(texto: string, limpieza: Limpieza, elegido = false): void {
   if (cortes.length > 0) expect(cortes[0]!.palabra).toBeDefined()
   // Las dudas van por orden y están donde dicen.
   expect(dudas.map((d) => d.inicio)).toEqual(dudas.map((d) => d.inicio).sort((a, b) => a - b))
-  const enElSitio = { guion: /^[-\u2010\u2011\ufffe]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
+  const enElSitio = { guion: /^\s?[-\u2010\u2011\ufffe\u0002\u001e\u001f\u00ad]\s*$/, salto: /^(?:\r?\n){1,2}$/, nota: /^(?:\d{1,3}|\(\d{1,3}\)|\[\d{1,3}\]|[⁰¹²³⁴-⁹]+)$/ }
   for (const { inicio, fin, clase, frase } of dudas) {
     expect(limpio.slice(inicio, fin)).toMatch(enElSitio[clase])
     expect(frase).toMatch(/^\S.* No se ha (?:tocado|quitado)\.$/)
   }
   if (elegido) return
-  // Lo limpio está limpio: no queda nada que quitar, y volver a limpiarlo no propone nada. (Un salto de Windows vale por uno corriente: el campo
-  // de texto ya los cambia.)
-  if (cambios.length > 0) expect(limpio.replaceAll('\r\n', '\n').replace(HACE_FALTA, '')).not.toMatch(SUCIO)
+  // Un guion que no se ve no se quita donde puede haber sido de verdad.
+  for (const { index } of texto.matchAll(ESCONDIDOS)) {
+    const cambio = cambios.find((c) => c.inicio <= index && index < c.inicio + c.antes.length)
+    if (!cambio || (texto[index] === '\u001e' && cambio.despues === '\u2011')) continue // o se ha puesto uno que se ve
+    const [antes, detras] = [texto.slice(0, index), texto.slice(index + 1)].map((t) => t.replace(INVISIBLES, '').replaceAll('\u2029', '\n\n').replace(/\r\n|[\v\f\r\u0085\u2028]/g, '\n'))
+    expect([...antes!].slice(-1).join('') + '-' + detras!).toMatch(SOBRA_AHI)
+  }
+  // Lo limpio está limpio: no queda nada que quitar, menos ese guion, que se pregunta; y volver a limpiarlo no propone nada. (Un salto de Windows
+  // vale por uno corriente: el campo de texto ya los cambia.)
+  const loDemas = dudas.reduceRight((t, d) => (d.clase === 'guion' ? `${t.slice(0, d.inicio)}-${t.slice(d.fin)}` : t), limpio)
+  expect(loDemas).not.toMatch(/[\u0002\u001e\u001f\u00ad\ufffe]/)
+  if (cambios.length > 0) expect(loDemas.replaceAll('\r\n', '\n').replace(HACE_FALTA, '')).not.toMatch(SUCIO)
   expect(limpiarTexto(limpio)).toMatchObject({ limpio, cambios: [] })
 }
 
@@ -148,6 +162,7 @@ const CASOS: readonly Caso[] = [
   ['tras un inciso con guiones, los saltos perdidos: solo se une lo que no puede ser otra cosa', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen cora- zón.', 'El lago -dice el autor- es de la rana. Una linterna es una lin- terna de buen corazón.', 'corte', ['- ']],
   ['tras un inciso con guiones, los renglones', 'El lago -dice el autor- es de la rana. Una linterna es una lin-\nterna de buen cora-\nzón.', 'El lago -dice el autor- es de la rana. Una linterna es una linterna de buen corazón.', 'corte corte'],
   ['un inciso con guiones y una palabra partida dentro', 'El lago -que tiene buen cora-\nzón- es pequeño.', 'El lago -que tiene buen corazón- es pequeño.', 'corte'],
+  ['un inciso que se cierra delante de un signo, al final de un renglón', 'La rana -salta más-\nº de lo que canta. Una linterna es una lin-\nterna.', 'La rana -salta más- º de lo que canta. Una linterna es una linterna.', 'salto corte'],
   ['letras pegadas en una', 'La conﬁanza del oﬁcio, la ﬂor y el eﬂuvio ﬁcticio, y Œdipe.', 'La confianza del oficio, la flor y el efluvio ficticio, y Œdipe.', 'letras letras letras letras letras'],
   ['las tildes sueltas se quedan como estaban', 'La la\u0301mpara  del cora-\nzo\u0301n.', 'La la\u0301mpara del corazo\u0301n.', 'espacio corte'],
   // De una página web
@@ -267,6 +282,66 @@ describe('el guion que cierra un inciso no une dos palabras', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Un guion que no se ve
+// ---------------------------------------------------------------------------
+
+describe('un guion que no se ve no se quita sin preguntar donde puede ser de verdad', () => {
+  /** Lo pegado; y, por cada duda, cómo queda el texto con cada una de sus respuestas. */
+  const ESCONDIDO: readonly (readonly [que: string, pegado: string, ...respuestas: (readonly string[])[]])[] = [
+    ['entre dos números', 'Obra Ficticia 1,1\u00ad4.', ['Obra Ficticia 1,1-4.', 'Obra Ficticia 1,14.']],
+    ['entre dos años', 'Vivió de 1545\u00ad1563 en el lago.', ['Vivió de 1545-1563 en el lago.', 'Vivió de 15451563 en el lago.']],
+    ['entre una letra y un número', 'La sala A\u00ad4 del lago.', ['La sala A-4 del lago.', 'La sala A4 del lago.']],
+    ['el que no se parte de Word, en una referencia', 'Así en Lucas 1,3\u001e4.', ['Así en Lucas 1,3-4.', 'Así en Lucas 1,34.']],
+    ['el que no se parte de Word, en una palabra', 'Lo físico\u001equímico de la rana.', ['Lo físico-químico de la rana.', 'Lo físicoquímico de la rana.']],
+    ['el opcional de Word, entre dos años', 'Vivió de 1545\u001f1563.', ['Vivió de 1545-1563.', 'Vivió de 15451563.']],
+    ['tras un espacio', 'El lago \u00adazul.', ['El lago -azul.', 'El lago azul.']],
+    ['delante de un espacio', 'El lago\u00ad azul.', ['El lagoazul.', 'El lago-azul.', 'El lago- azul.', 'El lago azul.']],
+    ['delante de un espacio, aunque la palabra no pueda ser otra', 'El cora\u00ad zón de la rana.',
+      ['El corazón de la rana.', 'El cora-zón de la rana.', 'El cora- zón de la rana.', 'El cora zón de la rana.']],
+    ['los de un inciso', 'La rana \u00adasí lo dijo Lucas\u00ad volvió.', ['La rana -así lo dijo Lucas\u00ad volvió.', 'La rana así lo dijo Lucas\u00ad volvió.'],
+      ['La rana \u00adasí lo dijo Lucas-volvió.', 'La rana \u00adasí lo dijo Lucasvolvió.', 'La rana \u00adasí lo dijo Lucas- volvió.', 'La rana \u00adasí lo dijo Lucas volvió.']],
+    ['los de un inciso, delante de una coma', 'El lago \u00addice Ana\u00ad, es azul.', ['El lago -dice Ana\u00ad, es azul.', 'El lago dice Ana\u00ad, es azul.'], ['El lago \u00addice Ana-, es azul.', 'El lago \u00addice Ana, es azul.']],
+    ['entre dos espacios', 'El lago \u00ad y la rana.', ['El lago - y la rana.', 'El lago y la rana.']],
+    ['detrás de unas comillas', 'Eso «dijo Lucas»\u00ad y volvió.', ['Eso «dijo Lucas»- y volvió.', 'Eso «dijo Lucas» y volvió.']],
+    ['el que se queda abierto', 'Lo pre\u00ad y lo poslunar.', ['Lo pre- y lo poslunar.', 'Lo pre y lo poslunar.']],
+    ['las marcas de una lista', '\u00ad una lámpara\n\u00ad un lago', ['- una lámpara\n\u00ad un lago', 'una lámpara\n\u00ad un lago'], ['\u00ad una lámpara\n- un lago', '\u00ad una lámpara\nun lago']],
+    ['al empezar', '\u00adEso dice.', ['-Eso dice.', 'Eso dice.']],
+    ['por encima de una línea en blanco', 'La cora\u00ad\n\nzón de la rana.', ['La corazón de la rana.', 'La cora-zón de la rana.']],
+    ['entre dos números, al final de un renglón', 'Vivió de 1802\u00ad\n1865.', ['Vivió de 1802-1865.', 'Vivió de 18021865.']],
+    ['delante de un nombre, al final de un renglón', 'Lo dijo Ana\u00ad\nLucía, la de 1802\u00ad1865.', ['Lo dijo Ana-Lucía, la de 1802\u00ad1865.', 'Lo dijo AnaLucía, la de 1802\u00ad1865.'], ['Lo dijo Ana\u00ad\nLucía, la de 1802-1865.', 'Lo dijo Ana\u00ad\nLucía, la de 18021865.']],
+    ['dentro de una palabra, si otro del mismo texto es de verdad', 'De 1545\u00ad1563, lo lunar\u00adlacustre.', ['De 1545-1563, lo lunar\u00adlacustre.', 'De 15451563, lo lunar\u00adlacustre.'],
+      ['De 1545\u00ad1563, lo lunarlacustre.', 'De 1545\u00ad1563, lo lunar-lacustre.']],
+    ['el que deja un PDF, entre dos números y tras un espacio', 'De 1545\ufffe1563, el lago \ufffeazul.', ['De 1545-1563, el lago \ufffeazul.', 'De 15451563, el lago \ufffeazul.'],
+      ['De 1545\ufffe1563, el lago -azul.', 'De 1545\ufffe1563, el lago azul.']],
+  ]
+
+  it.each(ESCONDIDO.map((caso) => [caso[0], caso] as const))('%s', (_, [, pegado, ...respuestas]) => {
+    const limpieza = limpiarTexto(pegado)
+    expect(limpieza).toMatchObject({ limpio: pegado, cambios: [] })
+    expect(limpieza.dudas.map((duda) => duda.opciones.map((opcion) => resolverDuda(limpieza, duda, opcion).limpio))).toEqual(respuestas)
+    comprobar(pegado, limpieza)
+    comprobarOpciones(pegado, limpieza)
+  })
+
+  it.each([
+    ['dentro de una palabra, junto a un signo o al final', 'La ra\u00adna, el lá\u001fpiz\u00ad, y la lámpara\u00ad', 'La rana, el lápiz, y la lámpara'],
+    ['al final de un renglón, entre dos palabras', 'La pa\u00ad\ndrina y el cora\u001f \nzón.', 'La padrina y el corazón.'],
+    ['el que no se parte de Word, al final de un renglón, es de la palabra', 'Lo lunar\u001e\nlacustre.', 'Lo lunar\u2011lacustre.'],
+    ['si otro del mismo texto es de verdad, la palabra que no puede ser otra', 'La rana -de 1802- de buen cora\u00ad\nzón y cora\u00adzón. Son 2.', 'La rana -de 1802- de buen corazón y corazón. Son 2.'],
+  ])('sobra: %s', (_, pegado, limpio) => {
+    const limpieza = limpiarTexto(pegado)
+    expect(limpieza).toMatchObject({ limpio, dudas: [] })
+    comprobar(pegado, limpieza)
+  })
+
+  it('si otro del mismo texto es de verdad, solo se une la palabra que no puede ser otra', () => {
+    const limpieza = limpiarTexto('De 1545\u00ad1563, el cora\u00ad\nzón, la can\u00adción y la pa\u00ad\ndrina.')
+    expect(limpieza.limpio).toBe('De 1545\u00ad1563, el corazón, la canción y la pa\u00ad\ndrina.')
+    expect(limpieza.dudas.map((duda) => duda.opciones.map((opcion) => opcion.boton))).toEqual([['Es «1545-1563»', 'Es «15451563»'], ['Es «padrina»', 'Es «pa-drina»']])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // Al azar
 // ---------------------------------------------------------------------------
 
@@ -278,6 +353,7 @@ const HUECOS: [string, number][] = [
   [' ', 40], ['\n', 14], ['', 9], ['-\n', 7], ['-', 3], ['- ', 3], ['  ', 3], ['\n\n', 3], [' \n', 2], ['\r\n', 2], ['\u00ad\n', 2], ['\u00ad', 2], ['\u200b', 2], ['\u00a0', 2],
   ['\ufeff', 1], ['\t', 1], ['\u2009', 1], ['\u2028', 1], ['\u2029', 1], ['\v', 1], ['\f', 1], ['\u0085', 1], ['\n \n\n', 1], ['-\u200b\n', 1], ['\u00ad \n', 1], ['\u2010\n', 1], ['\u200e \u00ad', 1],
   ['\ufffe', 1], ['\ufffe\n', 1], ['\u2011', 1], ['\u2011\n', 1], ['\u0002\n', 1], ['\u0002', 1],
+  ['\u00ad ', 1], [' \u00ad ', 1], ['\u00ad \u00ad', 1], ['\n\u00ad', 1], ['\u00ad\n\n', 1], ['\u00ad\u00ad', 1], [' \ufffe', 1], ['\ufffe ', 1], ['\u001e', 1], ['\u001e\n', 1], ['\u001e ', 1], ['\u001f\n', 1],
 ]
 
 describe('textos al azar', () => {
@@ -454,6 +530,22 @@ describe('lo que se dice', () => {
       ['«12», junto a «rana», puede ser el número de una nota. No se ha quitado.'],
       ['«[3]» puede ser el número de una nota. No se ha quitado.'],
     ])
+  })
+
+  it('un guion que no se ve', () => {
+    const { limpio, dudas } = limpiarTexto('El lago \u00adazul\u00ad es de 1545\u00ad1563.')
+    expect(dudas.map((d) => [limpio.slice(d.inicio, d.fin), d.frase])).toEqual([
+      [' \u00ad', 'No se sabe si «lago -azul» lleva guion: en lo pegado hay uno que no se ve. No se ha tocado.'],
+      ['\u00ad ', 'No se sabe si «azul-es» lleva guion: en lo pegado hay uno que no se ve. No se ha tocado.'],
+      ['\u00ad', 'No se sabe si «1545-1563» lleva guion: en lo pegado hay uno que no se ve. No se ha tocado.'],
+    ])
+    const resumen = (duda: number, opcion: number) => resumenDeLimpieza(resolverDuda(limpiarTexto('El lago \u00adazul\u00ad es de 1545\u00ad1563.'), dudas[duda]!, dudas[duda]!.opciones[opcion]!).cambios)
+    expect(resumen(0, 0)).toBe('Pone un guion que no se veía. Ninguna palabra cambia.')
+    expect(resumen(0, 1)).toBe('Quita algo que no se ve en un sitio. Ninguna palabra cambia.')
+    expect(resumen(1, 0)).toBe('Une una palabra partida («azul-es»). Ninguna palabra cambia.')
+    expect(resumen(1, 1)).toBe('Une una palabra partida («azules»). Ninguna palabra cambia.')
+    expect(resumen(1, 2)).toBe('Pone un guion que no se veía. Ninguna palabra cambia.')
+    expect(resumen(2, 0)).toBe('Pone un guion que no se veía. Ninguna palabra cambia.')
   })
 
   it('un guion que puede ser el que cierra un inciso', () => {
