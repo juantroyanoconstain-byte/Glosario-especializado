@@ -20,9 +20,10 @@
 /*
  * Al elegir otra letra en Ajustes cambia lo que cabe, pero no el ancho de la columna, y Chrome no vuelve a mirar las
  * reglas de @container hasta que ese ancho cambia (o se recarga la app). Este margen, que no llega a verse, crece con la
- * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento.
+ * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento. (Si el glosario no se abre, ahí no hay
+ * letra que elegir, y esa pantalla es a la vez la columna y la hoja: le quitaría su margen de la derecha.)
  */
-#contenido,
+#contenido:not(.error-inicio),
 .avisos-fijos {
   padding-inline-end: 0.01rem;
 }
@@ -85,14 +86,33 @@
  * Un formulario llena la pantalla aunque sea corto: así su barra de guardar está siempre abajo, y no flotando en medio de
  * la página. Para eso crece todo lo que lo envuelve, desde la app hasta él. (No pesa nada: en el computador #app es una
  * rejilla, que ya la llena.)
+ *
+ * Cada uno pregunta por la barra en su sitio exacto, y no por «una barra dentro, esté donde esté»: esto último obliga al
+ * navegador a recorrer todo lo que tienen dentro cada vez que algo cambia (ver variables.css). La barra va en el formulario
+ * de una pantalla de una columna (section > .formulario) o en el de una de dos (.dos > .principal-col > .hoja > .formulario).
  */
-:where(#app, #contenido, .contenido, section, .principal-col, .hoja, .formulario):has(.acciones-formulario) {
+:where(#app):has(
+    > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ),
+:where(#contenido, .contenido):has(
+    > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ),
+:where(#contenido, .contenido) > :where(section):has(> :where(.formulario) > .acciones-formulario),
+:where(.dos):has(> :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario),
+:where(.principal-col):has(> :where(.hoja) > :where(.formulario) > .acciones-formulario),
+:where(.hoja):has(> :where(.formulario) > .acciones-formulario),
+:where(.formulario):has(> .acciones-formulario) {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
 }
 
-:where(#app):has(.acciones-formulario) {
+:where(#app):has(
+    > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ) {
   min-height: 100vh;
   min-height: 100dvh;
 }
@@ -243,7 +263,8 @@
 
 /* En una sola, las que empiezan por su título y no por una barra ya traen el suyo: así está a la altura de siempre. */
 @media not all and (min-width: 64em) {
-  .avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos:is(.vista-formulario, .vista-glosario:not(.con-ficha))) {
+  .avisos-fijos:has(> :not(:empty)):has(+ .contenido > .dos:is(.vista-formulario, .vista-glosario:not(.con-ficha))),
+  .avisos-fijos:has(> :not(:empty)):has(+ .contenido > .con-ficha > .principal-col > .hoja > h1:first-child) {
     padding-bottom: 0;
   }
 }

@@ -15,6 +15,10 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
 }
 
-:where(.vista-ajustes > .bloque > div:not([class])) > :where(* + *) {
+/*
+ * Lo que un bloque vuelve a pintar por su cuenta (cómo está instalada, la versión). Lleva su clase: preguntar por «el que
+ * no tiene ninguna» obligaba al navegador a repasar media página cada vez que cambiaba una clase, la que fuera.
+ */
+:where(.vista-ajustes > .bloque > .zona-bloque) > :where(* + *) {
   margin-top: var(--e3);
 }

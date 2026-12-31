@@ -177,6 +177,39 @@ test.describe('De quién se ven las definiciones', () => {
     await expect(page.getByRole('button', { name: 'Quitar filtros' })).toBeInViewport({ ratio: 1 })
   })
 
+  test('al poner un filtro, cambiarlo o quitarlo no se mueve lo que se está tocando, tampoco con la letra más grande', async ({ page }) => {
+    await cargarCuatroFuentes(page)
+    const casos = [[PEQUENO, ''], [PEQUENO, 'muy-grande'], [TELEFONO, 'grande'], [TELEFONO, 'muy-grande'], [COMPUTADOR, '']] as const
+    for (const [pantalla, letra] of casos) {
+      await page.setViewportSize(pantalla)
+      await irA(page, 'inicio')
+      await irA(page, { termino: SLUG_FUENTES })
+      await page.evaluate((l) => {
+        document.documentElement.dataset.letra = l
+        // Si crece algo de más arriba, hay navegadores que corren la página para que no se note, y otros que no (y Chrome, según
+        // la versión). Aquí, sin esa ayuda: lo que cuenta es que la app no mueva nada.
+        document.documentElement.style.overflowAnchor = 'none'
+      }, letra)
+      await filtros(page).click()
+      const siglo = page.getByLabel('Siglo')
+      const documento = page.getByLabel('Tipo de documento')
+      for (const [campo, opcion, cuantas] of [
+        [siglo, 'Siglo XX', 'Se muestran 2 de 4 definiciones.'],
+        [siglo, 'Siglo VI', 'Se muestran 1 de 4 definiciones.'],
+        [documento, 'Catecismo', 'Se muestran 0 de 4 definiciones.'],
+        [siglo, 'Todos', 'Se muestran 1 de 4 definiciones.'],
+        [documento, 'Todos', 'Sin ningún filtro: 4 definiciones.'],
+      ] as const) {
+        await campo.focus()
+        const antes = (await caja(campo)).y
+        await campo.selectOption({ label: opcion })
+        await expect(page.locator('.estado-lista')).toHaveText(cuantas)
+        expect(Math.abs((await caja(campo)).y - antes), `a ${pantalla.width} px, letra «${letra}», al elegir «${opcion}»`).toBeLessThanOrEqual(1)
+      }
+      await filtros(page).click()
+    }
+  })
+
   test('en los filtros se lee entero lo que se elige', async ({ page }) => {
     await cargarCuatroFuentes(page)
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
@@ -315,7 +348,7 @@ test.describe('Lo que se hace con cada definición', () => {
     await expect(tarjetas(page)).toHaveCount(3)
     await expect(suya).toHaveCount(0)
     // Con las mismas palabras que al borrar un término o una obra desde su pantalla (avisos.spec.ts).
-    await page.locator('.avisos .aviso', { hasText: 'Enviado a la papelera.' }).getByRole('button', { name: 'Deshacer' }).click()
+    await page.locator('.avisos .aviso', { hasText: 'Ya está en la papelera.' }).getByRole('button', { name: 'Deshacer' }).click()
     await expect(page.locator('.avisos .aviso')).toContainText(['Restaurado.'])
     await expect(suya).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(4)
@@ -332,12 +365,21 @@ test.describe('Lo que se hace con cada definición', () => {
 
     await enElMenuDe(tarjetas(page), 'Mandar a la papelera')
     await dialogo.getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.getByRole('heading', { name: '«abrigo ficticio» todavía no tiene definiciones' })).toBeVisible()
-    await expect(page.locator('.avisos .aviso')).toContainText(['Enviado a la papelera. «abrigo ficticio» ya no tiene definiciones documentadas.'])
+    await expect(page.getByRole('heading', { name: '«abrigo ficticio» está sin definir' })).toBeVisible()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Ya está en la papelera. «abrigo ficticio» queda sin definir.'])
     await irA(page, 'glosario')
     await expect(nombresEnLaLista(page)).toHaveText(['brújula ficticia'])
     await irA(page, 'glosarioConLosQueFaltan')
     await expect(nombresEnLaLista(page)).toHaveText(['abrigo ficticio', 'brújula ficticia'])
+  })
+
+  test('si es la última y aún le queda algún borrador, el mensaje lo dice: no está «sin definir»', async ({ page }) => {
+    await importarFusionando(page, copiaConMuchasDefiniciones('abrigo ficticio', 1, 1))
+    await irA(page, { termino: 'abrigo-ficticio' })
+    await enElMenuDe(tarjetas(page), 'Mandar a la papelera')
+    await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+    await expect(page.locator('.avisos .aviso')).toContainText(['Ya está en la papelera. «abrigo ficticio» queda solo con borradores.'])
+    await expect(page.locator('.dos-datos')).toContainText('solo borradores')
   })
 
   test('con qué se cotejó solo se dice de las verificadas: si dejó de estarlo, ya no vale', async ({ page }) => {

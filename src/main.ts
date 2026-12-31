@@ -1,4 +1,5 @@
 import './ui/estilos/indice.css'
+import { LO_ESCRITO_SE_CONSERVA } from './datos/errores'
 import { limpiarRestosFase0 } from './datos/limpieza-fase0'
 import { pedirPersistencia } from './datos/proteccion'
 import { AJUSTE, Repositorio } from './datos/repositorio'
@@ -14,14 +15,19 @@ import { h } from './ui/h'
 // Antes de que haya nada que ver, los colores y la letra que se eligieron en este aparato.
 prepararApariencia()
 
-// Un error que la app no esperaba puede llegar en cualquier momento (quizá mientras se escribe): no se lleva el foco.
+/**
+ * Un error que la app no esperaba puede llegar en cualquier momento (quizá mientras se escribe): no se lleva el foco. Se
+ * dice qué hacer y, al final, lo que dice el navegador: a quien usa la app no le sirve, pero a quien lo arregle, sí.
+ */
+const avisarDeLoInesperado = (motivo: string) =>
+  avisar(`Algo ha fallado. Si la app deja de ir bien, ciérrala y vuelve a abrirla: ${LO_ESCRITO_SE_CONSERVA}. (Error inesperado: ${motivo})`, 'error', {
+    enfocar: false,
+  })
 window.addEventListener('error', (ev) => {
-  avisar(`Error inesperado: ${ev.message}`, 'error', { enfocar: false })
+  // Esto no es un fallo: el navegador dice que deja alguna medida (de la lista, de una tira…) para el siguiente dibujo.
+  if (!ev.message.startsWith('ResizeObserver loop')) avisarDeLoInesperado(ev.message)
 })
-window.addEventListener('unhandledrejection', (ev) => {
-  const motivo = ev.reason instanceof Error ? ev.reason.message : String(ev.reason)
-  avisar(`Error inesperado: ${motivo}`, 'error', { enfocar: false })
-})
+window.addEventListener('unhandledrejection', (ev) => avisarDeLoInesperado(ev.reason instanceof Error ? ev.reason.message : String(ev.reason)))
 
 // El navegador puede ofrecer la instalación muy pronto: se escucha antes de nada.
 escucharInstalacion()
@@ -95,7 +101,7 @@ async function iniciar(): Promise<void> {
   } catch (err) {
     terminado = true
     const { explicacion, detalle } = textoErrorApertura(err)
-    pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, detalle) : null)
+    pantallaInicio(raiz, TITULO_ERROR_INICIO, h('p', null, explicacion), detalle ? h('p', { class: 'ayuda' }, 'Lo que dice el navegador: ', detalle) : null)
   }
   // Lo que dejara en este aparato la página de prueba de la fase 0: se borra en silencio y sin que nadie lo espere.
   // También si el glosario no se pudo abrir: si es por falta de espacio, quizá lo ocupe justo eso.

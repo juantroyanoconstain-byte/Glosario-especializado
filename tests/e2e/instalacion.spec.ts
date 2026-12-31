@@ -3,7 +3,7 @@ import { cargarCuatroFuentes, descargarCopia, direccionDe, irA } from './ayudas'
 import { SLUG_FUENTES } from './sinteticos'
 
 const TEXTO_AVISO =
-  'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada.'
+  'Instálala antes de guardar datos reales. Sin instalar, el navegador puede borrar tus datos (Safari, tras 7 días sin usarla), y en iPhone, iPad y Mac lo que guardes en la pestaña no aparece en la app instalada. Más motivos'
 const CLAVE_PLEGADO = 'glosario-espiritual:aviso-instalar-plegado'
 const DIA = 24 * 60 * 60 * 1000
 
@@ -72,6 +72,26 @@ test.describe('Aviso de instalación', () => {
     await aviso(page).getByRole('link', { name: 'Cómo instalar' }).click()
     await expect(page).toHaveURL(direccionDe('instalar'))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cómo instalar')
+  })
+
+  test('en un computador, lo que se despliega lleva su palabra, y la flecha nunca baja sola de renglón', async ({ page }) => {
+    await page.goto('./')
+    const mas = aviso(page).getByText('Más motivos', { exact: true })
+    await expect(mas).toBeVisible()
+    // En estos anchos, con cada letra, la palabra llega casi al borde.
+    for (const [letra, desde] of [['grande', 1040], ['muy-grande', 1156]] as const) {
+      await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+      for (let width = desde; width < desde + 24; width++) {
+        await page.setViewportSize({ width, height: 800 })
+        const { delTexto, conLaFlecha } = await aviso(page).locator('summary').evaluate((s) => ({
+          delTexto: new Set([...s.firstElementChild!.getClientRects()].map((r) => Math.round(r.top))).size,
+          conLaFlecha: Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)),
+        }))
+        expect(conLaFlecha, `renglones a ${width} px, letra ${letra}`).toBe(delTexto)
+      }
+    }
+    await mas.click()
+    await expect(aviso(page).getByText('Más cosas que pueden borrar tus datos')).toBeVisible()
   })
 
   test('en un teléfono es una frase con sus botones: lo demás se lee al tocarla; y plegado, un renglón', async ({ page }) => {

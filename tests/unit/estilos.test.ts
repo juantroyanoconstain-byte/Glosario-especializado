@@ -348,6 +348,69 @@ describe('lo que le cuesta al navegador', () => {
     expect(caros).toEqual([])
   })
 
+  /** Lo de dentro de cada «:has(…)» de un trozo de selector, también si va dentro de un «:not(…)». */
+  const preguntasDe = (trozo: string): string[] => {
+    const salida: string[] = []
+    for (let i = trozo.indexOf(':has('); i !== -1; i = trozo.indexOf(':has(', i + 1)) {
+      let nivel = 0
+      let fin = i + 4
+      do {
+        if (trozo[fin] === '(') nivel++
+        if (trozo[fin] === ')') nivel--
+        fin++
+      } while (nivel > 0 && fin < trozo.length)
+      salida.push(trozo.slice(i + 5, fin - 1))
+    }
+    return salida
+  }
+
+  /** «> a > b + c» dice dónde mirar, y nada más; «a b», «.x» o «> a b» dejan que esté a cualquier profundidad. */
+  const enSitioFijo = (pregunta: string): boolean => {
+    let nivel = 0
+    let seguido = ''
+    for (const c of pregunta.trim()) {
+      if (c === '(' || c === '[') nivel++
+      if (c === ')' || c === ']') nivel--
+      // Lo de dentro de un paréntesis no cuenta: es parte de la misma pieza.
+      if (nivel === 0 && c !== ')' && c !== ']') seguido += c
+      else if (nivel === 1 && (c === '(' || c === '[')) seguido += '·'
+    }
+    // Empieza por > + o ~, y entre pieza y pieza siempre hay uno de ellos.
+    return /^[>+~]/.test(seguido) && !/[^\s>+~]\s+[^\s>+~]/.test(seguido)
+  }
+
+  it('lo que envuelve la pantalla solo pregunta con :has() por un sitio fijo, nunca por «lo que haya dentro, esté donde esté»', () => {
+    // «:root:has(.x)» obliga al navegador a recorrer la página entera cada vez que algo cambia en ella, para saber si ya
+    // hay un .x o si ha dejado de haberlo; «:root:has(> body > #app > .x)» mira solo ahí. Con el glosario entero pintado
+    // son decenas de miles de elementos, y se recorrían dos o tres veces por cada cosa que se hacía: abrir una ficha
+    // tardaba casi la mitad más. En las piezas pequeñas (una opción, un aviso) da igual: dentro tienen cuatro cosas.
+    const ENVUELVE = /(?:^|[\s(,>+~])(?::root|html|body|main|section|#app|#contenido|\.contenido|\.dos|\.principal-col|\.hoja|\.panel)(?![\w-])/
+    const selectores = [...new Set(TODAS.map((d) => d.dentro.at(-1)!).filter((s) => !s.startsWith('@')))].flatMap(partes)
+    const caros = selectores.filter((selector) =>
+      partesDe(selector.trim()).some((trozo) => {
+        const preguntas = preguntasDe(trozo)
+        if (preguntas.length === 0) return false
+        // Quién pregunta: el trozo, sin lo que pregunta.
+        const quien = preguntas.reduce((resto, p) => resto.replace(`:has(${p})`, ''), trozo)
+        return ENVUELVE.test(quien) && preguntas.flatMap(partes).some((p) => !enSitioFijo(p))
+      }),
+    )
+    expect(caros.map((s) => s.trim())).toEqual([])
+    // Y la cuenta sabe distinguirlos.
+    expect(enSitioFijo('> :where(body) > .avisos > .aviso + .aviso')).toBe(true)
+    expect(enSitioFijo('+ .contenido > .dos:not(.sin-terminos)')).toBe(true)
+    expect(['.x', '.avisos > .aviso', '> .a .b', '> :where(.a) :where(.b)'].filter(enSitioFijo)).toEqual([])
+  })
+
+  it('ninguna regla pregunta por el atributo «class» entero: cada clase que cambiara obligaría a repasar todo lo de dentro', () => {
+    // Con «div:not([class]) > *», al poner o quitar cualquier clase (abrir una ficha al lado de la lista) el navegador
+    // vuelve a vestir todo lo que hay dentro de ese elemento: con el glosario entero pintado, miles de renglones. Lo que
+    // no tiene clase y hace falta señalar, que la lleve. Lo mide tests/e2e/aspecto.spec.ts.
+    const selectores = [...new Set(TODAS.flatMap((d) => d.dentro).filter((s) => !s.startsWith('@')))]
+    expect(selectores.length).toBeGreaterThan(500)
+    expect(selectores.filter((s) => /\[\s*class\b/.test(s))).toEqual([])
+  })
+
   it('lo que cambia con cada mensaje breve no lo hereda nadie: si no, habría que repasar la página entera', () => {
     const queCambian = new Set(VARIABLES.filter((d) => d.dentro.at(-1)!.includes('.aviso)') || d.dentro.at(-1)!.includes('.aviso +')).map((d) => d.propiedad))
     expect([...queCambian]).toEqual(['--mensajes'])

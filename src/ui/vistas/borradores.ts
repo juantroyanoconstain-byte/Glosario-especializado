@@ -4,10 +4,12 @@ import { indice, slugDe, type Indice } from '../consultas'
 import { barraDeMas } from '../componentes/barra'
 import { citaVisible, conSuNumero } from '../componentes/cita'
 import { estadoVacio } from '../componentes/estados'
+import { abrirMenu, type OpcionMenu } from '../componentes/menu'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { borrarDefinicion } from '../componentes/tarjeta'
 import { h } from '../h'
 import { loQueFalta } from '../lo-que-falta'
+import { ir } from '../navegacion'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
 import type { Contexto, Vista } from './tipos'
@@ -23,6 +25,9 @@ export function vistaBorradores(ctx: Contexto): Vista {
     const t = repo.estado.terminos.get(d.terminoId)
     const nombre = t?.nombre ?? ''
     const deDonde = [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
+    // Lo que se viene a hacer es completarla. Lo demás, como en la tarjeta de una definición: con «···».
+    const opciones: OpcionMenu[] = [{ icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) }]
+    if (t) opciones.unshift({ icono: 'glosario', texto: 'Ver la ficha del término', hacer: () => ir({ vista: 'termino', slug: slugDe(t, repo) }) })
     return h(
       'li',
       { class: 'registro item-borrador', 'data-definicion': d.id, tabindex: '-1' },
@@ -51,11 +56,12 @@ export function vistaBorradores(ctx: Contexto): Vista {
           'button',
           {
             type: 'button',
-            class: 'boton llano peligro',
-            'aria-label': `Mandar a la papelera la definición de «${nombre}»`,
-            onclick: () => void borrarDefinicion(d, repo),
+            class: 'solo-icono',
+            'aria-haspopup': 'dialog',
+            'aria-label': `Más acciones de la definición de «${nombre}»`,
+            onclick: (ev: Event) => abrirMenu(ev.currentTarget as HTMLElement, `Definición a medias de «${nombre}»`, opciones),
           },
-          'Mandar a la papelera',
+          icono('mas'),
         ),
       ),
     )

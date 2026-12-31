@@ -155,6 +155,8 @@ test.describe('Lo que hace falta y lo opcional', () => {
     await cargarCuatroFuentes(page)
     await irA(page, 'nueva')
     for (const nombre of ['termino', 'obra', 'cita', 'localizacion', 'url', 'fechaConsulta', 'tomadaDe']) await expect(campo(page, nombre), nombre).toBeVisible()
+    // Con un enlace hace falta el día en que se consultó; sin él, la edición: se dice antes de guardar, donde se rellena.
+    await expect(tramo(page, 'consulta').locator('.ayuda').first()).toContainText('el día en que lo consultaste')
     const [verificacion, mas] = [tramo(page, 'verificacion'), tramo(page, 'mas')]
     await expect(campo(page, 'estado')).toBeHidden()
     await expect(campo(page, 'miNota')).toBeHidden()
@@ -163,6 +165,7 @@ test.describe('Lo que hace falta y lo opcional', () => {
 
     // Al editar, lo que ya tiene se sabe sin abrirlo, y va cambiando.
     await irA(page, { definicion: ID_FUENTES.defCatecismo })
+    await expect(campo(page, 'edicion').locator('.ayuda').first()).toHaveText('Hace falta si no hay ningún enlace.')
     await expect(verificacion.locator('summary')).toHaveText('Verificación Verificada')
     await verificacion.locator('summary').click()
     await campo(page, 'estado').getByLabel('Por cotejar').check()
@@ -185,6 +188,8 @@ test('sin fecha propia, la cita dice de dónde sale la que se verá; a la obra s
   await propia.getByLabel('Precisión').selectOption('anio')
   await propia.getByRole('textbox', { name: 'Año' }).fill('1900')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «1900».')
+  await propia.getByLabel('Fecha aproximada').check()
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «c. 1900».')
   await propia.getByLabel('Precisión').selectOption('')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
 })

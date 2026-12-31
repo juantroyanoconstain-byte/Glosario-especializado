@@ -132,17 +132,17 @@ test.describe('Lo que hay en cada destino', () => {
   })
 
   test('Localizar y Biblia dicen que todavía no están, y sus botones llevan a algo que ya sirve', async ({ page }) => {
-    for (const [destino, salidas] of [
-      ['localizar', [['Ir a Biblia', 'biblia'], ['Añadir una definición a mano', 'nueva']]],
-      ['biblia', [['Añadir una definición a mano', 'nueva'], ['Ir al Glosario', 'glosario']]],
-    ] satisfies [Destino, [string, Destino][]][]) {
+    const AUN_NO = 'Todavía no está en esta versión'
+    const salidas: [string, Destino][] = [['Añadir una definición a mano', 'nueva'], ['Ir al Glosario', 'glosario']]
+    for (const destino of ['localizar', 'biblia'] satisfies Destino[]) {
       for (const [texto, adonde] of salidas) {
         await irA(page, destino)
-        await expect(page.getByRole('heading', { level: 2 })).toHaveText('Todavía no está en esta versión')
+        await expect(page.getByRole('heading', { level: 2 })).toHaveText(AUN_NO)
         // Ni un buscador ni nada apagado: lo que se ve, funciona.
         await expect(page.locator('#contenido').locator('input, [disabled], [aria-disabled]')).toHaveCount(0)
         await page.locator('#contenido').getByRole('link', { name: texto }).click()
         await expect(page).toHaveURL(direccionDe(adonde))
+        await expect(page.getByText(AUN_NO)).toHaveCount(0)
       }
     }
   })
@@ -195,6 +195,8 @@ test('en un computador, el título está en el mismo sitio en todas las pantalla
   // Ya instalada (así lo dice Safari), no hay aviso.
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }))
   await page.reload()
+  // Con la app ya puesta: antes tampoco hay avisos, y si se cambia de pantalla entonces, el foco no va a su título.
+  await expect(titulo(page)).toBeVisible()
   await expect(page.locator('.avisos-fijos > :not(:empty)')).toHaveCount(0)
   await mirar('sin ninguno')
 })
@@ -281,6 +283,25 @@ test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan
   expect(await senalado(page)).toEqual([])
   await contenido.getByRole('link', { name: 'Ir a Inicio' }).click()
   await expect(titulo(page)).toHaveText('Inicio')
+})
+
+test('en un teléfono, lo que ya no está se ve igual sea lo que sea: el título en el mismo sitio y los mismos enlaces', async ({ page }) => {
+  await page.setViewportSize(TELEFONO)
+  await crearDocumentada(page)
+  const id = 'no-esta'
+  const comoSeVe = async (destino: Destino) => {
+    // Pasando antes por otra pantalla: si no, el «No encontrado» que se mira podría ser todavía el anterior.
+    await irA(page, 'mas')
+    await expect(titulo(page)).toHaveText('Más')
+    await irA(page, destino)
+    await expect(titulo(page), rutaDe(destino)).toHaveText('No encontrado')
+    return { y: (await titulo(page).boundingBox())!.y, enlaces: await page.locator('#contenido').getByRole('link').allTextContents() }
+  }
+  const deUnAutor = await comoSeVe({ autor: id })
+  expect(deUnAutor.enlaces).toEqual(['Ir al Glosario', 'Mirar en la papelera'])
+  for (const destino of [{ termino: id }, { definicion: id }, { editar: 'terminos', id }, { editar: 'obras', id }] satisfies Destino[]) {
+    expect(await comoSeVe(destino), rutaDe(destino)).toEqual(deUnAutor)
+  }
 })
 
 test('si abrir los datos tarda, dice que está en ello; en cuanto se abren, la app', async ({ page, context }) => {

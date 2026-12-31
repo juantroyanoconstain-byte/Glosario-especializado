@@ -103,7 +103,8 @@ export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promis
   if (!ok) return false
   try {
     await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
-    avisar(['Enviado a la papelera.', esUltima && `«${termino?.nombre ?? ''}» ya no tiene definiciones documentadas.`].filter(Boolean).join(' '), 'exito', {
+    const queda = indice(repo).borradoresPor.get(d.terminoId) ? 'solo con borradores' : 'sin definir'
+    avisar(['Ya está en la papelera.', esUltima && `«${termino?.nombre ?? ''}» queda ${queda}.`].filter(Boolean).join(' '), 'exito', {
       accion: deshacerBorrado(repo, 'definiciones', d.id),
     })
     return true
@@ -126,6 +127,8 @@ async function cambiarPreferida(d: Definicion, repo: Repositorio, preferida: boo
 export interface OpcionesTarjeta {
   /** Muestra el término encima de la cita (en listas de varios términos). */
   conTermino?: boolean
+  /** Calla de quién es: en la página de su autor ya lo dice el título. (En la fuente completa sigue estando.) */
+  sinAutor?: boolean
   /** Muestra la fuente completa desplegada (al elegir un autor). */
   abierta?: boolean
   /** Es la que se vino a ver, desde un resultado del buscador: se señala. */
@@ -145,7 +148,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
   const obra = obraDe(d, f)
   const fecha = fechaCorta(fechaEfectiva(d, f))
   const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
-  const masDatos: Hijo[][] = [[autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
+  const masDatos: Hijo[][] = [op.sinAutor ? [] : [autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
 
   const opciones = (): OpcionMenu[] => [
     { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
@@ -161,7 +164,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
     'article',
     { class: `tarjeta${op.elegida ? ' elegida' : ''}`, 'data-definicion': d.id, tabindex: '-1', 'aria-label': `Definición: ${cual}` },
     op.conTermino && termino
-      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre))
+      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre, icono('der', true)))
       : '',
     h('blockquote', { class: 'cita' }, citaVisible(d.cita)),
     h(
@@ -180,7 +183,7 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
-    d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota'), h('span', null, d.miNota)) : '',
+    d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota', h('span', { class: 'obligatorio' }, ' (no se copia con la cita)')), h('span', null, d.miNota)) : '',
     h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', { 'aria-label': `Ver fuente completa de ${cual}` }, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(
       'footer',

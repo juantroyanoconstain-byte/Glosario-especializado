@@ -697,7 +697,7 @@ test.describe('Al quitar lo que se tenía delante', () => {
     const filas = page.locator('.item-borrador')
     for (let n = 6; n < 9; n++) {
       // Las siguientes van ocupando su sitio.
-      await filas.nth(6).getByRole('button', { name: /^Mandar a la papelera/ }).click()
+      await enElMenuDe(filas.nth(6), 'Mandar a la papelera')
       await page.getByRole('dialog').getByRole('button', { name: AL_ACEPTAR }).click()
       await expect(filas.nth(6)).toContainText(`borrador inventado ${11 + n}`)
       await expect(filas.nth(6)).toBeFocused()

@@ -266,9 +266,10 @@ export function juntarCopias(...textos: string[]): string {
   })
 }
 
-/** Un solo término con esas definiciones, todas de la misma obra inventada: «cap. 1», «cap. 2»… */
-export function copiaConMuchasDefiniciones(termino: string, cuantas: number): string {
-  const { datos } = JSON.parse(copiaConTerminos(Array.from({ length: cuantas }, () => termino))) as Copia
+/** Un solo término con esas definiciones, todas de la misma obra inventada: «cap. 1», «cap. 2»…; y, aparte, esos borradores. */
+export function copiaConMuchasDefiniciones(termino: string, cuantas: number, borradores = 0): string {
+  const suyos = (n: number) => Array.from({ length: n }, () => termino)
+  const { datos } = JSON.parse(copiaConTerminos(suyos(cuantas), suyos(borradores))) as Copia
   const terminos = datos.terminos.slice(0, 1)
   const definiciones = datos.definiciones.map((d, i) => ({ ...d, terminoId: terminos[0]!.id, cita: `Cita inventada número ${i + 1}.` }))
   return copia({ ...datos, terminos, definiciones })
@@ -285,6 +286,16 @@ export function copiaConMuchosAutores(termino: string, cuantos: number): string 
     obras: n.map((i) => ({ ...obra, id: `prueba-obra-${i}`, titulo: `Tratado Inventado ${i}`, autorId: `prueba-autor-${i}`, fecha: { precision: 'anio', anio: 1900 + i } })),
     definiciones: datos.definiciones.map((d, i) => ({ ...d, obraId: `prueba-obra-${i + 1}` })),
   })
+}
+
+/** Quien promulgó el documento de copiaConDocumentoPromulgado. */
+export const ID_PROMULGADOR = 'prueba-autor-que-promulga'
+
+/** Esos términos, cada uno con una definición del mismo documento, que promulgó otro: alguien sin ninguna suya y sin tipos. */
+export function copiaConDocumentoPromulgado(nombres: string[]): string {
+  const { datos } = JSON.parse(copiaConTerminos(nombres)) as Copia
+  const promulgador: Autor = { ...datos.autores[0]!, id: ID_PROMULGADOR, nombre: 'Promulgador Ficticio', tipos: [] }
+  return copia({ ...datos, autores: [...datos.autores, promulgador], obras: datos.obras.map((o) => ({ ...o, promulgadoPorId: promulgador.id })) })
 }
 
 /** Las cuatro fuentes ficticias, con algo cambiado en una de sus definiciones. */

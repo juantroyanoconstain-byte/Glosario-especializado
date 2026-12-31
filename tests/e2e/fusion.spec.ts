@@ -58,7 +58,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     await importarFusionando(a, await copiaDe(b))
     await irA(a, { termino: SLUG })
     // Primero, que ya se ve la ficha (si no, «ninguna tarjeta» se cumpliría con la pantalla anterior aún puesta).
-    await expect(a.getByRole('heading', { name: `«${FICTICIA.termino}» todavía no tiene definiciones` })).toBeVisible()
+    await expect(a.getByRole('heading', { name: `«${FICTICIA.termino}» está sin definir` })).toBeVisible()
     await expect(a.locator('.tarjeta')).toHaveCount(0)
     await irA(a, 'papelera')
     await expect(a.locator('.lista-papelera')).toContainText(FICTICIA.termino)
@@ -66,7 +66,7 @@ test.describe('Criterio 7 (parte): fusión de copias entre dispositivos', () => 
     // la copia que llega, sino el cambio más reciente.
     await importarFusionando(b, copiaA)
     await irA(b, { termino: SLUG })
-    await expect(b.getByRole('heading', { name: `«${FICTICIA.termino}» todavía no tiene definiciones` })).toBeVisible()
+    await expect(b.getByRole('heading', { name: `«${FICTICIA.termino}» está sin definir` })).toBeVisible()
     await expect(b.locator('.tarjeta')).toHaveCount(0)
     await irA(b, 'papelera')
     await expect(b.locator('.lista-papelera')).toContainText(FICTICIA.termino)

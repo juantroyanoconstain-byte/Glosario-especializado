@@ -92,7 +92,7 @@ interface Formulario {
   contenido: Hijo[]
   escrito: Escrito<Valores>
   /** Lo manda a la papelera, si se confirma. Devuelve si se hizo. */
-  borrar?: () => Promise<boolean>
+  borrar: () => Promise<boolean>
   /**
    * Dónde se ve lo que se edita (Inicio, si no tiene pantalla propia): adonde se sale si no hay ninguna pantalla anterior
    * de la app a la que volver.
@@ -114,20 +114,16 @@ function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   }
   const borrar = async () => {
     // Se vuelve a donde se estaba antes de su ficha, que ya no tiene nada que enseñar.
-    if ((await f.borrar?.()) && form.isConnected) volverDonde((r) => sigueExistiendo(r, repo), { vista: 'glosario' })
+    if ((await f.borrar()) && form.isConnected) volverDonde((r) => sigueExistiendo(r, repo), { vista: 'glosario' })
   }
   const form = h(
     'form',
     { class: 'formulario', novalidate: true },
     resumen.el,
     f.contenido,
-    h(
-      'div',
-      { class: 'acciones acciones-formulario' },
-      botonGuardar,
-      h('button', { type: 'button', class: 'boton', onclick: cancelar }, 'Cancelar'),
-      f.borrar ? h('button', { type: 'button', class: 'boton peligro', onclick: () => void borrar() }, 'Mandar a la papelera') : '',
-    ),
+    // Al final de los campos, y no en la barra: allí se llevaba el sitio más ancho, y es lo que menos se hace.
+    h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'boton llano peligro', onclick: () => void borrar() }, 'Mandar a la papelera')),
+    h('div', { class: 'acciones acciones-formulario' }, botonGuardar, h('button', { type: 'button', class: 'boton', onclick: cancelar }, 'Cancelar')),
   )
   // Hay cambios sin guardar desde que se escribe o se marca algo: se anotan en este dispositivo.
   form.addEventListener('input', () => borrador.cambio())
@@ -183,7 +179,7 @@ async function mandarAPapelera(
   try {
     await repo.mandarAPapelera(tabla, id)
     borrador.borrar()
-    avisar('Enviado a la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
+    avisar('Ya está en la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
     return true
   } catch (err) {
     avisar(mensajeDe(err), 'error')

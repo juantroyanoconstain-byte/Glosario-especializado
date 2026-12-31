@@ -209,17 +209,14 @@
   margin-top: 0;
 }
 
-/* Con los filtros abiertos, el sitio de «Quitar filtros» ya está: al poner el primero no se mueve nada. */
-.filtros-activos:has(+ .filtros:not([hidden])) {
-  min-height: var(--toque);
-}
-
 .filtros-activos > .boton {
   margin-right: calc(-1 * var(--e2));
   font-size: var(--t-menor);
 }
 
+/* Si no cabe en un renglón, va en dos, que ocupan lo mismo que el botón de al lado: este no baja a otro. */
 .estado-lista {
+  flex: 1 1 6rem;
   color: var(--tinta-2);
   font-size: var(--t-menor);
 }

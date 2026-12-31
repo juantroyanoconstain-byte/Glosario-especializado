@@ -107,7 +107,7 @@
 /* --- Los resultados de una búsqueda --------------------------------------------- */
 
 .resultados-busqueda > :first-child {
-  margin-top: var(--e2);
+  margin-top: var(--e4);
 }
 
 /* El término y, si es una cita, el trozo que coincide y de dónde es */
@@ -237,20 +237,11 @@
     width: auto;
   }
 
-  /* En una columna estrecha (una tableta tumbada, la letra muy grande), lo que dice el campo pesa más que su lupa… */
+  /* En una columna estrecha (una tableta tumbada, la letra muy grande), lo que dice el campo pesa más que su lupa. */
   @container (max-width: 19.25rem) {
     .cabeza-lista .entrada > .i {
       display: none;
     }
-  }
-
-  /* … y que el sitio de la «×» de borrar, que Chrome le guarda aunque no haya nada que borrar. Si ni así cabe, se ve que sigue. */
-  .cabeza-lista .entrada-busqueda:placeholder-shown {
-    text-overflow: ellipsis;
-  }
-
-  .cabeza-lista .entrada-busqueda:placeholder-shown::-webkit-search-cancel-button {
-    display: none;
   }
 
   .lista-lado .interruptor {

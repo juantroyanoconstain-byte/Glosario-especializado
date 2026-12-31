@@ -352,7 +352,16 @@ export function montarAvisosFijos(contenedor: HTMLElement, repo: Repositorio, al
         h(
           'details',
           { class: 'riesgos' },
-          h('summary', { 'data-foco': '' }, h('span', null, h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO), h('span', { class: 'solo-computador' }, ` ${AVISO_INSTALAR_TEXTO}`))),
+          h(
+            'summary',
+            { 'data-foco': '' },
+            h(
+              'span',
+              null,
+              h('strong', { id: idTitulo }, AVISO_INSTALAR_TITULO),
+              h('span', { class: 'solo-computador' }, ` ${AVISO_INSTALAR_TEXTO} `, h('span', { class: 'mas-motivos' }, 'Más motivos')),
+            ),
+          ),
           h('p', { class: 'solo-telefono' }, AVISO_INSTALAR_TEXTO),
           h('p', null, 'Más cosas que pueden borrar tus datos:'),
           h('ul', null, RIESGOS_DATOS.map((r) => h('li', null, r))),

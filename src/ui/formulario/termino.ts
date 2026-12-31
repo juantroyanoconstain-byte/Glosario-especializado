@@ -1,9 +1,9 @@
 /** El término que se define, con la pista de si ya está registrado, y su acepción. */
+import { textoDefiniciones } from '../../dominio/datos-termino'
 import { limpiar } from '../../dominio/normalizar'
 import { campoTexto } from '../componentes/campos'
-import { indice } from '../consultas'
+import { cuentaDe } from '../consultas'
 import { h } from '../h'
-import { cuentaDefiniciones } from '../texto'
 import { tramo, type Formulario } from './comun'
 import { terminoPorNombre } from './guardar'
 
@@ -12,10 +12,8 @@ export function parteTermino({ repo, s, cambio, registrar, texto, idListaTermino
   const pintarPistaTermino = () => {
     const t = terminoPorNombre(repo.estado, s.termino)
     if (!limpiar(s.termino)) pistaTermino.textContent = ''
-    else if (t) {
-      const n = indice(repo).documentadasPor.get(t.id)?.length ?? 0
-      pistaTermino.textContent = `Ya lo tienes: «${t.nombre}», ${n ? `con ${cuentaDefiniciones(n)}` : 'todavía sin definiciones en su ficha'}.`
-    } else pistaTermino.textContent = `Se creará el término nuevo «${limpiar(s.termino)}».`
+    else if (t) pistaTermino.textContent = `Ya lo tienes: «${t.nombre}» (${textoDefiniciones(cuentaDe(t, repo))}).`
+    else pistaTermino.textContent = `Se creará el término nuevo «${limpiar(s.termino)}».`
   }
   const campoTermino = campoTexto({
     etiqueta: 'Término',

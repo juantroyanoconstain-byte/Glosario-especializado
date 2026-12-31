@@ -12,11 +12,12 @@ import {
   guardar,
   importarFusionando,
   irA,
+  listaEntera,
   nombresEnLaLista,
   rellenarDefinicion,
   terminosDeLaLista as terminos,
 } from './ayudas'
-import { copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
+import { copiaConMuchasDefiniciones, copiaConTerminos, copiaCuatroFuentesCon, ID_FUENTES, SLUG_FUENTES, TERMINO_FUENTES } from './sinteticos'
 
 const COMPUTADOR = { width: 1280, height: 800 }
 const TELEFONO = { width: 390, height: 844 }
@@ -43,6 +44,15 @@ const MUCHOS_Y_LARGOS = copiaConTerminos(
     nombres(l, i < 16 ? 22 : 2).map((nombre, n) => (n % 3 ? nombre : `${nombre} con un nombre bastante largo que ocupa más de un renglón en la columna`)),
   ),
 )
+
+/** Lo que le sobra al buscador vacío con lo que dice puesto; si no cabe, lo que le falta. */
+const sitioDeSobra = (buscador: Locator) =>
+  buscador.evaluate((entrada: HTMLInputElement) => {
+    const { fontWeight, fontSize, fontFamily, paddingLeft, paddingRight } = getComputedStyle(entrada)
+    const medida = document.createElement('canvas').getContext('2d')!
+    medida.font = `${fontWeight} ${fontSize} ${fontFamily}`
+    return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
+  })
 
 const bajadaDe = (algo: Locator) => algo.evaluate((e) => Math.round(e.scrollTop))
 const alturaDeLaPagina = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
@@ -214,16 +224,7 @@ test.describe('En un computador, la lista a un lado y la ficha al otro', () => {
     await irA(page, 'glosario')
     await expect(terminos(page)).toHaveCount(5)
     await expect(page.getByRole('combobox', { name: 'Ir a la letra' }).getByRole('option', { name: 'Otros' })).toBeAttached()
-    /** Lo que le sobra al campo con lo que dice puesto. */
-    const sobra = await columna(page)
-      .getByLabel('Buscar en mi glosario')
-      .evaluate((entrada: HTMLInputElement) => {
-        const { fontWeight, fontSize, fontFamily, paddingLeft, paddingRight } = getComputedStyle(entrada)
-        const medida = document.createElement('canvas').getContext('2d')!
-        medida.font = `${fontWeight} ${fontSize} ${fontFamily}`
-        return entrada.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - medida.measureText(entrada.placeholder).width
-      })
-    expect(sobra).toBeGreaterThanOrEqual(0)
+    expect(await sitioDeSobra(columna(page).getByLabel('Buscar en mi glosario'))).toBeGreaterThanOrEqual(0)
   })
 
   test('con el aviso de arriba la columna empieza más abajo y no cabe entera; aun así, se ven la última letra y el último término', async ({ page }) => {
@@ -460,7 +461,7 @@ test.describe('Los que faltan por definir', () => {
     await expect(page).toHaveURL(direccionDe('glosarioConLosQueFaltan'))
 
     await renglon(page, 'dedal ficticio').click()
-    await expect(page.getByRole('heading', { name: '«dedal ficticio» todavía no tiene definiciones' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '«dedal ficticio» está sin definir' })).toBeVisible()
     await page.goBack()
     await expect(interruptor(page)).toBeChecked()
     await expect(terminos(page)).toHaveCount(4)
@@ -682,6 +683,37 @@ test.describe('Lo que se busca', () => {
     await expect(definiciones.locator('.resultado-cita mark')).toBeInViewport()
   })
 
+  test('las definiciones de un término salen con su nombre una sola vez, y lo que está en la cita se señala solo en ella', async ({ page }) => {
+    await importarFusionando(page, copiaConMuchasDefiniciones('cita ficticia', 3))
+    await irA(page, 'glosario')
+    await page.getByLabel('Buscar en mi glosario').fill('cita')
+    const definiciones = page.locator('[data-grupo="definiciones"]')
+    await expect(definiciones.locator('.resultado-cita mark')).toHaveText(['Cita', 'Cita', 'Cita'])
+    await expect(definiciones.locator('.resultado-termino')).toHaveText(['cita ficticia'])
+    await expect(definiciones.locator('.resultado-termino mark')).toHaveCount(0)
+    // Cada una sigue siendo un enlace a la suya, y quien va de enlace en enlace oye en todos de qué término es.
+    await expect(definiciones.getByRole('link', { name: /^cita ficticia/ })).toHaveCount(3)
+  })
+
+  test('lo que tiene un término se dice igual en la lista, al buscarlo, en su ficha y al ir a añadirle una definición', async ({ page }) => {
+    await importarFusionando(page, copiaConTerminos(['abrigo ficticio'], ['brújula ficticia'], ['cántaro ficticio']))
+    for (const [nombre, su, tiene, grupo] of [
+      ['abrigo ficticio', 'abrigo-ficticio', '1 definición', 'terminos'],
+      ['brújula ficticia', 'brujula-ficticia', 'solo borradores', 'borradores'],
+      ['cántaro ficticio', 'cantaro-ficticio', 'sin definir', 'borradores'],
+    ] as const) {
+      await irA(page, 'glosarioConLosQueFaltan')
+      await expect(renglon(page, nombre)).toContainText(tiene)
+      await page.getByLabel('Buscar en mi glosario').fill(nombre)
+      await expect(page.locator(`[data-grupo="${grupo}"] a`)).toContainText(tiene)
+      await irA(page, { termino: su })
+      await expect(page.locator('.dos-datos')).toContainText(tiene)
+      await irA(page, 'nueva')
+      await campo(page, 'termino').getByRole('combobox').fill(nombre)
+      await expect(campo(page, 'termino')).toContainText(`Ya lo tienes: «${nombre}» (${tiene}).`)
+    }
+  })
+
   test('de una cita larga se ven tres renglones, y del cuarto no asoma ni lo señalado', async ({ page }) => {
     await page.setViewportSize(TELEFONO)
     await importarFusionando(page, copiaCuatroFuentesCon(ID_FUENTES.defTratado, { cita: `Una cita con ${'esta palabra remarcada y '.repeat(30)}nada más.` }))
@@ -705,6 +737,21 @@ test.describe('Lo que se busca', () => {
     }
   })
 
+  test('si lo que dice el buscador vacío no cabe (un teléfono estrecho, con la letra del navegador al doble), se ve que sigue', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await cargarCuatroFuentes(page)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+    for (const destino of ['inicio', 'glosario'] as const) {
+      await irA(page, destino)
+      await expect(titulo(page)).toHaveText(destino === 'inicio' ? 'Inicio' : 'Glosario')
+      const buscador = page.getByLabel('Buscar en mi glosario')
+      expect(await sitioDeSobra(buscador), destino).toBeLessThan(0)
+      // Con puntos suspensivos: si no, la última letra que cabe sale partida por la mitad.
+      await expect(buscador, destino).toHaveCSS('text-overflow', 'ellipsis')
+    }
+  })
+
   test('si no está en el glosario, se puede añadir con lo buscado ya escrito', async ({ page }) => {
     await cargarCuatroFuentes(page)
     await irA(page, 'glosario')
@@ -714,6 +761,21 @@ test.describe('Lo que se busca', () => {
     await expect(titulo(page)).toHaveText('Añadir definición')
     await expect(campo(page, 'termino').getByRole('combobox')).toHaveValue('zurrón inventado')
     await expect(page).toHaveURL(direccionDe({ nuevaDe: 'zurrón inventado' }))
+  })
+
+  test('en un computador, el botón principal es uno solo: si lo buscado no está, el de añadirlo; si no, el de siempre', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await cargarCuatroFuentes(page)
+    await irA(page, 'glosario')
+    const principales = page.locator('.boton.primario:visible')
+    await expect(principales).toHaveText(['Añadir definición'])
+    const buscador = page.getByLabel('Buscar en mi glosario')
+    for (const [texto, principal] of [['zurrón inventado', 'Añadir este término'], [TERMINO_FUENTES, 'Añadir definición'], ['zurrón', 'Añadir este término'], ['', 'Añadir definición']] as const) {
+      await buscador.fill(texto)
+      await expect(principales).toHaveText([principal])
+      // El de siempre no se va: solo deja de ir en azul.
+      await expect(page.getByRole('link', { name: 'Añadir definición' })).toBeVisible()
+    }
   })
 })
 
@@ -794,4 +856,46 @@ test('con 5 000 términos, la pantalla sale en menos de un segundo, se pinta por
   expect(await terminos(page).count()).toBeGreaterThan(pintados)
   // Un tirón de medio segundo ya se nota.
   expect(peor).toBeLessThan(500)
+})
+
+test('con toda la lista pintada, al abrir una ficha no se repasan los renglones uno a uno', async ({ page }) => {
+  await page.setViewportSize(TELEFONO)
+  await importarFusionando(page, copiaConTerminos(nombres('abcdefghijlmnoprstuv', 20)))
+  await irA(page, 'glosario')
+  await listaEntera(page)
+  await expect(terminos(page)).toHaveCount(400)
+  const casiElUltimo = renglon(page, 'vente ficticio 12')
+  await casiElUltimo.scrollIntoViewIfNeeded()
+
+  // Es una cuenta, no un tiempo (no depende de la máquina): a cuántos elementos pregunta la app dónde están, y cuántos pide
+  // al navegador para mirarlos ella. Para apuntar por dónde iba la página bastan los que se ven; con 5 000 términos, ir
+  // uno por uno era medio segundo en un teléfono lento.
+  await page.evaluate(() => {
+    const cuenta = { mirados: 0 }
+    Object.assign(window, { cuenta })
+    const { getBoundingClientRect } = Element.prototype
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      cuenta.mirados++
+      return getBoundingClientRect.call(this)
+    }
+    for (const de of [Element.prototype, Document.prototype]) {
+      const pedir = de.querySelectorAll as (selector: string) => NodeListOf<Element>
+      de.querySelectorAll = function (this: Element | Document, selector: string) {
+        const pedidos = pedir.call(this, selector)
+        cuenta.mirados += pedidos.length
+        return pedidos
+      }
+    }
+  })
+  await casiElUltimo.click()
+  await expect(titulo(page)).toHaveText('vente ficticio 12')
+  const mirados = await page.evaluate(() => (window as unknown as { cuenta: { mirados: number } }).cuenta.mirados)
+  // Menos que renglones hay: no se pasa por todos ni una vez. (Antes, cinco veces: 2 092.)
+  expect(mirados).toBeLessThan(400)
+
+  // Y al volver, la lista sigue donde estaba, con el foco en ese término.
+  await page.goBack()
+  await expect(titulo(page)).toHaveText('Glosario')
+  await expect(casiElUltimo).toBeFocused()
+  await expect(casiElUltimo).toBeInViewport({ ratio: 1 })
 })

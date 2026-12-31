@@ -12,7 +12,7 @@ const licencia = (letra: string, archivo: string) =>
 
 /** La versión de la app, cuándo cambiaron los datos por última vez y de quién son las letras. */
 export function seccionAcerca({ repo }: Contexto): Seccion {
-  const zonaAcerca = h('div')
+  const zonaAcerca = h('div', { class: 'zona-bloque' })
 
   const pintarAcerca = () => {
     const ultimoCambio = repo.ajuste<number>(AJUSTE.ultimoCambio)

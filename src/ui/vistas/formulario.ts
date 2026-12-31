@@ -167,8 +167,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       )
       borrador.borrar()
       const { ruta, documentada } = dondeEsta(repo, def)
-      if (documentada) avisar(modo === 'borrador' ? 'Guardada. Estaba completa, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
-      else avisar('Guardada como borrador: está en «Borradores» y no sale en la ficha hasta que esté completa.', 'exito')
+      if (documentada) avisar(modo === 'borrador' ? 'Guardada. No le faltaba nada, así que ya sale en la ficha.' : 'Definición guardada.', 'exito')
+      else avisar('Guardada como borrador: está en «Borradores» y saldrá en la ficha cuando la completes.', 'exito')
       // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
       if (form.isConnected) terminarEn(ruta, alEntrar, documentada ? def.id : undefined)
     } catch (err) {

@@ -45,12 +45,13 @@
   color: var(--acento);
 }
 
-/* Sin borde: acciones secundarias, y volver */
+/* Sin borde: acciones secundarias, y volver. Si su texto no cabe en un renglón, todos empiezan igual: sin caja, no se centra nada. */
 .boton.llano {
   padding-inline: var(--e2);
   border-color: transparent;
   background: none;
   color: var(--acento);
+  text-align: start;
 }
 
 .boton.llano.peligro {
@@ -380,6 +381,18 @@ input.corto {
   width: 1.25rem;
   height: 1.25rem;
   cursor: pointer;
+}
+
+/*
+ * Vacío, lo que dice el buscador pesa más que el sitio de esa «×», que Chrome le guarda aunque no haya nada que borrar. Si
+ * ni así cabe (un teléfono estrecho, con la letra del navegador al doble), se ve que sigue.
+ */
+.entrada-busqueda:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
+.entrada-busqueda:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
 }
 
 /* --- Casillas y opciones ----------------------------------------------------- */
@@ -888,7 +901,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   --esquina-abajo: calc(var(--r3) - 1px);
 }
 
-:is(.enlace-fila, .termino):focus-visible {
+:is(.enlace-fila, .termino, .apartado > summary):focus-visible {
   border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
 }
 
@@ -1091,18 +1104,16 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
 
 /*
  * Un renglón de una lista que se despliega (src/ui/componentes/apartado.ts): el título y, debajo, cómo está lo de dentro.
+ * Se pulsa de un borde al otro, como los que llevan a otro sitio.
  */
-.apartado {
-  padding-inline: var(--e4);
-}
-
 .apartado > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 var(--e3);
   min-height: 3.75rem;
-  padding-block: var(--e2);
+  margin-inline: 0;
+  padding: var(--e2) var(--e4);
 }
 
 .apartado > summary > h2 {
@@ -1130,7 +1141,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
 }
 
 .apartado > .dentro {
-  padding-bottom: var(--e4);
+  padding: 0 var(--e4) var(--e4);
 }
 
 /* Cosas una debajo de otra, con el mismo aire */
@@ -1487,12 +1498,20 @@ details[open] > summary > .gira {
   overflow-wrap: anywhere;
 }
 
-/* Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
+/* Como en las demás listas de términos: en negro, y la flecha dice que lleva a su ficha.
+   Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
 .tarjeta-termino > a {
   display: inline-flex;
   align-items: center;
+  gap: var(--e1);
   min-height: var(--toque);
   margin-block: calc((1.35em - var(--toque)) / 2);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.tarjeta-termino > a > .i {
+  color: var(--control);
 }
 
 /* Por encima de las etiquetas de debajo, que si no taparían un lado del aro */
@@ -1671,8 +1690,8 @@ details[open] > summary > .gira {
   margin-top: var(--e5);
 }
 
-/* Lo último que se ve antes de la barra: lo de detrás puede estar escondido (las ediciones de una obra que no tiene). */
-.formulario > :is(:has(+ .acciones-formulario), :has(+ [hidden] + .acciones-formulario)) {
+/* Lo último antes de la barra */
+.formulario > :has(+ .acciones-formulario) {
   margin-bottom: var(--e5);
 }
 
@@ -1790,10 +1809,6 @@ details[open] > summary > .gira {
   .acciones-formulario > .boton {
     flex: 0 1 auto;
     padding-inline: var(--e4);
-  }
-
-  .acciones-formulario > .peligro {
-    margin-left: auto;
   }
 }
 
@@ -1994,9 +2009,14 @@ details[open] > summary > .gira {
 
 /*
  * En los formularios salen arriba, para no tapar la barra de guardar; salvo si arriba hay un aviso de que no se puede
- * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso.
+ * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso. (Se pregunta por el sitio de cada cosa: por qué,
+ * en variables.css.)
  */
-body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
+body:has(
+    > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ):not(:has(> :where(#app) > :where(.avisos-fijos) > :where(.zona-incidencia) > .aviso-incidencia))
+  > .avisos {
   top: calc(var(--alto-aviso) + var(--e3) + env(safe-area-inset-top));
   bottom: auto;
   flex-direction: column;
@@ -2156,14 +2176,24 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   }
 }
 
-/* En el computador la flecha va detrás de la última palabra: al otro lado parecía de los botones. */
+/*
+ * En el computador la flecha va detrás de la última palabra, y con la suya («Más motivos»): suelta, no se sabía qué abría, y
+ * al otro lado parecía de los botones. Su hueco es de la palabra, y ella no ocupa nada: así no baja nunca sola de renglón.
+ */
 @media (min-width: 64em) {
   .aviso-instalar summary {
     display: block;
   }
 
+  .aviso-instalar .mas-motivos {
+    padding-right: calc(var(--e2) + 0.5rem);
+    color: var(--acento);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .aviso-instalar summary::after {
-    margin: 0 0 0 var(--e2);
+    margin: 0 0 0 -0.5rem;
     vertical-align: 0.125em;
   }
 }
@@ -2305,8 +2335,17 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   }
 
   .enlace-fila:not(:disabled):hover,
-  .termino:not(.elegido):hover {
+  .termino:not(.elegido):hover,
+  .apartado > summary:hover {
     background: var(--hundido);
+  }
+
+  /* Lo que se pulsa y es solo texto, sin caja que cambie de color */
+  summary:not(.apartado > *, .aviso-instalar *):hover,
+  .aviso-instalar summary:hover .mas-motivos,
+  :is(.tarjeta-termino > a, .registro a.termino-nombre):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .letra:not(:disabled):hover,
@@ -2492,6 +2531,7 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   .letras,
   .interruptor,
   .termino > .i,
+  .tarjeta-termino > a > .i,
   .lista-lado > .hoja > .cabeza-lista,
   .con-ficha > .panel,
   .con-lista:not(.con-ficha) > .principal-col,

@@ -64,7 +64,8 @@ export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar
   dialogo.setAttribute('aria-labelledby', idTitulo)
 
   const titulo = h('h2', { id: idTitulo }, 'Copiar o compartir la cita')
-  const vistaPrevia = h('pre', { class: 'vista-previa', tabindex: '0', 'aria-label': 'Texto que se copiará' }, textos.breve)
+  // Sin un papel (role), un lector de pantalla puede callarse la etiqueta.
+  const vistaPrevia = h('pre', { class: 'vista-previa', tabindex: '0', role: 'group', 'aria-label': 'Texto que se copiará' }, textos.breve)
   const mensaje = h('p', { class: 'mensaje-compartir', role: 'status' })
   const elegirFormato = grupoRadios<Formato>({
     leyenda: 'Formato',

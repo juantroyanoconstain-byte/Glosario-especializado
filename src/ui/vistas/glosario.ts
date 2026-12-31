@@ -16,7 +16,7 @@ import { saltoDeLetras } from '../componentes/letras'
 import { enlaceTermino, listaTerminos, type ListaTerminos, type SitioEnLista } from '../componentes/lista-terminos'
 import { pintadosDe } from '../componentes/por-tramos'
 import { cuentaDe, indice, slugDe, terminosDefinidosY, terminosDeSlug, terminosQueFaltan } from '../consultas'
-import { h, vaciarYPoner, type Hijo } from '../h'
+import { h, vaciarYPoner } from '../h'
 import { alPrincipio, cambiarDireccion } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
 import { icono } from '../svg'
@@ -178,7 +178,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
         zonaLista,
         estadoVacio({
           titulo: 'Ningún término definido todavía',
-          texto: 'Aquí salen los que ya tienen alguna definición completa.',
+          texto: 'Aquí salen los que ya tienen alguna definición documentada.',
           acciones: [
             h(
               'button',
@@ -212,10 +212,14 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
     letras.tira.hidden = letras.desplegable.hidden = lista.letras.length < 2
   }
 
+  /** Al otro lado de la lista, mientras no se elige ningún término (ver `resumen`). */
+  const anadirAlLado = botonAnadir()
   const buscador = buscadorDelGlosario(ctx, {
     en: 'glosario',
     vacio: ancho.matches && ruta.vista === 'termino',
-    alBuscar: (buscando) => {
+    alBuscar: (buscando, nada) => {
+      // Si no está, la lista ofrece añadir lo que se ha buscado, y eso es lo que toca: en azul, solo uno de los dos.
+      anadirAlLado.className = nada ? 'boton suave' : 'boton primario'
       if (zonaIndice.hidden === buscando) return
       zonaIndice.hidden = letras.desplegable.disabled = buscando
       // En un computador, la lista puede ir por la mitad: los resultados se ven desde el primero, y al acabar se sigue por ahí.
@@ -329,7 +333,7 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
         '.',
       ),
       h('p', null, 'Elige un término de la lista para ver sus definiciones.'),
-      h('div', { class: 'fila-botones' }, botonAnadir()),
+      h('div', { class: 'fila-botones' }, anadirAlLado),
     )
   }
 
@@ -347,12 +351,12 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       }),
     )
 
-  const conVolver = (...hijos: Hijo[]): HTMLElement =>
-    h('div', { class: 'hoja' }, barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }), hijos)
-
   /** Varios términos con el mismo enlace, porque sus nombres se escriben casi igual: que elija cuál. */
   const elegirCual = (suyos: Termino[]): HTMLElement =>
-    conVolver(
+    h(
+      'div',
+      { class: 'hoja' },
+      barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }),
       h('h1', { tabindex: '-1' }, '¿Cuál de ellos?'),
       h('p', null, `Hay ${suyos.length} términos que se escriben casi igual. Elige el que quieres ver.`),
       h(
@@ -394,7 +398,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       const [suyo] = suyos
       if (!suyo) {
         titulo = NO_ENCONTRADO
-        contenido = conVolver(yaNoEsta('Ese término'))
+        // Sin barra de volver, como las demás de «No encontrado»: «Ir al Glosario» ya está debajo.
+        contenido = h('div', { class: 'hoja' }, yaNoEsta('Ese término'))
       } else if (suyos.length > 1) {
         titulo = '¿Cuál de ellos?'
         contenido = elegirCual(suyos)

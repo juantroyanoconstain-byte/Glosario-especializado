@@ -45,13 +45,49 @@ test.describe('La barra de guardar', () => {
     expect(await loDeDebajo(page)).toBe(0)
   })
 
-  test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
+  test('al editar solo lleva «Guardar» y «Cancelar»; «Mandar a la papelera» va al final de los campos, donde se llega a él', async ({ page }) => {
     await cargarCuatroFuentes(page)
+    const pantallas = [
+      { editar: 'terminos', id: ID_FUENTES.termino },
+      { editar: 'autores', id: ID_FUENTES.papa },
+      { editar: 'obras', id: ID_FUENTES.regla },
+      { editar: 'ediciones', id: ID_FUENTES.edicionRegla },
+    ] satisfies Destino[]
+    const barra = page.locator('.acciones-formulario')
+    const papelera = page.getByRole('button', { name: 'Mandar a la papelera' })
+    for (const ancho of [320, 1280]) {
+      await page.setViewportSize({ width: ancho, height: 568 })
+      for (const destino of pantallas) {
+        await irA(page, destino)
+        const cual = `${rutaDe(destino)}, a ${ancho} px`
+        await expect(barra.getByRole('button'), cual).toHaveText(['Guardar', 'Cancelar'])
+        await papelera.scrollIntoViewIfNeeded()
+        await papelera.click({ trial: true })
+        // Debajo del último campo, y encima de la barra: nunca debajo de ella ni al lado de «Guardar».
+        const [suya, deLaBarra] = [(await papelera.boundingBox())!, (await barra.boundingBox())!]
+        const ultimo = await page.locator('.formulario').evaluate((f) => Math.max(...[...f.querySelectorAll('input, select, textarea, a')].map((e) => e.getBoundingClientRect().bottom)))
+        expect(suya.y, cual).toBeGreaterThanOrEqual(ultimo)
+        expect(suya.y + suya.height, cual).toBeLessThanOrEqual(deLaBarra.y)
+      }
+    }
+  })
+
+  test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
-    await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
-    const altos = await page.locator('.acciones-formulario > .boton').evaluateAll((b) => b.map((x) => Math.round(x.getBoundingClientRect().height)))
-    expect(altos).toHaveLength(3)
-    expect(new Set(altos).size, altos.join(', ')).toBe(1)
+    await irA(page, 'nueva')
+    await expect(page.locator('.acciones-formulario')).toBeVisible()
+    await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+    // «Cancelar» no se cuenta: en un teléfono va al final del formulario.
+    const botones = await page.locator('.acciones-formulario > .boton:visible').evaluateAll((todos) =>
+      todos.map((b) => {
+        const texto = document.createRange()
+        texto.selectNodeContents(b)
+        return { alto: Math.round(b.getBoundingClientRect().height), renglones: new Set([...texto.getClientRects()].map((r) => Math.round(r.top))).size }
+      }),
+    )
+    expect(botones).toHaveLength(2)
+    expect(Math.max(...botones.map((b) => b.renglones)), 'uno no cabe en un renglón').toBeGreaterThan(1)
+    expect(new Set(botones.map((b) => b.alto)).size, JSON.stringify(botones)).toBe(1)
   })
 
   test('con el renglón «Faltan 3 datos», los botones siguen centrados en la barra donde ese renglón no sale', async ({ page }) => {
@@ -186,6 +222,24 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
   )
   expect(medidas.map((m) => m.cabe), JSON.stringify(medidas)).toEqual([true, true, true])
   expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
+})
+
+test('si el glosario no se puede abrir, lo que lo dice lleva su margen a los dos lados y no pasa de un ancho cómodo de leer', async ({ page }) => {
+  // El navegador no deja usar su almacenamiento: no hay navegación ni ninguna otra pantalla.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('fallo ficticio', 'UnknownError')
+    }
+  })
+  await page.goto('./')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No se pudo abrir el glosario')
+  for (const width of [320, 390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const texto = (await page.locator('.error-inicio p').first().boundingBox())!
+    expect(texto.x, `margen de la izquierda a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(width - texto.x - texto.width, `margen de la derecha a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(texto.width, `ancho del texto a ${width} px`).toBeLessThanOrEqual(44 * 16)
+  }
 })
 
 test('en el índice, los datos de un término no estrujan su nombre, y con la letra más grande van debajo, en línea con él', async ({ page }) => {
@@ -367,6 +421,25 @@ test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) 
   }
 })
 
+/** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
+async function vestidos(page: Page, cambio: () => void): Promise<number> {
+  const cdp = await page.context().newCDPSession(page)
+  const sucesos: { name: string; args: { elementCount?: number } }[] = []
+  cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
+  await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
+  await page.evaluate(cambio)
+  const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
+  await cdp.send('Tracing.end')
+  await fin
+  await cdp.detach()
+  // El del cambio está entero: acaba antes de dejar de grabar. Si algo se mueve en la pantalla (un mensaje breve que se va),
+  // de vez en cuando se deja de grabar a mitad de otro, de después: ese llega sin su cuenta.
+  const veces = sucesos.flatMap((s) => (s.name === 'UpdateLayoutTree' && s.args.elementCount !== undefined ? [s.args.elementCount] : []))
+  expect(veces.length).toBeGreaterThan(0)
+  return veces.reduce((n, cuantos) => n + cuantos, 0)
+}
+
 test('con el glosario entero a la vista, un mensaje breve o una fila nueva no obligan a repasar toda la página', async ({ page }) => {
   await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
   await irA(page, 'glosario')
@@ -374,25 +447,9 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
   await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
   await page.evaluate(() => document.querySelector('.avisos')!.replaceChildren())
 
-  /** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
-  const vestidos = async (cambio: () => void): Promise<number> => {
-    const cdp = await page.context().newCDPSession(page)
-    const sucesos: { name: string; args: { elementCount?: number } }[] = []
-    cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
-    await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
-    await page.evaluate(cambio)
-    const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
-    await cdp.send('Tracing.end')
-    await fin
-    await cdp.detach()
-    const veces = sucesos.filter((s) => s.name === 'UpdateLayoutTree')
-    expect(veces.length).toBeGreaterThan(0)
-    return veces.reduce((n, s) => n + s.args.elementCount!, 0)
-  }
   // Con reglas del tipo «…:has(x) > span», el navegador tiene que mirar otra vez todos los «span» de la página.
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const aviso = document.createElement('div')
       aviso.className = 'aviso'
       document.querySelector('.avisos')!.append(aviso)
@@ -401,13 +458,72 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
     'al sacar un mensaje',
   ).toBeLessThan(50)
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const lista = document.querySelector('.lista-terminos')!
       lista.append(lista.lastElementChild!.cloneNode(true))
       void document.body.offsetHeight
     }),
     'al añadir una fila',
   ).toBeLessThan(50)
+})
+
+test('con el glosario entero a la vista, que la pantalla cambie de clase tampoco obliga a repasar lo que tiene dentro', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
+  await irA(page, 'glosario')
+  await listaEntera(page)
+  await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
+
+  // Es lo que pasa al abrir una ficha al lado de la lista, y al cerrarla: la pantalla lleva una clase más, o una menos. Con
+  // una regla que pregunte por el atributo «class» entero («div:not([class]) > *»), cualquier clase que cambie, la que sea,
+  // hace que el navegador vuelva a vestir todo lo de dentro: aquí, los 400 renglones.
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.add('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al poner la ficha al lado',
+  ).toBeLessThan(50)
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.remove('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al quitarla',
+  ).toBeLessThan(50)
+})
+
+test('lo que se despliega y el nombre de un término cambian al pasar el ratón, como todo lo que se pulsa', async ({ page }) => {
+  await page.setViewportSize(COMPUTADOR)
+  await importarFusionando(page, copiaConTerminos(['palabra ficticia'], [], ['vocablo sin definir']))
+  const cambia = async (que: Locator) => {
+    const como = () =>
+      que.evaluate((e) => {
+        const { backgroundColor, textDecorationLine } = getComputedStyle(e)
+        return { backgroundColor, textDecorationLine }
+      })
+    await page.mouse.move(0, 0)
+    const antes = await como()
+    await que.hover()
+    await expect.poll(como).not.toEqual(antes)
+  }
+  await irA(page, { termino: 'palabra-ficticia' })
+  await cambia(page.locator('.tarjeta summary'))
+  await irA(page, 'nueva')
+  await cambia(page.locator('[data-seccion="mas"] > summary'))
+  await irA(page, 'borradores')
+  await cambia(page.getByRole('link', { name: 'vocablo sin definir', exact: true }))
+  // El aviso de instalar, en su palabra: entero, serían tres renglones subrayados.
+  await cambia(page.getByText('Más motivos', { exact: true }))
+})
+
+test('un renglón que se despliega se pulsa de un borde al otro, como los que llevan a otro sitio', async ({ page }) => {
+  await irA(page, 'instalar')
+  const renglon = page.locator('.vista-instalar .lista > li').nth(1)
+  const { width, height } = (await renglon.boundingBox())!
+  for (const [x, abierto] of [[2, true], [width - 3, false]] as const) {
+    await renglon.click({ position: { x, y: Math.min(height, 60) / 2 } })
+    await expect(renglon.locator('details[open]')).toHaveCount(abierto ? 1 : 0)
+  }
 })
 
 test('un botón sin borde que no cabe al lado baja, y su texto queda en línea con lo de encima', async ({ page }) => {
@@ -427,7 +543,9 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
       }),
     )
   const noEsta = 'algo-que-no-existe'
-  for (const destino of ['borradores', 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
+  // Al editar una definición, su obra lleva dos: «Editar los datos de la obra» y «Es otra obra con el mismo título».
+  const conSuObra = copiaV1().datos.definiciones.find((d) => d.obraId && !d.borradoEn)!.id
+  for (const destino of [{ definicion: conSuObra }, 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
     await irA(page, destino)
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     const separados = await bajados()
@@ -436,14 +554,24 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
     // (Un píxel es su borde, que no se ve.)
     expect(separados.filter((d) => Math.abs(d) > 1), rutaDe(destino)).toEqual([])
   }
-  // Con sitio, los dos de cada borrador van uno encima de otro: ahí no se corre ninguno.
-  await page.setViewportSize(COMPUTADOR)
-  await page.evaluate(() => delete document.documentElement.dataset.letra)
-  await irA(page, 'borradores')
-  const botones = page.locator('.item-borrador').first().locator('.acciones > .boton')
-  await expect(botones).toHaveCount(2)
-  const [completar, mandar] = await botones.evaluateAll((dos) => dos.map((b) => b.getBoundingClientRect()).map(({ left, width }) => ({ left, width })))
-  expect(mandar).toEqual(completar)
+})
+
+test('si el texto de un botón sin borde no cabe en un renglón, todos sus renglones empiezan en el mismo sitio', async ({ page }) => {
+  const copia = copiaV1()
+  const autor = copia.datos.autores.find((a) => a.nombre === 'Organización Ficticia')!
+  autor.nombre = 'Organización Ficticia de Prueba con un Nombre que no Cabe en un Renglón'
+  await importarFusionando(page, JSON.stringify(copia))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, { termino: 'palabra-ficticia', autor: autor.id })
+  const suPagina = page.getByRole('link', { name: `Ver la página de ${autor.nombre}` })
+  await expect(suPagina).toBeVisible()
+  const empiezan = await suPagina.evaluate((a) => {
+    const texto = document.createRange()
+    texto.selectNodeContents(a.firstChild!)
+    return [...texto.getClientRects()].map((r) => Math.round(r.left))
+  })
+  expect(empiezan.length).toBeGreaterThan(1)
+  expect(new Set(empiezan).size, empiezan.join(', ')).toBe(1)
 })
 
 test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, nada se pega al borde de su recuadro', async ({ page }) => {
@@ -592,6 +720,8 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
     'glosario',
     'glosarioConLosQueFaltan',
     { termino: 'palabra-ficticia' },
+    // Con las etiquetas de los autores y, al final, el enlace a la página del elegido.
+    { termino: 'palabra-ficticia', autor: autores.find((a) => a.nombre === 'Organización Ficticia')!.id },
     { termino: 'termino-solo-con-borradores-ficticio' },
     { termino: 'un-termino-que-no-existe' },
     'nueva',

@@ -19,9 +19,10 @@ export function vistaLocalizar(_ctx: Contexto): Vista {
         titulo: 'Todavía no está en esta versión',
         texto:
           'Aquí buscarás una palabra en los documentos y verás todos los lugares donde aparece. Mientras tanto, puedes añadir a mano las definiciones que encuentres.',
+        // Los mismos que en Biblia, y no «Ir a Biblia»: mientras esa pantalla tampoco esté, sería ir de una puerta cerrada a otra.
         acciones: [
-          h('a', { class: 'boton primario', href: enlace({ vista: 'biblia' }) }, 'Ir a Biblia'),
-          h('a', { class: 'boton llano', href: enlace({ vista: 'nueva' }) }, 'Añadir una definición a mano'),
+          h('a', { class: 'boton primario', href: enlace({ vista: 'nueva' }) }, 'Añadir una definición a mano'),
+          h('a', { class: 'boton llano', href: enlace({ vista: 'glosario' }) }, 'Ir al Glosario'),
         ],
       }),
     ),

@@ -4,10 +4,12 @@
  */
 import { dondeEstan } from '../../busqueda/buscador'
 import { referenciaBreve } from '../../dominio/cita'
-import type { Id, Termino } from '../../dominio/tipos'
+import { textoDefiniciones } from '../../dominio/datos-termino'
+import { plegar } from '../../dominio/normalizar'
+import type { Autor, Definicion, Id, Termino } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
 import { atajoBuscar } from '../atajos'
-import { buscar, prepararBuscador, type Grupo, type ResultadosBusqueda } from '../busqueda'
+import { buscar, prepararBuscador, type Grupo, type ResultadoBorrador, type ResultadosBusqueda } from '../busqueda'
 import { cuentaDe, indice, slugDe } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace } from '../rutas'
@@ -30,8 +32,8 @@ const ultimas = { inicio: '', glosario: '' }
 export interface OpcionesBuscador {
   /** La pantalla donde está. */
   en: keyof typeof ultimas
-  /** Se empieza o se deja de buscar: la pantalla quita lo suyo o lo vuelve a poner. */
-  alBuscar?: (buscando: boolean) => void
+  /** Se empieza o se deja de buscar: la pantalla quita lo suyo o lo vuelve a poner. `nada`: se busca, y no está. */
+  alBuscar?: (buscando: boolean, nada: boolean) => void
   /** Empieza vacío, aunque la última vez se buscara algo (si no se vuelve a la pantalla). */
   vacio?: boolean
 }
@@ -57,13 +59,33 @@ function consultaGuardada(guardado: unknown): string | null {
   return typeof guardado.consulta === 'string' ? guardado.consulta : null
 }
 
-function grupoResultados<T>(clave: string, titulo: string, g: Grupo<T>, item: (x: T) => HTMLElement): Hijo {
+/** Las definiciones de un mismo término, juntas y en su orden: van donde iba la primera. */
+export function porTermino(definiciones: readonly Definicion[]): Definicion[][] {
+  const grupos = new Map<Id, Definicion[]>()
+  for (const d of definiciones) {
+    const suyas = grupos.get(d.terminoId)
+    if (suyas) suyas.push(d)
+    else grupos.set(d.terminoId, [d])
+  }
+  return [...grupos.values()]
+}
+
+/**
+ * De las palabras encontradas, las que no están en esos textos. Cada una se señala en un solo sitio (en la cita, si está
+ * en ella; si no, en su referencia; y si no, en el nombre del término): si se señalaran todas en todos, no destacaría nada.
+ */
+export function lasQueFaltan(palabras: ReadonlySet<string>, ...textos: string[]): ReadonlySet<string> {
+  const estan = new Set(textos.flatMap((texto) => dondeEstan(texto, palabras).map(([desde, hasta]) => plegar(texto.slice(desde, hasta)))))
+  return new Set([...palabras].filter((p) => !estan.has(p)))
+}
+
+function grupoResultados<T>(clave: string, titulo: string, g: Grupo<T>, filas: HTMLElement[]): Hijo {
   if (g.total === 0) return ''
   return h(
     'section',
     { class: 'grupo-resultados', 'data-grupo': clave },
     h('h2', null, `${titulo} (${g.total})`),
-    h('ul', { class: 'lista-resultados' }, g.elementos.map(item)),
+    h('ul', { class: 'lista-resultados' }, filas),
     g.total > g.elementos.length
       ? h('p', { class: 'ayuda' }, `Y ${g.total - g.elementos.length} más: añade otra palabra para afinar la búsqueda.`)
       : '',
@@ -91,68 +113,66 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
   const e = repo.estado
   const palabrasDe = (id: Id): ReadonlySet<string> => r.palabras.get(id) ?? new Set()
   const nombre = (texto: string, palabras: ReadonlySet<string>) => h('span', { class: 'resultado-termino' }, conLoHallado(texto, palabras))
-  return [
-    grupoResultados('terminos', 'Términos', r.terminos, (t) => terminoHallado(repo, t, palabrasDe(t.id))),
-    grupoResultados('autores', 'Autores y organizaciones', r.autores, (a) =>
+
+  const autorHallado = (a: Autor) =>
+    h(
+      'li',
+      { class: 'resultado-autor' },
       h(
-        'li',
-        { class: 'resultado-autor' },
-        h(
-          'a',
-          { href: enlace({ vista: 'autor', id: a.id }) },
-          nombre(a.nombre, palabrasDe(a.id)),
-          a.tipos.length ? h('span', { class: 'resultado-referencia' }, a.tipos.join(', ')) : '',
-        ),
+        'a',
+        { href: enlace({ vista: 'autor', id: a.id }) },
+        nombre(a.nombre, palabrasDe(a.id)),
+        a.tipos.length ? h('span', { class: 'resultado-referencia' }, a.tipos.join(', ')) : '',
       ),
-    ),
-    grupoResultados('definiciones', 'Definiciones', r.definiciones, (d) => {
-      const t = e.terminos.get(d.terminoId)
-      const palabras = palabrasDe(d.id)
-      return h(
+    )
+
+  /** Las de un término, con su nombre encima de la primera. */
+  const definicionesHalladas = (suyas: Definicion[]) => {
+    const t = e.terminos.get(suyas[0]!.terminoId)
+    const suNombre = t?.nombre ?? ''
+    const todas = new Set(suyas.flatMap((d) => [...palabrasDe(d.id)]))
+    const enElNombre = lasQueFaltan(todas, ...suyas.flatMap((d) => [d.cita, referenciaBreve(d, f)]))
+    return suyas.map((d, n) =>
+      h(
         'li',
         { class: 'resultado-definicion' },
         h(
           'a',
           // Lleva a la ficha de su término, y en ella a esta definición.
           { href: enlace(t ? { vista: 'termino', slug: slugDe(t, repo), definicion: d.id } : { vista: 'inicio' }) },
-          nombre(t?.nombre ?? '', palabras),
-          h('span', { class: 'resultado-cita' }, citaVisible(d.cita, palabras)),
-          h('span', { class: 'resultado-referencia' }, '— ', conLoHallado(referenciaBreve(d, f), palabras)),
+          // En las demás no se ve, pero se oye: quien va de enlace en enlace sabe de qué término es cada una.
+          n === 0 ? nombre(suNombre, enElNombre) : h('span', { class: 'visualmente-oculto' }, `${suNombre}: `),
+          h('span', { class: 'resultado-cita' }, citaVisible(d.cita, palabrasDe(d.id))),
+          h('span', { class: 'resultado-referencia' }, '— ', conLoHallado(referenciaBreve(d, f), lasQueFaltan(palabrasDe(d.id), d.cita))),
         ),
-      )
-    }),
-    grupoResultados('borradores', 'Borradores', r.borradores, (b) => {
-      if (b.tipo === 'termino') {
-        return h(
-          'li',
-          { class: 'resultado-borrador' },
-          h(
-            'a',
-            { href: enlace({ vista: 'termino', slug: slugDe(b.termino, repo) }) },
-            h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
-            ' ',
-            nombre(b.termino.nombre, palabrasDe(b.termino.id)),
-            ' ',
-            h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas'),
-          ),
-        )
-      }
-      const d = b.definicion
-      const palabras = palabrasDe(d.id)
-      return h(
-        'li',
-        { class: 'resultado-borrador' },
-        h(
-          'a',
-          { href: enlace({ vista: 'definicion', id: d.id }) },
-          h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
-          ' ',
-          nombre(e.terminos.get(d.terminoId)?.nombre ?? '', palabras),
-          ind.documentadasPor.has(d.terminoId) ? '' : [' ', h('span', { class: 'etiqueta sin-documentar' }, 'sin definiciones documentadas')],
-          h('span', { class: 'resultado-cita' }, d.cita ? citaVisible(d.cita, palabras) : '(sin cita)'),
-        ),
-      )
-    }),
+      ),
+    )
+  }
+
+  const borradorHallado = (b: ResultadoBorrador) => {
+    const t = b.tipo === 'termino' ? b.termino : e.terminos.get(b.definicion.terminoId)
+    const d = b.tipo === 'definicion' ? b.definicion : null
+    const palabras = palabrasDe(d?.id ?? t?.id ?? '')
+    return h(
+      'li',
+      { class: 'resultado-borrador' },
+      h(
+        'a',
+        { href: enlace(d ? { vista: 'definicion', id: d.id } : t ? { vista: 'termino', slug: slugDe(t, repo) } : { vista: 'inicio' }) },
+        h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
+        ' ',
+        nombre(t?.nombre ?? '', lasQueFaltan(palabras, d?.cita ?? '')),
+        t && !ind.documentadasPor.has(t.id) ? [' ', h('span', { class: 'etiqueta sin-documentar' }, textoDefiniciones(cuentaDe(t, repo)))] : '',
+        d ? h('span', { class: 'resultado-cita' }, d.cita ? citaVisible(d.cita, palabras) : '(sin cita)') : '',
+      ),
+    )
+  }
+
+  return [
+    grupoResultados('terminos', 'Términos', r.terminos, r.terminos.elementos.map((t) => terminoHallado(repo, t, palabrasDe(t.id)))),
+    grupoResultados('autores', 'Autores y organizaciones', r.autores, r.autores.elementos.map(autorHallado)),
+    grupoResultados('definiciones', 'Definiciones', r.definiciones, porTermino(r.definiciones.elementos).flatMap(definicionesHalladas)),
+    grupoResultados('borradores', 'Borradores', r.borradores, r.borradores.elementos.map(borradorHallado)),
   ]
 }
 
@@ -186,18 +206,17 @@ export function buscadorDelGlosario(ctx: Contexto, op: OpcionesBuscador): Buscad
   const pintarBusqueda = () => {
     const consulta = entrada.value.trim()
     ultimas[op.en] = entrada.value
-    const buscando = consulta.length >= MINIMO
+    const r = consulta.length >= MINIMO ? buscar(repo, consulta, LIMITE) : null
     // Los resultados van delante de la lista. Se avisa cuando no están (aún, o ya), para que quien quiera anotar por dónde
     // va la lista, o volver a ponerla ahí, no tenga que descontar lo que ocupan.
-    if (buscando) op.alBuscar?.(true)
-    zonaResultados.hidden = !buscando
-    if (!buscando) {
+    if (r) op.alBuscar?.(true, r.total === 0)
+    zonaResultados.hidden = !r
+    if (!r) {
       vaciarYPoner(zonaResultados)
       estado.textContent = consulta.length > 0 ? `Escribe al menos ${MINIMO} letras para buscar.` : ''
-      op.alBuscar?.(false)
+      op.alBuscar?.(false, false)
       return
     }
-    const r = buscar(repo, consulta, LIMITE)
     vaciarYPoner(zonaResultados, r.total === 0 ? paraAnadirlo(consulta) : resultados(repo, r))
     estado.textContent =
       r.total === 0 ? `No se encontró nada con «${consulta}».` : `${plural(r.total, 'resultado', 'resultados')} para «${consulta}».`

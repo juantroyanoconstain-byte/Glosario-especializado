@@ -132,15 +132,38 @@ const soltar = (): void => sosten?.soltar()
 /** El panel que en un computador se queda quieto al lado y se desplaza por su cuenta, si lo hay (ver .panel, en armazon.css). */
 const panelQuieto = (): Element | undefined => [...contenido.querySelectorAll('.panel')].find((p) => getComputedStyle(p).position === 'sticky')
 
-/** Lo primero que se ve entero por arriba. Nada de las barras ni del panel de al lado: no se mueven con la página. */
+/** Lo que sirve para saber por dónde va la página: un título, un renglón, un párrafo o una tarjeta. */
+const SE_VE_ENTERO = 'h2, h3, li, p, article'
+
+/**
+ * Lo primero que se ve entero por arriba. Nada de las barras ni del panel de al lado: no se mueven con la página.
+ *
+ * Se baja solo por lo que asoma: lo que está escondido, o ha quedado entero por encima o por debajo, no se mira por
+ * dentro. Con miles de términos pintados, preguntarle a cada renglón dónde está hacía que abrir una ficha se notara.
+ */
 function primeroALaVista(panel = panelQuieto()): HTMLElement | null {
-  for (const el of contenido.querySelectorAll<HTMLElement>('h2, h3, li, p, article')) {
-    if (panel?.contains(el)) continue
-    const { top, height } = el.getBoundingClientRect()
-    if (top >= window.innerHeight) return null
-    if (top >= 0 && height > 0) return el
+  const fondo = window.innerHeight
+  /** null: aquí dentro no hay ninguno. false: lo que sigue ya queda por debajo de la ventana, y no hay que mirar más. */
+  const en = (donde: Element): HTMLElement | null | false => {
+    for (const el of donde.children as HTMLCollectionOf<HTMLElement>) {
+      if (el === panel) continue
+      const { top, bottom, height } = el.getBoundingClientRect()
+      if (height > 0) {
+        if (bottom <= 0) continue
+        if (el.matches(SE_VE_ENTERO)) {
+          if (top >= fondo) return false
+          if (top >= 0) return el
+        } else if (top >= fondo) continue
+      } else if (el.getClientRects().length === 0 && getComputedStyle(el).display !== 'contents') {
+        // Escondido. (Lo que no tiene caja porque solo agrupa a los de dentro, «display: contents», sí se mira.)
+        continue
+      }
+      const dentro = en(el)
+      if (dentro !== null) return dentro
+    }
+    return null
   }
-  return null
+  return en(contenido) || null
 }
 
 function fotografiar(foco: HTMLElement | null): Sitio {
