@@ -1,12 +1,12 @@
 /**
- * La versión 2 de la base de datos (VERSION_BD_2): definida, pero aún sin usar. Aquí se actualizan de verdad, con abrirBaseDatos,
- * como hará la app, las bases que dejó la 1.0.0: las dos fotos congeladas, la de un aparato recién estrenado y otras muchas, con los
- * datos de historias al azar hechas con su código. Todos los datos son ficticios.
+ * La versión 2 de la base de datos. Aquí se actualizan de verdad, con abrirBaseDatos, como hace la app, las bases que dejó la 1.0.0:
+ * las dos fotos congeladas, la de un aparato recién estrenado y otras muchas, con los datos de historias al azar hechas con su código.
+ * Todos los datos son ficticios.
  */
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos, MENSAJE_DATOS_MAS_NUEVOS } from '../../src/datos/apertura'
-import { crearBaseDatos, FORMATO_DE_VERSION_BD, NOMBRE_BD, problemasDeVersiones, VERSION_BD_2, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
+import { crearBaseDatos, FORMATO_DE_VERSION_BD, NOMBRE_BD, problemasDeVersiones, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { crearCopia, leerCopia, leerCopiaObjeto, textoCopia, VERSION_ESQUEMA, type Lectura } from '../../src/datos/formato2'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
 import { crudoVacio, mismoCrudo, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
@@ -35,12 +35,13 @@ import { crearReloj as crearReloj100 } from '../datos/v1/codigo/datos/reloj'
 import { anotarAbierto, limpiarTrasPrueba, sinEspacio } from './ayudas-repositorio'
 import { inventar } from './nucleo/banco/generador'
 
-const VERSIONES = [...VERSIONES_BD, VERSION_BD_2]
+/** La base tal como la abría la 1.0.0. */
+const COMO_LA_1 = VERSIONES_BD.slice(0, 1)
 
 const instantaneas = (): AlmacenInstantaneas => anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(NOMBRE_BD)))
 
-/** Abre los datos como los abrirá la app con la versión 2 (o como los abre hoy), y los deja cerrados. */
-async function abrir(versiones: readonly VersionBD[] = VERSIONES): Promise<void> {
+/** Abre los datos como los abre la app (o como los abría la 1.0.0), y los deja cerrados. */
+async function abrir(versiones: readonly VersionBD[] = VERSIONES_BD): Promise<void> {
   const almacen = new AlmacenInstantaneas(nombreBaseInstantaneas(NOMBRE_BD))
   try {
     const bd = await abrirBaseDatos(almacen, NOMBRE_BD, versiones)
@@ -119,8 +120,8 @@ describe('la estructura', () => {
   const con = (clave: 'id' | 'clave') => (nombre: string) => ({ nombre, rutaDeClave: clave, autoincremento: false, indices: [] })
 
   it('la versión 2 solo añade tablas a la 1: una por cada clase de apunte, y la de los formularios a medias', async () => {
-    expect(problemasDeVersiones(VERSIONES)).toEqual([])
-    expect(FORMATO_DE_VERSION_BD[VERSION_BD_2.numero]).toBe(VERSION_ESQUEMA)
+    expect(problemasDeVersiones(VERSIONES_BD)).toEqual([])
+    expect(FORMATO_DE_VERSION_BD[VERSIONES_BD.at(-1)!.numero]).toBe(VERSION_ESQUEMA)
     await sembrarBases(basesV1())
     await abrir()
     const actualizada = estructura(laDelGlosario(await leerBases()))
@@ -204,7 +205,7 @@ describe.each([
 
   it('abrirla otra vez no la vuelve a actualizar: lo que se haya hecho después se queda', async () => {
     await actualizar()
-    const bd = crearBaseDatos(NOMBRE_BD, VERSIONES)
+    const bd = crearBaseDatos(NOMBRE_BD)
     await bd.open()
     // Actualizar otra vez volvería a poner los enlaces y las fechas de la 1.
     await bd.table('enlaces').clear()
@@ -219,7 +220,7 @@ describe.each([
   it('una app que siga en la versión 1 ya no la abre, y no la toca', async () => {
     await actualizar()
     const antes = await leerBases()
-    await expect(abrir(VERSIONES_BD)).rejects.toThrow(MENSAJE_DATOS_MAS_NUEVOS)
+    await expect(abrir(COMO_LA_1)).rejects.toThrow(MENSAJE_DATOS_MAS_NUEVOS)
     expect(await leerBases()).toEqual(antes)
   })
 })
@@ -245,7 +246,7 @@ it('las bases de cien aparatos con la 1.0.0 usada al azar: no se pierde nada, y 
   let conLoSuyo = 0
   for (const estado of datos) {
     // Hecha con la versión 1 de la base que declara la app, no con la foto.
-    const vieja = crearBaseDatos(NOMBRE_BD, VERSIONES_BD.slice(0, 1))
+    const vieja = crearBaseDatos(NOMBRE_BD, COMO_LA_1)
     for (const tabla of TABLAS_V1) await vieja.table(tabla).bulkAdd([...(estado[tabla] as Map<Id, unknown>).values()])
     await vieja.table('ajustes').bulkAdd([{ clave: 'revision', valor: 7 }, { clave: 'ultimoCambio', valor: 9 }])
     vieja.close()
