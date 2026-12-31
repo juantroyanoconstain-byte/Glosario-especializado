@@ -67,8 +67,11 @@ export type Destino =
   | { termino: string; autor?: string; definicion?: string }
   /** «Añadir definición», con el nombre de un término que aún no existe ya escrito. */
   | { nuevaDe: string }
-  /** «Editar definición», por el identificador de la definición. */
-  | { definicion: string }
+  /**
+   * «Editar definición», por el identificador de la definición. Si está en varios términos, `deTermino` (el identificador de uno) dice cuál
+   * es el del formulario: el de la ficha de la que se viene.
+   */
+  | { definicion: string; deTermino?: string }
   /** La página de un autor u organización, por su identificador. */
   | { autor: string }
   /** «Editar término», «Editar documento»…, por el identificador de lo que se edita. */
@@ -84,7 +87,7 @@ export function rutaDe(destino: Destino): string {
     return `#/termino/${destino.termino}${detras && `?${detras}`}`
   }
   if ('nuevaDe' in destino) return `#/nueva?nombre=${encodeURIComponent(destino.nuevaDe)}`
-  if ('definicion' in destino) return `#/definicion/${destino.definicion}`
+  if ('definicion' in destino) return `#/definicion/${destino.definicion}${destino.deTermino ? `?termino=${destino.deTermino}` : ''}`
   if ('autor' in destino) return `#/autor/${destino.autor}`
   if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
   return destino.enlace

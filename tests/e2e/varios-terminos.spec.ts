@@ -35,7 +35,7 @@ test('al editarla desde una ficha, el campo es ese término: los demás se dicen
   const { lago, monte, compartida } = await traer(page, dosTerminos())
   await irA(page, { termino: 'monte-ficticio' })
   await enElMenuDe(tarjeta(page, compartida), 'Editar')
-  await expect(page).toHaveURL(new RegExp(`#/definicion/${compartida}\\?termino=${monte}$`))
+  await expect(page).toHaveURL(direccionDe({ definicion: compartida, deTermino: monte }))
   const termino = campo(page, 'termino').getByRole('combobox')
   await expect(termino).toHaveValue('monte ficticio')
   await expect(campo(page, 'termino')).toContainText('Esta definición también está en «lago inventado»: ahí sigue, aunque aquí cambies el término.')
