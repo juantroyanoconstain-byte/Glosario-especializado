@@ -110,14 +110,14 @@ describe('lo escrito se anota en los dos almacenes', () => {
     expect(formularios.leer('nueva')).toBe('{"cita":"Cita inventada a medias"}')
   })
 
-  it('volver a anotar lo mismo, al salir de la pantalla, no es escribir: ni cambia de fecha ni pisa lo que otra pestaña anotó después', async () => {
+  it('volver a anotar lo mismo no es escribir: ni cambia de fecha ni pisa lo que la base tenga más reciente y aquí no se vea', async () => {
     const { f, bd } = await pestana()
     await f.anotar('nueva', escrito('uno'))
     const antes = { local: new Map(navegador.datos), base: await enLaBase(bd) }
     aLas(60_000)
     await f.anotar('nueva', escrito('uno'))
     expect({ local: navegador.datos, base: await enLaBase(bd) }).toEqual(antes)
-    // Con localStorage lleno, lo de la otra pestaña solo está en la base.
+    // Con localStorage lleno, lo de la otra pestaña solo está en la base. (Si cabe, se ve desde aquí: borrador-dos-pestanas.test.ts.)
     const otra = await pestana()
     navegador.admite = 0
     await otra.f.anotar('nueva', escrito('dos'))
