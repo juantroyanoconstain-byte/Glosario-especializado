@@ -105,6 +105,12 @@ describe('lo que decía aquí y ha cambiado por lo que traía la copia', () => {
     ])
   })
 
+  it('lo que apuntaba a otra ficha, con el nombre que tenía entonces', () => {
+    const copia = tras(base, corregir('obras', 'o1', { titulo: 'Libro Inventado' }), corregir('definiciones', 'd1', { obraId: 'o2' }))
+    const [definicion] = alImportar(base, copia).informe.lineas
+    expect(definicion?.textos).toEqual([{ campo: 'obraId', etiqueta: 'Documento', antes: 'Carta Inventada', despues: 'Libro Inventado' }])
+  })
+
   it('de una lista, si falta algo de lo que había; añadir no quita nada', () => {
     const enLosDos = tras(base, corregir('terminos', 't1', { variantes: ['lagos', 'laguna, o charca'] }))
     expect(loQueDice(enLosDos, tras(enLosDos, corregir('terminos', 't1', { variantes: ['lagos', 'laguna, o charca', 'lagunas'] })))).toEqual([])

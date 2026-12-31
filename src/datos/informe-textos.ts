@@ -16,9 +16,11 @@ import {
 } from '../dominio/tipos'
 import { conMayuscula, cual, linea, lista, nombrar, segun, type Comparacion, type Linea, type TextoCambiado } from './informe-linea'
 import type { Uniones } from './informe-uniones'
+import { nombreDe } from './nucleo/avisos'
 import { claveDeFicha } from './nucleo/crudo'
 import { camposDistintos } from './nucleo/efecto'
 import type { Campos } from './nucleo/escritura'
+import type { Foto } from './nucleo/informe-union'
 import type { Registro } from './nucleo/tipos'
 
 /** Cómo se llama cada dato en su formulario, y en el orden en que está en él. (`contenidoEn` es una fecha interna.) */
@@ -89,7 +91,7 @@ function laSustituida(c: Comparacion, uniones: Uniones, tabla: Tabla, id: Id): L
   const textos: TextoCambiado[] = []
   for (const [campo, etiqueta] of Object.entries(ETIQUETAS[tabla])) {
     if (!cambian.has(campo) || esPorUnirse(uniones, campo, veia[campo], ve[campo])) continue
-    const [antes, despues] = [enTexto(c, campo, veia[campo]), enTexto(c, campo, ve[campo])]
+    const [antes, despues] = [enTexto(c, c.antes, campo, veia[campo]), enTexto(c, c.ahora, campo, ve[campo])]
     if (antes === despues) continue
     textos.push({ campo, etiqueta, antes, despues })
     sePierdeAlgo ||= quitaAlgo(veia[campo], ve[campo])
@@ -117,13 +119,13 @@ function esPorUnirse(uniones: Uniones, campo: string, antes: unknown, despues: u
   return tabla !== undefined && typeof antes === 'string' && uniones.get(claveDeFicha(tabla, antes))?.queda === despues
 }
 
-/** Como se lee en la app, entero, y como se escribe en su formulario (las variantes, una por línea). Vacío: no dice nada. */
-function enTexto(c: Comparacion, campo: string, valor: unknown): string {
+/** Como se leía o se lee en la app, entero, y como se escribe en su formulario (las variantes, una por línea). Vacío: no dice nada. */
+function enTexto(c: Comparacion, { calculo: { visto } }: Foto, campo: string, valor: unknown): string {
   if (Array.isArray(valor)) return valor.join('\n')
   if (typeof valor === 'object') return fechaLarga(valor as Fecha | null)
   const texto = String(valor ?? '')
   const tabla = DE_OTRA[campo]
-  if (tabla !== undefined) return texto && nombrar(c, tabla, texto).nombre
+  if (tabla !== undefined) return texto && (visto[tabla].has(texto) ? nombreDe(visto, tabla, texto) : nombrar(c, tabla, texto).nombre)
   if (campo === 'clase' || campo === 'estado') return NOMBRES[texto] ?? texto
   return campo === 'fechaConsulta' || campo === 'fechaVerificacion' ? isoADma(texto) : texto
 }
