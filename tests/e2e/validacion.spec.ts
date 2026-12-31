@@ -279,7 +279,7 @@ async function registrarObra(page: Page, obra: Omit<DatosFormulario, 'termino'> 
 async function conObraRegistrada(page: Page, titulo: string, d: Partial<DatosFormulario> = {}): Promise<void> {
   await rellenarDefinicion(page, { ...FICTICIA, ...d, obra: '' })
   await campo(page, 'obra').getByRole('combobox').pressSequentially(titulo)
-  await expect(campo(page, 'obraRegistrada')).toContainText(`Obra registrada: ${titulo}`)
+  await expect(campo(page, 'obraRegistrada')).toContainText(`Documento registrado: ${titulo}`)
 }
 
 /** El cuadro donde se escribe el dato. */
@@ -328,7 +328,7 @@ const CASOS: CasoFaltante[] = [
   },
   {
     falta: 'sin obra',
-    junto: 'Obra',
+    junto: 'Documento',
     rellenar: async (page) => {
       await rellenarDefinicion(page, { ...FICTICIA, obra: '' })
       // Sin obra tampoco está su fecha: se pone una propia, para que solo falte la obra.
@@ -439,10 +439,10 @@ const CASOS: CasoFaltante[] = [
     cuadro: cuadroDeTexto,
   },
   // Con una obra ya registrada, sus datos no están en el formulario: si le falta el autor o el tipo, el error va
-  // junto a «Obra»; si le falta la fecha, junto a la fecha propia de la cita.
+  // junto a «Documento»; si le falta la fecha, junto a la fecha propia de la cita.
   {
     falta: 'sin autor (obra ya registrada)',
-    junto: 'Obra',
+    junto: 'Documento',
     rellenar: async (page) => {
       await registrarObra(page, { obra: 'Obra Inventada Sin Autor', tipoDocumento: FICTICIA.tipoDocumento, anio: FICTICIA.anio })
       await conObraRegistrada(page, 'Obra Inventada Sin Autor')
@@ -454,7 +454,7 @@ const CASOS: CasoFaltante[] = [
   },
   {
     falta: 'sin tipo de documento (obra ya registrada)',
-    junto: 'Obra',
+    junto: 'Documento',
     rellenar: async (page) => {
       await registrarObra(page, { obra: 'Obra Inventada Sin Tipo', autor: FICTICIA.autor, anio: FICTICIA.anio })
       await conObraRegistrada(page, 'Obra Inventada Sin Tipo')

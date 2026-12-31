@@ -12,7 +12,7 @@ const decir = (parrafos: string[], ...botones: Hijo[]): Hijo[] => [
 ]
 
 /**
- * Algo del glosario que ya no está: un enlace de antes, lo que se borró en otra pestaña… `que`: «Ese término», «Esa obra».
+ * Algo del glosario que ya no está: un enlace de antes, lo que se borró en otra pestaña… `que`: «Ese término», «Ese documento».
  * `nota`: si quedó algo escrito sin guardar, qué pasa con ello (ver notaDeLoAnotado).
  */
 export const yaNoEsta = (que: string, nota = ''): Hijo[] =>

@@ -119,7 +119,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
             ? h(
                 'p',
                 null,
-                'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su obra) se cambió por otro lado (en otra pantalla, en otra pestaña o ventana, al importar o al unir). Se mantiene lo que tú cambiaste y lo demás está al día: revísalo antes de guardar.',
+                'Ojo: después de que empezaras a escribir, esta definición (o el nombre de su término o el título de su documento) se cambió por otro lado (en otra pantalla, en otra pestaña o ventana, al importar o al unir). Se mantiene lo que tú cambiaste y lo demás está al día: revísalo antes de guardar.',
               )
             : '',
       )
@@ -225,7 +225,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
           h(
             'p',
             { class: 'ayuda solo-telefono' },
-            'Para que salga en la ficha necesita: término, obra con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.',
+            'Para que salga en la ficha necesita: término, documento con su autor y tipo, cita literal, localización, fecha y dónde consultarla. Lo demás es opcional.',
           ),
           form,
         ),

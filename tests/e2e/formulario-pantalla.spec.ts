@@ -88,7 +88,7 @@ test.describe('El resumen de los errores', () => {
     expect(await seVeEntero(primero)).toBe(true)
   })
 
-  test('también en «Editar obra»', async ({ page }) => {
+  test('también en «Editar documento»', async ({ page }) => {
     await cargarCuatroFuentes(page)
     await page.setViewportSize(TELEFONO)
     await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
@@ -140,7 +140,7 @@ test.describe('Lo que hace falta y lo opcional', () => {
     await lleva('Dónde consultarla', 'url')
     await lleva('Localización exacta', 'localizacion')
     await lleva('Cita literal', 'cita')
-    await lleva('Obra, con su autor', 'obra')
+    await lleva('Documento, con su autor', 'obra')
     await lleva('Término', 'termino')
     // La fecha es de la obra: hasta que se sabe cuál es, no hay dónde ponerla.
     await lleva('Fecha del texto', 'obra')
@@ -184,14 +184,14 @@ test('sin fecha propia, la cita dice de dónde sale la que se verá; a la obra s
   await expect(deLaObra.getByLabel('Precisión')).toHaveValue('')
   await expect(deLaObra).not.toContainText('propia')
   await tramo(page, 'mas').locator('summary').click()
-  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la del documento.')
   await propia.getByLabel('Precisión').selectOption('anio')
   await propia.getByRole('textbox', { name: 'Año' }).fill('1900')
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «1900».')
   await propia.getByLabel('Fecha aproximada').check()
   await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará: «c. 1900».')
   await propia.getByLabel('Precisión').selectOption('')
-  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la de la obra.')
+  await expect(propia.locator('.vista-previa')).toHaveText('Se mostrará la del documento.')
 })
 
 test('los ejemplos de las ayudas («p. ej. «n. 144»») no se parten por dentro, a ningún ancho', async ({ page }) => {

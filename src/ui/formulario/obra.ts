@@ -7,7 +7,7 @@ import { limpiar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type ClaseAutor } from '../../dominio/tipos'
 import { campoFecha, campoTexto, casilla, grupoRadios, leyenda } from '../componentes/campos'
 import { conSuNumero } from '../componentes/cita'
-import { h, vaciarYPoner } from '../h'
+import { h, idUnico, vaciarYPoner } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
 import { tramo, type Formulario } from './comun'
@@ -138,7 +138,7 @@ function pintarDatosObraNueva({ s, cambio, registrar, idListaAutores, idListaTip
     registrar(
       'urlObra',
       campoTexto({
-        etiqueta: 'Enlace general de la obra (opcional)',
+        etiqueta: 'Enlace general del documento (opcional)',
         valor: s.urlObra,
         tipo: 'url',
         modoEntrada: 'url',
@@ -152,7 +152,7 @@ function pintarDatosObraNueva({ s, cambio, registrar, idListaAutores, idListaTip
     h(
       'details',
       { class: 'mas' },
-      h('summary', null, 'Más datos de la obra (opcional)'),
+      h('summary', null, 'Más datos del documento (opcional)'),
       registrar(
         'promulgadoPor',
         campoTexto({
@@ -195,8 +195,8 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     // La obra registrada que se reconoce se recuerda por su identificador (ver EstadoFormulario.obraElegida).
     if (r.tipo === 'existente') s.obraElegida = r.obra.id
     textoObraNueva.textContent = yaGuardadoDe(repo.estado, 'obras', s.ids.obra)
-      ? `La obra nueva «${limpiar(s.obra)}» ya se había guardado: al guardar, queda con los datos que ves aquí.`
-      : `Se creará la obra nueva «${limpiar(s.obra)}». Completa sus datos:`
+      ? `El documento nuevo «${limpiar(s.obra)}» ya se había guardado: al guardar, queda con los datos que ves aquí.`
+      : `Se creará el documento nuevo «${limpiar(s.obra)}». Completa sus datos:`
     const firma =
       r.tipo === 'existente'
         ? `e:${r.obra.id}:${r.hayOtras}`
@@ -208,27 +208,30 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
     if (firma === firmaObra) return
     firmaObra = firma
     if (r.tipo === 'vacia') {
-      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Si ya la tienes, no hará falta repetir su autor ni su fecha.'))
+      vaciarYPoner(zonaObra, h('p', { class: 'ayuda' }, 'Si ya lo tienes, no hará falta repetir su autor ni su fecha.'))
     } else if (r.tipo === 'existente') {
       const o = r.obra
       const autor = o.autorId ? repo.estado.autores.get(o.autorId) : undefined
+      const idCual = idUnico('registrado')
       vaciarYPoner(
         zonaObra,
         h(
           'div',
           { class: 'resumen-obra', 'data-campo': 'obraRegistrada' },
           icono('hecho'),
-          h('p', null, h('strong', null, 'Obra registrada: '), h('cite', null, o.titulo)),
+          h('p', { id: idCual }, h('strong', null, 'Documento registrado: '), h('cite', null, o.titulo)),
           h('p', null, `${autor?.nombre ?? 'sin autor'} · ${o.tipoDocumento || 'sin tipo de documento'} · `, conSuNumero(fechaCorta(o.fecha) || 'sin fecha')),
           h(
             'p',
             { class: 'acciones' },
-            h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos de la obra'),
+            h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'obras', id: o.id }) }, 'Editar los datos del documento'),
             h(
               'button',
               {
                 type: 'button',
                 class: 'boton llano',
+                // «Es otro…», sin más, no dice de qué se habla: un lector de pantalla lo lee con el documento registrado.
+                'aria-describedby': idCual,
                 onclick: () => {
                   s.obraElegida = 'nueva'
                   s.edicion = ''
@@ -236,7 +239,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
                   pintarObra()
                 },
               },
-              'Es otra obra con el mismo título',
+              'Es otro con el mismo título',
             ),
           ),
         ),
@@ -247,13 +250,13 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
         registrar(
           'obraElegida',
           grupoRadios({
-            leyenda: 'Hay varias obras con ese título: ¿cuál es?',
+            leyenda: 'Hay varios documentos con ese título: ¿cuál es?',
             opciones: [
               ...r.obras.map((o) => ({
                 valor: o.id,
                 etiqueta: `${o.titulo} — ${(o.autorId && repo.estado.autores.get(o.autorId)?.nombre) || 'sin autor'}${o.fecha ? ` (${fechaCorta(o.fecha)})` : ''}`,
               })),
-              { valor: 'nueva', etiqueta: 'Ninguna: es otra obra' },
+              { valor: 'nueva', etiqueta: 'Ninguno: es otro más' },
             ],
             valor: s.obraElegida,
             alCambiar: (v) => {
@@ -284,7 +287,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
                     pintarObra()
                   },
                 },
-                'Usar la obra ya registrada con este título',
+                'Usar el documento ya registrado con este título',
               ),
             )
           : '',
@@ -297,7 +300,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
   }
 
   const campoObra = campoTexto({
-    etiqueta: 'Obra',
+    etiqueta: 'Documento',
     valor: s.obra,
     lista: idListaObras,
     ayuda: 'El título del documento o del libro, p.\u00a0ej. «Regla» o «Catecismo».',
@@ -311,7 +314,7 @@ export function parteObra(f: Formulario, pintarEdicion: () => void): { seccion: 
   })
 
   return {
-    seccion: () => tramo('obra', 'Obra y autor', registrar('obra', campoObra), zonaObra),
+    seccion: () => tramo('obra', 'Documento y autor', registrar('obra', campoObra), zonaObra),
     pintar: pintarObra,
   }
 }

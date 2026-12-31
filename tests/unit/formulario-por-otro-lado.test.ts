@@ -1,6 +1,6 @@
 /**
  * «Añadir definición» y «Editar definición»: lo que se cambia por otro lado mientras se escribe (en otra pestaña o
- * ventana, al importar, al unir o con «Editar término» y «Editar obra») no se deshace ni se toma por otra cosa al
+ * ventana, al importar, al unir o con «Editar término» y «Editar documento») no se deshace ni se toma por otra cosa al
  * guardar. Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it } from 'vitest'
@@ -41,7 +41,7 @@ function escrito(cambios: Partial<EstadoFormulario> = {}): EstadoFormulario {
 const guardarFormulario = (repo: Repositorio, s: EstadoFormulario, id: string | null = null, modo: 'documentada' | 'borrador' = 'documentada') =>
   repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, id, modo))
 
-/** Corrige el título de una obra (como «Editar obra», en otra pestaña o en otra pantalla). */
+/** Corrige el título de una obra (como «Editar documento», en otra pestaña o en otra pantalla). */
 const corregirTitulo = (repo: Repositorio, id: string, titulo: string) =>
   repo.modificar((e, reloj) => guardarObraEn(e, id, { ...e.obras.get(id)!, titulo }, reloj))
 

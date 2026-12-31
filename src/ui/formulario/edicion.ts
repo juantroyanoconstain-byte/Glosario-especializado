@@ -58,7 +58,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
   function pintarEdicion(): void {
     const r = resolverObra(repo.estado, s)
     if (r.tipo === 'vacia' || r.tipo === 'varias') {
-      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Para indicar la edición que usaste, primero di cuál es la obra.'))
+      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Para indicar la edición que usaste, primero di cuál es el documento.'))
       return
     }
     // La edición nueva de este formulario, si ya se guardó, no sale entre las registradas: es la «nueva».
