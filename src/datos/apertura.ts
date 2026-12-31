@@ -146,7 +146,7 @@ export async function abrirBaseDatos(
         `Antes de actualizar la estructura de los datos (de la versión ${volcado.version} a la ${ultima})`,
         copia,
         // Si no se pudiera calcular lo que se va a ver, falla aquí, antes de haber tocado nada.
-        resumenDe(vista(crudo).visto),
+        resumenDe(vista(crudo)),
       )
     }
   }

@@ -8,9 +8,9 @@
 import { TABLAS, type FichaPorTabla, type Id, type Tabla } from '../dominio/tipos'
 import type { Fuentes } from '../dominio/validacion'
 import type { TablaGuardada } from './cambios'
-import { idVersiculo, TABLAS_DEL_CRUDO } from './nucleo/crudo'
-import type { Apunte, Crudo, Estado, EnlaceFamilia } from './nucleo/tipos'
-import { agrupar } from './nucleo/vista-comun'
+import { crearConsultas } from './nucleo/consultas'
+import { TABLAS_DEL_CRUDO } from './nucleo/crudo'
+import type { Calculo, Crudo, Estado } from './nucleo/tipos'
 
 export type { Crudo, Estado } from './nucleo/tipos'
 
@@ -51,30 +51,22 @@ export interface RecuentosDeApuntes {
   capitulos: number
 }
 
-/** Cuánto se ve de lo que el dueño ha apuntado y no son fichas. De un término que no se ve, nada. */
-export function recuentosDeApuntes(e: Estado): RecuentosDeApuntes {
-  const puestos = <A extends Apunte>(apuntes: ReadonlyMap<string, A>): A[] => [...apuntes.values()].filter((a) => a.borradoEn === null)
-  const seVe = (termino: Id): boolean => esVivo(e.terminos.get(termino))
-  return {
-    // Un término puede estar en el mismo versículo tal cual y en otra forma: es uno.
-    versiculos: new Set(puestos(e.versiculos).filter((v) => seVe(v.terminoId)).map((v) => idVersiculo(v.terminoId, v, false))).size,
-    familias: cuantasFamilias(puestos(e.familias), seVe),
-    expresiones: new Set(puestos(e.expresiones).filter((x) => seVe(x.expresionId) && seVe(x.palabraId)).map((x) => x.expresionId)).size,
-    capitulos: puestos(e.capitulos).length,
+/** Cuánto se ve de lo que el dueño ha apuntado y no son fichas: lo mismo que enseñan la Biblia y las fichas de los términos. */
+export function recuentosDeApuntes(calculo: Calculo): RecuentosDeApuntes {
+  const { terminos, capitulos } = calculo.visto
+  const consultas = crearConsultas(calculo)
+  const cuenta = { versiculos: 0, familias: 0, expresiones: 0, capitulos: 0 }
+  const enUnaFamiliaContada = new Set<Id>()
+  for (const id of terminos.keys()) {
+    cuenta.versiculos += consultas.versiculosDeTermino(id).length
+    if (consultas.palabrasDe(id).length > 0) cuenta.expresiones++
+    if (enUnaFamiliaContada.has(id)) continue
+    const familia = consultas.familiaDe(id)
+    if (familia.length > 0) cuenta.familias++
+    for (const otro of familia) enUnaFamiliaContada.add(otro)
   }
-}
-
-/** Una palabra que no se ve no cuenta, pero sigue uniendo a las demás. */
-function cuantasFamilias(lazos: readonly EnlaceFamilia[], seVe: (termino: Id) => boolean): number {
-  const vecinas = agrupar(lazos.flatMap(({ a, b }) => [{ de: a, a: b }, { de: b, a }]), (v) => v.de)
-  const contadas = new Set<Id>()
-  return [...vecinas.keys()].filter((t) => {
-    if (contadas.has(t)) return false
-    const suya = new Set([t])
-    for (const x of suya) for (const v of vecinas.get(x) ?? []) suya.add(v.a)
-    for (const x of suya) contadas.add(x)
-    return [...suya].filter(seVe).length > 1
-  }).length
+  for (const { borradoEn } of capitulos.values()) if (borradoEn === null) cuenta.capitulos++
+  return cuenta
 }
 
 /** Lo guardado, con los registros de cada tabla tal como salen de la base de datos. */

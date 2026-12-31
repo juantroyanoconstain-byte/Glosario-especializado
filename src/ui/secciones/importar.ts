@@ -322,7 +322,7 @@ export function seccionImportar({ repo }: Contexto, { deshacer, alVerInforme }: 
       return
     }
     const calculo = vista(copia.crudo)
-    pintarEleccion({ copia, archivo: archivo.name, calculo, trae: resumenDe(calculo.visto) })
+    pintarEleccion({ copia, archivo: archivo.name, calculo, trae: resumenDe(calculo) })
   })
 
   // Si se salió de Copias mientras se importaba: se ve que sigue (y no deja empezar otra) o, si ya terminó, cómo fue.

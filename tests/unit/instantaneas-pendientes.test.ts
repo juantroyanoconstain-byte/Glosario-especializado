@@ -34,7 +34,7 @@ afterEach(limpiarTrasPrueba)
 const HORA = 60 * 60 * 1000
 
 /** El resumen de una copia vacía: aquí da igual lo que diga. */
-const SIN_NADA = resumenDe(new Aparato().e)
+const SIN_NADA = resumenDe(new Aparato().calculo)
 
 /** Anota el identificador de cada instantánea que se guarda (también las pendientes). */
 function anotarInstantaneas(): string[] {

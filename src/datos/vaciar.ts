@@ -12,9 +12,7 @@
  */
 import type { CopiaBuena } from './copia-lista'
 import { ErrorOperacion } from './error-operacion'
-import { resumenDe, type ResumenInstantanea } from './instantaneas'
-import { crearConsultas } from './nucleo/consultas'
-import type { Calculo } from './nucleo/tipos'
+import type { ResumenInstantanea } from './instantaneas'
 
 /** No se exporta: así, fuera del repositorio nadie puede escribir uno de estos dos objetos. */
 declare const DEL_REPOSITORIO: unique symbol
@@ -23,40 +21,12 @@ export interface VaciadoPreparado {
   readonly [DEL_REPOSITORIO]: 'preparado'
   /** Vale para vaciar mientras `copia.marca` sea el `ultimoCambio` del repositorio. */
   readonly copia: CopiaBuena
-  readonly quita: LoQueSeQuita
+  /** Cuánto se ve ahora que dejará de verse. Si todo es 0, solo queda guardado lo que ya se vació de la papelera. */
+  readonly quita: Required<ResumenInstantanea>
 }
 
 export interface PruebaDeCopia {
   readonly [DEL_REPOSITORIO]: 'prueba'
-}
-
-/** Cuánto se ve ahora que dejará de verse. Si todo es 0, solo queda guardado lo que ya se vació de la papelera. */
-export interface LoQueSeQuita extends ResumenInstantanea {
-  /** Versículos apuntados en los términos. */
-  versiculos: number
-  /** Familias de palabras. */
-  familias: number
-  /** Expresiones que tienen puesta alguna de sus palabras. */
-  expresiones: number
-  /** Capítulos terminados. */
-  capitulos: number
-}
-
-export function loQueSeQuita(calculo: Calculo): LoQueSeQuita {
-  const { visto } = calculo
-  const consultas = crearConsultas(calculo)
-  const cuenta = { ...resumenDe(visto), versiculos: 0, familias: 0, expresiones: 0, capitulos: 0 }
-  const enUnaFamiliaContada = new Set<string>()
-  for (const id of visto.terminos.keys()) {
-    cuenta.versiculos += consultas.versiculosDeTermino(id).length
-    if (consultas.palabrasDe(id).length > 0) cuenta.expresiones++
-    if (enUnaFamiliaContada.has(id)) continue
-    const familia = consultas.familiaDe(id)
-    if (familia.length > 0) cuenta.familias++
-    for (const otro of familia) enUnaFamiliaContada.add(otro)
-  }
-  for (const { borradoEn } of visto.capitulos.values()) if (borradoEn === null) cuenta.capitulos++
-  return cuenta
 }
 
 export const YA_ESTA_VACIO = 'El glosario de este aparato ya está vacío: no hay nada que quitar.'

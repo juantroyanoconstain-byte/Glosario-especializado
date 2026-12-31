@@ -19,8 +19,9 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { ErrorOperacion } from './error-operacion'
 import { conReintentos, esFaltaDeEspacio, mensajeDeError } from './errores'
-import { recuentos, recuentosDeApuntes, type Estado, type RecuentosDeApuntes } from './estado'
+import { recuentos, recuentosDeApuntes, type RecuentosDeApuntes } from './estado'
 import { iguales } from './nucleo/crudo'
+import type { Calculo } from './nucleo/tipos'
 
 export const MAXIMO_INSTANTANEAS = 3
 
@@ -89,9 +90,10 @@ function crearBase(nombre: string): BaseInstantaneas {
   return bd
 }
 
-export function resumenDe(visto: Estado): ResumenInstantanea {
-  const { enPapelera: papelera, ...cuantos } = recuentos(visto)
-  return { ...cuantos, papelera, ...recuentosDeApuntes(visto) }
+/** Cuánto se ve, contado ahora: de esto, y de nada más, salen los números que se dicen de una copia, de una instantánea o al vaciar. */
+export function resumenDe(calculo: Calculo): Required<ResumenInstantanea> {
+  const { enPapelera: papelera, ...cuantos } = recuentos(calculo.visto)
+  return { ...cuantos, papelera, ...recuentosDeApuntes(calculo) }
 }
 
 /** Error al guardar una instantánea: la operación que iba a hacerse no se hace. */

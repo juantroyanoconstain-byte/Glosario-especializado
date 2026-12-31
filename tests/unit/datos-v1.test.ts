@@ -494,7 +494,7 @@ describe.each(FOTOS_V1)('La base de la 1.0.0 (foto «%s»), abierta por la app d
     expect(deActualizar).toMatchObject({ motivo: 'migrar', detalle: 'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)' })
     expect(deEntonces).toEqual([...INSTANTANEAS[foto]].reverse().slice(0, 2))
     // La de antes de actualizar dice cuánto se ve ahora, y lleva lo que había, por si se quiere volver a ello.
-    expect((await repo.instantaneas())[0]!.resumen).toEqual(resumenDe(repo.estado))
+    expect((await repo.instantaneas())[0]!.resumen).toEqual(resumenDe(repo.foto.calculo))
     await repo.restaurarInstantanea(deActualizar!.id)
     expect(await contenidoDe(await repo.exportar())).toEqual(await contenidoDe(copiaV1(foto)))
   })

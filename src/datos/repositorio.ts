@@ -57,7 +57,6 @@ import { vista } from './nucleo/vista'
 import { guardarPosicion } from './posicion-biblia'
 import {
   ErrorVaciadoCaducado,
-  loQueSeQuita,
   SIN_COPIA_BUENA,
   SIN_LO_NECESARIO,
   YA_ESTA_VACIO,
@@ -874,7 +873,7 @@ export class Repositorio {
     return this.#encolar(async () => {
       for (let intento = 1; ; intento++) {
         const comparada = comparar(archivo, this.#loGuardado())
-        const resumen = copia && resumenDe(comparada.igual ? this.estado : vista(copia.crudo).visto)
+        const resumen = copia && resumenDe(comparada.igual ? this.#foto.calculo : vista(copia.crudo))
         const anotar = copia && loQueSeAnota(copia, comparada.igual, this.#copiasAnotadas(), Date.now())
         const comprobacion = {
           ...(comparada.igual ? { ...comparada, prueba: this.#darPrueba(copia!) } : comparada),
@@ -920,7 +919,7 @@ export class Repositorio {
       if (copia.problema !== null) throw new ErrorOperacion(`${SIN_COPIA_BUENA} ${copia.problema}`)
       const { id } = await this.#instantaneaParaVaciar(this.#ultimoVaciado?.instantanea)
       this.#ultimoVaciado = { ultimoCambio: copia.marca, instantanea: id }
-      const preparado = { copia, quita: loQueSeQuita(this.#foto.calculo) } as VaciadoPreparado
+      const preparado = { copia, quita: resumenDe(this.#foto.calculo) } as VaciadoPreparado
       this.#vaciados.set(preparado, this.#ultimoVaciado)
       return preparado
     })
@@ -1009,7 +1008,7 @@ export class Repositorio {
   async #instantaneaDeLoActual(motivo: Exclude<MotivoInstantanea, 'migrar'>, detalle: string): Promise<Instantanea> {
     try {
       // Con la revisión que lee la operación: hasta que la base pase de ella, la operación aún puede hacerse.
-      return await this.#instantaneas.guardar(motivo, detalle, await this.exportar(), resumenDe(this.estado), Date.now(), {
+      return await this.#instantaneas.guardar(motivo, detalle, await this.exportar(), resumenDe(this.#foto.calculo), Date.now(), {
         pendiente: true,
         revisionBase: this.#revision(),
       })

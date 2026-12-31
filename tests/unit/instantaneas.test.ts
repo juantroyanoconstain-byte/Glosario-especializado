@@ -73,13 +73,13 @@ async function copiaDeOtro(nombreTermino: string): Promise<CopiaLeida> {
 }
 
 /** El resumen de una copia vacía: el que lleva la instantánea cuando a la prueba le da igual. */
-const SIN_NADA = resumenDe(new Aparato().e)
+const SIN_NADA = resumenDe(new Aparato().calculo)
 
 describe('almacén de instantáneas', () => {
   it('guarda sin borrar nada; al podar quedan las 3 más recientes, de la más reciente a la más antigua', async () => {
     const a = almacen()
     const ids: string[] = []
-    const resumen = resumenDe(conBasicos().a.e)
+    const resumen = resumenDe(conBasicos().a.calculo)
     for (let i = 1; i <= 5; i++) ids.push((await a.guardar('importar', `n.º ${i}`, { ficticia: i }, resumen, 1000 * i)).id)
     // Guardar no borra ninguna: eso se hace solo cuando la operación que la necesitaba terminó bien.
     expect((await a.listar()).map((x) => x.detalle)).toEqual(['n.º 5', 'n.º 4', 'n.º 3', 'n.º 2', 'n.º 1'])
@@ -101,7 +101,7 @@ describe('almacén de instantáneas', () => {
     a.hacer(vaciarPapelera())
     a.hacer(mandarAPapelera('terminos', dos!.id))
     const sinApuntes = { versiculos: 0, familias: 0, expresiones: 0, capitulos: 0 }
-    expect(resumenDe(a.e)).toEqual({ terminos: 1, definiciones: 0, autores: 1, obras: 0, ediciones: 0, papelera: 1, ...sinApuntes })
+    expect(resumenDe(a.calculo)).toEqual({ terminos: 1, definiciones: 0, autores: 1, obras: 0, ediciones: 0, papelera: 1, ...sinApuntes })
   })
 
   it('y cuánto de lo que el dueño ha apuntado sin que sea una ficha: solo lo de los términos que se ven', () => {
@@ -120,7 +120,7 @@ describe('almacén de instantáneas', () => {
     for (const capitulo of [1, 2, 3]) a.hacer(terminarCapitulo('lucas', capitulo))
     a.hacer(reabrirCapitulo('lucas', 3))
     a.hacer(mandarAPapelera('terminos', borrado))
-    expect(resumenDe(a.e)).toMatchObject({ terminos: 5, papelera: 1, versiculos: 2, familias: 1, expresiones: 1, capitulos: 2 })
+    expect(resumenDe(a.calculo)).toMatchObject({ terminos: 5, papelera: 1, versiculos: 2, familias: 1, expresiones: 1, capitulos: 2 })
   })
 
   it('si el reloj retrocede, la nueva sigue contando como la más reciente', async () => {
