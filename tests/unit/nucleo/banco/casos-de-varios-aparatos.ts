@@ -8,7 +8,7 @@
  * Y otros dos, que también son solo de varios aparatos: el de las dos preferidas de un término que otro se lleva, y el círculo de uniones,
  * que es lo único que P14c admite.
  */
-import { aLaPapelera, definicion, PREFERIDA, restaurar, termino, unir } from './casos-de-un-aparato'
+import { aLaPapelera, definicion, PREFERIDA, recuperar, restaurar, termino, unir } from './casos-de-un-aparato'
 import type { Historia } from './mundo'
 import { VACIAS, type Pedido } from './pedidos'
 
@@ -156,6 +156,23 @@ export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
     hace(A, restaurar('definiciones', 'd1')),
     hace(A, VACIAR),
     hace(A, edicion('e2', 'o1')),
+  ]),
+  // Ni recuperar una marcada donde hay otra que está en la papelera: vaciada, cede ante ella, se vea o no; sin vaciar, «Restaurar» solo cede
+  // ante la que se ve, y la marca que puso otro aparato no se toca (apartado 3, filas «Recuperar» y «Restaurar»). (empates 9700142)
+  historia('la que se recupera donde hay otra marcada, que está en la papelera', [0, 0], [
+    hace(A, termino('t1')),
+    hace(A, definicion('d1', { t1: false })),
+    hace(A, definicion('d2', { t1: false })),
+    copia(A, '1'),
+    importa(B, '1'),
+    hace(B, { op: 'preferida', id: 'd2', termino: 't1', si: true }),
+    hace(B, aLaPapelera('definiciones', 'd2')),
+    hace(B, VACIAR),
+    hace(A, { op: 'preferida', id: 'd1', termino: 't1', si: true }),
+    hace(A, aLaPapelera('definiciones', 'd1')),
+    copia(A, '2'),
+    importa(B, '2'),
+    hace(B, recuperar('definiciones', 'd2')),
   ]),
   // Y tampoco escribir el nombre de un término: si está en la papelera y se ve «en uso», lo restaura; vaciado, crea otro. (un-aparato 860467)
   historia('el nombre de un término vaciado, escrito otra vez', [0], [

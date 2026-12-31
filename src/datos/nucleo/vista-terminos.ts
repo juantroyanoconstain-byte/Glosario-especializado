@@ -118,7 +118,7 @@ const ultimoBorrado = (v: EnCurso, enlaces: readonly Enlace[]): number =>
 
 const terminosDe = (enlaces: readonly Enlace[]): Id[] => enlaces.map((l) => l.terminoId).sort()
 
-/** ¿Lo vació el dueño, y nadie lo ha usado después? Tenga su ficha o no. */
+/** ¿Está vaciado en lo guardado? Con su ficha, tapada por la marca, o sin ella. Que se vea porque algo lo usa es otra cosa. */
 const estaVaciado = (v: EnCurso, termino: Id): boolean => ['tapada', 'vaciada'].includes(estadoGuardado(v.crudo, 'terminos', termino))
 
 // ---------------------------------------------------------------------------

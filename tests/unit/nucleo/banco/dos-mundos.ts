@@ -236,7 +236,8 @@ const sinHaberVaciado = (s: Suceso): Suceso => (s.que === 'gesto' && s.pedido.op
  * sigue en la papelera y cuenta (pierde la marca al marcar otra, o la conserva ante la que llega al unir); vaciada, no cuenta, y si otro
  * aparato la devuelve, vuelve marcada (apartado 3). Lo que se hace con algo vaciado que se sigue viendo (pasa con varios aparatos) es el
  * mismo gesto en las dos, y se sigue comparando. Y recuperar algo es restaurarlo, salvo que sin vaciar siga vivo: entonces no se escribe
- * nada, y su existencia queda con la fecha de antes, por detrás de lo que otro aparato haya hecho con ello mientras tanto.
+ * nada, y su existencia queda con la fecha de antes, por detrás de lo que otro aparato haya hecho con ello mientras tanto. O salvo que
+ * vuelva marcada donde hay otra que no se ve: recuperada, cede; restaurada, no.
  */
 function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado: ReadonlySet<string>): boolean {
   if (vaciando?.que !== 'gesto' || sinVaciar?.que !== 'gesto') return false
@@ -248,7 +249,9 @@ function noEsElMismoGesto(vaciando: Paso | null, sinVaciar: Paso | null, vaciado
   if (recuperada && cambios.length === 0) return true
   const loRestaura = cambios.some((x) => x.parte === 'existencia' && `${x.tabla}:${x.id}` !== recuperada && vaciado.has(`${x.tabla}:${x.id}`) && situacion(alli, `${x.tabla}:${x.id}`) === 'no se ve')
   const suGrupo = (l: Enlace): string => grupoDe(ensayo.crudo, l.definicionId, l.terminoId)
-  const dondeSeDecide = cambios.filter((x) => x.parte === 'preferida' && (x.despues as Enlace).preferidaEn > 0).map((x) => suGrupo(ensayo.crudo.enlaces.get(x.id)!))
+  const decide = ({ antes, ensayo }: Extract<Paso, { que: 'gesto' }>): string[] =>
+    cambiosDe(antes.crudo, ensayo.crudo).filter((x) => x.parte === 'preferida' && (x.despues as Enlace).preferidaEn > 0).map((x) => suGrupo(ensayo.crudo.enlaces.get(x.id)!))
+  const dondeSeDecide = [...decide(sinVaciar), ...decide(vaciando)]
   const contabaParaLaPreferida = [...antes.crudo.enlaces.values()].some((l) => l.preferida && vaciado.has(`definiciones:${l.definicionId}`) && dondeSeDecide.includes(suGrupo(l)))
   const unidas = p.op === 'unir' && p.tabla === 'obras' ? [p.queda, ...p.otros] : []
   return suFormulario || loRestaura || contabaParaLaPreferida || [...antes.crudo.definiciones.values()].some((d) => d.obraId !== null && unidas.includes(d.obraId) && vaciado.has(`definiciones:${d.id}`))
