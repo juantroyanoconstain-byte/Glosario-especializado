@@ -6,7 +6,7 @@
  * - Leer: se comprueba todo lo que entra y la copia se acepta entera o se rechaza entera, con una frase para el dueño.
  *   No se arregla nada al leer (ni tildes ni espacios: eso lo hacen los formularios antes de guardar): lo que salió
  *   vuelve letra a letra, y así una copia se puede comparar con lo guardado.
- * - Una copia de formato 1 se lee con el lector de entonces (v1/lector.ts) y pasa por `desdeV1`, igual que la base.
+ * - Una copia de formato 1 se lee con el lector de entonces (v1/lector.ts) y se convierte igual que la base (`convertirV1`).
  *
  * Los campos de cada lista están en `ESQUEMAS`, una sola vez: de ahí salen lo que se escribe y lo que se lee, y si a un
  * registro se le añade un campo y no se pone ahí, no compila.
@@ -17,11 +17,10 @@ import { urlSegura } from '../dominio/normalizar'
 import { TABLAS, type ClaseAutor, type ClaseDefinicion, type EstadoVerificacion, type Fecha, type Id, type Listas, type Tabla } from '../dominio/tipos'
 import { erroresAutor, erroresDefinicion, erroresEdicion, erroresObra, erroresTermino, type Problema } from '../dominio/validacion'
 import { crudoVacio, fechaMasAlta, idCapitulo, idEnlace, idExpresion, idFamilia, idVersiculo, porTexto, TABLAS_DEL_CRUDO } from './nucleo/crudo'
-import { desdeV1 } from './nucleo/desde-v1'
 import { esFechaInterna, idDeTerminoValido, idValido } from './nucleo/limites'
 import { APUNTES, type ApuntePorTabla, type Crudo, type GuardadaPorTabla, type Marca, type TablaDeApuntes } from './nucleo/tipos'
+import { convertirV1 } from './v1/convertir'
 import { FORMATO, leerCopiaV1Objeto } from './v1/lector'
-import { estadoV1DesdeDatos, type DatosV1 } from './v1/tipos'
 
 export { FORMATO }
 export const VERSION_ESQUEMA = 2
@@ -498,34 +497,14 @@ function leerFormato2(o: Obj): { crudo: Crudo; listas: Listas | null } {
 }
 
 /**
- * Una copia de formato 1: la lee el lector de entonces, que no cambia, y `desdeV1` la convierte. Antes, dos cosas que
- * aquel lector no miraba y sin las cuales entraría algo que después no se podría exportar y volver a leer.
+ * Una copia de formato 1: la lee el lector de entonces, que no cambia, y después se convierte. Lo único que se mira antes es
+ * que lo sea: con cambiar un 2 por un 1 en un archivo de hoy, aquel lector lo daría por bueno y se dejaría fuera los apuntes.
  */
 function leerFormato1(o: Obj): { crudo: Crudo; listas: Listas | null } {
-  // Con cambiar un 2 por un 1 en un archivo de hoy, aquel lector lo daría por bueno y se dejaría fuera los apuntes.
   const datos = o['datos']
   if (o['huella'] !== undefined || (esObjeto(datos) && APUNTES.some((tabla) => datos[tabla] !== undefined))) rechazar(SIN_VERSION)
   const leida = leerCopiaV1Objeto(o)
-  if (!leida.ok) return rechazar(leida.error)
-  comprobarFechasInternasV1(leida.copia.datos)
-  return { crudo: desdeV1(estadoV1DesdeDatos(leida.copia.datos)), listas: leida.copia.listas }
-}
-
-/** Aquel lector admitía fechas internas con decimales y sin tope. Las frases son las suyas. */
-function comprobarFechasInternasV1(datos: DatosV1): void {
-  for (const tabla of TABLAS) {
-    datos[tabla].forEach((ficha, i) => {
-      const donde = `${NOMBRES[tabla]} n.º ${i + 1}`
-      FECHA_INTERNA.leer(ficha.creadoEn, donde, 'creadoEn')
-      FECHA_INTERNA.leer(ficha.actualizadoEn, donde, 'actualizadoEn')
-      if (ficha.borradoEn !== null) FECHA_DE_BORRADO.leer(ficha.borradoEn, donde, 'borradoEn')
-    })
-  }
-  datos.marcas.forEach((marca, i) => {
-    const donde = `${NOMBRES.marcas} n.º ${i + 1}`
-    FECHA_INTERNA.leer(marca.borradoEn, donde, 'borradoEn')
-    FECHA_INTERNA.leer(marca.actualizadoEn, donde, 'actualizadoEn')
-  })
+  return leida.ok ? { crudo: convertirV1(leida.copia.datos), listas: leida.copia.listas } : rechazar(leida.error)
 }
 
 /** Si la huella escrita no es la de lo que trae, el archivo está dañado o se tocó a mano. No se rechaza: puede ser la única copia. */

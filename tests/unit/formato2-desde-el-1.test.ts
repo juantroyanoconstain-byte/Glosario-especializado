@@ -8,8 +8,11 @@ import { describe, expect, it } from 'vitest'
 import { crearCopia, leerCopia, leerCopiaObjeto, textoCopia, type Lectura } from '../../src/datos/formato2'
 import { fechaMasAlta, mismoCrudo } from '../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../src/datos/nucleo/desde-v1'
+import { ensayarAhora } from '../../src/datos/nucleo/escritura'
+import { mandarAPapelera } from '../../src/datos/nucleo/gestos'
 import { esFechaInterna, FECHA_INTERNA_MAXIMA } from '../../src/datos/nucleo/limites'
 import { APUNTES, type Crudo } from '../../src/datos/nucleo/tipos'
+import { vista } from '../../src/datos/nucleo/vista'
 import { TABLAS } from '../../src/dominio/tipos'
 import { FOTOS_V1, textoCopiaV1 } from '../datos/v1/cargar'
 import { leerCopia as leerCopia100, leerCopiaObjeto as leerCopiaObjeto100, type Copia as Copia100 } from '../datos/v1/codigo/datos/copias'
@@ -22,8 +25,30 @@ const SIN_VERSION = 'La copia no indica una versión de formato válida.'
 
 type Buena = Extract<Lectura, { ok: true }>
 
+const EL_9999 = Date.parse('9999-01-01T00:00:00.000Z')
+/** Una fecha interna de la 1.0.0, como se guarda hoy: entera y sin pasar del principio de 9999 (después no cabría ninguna otra). */
+const queCabe = (fecha: number): number => (fecha > EL_9999 ? EL_9999 : Math.floor(fecha))
+
+/** Todas las fechas internas de una copia de entonces, y la misma copia con ellas ajustadas. */
+function fechasDe({ datos }: Copia100): number[] {
+  const deFichas = TABLAS.flatMap((tabla) => datos[tabla].flatMap((f) => [f.creadoEn, f.actualizadoEn, ...(f.borradoEn === null ? [] : [f.borradoEn])]))
+  return [...deFichas, ...datos.marcas.flatMap((m) => [m.borradoEn, m.actualizadoEn])]
+}
+function ajustados({ datos }: Copia100): Copia100['datos'] {
+  const fichas = <F extends { creadoEn: number; actualizadoEn: number; borradoEn: number | null }>(lista: F[]): F[] =>
+    lista.map((f) => ({ ...f, creadoEn: queCabe(f.creadoEn), actualizadoEn: queCabe(f.actualizadoEn), borradoEn: f.borradoEn === null ? null : queCabe(f.borradoEn) }))
+  return {
+    terminos: fichas(datos.terminos),
+    autores: fichas(datos.autores),
+    obras: fichas(datos.obras),
+    ediciones: fichas(datos.ediciones),
+    definiciones: fichas(datos.definiciones),
+    marcas: datos.marcas.map((m) => ({ ...m, borradoEn: queCabe(m.borradoEn), actualizadoEn: queCabe(m.actualizadoEn) })),
+  }
+}
+
 /** Lo que tiene que salir de una copia que la 1.0.0 daba por buena: sus datos, convertidos. */
-const convertida = (copia: Copia100): Crudo => desdeV1(estadoDesdeDatos100(copia.datos))
+const convertida = (copia: Copia100): Crudo => desdeV1(estadoDesdeDatos100(ajustados(copia)))
 
 /** Lo leído sale en una copia de hoy y vuelve idéntico. */
 async function saleYVuelve(leida: Buena): Promise<void> {
@@ -34,40 +59,32 @@ async function saleYVuelve(leida: Buena): Promise<void> {
   expect(otraVez.listas).toEqual(leida.listas)
 }
 
-/** ¿Lleva la copia alguna fecha interna que hoy no se admite (con decimales o más allá del 31-12-9999)? */
-function tieneFechasQueNoCaben({ datos }: Copia100): boolean {
-  const fichas = TABLAS.flatMap((tabla) => datos[tabla].flatMap((f) => [f.creadoEn, f.actualizadoEn, ...(f.borradoEn === null ? [] : [f.borradoEn])]))
-  return [...fichas, ...datos.marcas.flatMap((m) => [m.borradoEn, m.actualizadoEn])].some((fecha) => !esFechaInterna(fecha))
-}
-
 interface Cuenta {
   buenas: number
-  rechazadasComoEntonces: number
-  rechazadasPorLaFecha: number
+  /** De las buenas, las que traían alguna fecha interna que hoy no cabe. */
+  ajustadas: number
+  rechazadas: number
 }
 
-/** La misma copia, con el lector de la 1.0.0 y con el de hoy. */
+/** La misma copia, con el lector de la 1.0.0 y con el de hoy: o la rechazan los dos, con la misma frase, o ninguno. */
 async function comparar(doc: unknown, cuenta: Cuenta): Promise<void> {
   const entonces = leerCopiaObjeto100(doc)
   const hoy = await leerCopiaObjeto(doc)
   if (!entonces.ok) {
     expect(hoy).toEqual(entonces)
-    cuenta.rechazadasComoEntonces++
-  } else if (tieneFechasQueNoCaben(entonces.copia)) {
-    if (hoy.ok) throw new Error('Se leyó una copia con fechas internas que no caben')
-    expect(hoy.error).toMatch(/^(Término|Autor|Obra|Edición|Definición|Marca de borrado) n\.º \d+: (el campo «(creadoEn|actualizadoEn|borradoEn)» no es válido|la fecha de borrado no es válida)\.$/)
-    cuenta.rechazadasPorLaFecha++
-  } else {
-    if (!hoy.ok) throw new Error(`La 1.0.0 la leía y hoy no: ${hoy.error}`)
-    const esperado = convertida(entonces.copia)
-    if (!mismoCrudo(hoy.crudo, esperado)) expect(hoy.crudo).toEqual(esperado)
-    expect(hoy.listas).toEqual(entonces.copia.listas)
-    await saleYVuelve(hoy)
-    cuenta.buenas++
+    cuenta.rechazadas++
+    return
   }
+  if (!hoy.ok) throw new Error(`La 1.0.0 la leía y hoy no: ${hoy.error}`)
+  const esperado = convertida(entonces.copia)
+  if (!mismoCrudo(hoy.crudo, esperado)) expect(hoy.crudo).toEqual(esperado)
+  expect(hoy.listas).toEqual(entonces.copia.listas)
+  await saleYVuelve(hoy)
+  cuenta.buenas++
+  if (!fechasDe(entonces.copia).every(esFechaInterna)) cuenta.ajustadas++
 }
 
-const cuentaNueva = (): Cuenta => ({ buenas: 0, rechazadasComoEntonces: 0, rechazadasPorLaFecha: 0 })
+const cuentaNueva = (): Cuenta => ({ buenas: 0, ajustadas: 0, rechazadas: 0 })
 
 describe('una copia de formato 1 se lee con el lector de entonces y se convierte', () => {
   it.each(FOTOS_V1)('la copia congelada «%s»: lo mismo que leía la 1.0.0, convertido, y sale y vuelve igual', async (foto) => {
@@ -119,10 +136,10 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
       }
     }
     expect(cuenta.buenas).toBeGreaterThan(100)
-    expect(cuenta.rechazadasComoEntonces).toBeGreaterThan(200)
+    expect(cuenta.rechazadas).toBeGreaterThan(200)
   })
 
-  it('cada campo de cada clase de registro, estropeado de todas las maneras: lo mismo que entonces, menos las fechas internas que no caben', async () => {
+  it('cada campo de cada clase de registro, estropeado de todas las maneras: lo mismo que entonces', async () => {
     const cuenta = cuentaNueva()
     for (const doc of copias()) {
       const datos = doc['datos'] as Record<string, Obj[]>
@@ -147,9 +164,9 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
       }
     }
     expect(cuenta.buenas).toBeGreaterThan(10_000)
-    expect(cuenta.rechazadasComoEntonces).toBeGreaterThan(5_000)
+    expect(cuenta.rechazadas).toBeGreaterThan(5_000)
     // Con decimales (1.5) o más allá del 31-12-9999 (1e300), en «creadoEn», «actualizadoEn» y «borradoEn».
-    expect(cuenta.rechazadasPorLaFecha).toBeGreaterThan(100)
+    expect(cuenta.ajustadas).toBeGreaterThan(100)
   })
 
   it('quinientas copias enteras estropeadas al azar, hasta en tres sitios a la vez', async () => {
@@ -171,7 +188,7 @@ describe('una copia de formato 1 se lee con el lector de entonces y se convierte
       for (const d of deshacer.reverse()) d()
     }
     expect(cuenta.buenas).toBeGreaterThan(50)
-    expect(cuenta.rechazadasComoEntonces).toBeGreaterThan(200)
+    expect(cuenta.rechazadas).toBeGreaterThan(200)
     expect(docs).toEqual(copias())
   })
 })
@@ -180,28 +197,40 @@ describe('lo que el lector de entonces no miraba', () => {
   const copia = (): Obj => copias()[0]!
   const registro = (doc: Obj, lista: (typeof LISTAS)[number], n = 1): Obj => (doc['datos'] as Record<string, Obj[]>)[lista]![n - 1]!
 
+  // La 1.0.0 admitía en una copia tocada a mano fechas internas que hoy no caben. No se rechazan (puede ser la única copia, y
+  // a la base de datos de un aparato, que se convierte igual, no se le puede decir que no): se ajustan.
   it.each([
-    ['«creadoEn» con decimales', 'terminos', 'creadoEn', 1_766_000_000_000.5, 'Término n.º 1: el campo «creadoEn» no es válido.'],
-    ['«actualizadoEn» más allá del 31-12-9999', 'definiciones', 'actualizadoEn', FECHA_INTERNA_MAXIMA + 1, 'Definición n.º 1: el campo «actualizadoEn» no es válido.'],
-    ['«actualizadoEn» descomunal', 'autores', 'actualizadoEn', 1e300, 'Autor n.º 1: el campo «actualizadoEn» no es válido.'],
-    ['«borradoEn» con decimales', 'obras', 'borradoEn', 0.25, 'Obra n.º 1: la fecha de borrado no es válida.'],
-    ['«borradoEn» más allá del 31-12-9999', 'ediciones', 'borradoEn', FECHA_INTERNA_MAXIMA + 1, 'Edición n.º 1: la fecha de borrado no es válida.'],
-    ['una marca con «borradoEn» con decimales', 'marcas', 'borradoEn', 10.5, 'Marca de borrado n.º 1: el campo «borradoEn» no es válido.'],
-    ['una marca con «actualizadoEn» más allá del 31-12-9999', 'marcas', 'actualizadoEn', FECHA_INTERNA_MAXIMA + 1, 'Marca de borrado n.º 1: el campo «actualizadoEn» no es válido.'],
-  ] as const)('%s: la 1.0.0 la leía; hoy se rechaza, porque no se podría volver a exportar', async (_nombre, lista, campo, valor, frase) => {
+    ['«creadoEn» con decimales', 'terminos', 'creadoEn', 1_766_000_000_000.9, 1_766_000_000_000],
+    ['«actualizadoEn» con decimales', 'definiciones', 'actualizadoEn', 0.5, 0],
+    ['«actualizadoEn» más allá del 31-12-9999', 'definiciones', 'actualizadoEn', FECHA_INTERNA_MAXIMA + 1, EL_9999],
+    ['«actualizadoEn» descomunal', 'autores', 'actualizadoEn', 1e300, EL_9999],
+    ['«borradoEn» con decimales', 'obras', 'borradoEn', 12.25, 12],
+    ['«borradoEn» más allá del 31-12-9999', 'ediciones', 'borradoEn', FECHA_INTERNA_MAXIMA + 1, EL_9999],
+    ['una marca con «borradoEn» con decimales', 'marcas', 'borradoEn', 10.5, 10],
+    ['una marca con «actualizadoEn» más allá del 31-12-9999', 'marcas', 'actualizadoEn', FECHA_INTERNA_MAXIMA + 1, EL_9999],
+    ['«creadoEn» en el límite justo, que tampoco dejaría sitio', 'terminos', 'creadoEn', FECHA_INTERNA_MAXIMA, EL_9999],
+    ['«creadoEn» a 0', 'terminos', 'creadoEn', 0, 0],
+  ] as const)('%s: se lee, y se ajusta a lo que cabe', async (_nombre, lista, campo, valor, ajustada) => {
     const doc = copia()
-    registro(doc, lista)[campo] = valor
+    const tocado = registro(doc, lista)
+    tocado[campo] = valor
     expect(leerCopiaObjeto100(doc).ok).toBe(true)
-    expect(await leerCopiaObjeto(doc)).toEqual({ ok: false, error: frase })
-  })
-
-  it('en el límite justo, se lee', async () => {
-    const doc = copia()
-    Object.assign(registro(doc, 'terminos'), { creadoEn: 0, actualizadoEn: FECHA_INTERNA_MAXIMA, borradoEn: FECHA_INTERNA_MAXIMA })
     const leida = await leerCopiaObjeto(doc)
     if (!leida.ok) throw new Error(leida.error)
-    expect(leida.fechaMasAlta).toBe(FECHA_INTERNA_MAXIMA)
+    expect((leida.crudo[lista].get(tocado['id'] as string) as unknown as Obj)[campo]).toBe(ajustada)
     await saleYVuelve(leida)
+  })
+
+  it('y después de ajustarla queda sitio: lo que haga el dueño, que va por encima de todo lo guardado, también sale y vuelve', async () => {
+    const doc = copia()
+    const id = registro(doc, 'terminos')['id'] as string
+    Object.assign(registro(doc, 'terminos'), { actualizadoEn: 1e300, borradoEn: null })
+    const leida = await leerCopiaObjeto(doc)
+    if (!leida.ok) throw new Error(leida.error)
+    expect(leida.fechaMasAlta).toBe(EL_9999)
+    const despues = ensayarAhora(leida.crudo, vista(leida.crudo), mandarAPapelera('terminos', id), CUANDO.getTime(), () => 'no hace falta')
+    expect(despues.crudo.terminos.get(id)).toMatchObject({ existeEn: EL_9999 + 1, borradoEn: EL_9999 + 1 })
+    await saleYVuelve({ ...leida, crudo: despues.crudo })
   })
 
   // Con cambiar un 2 por un 1 en un archivo de hoy, el lector de entonces lo daría por bueno sin sus apuntes.
