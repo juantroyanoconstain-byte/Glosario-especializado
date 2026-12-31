@@ -20,7 +20,7 @@ import { devolver, sePuedeDevolver } from './informe-recuperar'
 import { losQueCambianDeDestino, seVeEn, type Uniones } from './informe-uniones'
 import { claveDeAviso } from './nucleo/avisos'
 import { borradaDesde, claveDeFicha, estadoGuardado, partirClave } from './nucleo/crudo'
-import type { ClaveDeFicha } from './nucleo/tipos'
+import type { Aviso, ClaveDeFicha } from './nucleo/tipos'
 import { agrupar } from './nucleo/vista-comun'
 
 type Dichas = ReadonlySet<ClaveDeFicha>
@@ -105,11 +105,12 @@ function fraseDeLaQueVuelve(c: Comparacion, suya: Nombrada, con: readonly Nombra
  */
 export function losAvisos(c: Comparacion, lineas: readonly Linea[]): Linea[] {
   const deAntes = c.antes.calculo.derivado.avisos
-  const estaban = new Set([...deAntes.map(claveDeAviso), ...deAntes.map((a) => a.frase)])
+  const loQueDice = (a: Aviso): string => `${a.tabla}:${a.id} ${a.frase}`
+  const estaban = new Set([...deAntes.map(claveDeAviso), ...deAntes.map(loQueDice)])
   const dichas = fichasDe(lineas.filter((l) => l.clase === 'papelera' || l.clase === 'no-se-ve' || l.clase === 'vaciada'))
   return c.ahora.calculo.derivado.avisos.flatMap((aviso) => {
     const { clase, tabla, id, frase } = aviso
-    if (estaban.has(claveDeAviso(aviso)) || estaban.has(frase)) return []
+    if (estaban.has(claveDeAviso(aviso)) || estaban.has(loQueDice(aviso))) return []
     if (c.porQueEsta.get(claveDeFicha(tabla, id)) === frase && dichas.has(claveDeFicha(tabla, id))) return []
     const con = aviso.con.map(partirClave).flatMap(({ tabla: t, id: x }) => (esDeFicha(t) ? [nombrar(c, t, x)] : []))
     return [linea({ ...nombrar(c, tabla, id), clase: 'aviso', con, frase, recuperar: clase === 'por-necesidad' ? devolver(tabla, id) : null })]

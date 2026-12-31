@@ -3,9 +3,10 @@
  * lee el dueño en el que importa. Todos los datos son inventados. Lo que tiene que cumplir siempre lo mira de paso informe-comprobado.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { cambiarTerminosDe, mandarAPapelera, ponerVersiculo, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { loQuePasariaABorradores } from '../../src/datos/informe-borradores'
+import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, ponerVersiculo, restaurar, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { unirAutores, unirObras, unirTerminos } from '../../src/datos/nucleo/unir'
-import { alImportar, corregir, crear, despuesDe, enTexto, loQueDice, tras } from './ayudas-informe'
+import { alImportar, corregir, crear, despuesDe, enTexto, foto, loQueDice, tras } from './ayudas-informe'
 import { autor, crudoCon, definicion, edicion, enlace, obra, termino } from './nucleo/ayudas'
 
 /** «lago» tiene dos definiciones, d1 y d2; «isla», una, d3; y «monte», ninguna. De los documentos, solo el primero está en uso. */
@@ -70,6 +71,95 @@ describe('lo que se ha ido a la papelera', () => {
     expect(loQueDice(junto, tras(junto, borrar('definiciones', 'd1')))).toEqual([
       'papelera: La definición «Cita uno, corregida.» está en la papelera: en la copia estaba borrada. También se han ido el autor «Autor Ficticio» y el documento «Carta Inventada», que solo se seguían viendo por eso.',
     ])
+  })
+})
+
+describe('lo que decía aquí y ha cambiado por lo que traía la copia', () => {
+  it('de una definición: qué ha cambiado, y lo que decía, entero', () => {
+    const larga = 'Una nota de aquí.\n\nCon dos párrafos.'
+    const aqui = tras(base, corregir('definiciones', 'd1', { miNota: larga, pagina: '12' }))
+    const { informe } = alImportar(aqui, despuesDe(aqui, base, corregir('definiciones', 'd1', { cita: 'Cita uno, corregida.' })))
+    expect(enTexto(informe)).toEqual(['sustituida: La definición «Cita uno, corregida.» ha cambiado por lo que traía la copia: cita literal, página y mi nota.'])
+    expect(informe.lineas[0]?.textos).toEqual([
+      { campo: 'cita', etiqueta: 'Cita literal', antes: 'Cita uno.', despues: 'Cita uno, corregida.' },
+      { campo: 'pagina', etiqueta: 'Página', antes: '12', despues: '' },
+      { campo: 'miNota', etiqueta: 'Mi nota', antes: larga, despues: '' },
+    ])
+  })
+
+  it('rellenar lo que estaba vacío, o sin elegir, no quita nada: no se dice', () => {
+    const verificada = { estado: 'verificada', fechaVerificacion: '2026-12-01', cotejadaCon: 'La edición impresa.', clase: 'formal', pagina: '7' } as const
+    expect(loQueDice(base, tras(base, corregir('definiciones', 'd1', verificada)))).toEqual([])
+  })
+
+  it('las fechas, lo que se elige de una lista y lo que apunta a otra ficha, como se leen en la app', () => {
+    const enLosDos = tras(base, corregir('definiciones', 'd1', { edicionId: 'e1', clase: 'formal', fecha: { precision: 'mes', anio: 1901, mes: 5 }, fechaConsulta: '2026-12-01' }))
+    const copia = tras(enLosDos, corregir('definiciones', 'd1', { obraId: 'o2', edicionId: 'e2', clase: 'sin', fecha: null, fechaConsulta: '2026-12-20' }))
+    const [linea] = alImportar(enLosDos, copia).informe.lineas
+    expect(linea?.textos.map(({ etiqueta, antes, despues }) => `${etiqueta}: ${antes} → ${despues}`)).toEqual([
+      'Clase: Definición formal → Sin clasificar',
+      'Documento: Carta Inventada → Libro Inventado',
+      'Fecha propia: mayo de 1901 → ',
+      'Edición: Edición Inventada → Edición Segunda',
+      'Fecha de consulta: 01-12-2026 → 20-12-2026',
+    ])
+  })
+
+  it('de una lista, si falta algo de lo que había; añadir no quita nada', () => {
+    const enLosDos = tras(base, corregir('terminos', 't1', { variantes: ['lagos', 'laguna, o charca'] }))
+    expect(loQueDice(enLosDos, tras(enLosDos, corregir('terminos', 't1', { variantes: ['lagos', 'laguna, o charca', 'lagunas'] })))).toEqual([])
+    const { informe } = alImportar(enLosDos, tras(enLosDos, corregir('terminos', 't1', { variantes: ['lagos'] })))
+    expect(enTexto(informe)).toEqual(['sustituida: El término «lago» ha cambiado por lo que traía la copia: variantes.'])
+    expect(informe.lineas[0]?.textos).toEqual([{ campo: 'variantes', etiqueta: 'Variantes', antes: 'lagos\nlaguna, o charca', despues: 'lagos' }])
+  })
+
+  it('de algo que está en la papelera, o que ya no se ve, también: al devolverlo diría otra cosa', () => {
+    const copia = tras(base, corregir('definiciones', 'd1', { cita: 'Cita uno, corregida.' }), borrar('definiciones', 'd1'))
+    expect(loQueDice(base, copia)).toEqual([
+      'papelera: La definición «Cita uno, corregida.» está en la papelera: en la copia estaba borrada.',
+      'sustituida: La definición «Cita uno, corregida.», que está en la papelera, ha cambiado por lo que traía la copia: cita literal.',
+    ])
+    expect(loQueDice(base, tras(copia, VACIAR))[1]).toBe(
+      'sustituida: La definición «Cita uno.», que ya no se ve, ha cambiado por lo que traía la copia: cita literal.',
+    )
+  })
+})
+
+describe('las que estaban documentadas y han pasado a Borradores', () => {
+  const entera = { cita: 'Cita entera.', localizacion: 'n. 3', fechaConsulta: '2026-12-01' }
+  const documentada = tras(
+    base,
+    corregir('obras', 'o1', { tipoDocumento: 'Carta', fecha: { precision: 'anio', anio: 1901 }, url: 'https://fuentes.invalid/carta' }),
+    corregir('definiciones', 'd1', entera),
+    corregir('definiciones', 'd2', { ...entera, cita: 'Otra entera.', obraId: 'o1' }),
+    corregir('definiciones', 'd3', { ...entera, cita: 'Una entera.', obraId: 'o1', fecha: { precision: 'anio', anio: 1902 } }),
+  )
+
+  it('por algo suyo: su línea, con lo que le falta', () => {
+    const { informe } = alImportar(documentada, tras(documentada, corregir('definiciones', 'd1', { localizacion: '' })))
+    expect(enTexto(informe)).toEqual([
+      'borradores: La definición «Cita entera.» ha pasado a Borradores. Falta la localización exacta (número, capítulo, cuestión y artículo, canon, página…).',
+      'sustituida: La definición «Cita entera.» ha cambiado por lo que traía la copia: localización exacta.',
+    ])
+    expect(informe.lineas[0]?.faltan.map((p) => p.campo)).toEqual(['localizacion'])
+  })
+
+  it('por algo de su documento: una sola línea, que las nombra a todas', () => {
+    const { informe } = alImportar(documentada, tras(documentada, corregir('obras', 'o1', { fecha: null })))
+    const [linea, ...demas] = informe.lineas
+    expect(linea?.faltan.map((p) => p.campo)).toEqual(['fecha'])
+    expect(linea?.frase).toBe(`2 definiciones del documento «Carta Inventada» han pasado a Borradores. ${linea?.faltan[0]?.mensaje}`)
+    expect(linea?.con.map((f) => f.nombre)).toEqual(['Cita entera.', 'Otra entera.'])
+    expect(demas.map((l) => l.frase)).toEqual(['El documento «Carta Inventada» ha cambiado por lo que traía la copia: fecha.'])
+  })
+
+  it('antes de unir se sabe cuáles pasarían, y no dice que ya haya pasado', () => {
+    const alUnir = (gesto: ReturnType<typeof unirObras>) => loQuePasariaABorradores({ antes: foto(documentada), despues: foto(tras(documentada, gesto)) })
+    // El que queda no tiene autor, y unir no se lo pone.
+    expect(alUnir(unirObras('o2', ['o1'])).map((l) => l.frase)).toEqual([
+      '3 definiciones del documento «Libro Inventado» pasarían a Borradores. Falta el autor (persona u organización).',
+    ])
+    expect(alUnir(unirObras('o1', ['o2']))).toEqual([])
   })
 })
 
@@ -186,6 +276,62 @@ describe('lo que ha vuelto', () => {
     const aqui = tras(base, borrar('terminos', 't3'), VACIAR)
     const copia = despuesDe(aqui, base, borrar('terminos', 't3'))
     expect(loQueDice(aqui, copia)).toEqual(['vuelve: El término «monte» está otra vez en la papelera.'])
+  })
+})
+
+describe('las definiciones que han cambiado de término', () => {
+  it('quitada de uno, y puesta en otro', () => {
+    const enLosDos = tras(base, cambiarTerminosDe('d3', { poner: ['t3'], quitar: [] }))
+    expect(loQueDice(enLosDos, tras(enLosDos, cambiarTerminosDe('d3', { poner: ['t1'], quitar: ['t2', 't3'] })))).toEqual([
+      'palabras: La definición «Cita tres.» ya no está en «isla» ni en «monte»: en la copia se había quitado. Ahora está en «lago».',
+    ])
+  })
+
+  it('si se ha ido con un término que se ha separado, lo dice la línea de él', () => {
+    const unidos = tras(base, unirTerminos('t2', ['t1']))
+    expect(alImportar(unidos, tras(unidos, restaurar('terminos', 't1'))).informe.lineas.map((l) => l.clase)).toEqual(['separada'])
+  })
+
+  it('y si el que se ha separado está en la papelera, y ella no, lo dice ella', () => {
+    const unidos = tras(base, unirTerminos('t2', ['t1']))
+    const copia = tras(unidos, restaurar('terminos', 't1'), borrar('terminos', 't1'), restaurar('definiciones', 'd1'))
+    expect(loQueDice(unidos, copia)).toContain('palabras: La definición «Cita uno.» ya no está en «isla». Ahora está en «lago».')
+  })
+})
+
+describe('las preferidas', () => {
+  const conPreferida = tras(base, fijarPreferida('d1', 't1', true))
+
+  it('ahora es otra', () => {
+    expect(loQueDice(conPreferida, tras(conPreferida, fijarPreferida('d2', 't1', true)))).toEqual([
+      'preferida: En «lago», la preferida es ahora «Cita dos.»; antes era «Cita uno.».',
+    ])
+  })
+
+  it('ya no hay ninguna, o ahora la hay', () => {
+    const sinElla = tras(conPreferida, fijarPreferida('d1', 't1', false))
+    expect(loQueDice(conPreferida, sinElla)).toEqual(['preferida: En «lago» ya no hay ninguna marcada como preferida; antes lo era «Cita uno.».'])
+    expect(loQueDice(base, conPreferida)).toEqual(['preferida: En «lago» está ahora marcada como preferida «Cita uno.».'])
+  })
+
+  it('en una acepción, dice cuál', () => {
+    const conAcepcion = tras(base, corregir('definiciones', 'd1', { acepcion: 'de agua dulce' }))
+    expect(loQueDice(conAcepcion, tras(conAcepcion, fijarPreferida('d1', 't1', true)))).toEqual([
+      'preferida: En «lago» (acepción «de agua dulce») está ahora marcada como preferida «Cita uno.».',
+    ])
+  })
+
+  it('si la que lo era se ha ido, o la que lo es ha llegado con su marca, no hace falta decirlo', () => {
+    expect(alImportar(conPreferida, tras(conPreferida, borrar('definiciones', 'd1'))).informe.lineas.map((l) => l.clase)).toEqual(['papelera'])
+    expect(loQueDice(base, tras(base, crear('definiciones', 'd4', { cita: 'Cita cuatro.' }, { t1: true })))).toEqual([])
+    expect(loQueDice(conPreferida, tras(conPreferida, corregir('definiciones', 'd1', { acepcion: 'de agua dulce' })))).toEqual([])
+  })
+
+  it('si cada aparato marcó una, lo dice el aviso, y nada más', () => {
+    const [una, otra] = [tras(base, fijarPreferida('d1', 't1', true)), tras(base, fijarPreferida('d2', 't1', true))]
+    expect(loQueDice(una, otra)).toEqual([
+      'aviso: En «lago» hay más de una definición marcada como preferida: se enseña «Cita dos.». También: «Cita uno.».',
+    ])
   })
 })
 

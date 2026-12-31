@@ -10,9 +10,9 @@ import { borradaDesdeAhora, linea, loQueSeMueve, nombrar, seBorroSola, seVe, typ
 import { devolver, sePuedeDevolver } from './informe-recuperar'
 import { elQueSeLaLlevo, fraseDeLaPerdida, losQueSeLaLlevaron } from './informe-frases'
 import { seHaUnido, type Uniones } from './informe-uniones'
-import { borradaDesde, claveDeFicha, idEnlace, partirClave, porTexto } from './nucleo/crudo'
+import { claveDeFicha, idEnlace, marcaDe, partirClave, porTexto } from './nucleo/crudo'
 import { situacionDe } from './nucleo/efecto'
-import type { ClaveDeFicha, Registro } from './nucleo/tipos'
+import type { ClaveDeFicha } from './nucleo/tipos'
 import { agrupar, elMayor } from './nucleo/vista-comun'
 
 export function lasPerdidas(c: Comparacion, uniones: Uniones): Linea[] {
@@ -79,9 +79,21 @@ function elUltimoDe(c: Comparacion, definicion: Id, suyos: readonly Id[]): Id | 
 
   const { destino } = c.ahora.calculo.derivado
   const eran = c.deAntes.enlacesDeDefinicion(definicion).map((l) => l.terminoId)
-  const unidos = eran.filter((t) => seHaUnido(c, t) && suyos.includes(destino.get(t) ?? ''))
+  const unidos = eran.filter((t) => seHaUnido(c, t) && suyos.includes(destino.get(t) ?? '') && seVeriaEn(c, definicion, t))
   const separados = suyos.filter((t) => c.antes.calculo.derivado.destino.has(t) && !destino.has(t))
   return elMayor([...unidos, ...separados], masTarde)
+}
+
+/** Si ese término volviera, ¿se vería en él? Lo tiene puesto ella, o tiene puesto uno que se le unió y sigue unido a él. */
+function seVeriaEn({ antes, ahora: { crudo } }: Comparacion, definicion: Id, termino: Id): boolean {
+  const siguiente = (t: Id): Id | undefined => (marcaDe(crudo, 'terminos', t) ?? crudo.terminos.get(t))?.unidoA
+  const llegaA = (t: Id): boolean => {
+    const pasos = new Set<Id>()
+    for (let s: Id | undefined = t; s !== undefined && !pasos.has(s); s = siguiente(s)) pasos.add(s)
+    return pasos.has(termino)
+  }
+  const unidosAEl = [...antes.calculo.derivado.destino].flatMap(([t, otro]) => (otro === termino ? [t] : []))
+  return [termino, ...unidosAEl].some((t) => crudo.enlaces.get(idEnlace(definicion, t))?.borradoEn === null && llegaA(t))
 }
 
 /** Al reemplazarlo todo, una definición que no trae la copia va con su término, si tampoco lo trae. */
@@ -125,7 +137,6 @@ function lineaDe(c: Comparacion, uniones: Uniones, causa: Nombrada, con: readonl
   const { tabla, id, donde } = causa
   // Sin nada que se haya ido con ella, una unión no ha perdido nada (tiene su línea), y de lo que se sigue viendo basta su aviso.
   if (con.length === 0 && (uniones.has(claveDeFicha(tabla, id)) || donde === 'en uso')) return null
-  if (loHizoElDespues(c, tabla, id)) return null
   const algoSeVeia = [causa, ...con].some((f) => antesSeVeia(c, f.tabla, f.id))
   const clase: ClaseDeLinea = !algoSeVeia ? 'vaciada' : donde === 'no se ve' ? 'no-se-ve' : 'papelera'
   return linea({
@@ -135,34 +146,4 @@ function lineaDe(c: Comparacion, uniones: Uniones, causa: Nombrada, con: readonl
     frase: fraseDeLaPerdida(c, uniones, clase, causa, con),
     recuperar: sePuedeDevolver(c.ahora, tabla, id) ? devolver(tabla, id) : null,
   })
-}
-
-/** ¿Se fue por algo que hizo el dueño después de importar? Entonces no es cosa de la copia. */
-function loHizoElDespues(c: Comparacion, tabla: Tabla, id: Id): boolean {
-  if (c.todoDeLaCopia) return false
-  return (seBorroSola(c, tabla, id) ? [borradaDesdeAhora(c, tabla, id)] : fechasDeLoQueLaTenia(c, tabla, id)).some(c.esDeDespues)
-}
-
-/** De una que se fue porque se fue, o cambió, lo que la mantenía a la vista: cuándo se tocó eso por última vez. */
-function fechasDeLoQueLaTenia(c: Comparacion, tabla: Tabla, id: Id): number[] {
-  const { crudo } = c.ahora
-  const deFicha = (t: Tabla, x: Id): number[] => {
-    const ficha: Registro | undefined = crudo[t].get(x)
-    return ficha ? [ficha.actualizadoEn, borradaDesde(crudo, t, x)] : []
-  }
-  const deSusEnlaces = (definicion: Id): number[] =>
-    c.deAntes.enlacesDeDefinicion(definicion).flatMap((l) => [crudo.enlaces.get(l.id)?.actualizadoEn ?? 0, borradaDesde(crudo, 'terminos', l.terminoId)])
-  if (tabla === 'definiciones') return [...deFicha(tabla, id), ...deSusEnlaces(id)]
-  const por = c.antes.calculo.derivado.porNecesidad.get(claveDeFicha(tabla, id))?.por
-  return [
-    ...deFicha(tabla, id),
-    ...(tabla === 'ediciones' ? deFicha('obras', crudo.ediciones.get(id)?.obraId ?? '') : []),
-    ...(por?.definiciones ?? []).flatMap((d) => [...deFicha('definiciones', d), ...deSusEnlaces(d)]),
-    ...(por?.obras ?? []).flatMap((o) => deFicha('obras', o)),
-    ...(por?.ediciones ?? []).flatMap((e) => deFicha('ediciones', e)),
-    ...(por?.apuntes ?? []).map((a) => {
-      const { tabla: t, id: x } = partirClave(a)
-      return crudo[t].get(x)?.actualizadoEn ?? 0
-    }),
-  ]
 }

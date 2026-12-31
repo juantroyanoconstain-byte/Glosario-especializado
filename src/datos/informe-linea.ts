@@ -87,14 +87,12 @@ export interface Comparacion {
   readonly porQueEsta: ReadonlyMap<ClaveDeFicha, string>
   /** Todo lo que ha cambiado lo trajo la copia. Falso si después se ha hecho algo más: entonces no se dice quién lo hizo. */
   readonly todoDeLaCopia: boolean
-  /** ¿Es la fecha de algo que ha hecho el dueño después de importar? */
-  readonly esDeDespues: (fecha: number) => boolean
 }
 
 /** Se sigue viendo porque algo la usa, o se quedó en la papelera sin lo suyo, que se vació. De cada ficha hay, como mucho, uno de estos. */
 const DICEN_DONDE_ESTA: ReadonlySet<ClaseDeAviso> = new Set(['por-necesidad', 'termino-vaciado', 'documento-vaciado'])
 
-export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean, esDeDespues: Comparacion['esDeDespues']): Comparacion {
+export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean): Comparacion {
   const efecto = efectoDe(antes.calculo, ahora.calculo)
   const loExplican = ahora.calculo.derivado.avisos.filter(({ clase }) => DICEN_DONDE_ESTA.has(clase))
   return {
@@ -106,7 +104,6 @@ export function comparar(antes: Foto, ahora: Foto, todoDeLaCopia: boolean, esDeD
     cambios: new Map(efecto.fichas.map((f) => [claveDeFicha(f.tabla, f.id), f])),
     porQueEsta: new Map(loExplican.map((a) => [claveDeFicha(a.tabla, a.id), a.frase])),
     todoDeLaCopia,
-    esDeDespues,
   }
 }
 

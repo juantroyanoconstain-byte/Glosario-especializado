@@ -2,12 +2,15 @@
  * Lo que tiene que cumplir SIEMPRE el informe de una importación, mirado desde fuera: se compara con el retrato de lo que se veía antes y de lo
  * que se ve después (nucleo/banco/retrato.ts) y con lo guardado, sin usar nada de lo que usa el informe. Devuelve lo que no se cumple.
  */
+import { clave } from '../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../src/dominio/tipos'
+import { faltantes, type Problema } from '../../src/dominio/validacion'
+import { fuentesDe } from '../../src/datos/estado'
 import type { ClaseDeLinea, Informe, Linea } from '../../src/datos/informe'
 import { fechaMasAlta } from '../../src/datos/nucleo/crudo'
 import { ensayar } from '../../src/datos/nucleo/escritura'
 import type { Foto } from '../../src/datos/nucleo/informe-union'
-import { retrato, situacion, type Retrato } from './nucleo/banco/retrato'
+import { CAMPOS, retrato, situacion, terminosDe, type Retrato } from './nucleo/banco/retrato'
 import { dondeAcaba } from './nucleo/banco/uniones-segun-las-reglas'
 
 /** Las líneas de lo que se ha perdido de vista, y las que devuelven algo. */
@@ -31,6 +34,10 @@ export function loQueElInformeDiceMal(informe: Informe, antes: Foto, ahora: Foto
     ...loQueSeRepite(informe),
     ...loPerdidoQueCalla(informe, m),
     ...loVueltoQueCalla(informe, m),
+    ...losTextosQueCalla(informe, m),
+    ...losBorradoresQueCalla(informe, m),
+    ...lasPalabrasQueCalla(informe, m),
+    ...lasPreferidasQueCalla(informe, m),
     ...informe.lineas.flatMap((l) => [...loQueNoEsVerdad(l, m), ...loQueNoVuelve(l, m)].map((mal) => `${l.clase} «${l.frase}»: ${mal}`)),
   ]
 }
@@ -64,6 +71,86 @@ function loVueltoQueCalla({ lineas }: Informe, { a, d, antes }: Momentos): strin
   return fichasDe(d)
     .filter((k) => puesto(d, k) >= 2 && puesto(a, k) < 2 && seConocia(k) && !nombradas.has(k))
     .map((k) => `${k} ha vuelto (${situacion(a, k)} → ${situacion(d, k)}), y no se dice`)
+}
+
+const lineasDe = ({ lineas }: Informe, clase: ClaseDeLinea): Linea[] => lineas.filter((l) => l.clase === clase)
+
+/** Los datos que apuntan a otra ficha: pueden cambiar porque ella se ha unido a otra, y entonces lo dice la línea de la unión. */
+const APUNTAN_A: Record<string, Tabla> = { obraId: 'obras', edicionId: 'ediciones', autorId: 'autores', promulgadoPorId: 'autores' }
+/** Lo que decía un dato y ya no dice: vacío, sin elegir o con algo más en una lista, no se ha perdido nada. */
+function seHaPerdido(antes: unknown, ahora: unknown): boolean {
+  if (JSON.stringify(antes) === JSON.stringify(ahora) || ['', 'sin', 'sin-verificar', null, undefined].includes(antes as string)) return false
+  return !Array.isArray(antes) || antes.some((x) => !(ahora as unknown[]).includes(x))
+}
+
+function comoSeLlama({ calculo }: Foto, tabla: Tabla, id: Id): string {
+  const f = calculo.visto[tabla].get(id) as Partial<Record<'nombre' | 'titulo' | 'traductor' | 'editorial', string>> | undefined
+  return f?.nombre ?? (f?.titulo || f?.traductor || f?.editorial || '')
+}
+
+/** Todo lo que decía una ficha y ya no dice sale en su línea, y lo que estaba escrito, entero. */
+function losTextosQueCalla(informe: Informe, { antes, ahora }: Momentos): string[] {
+  const suya = new Map(lineasDe(informe, 'sustituida').map((l) => [claveDe(l), l]))
+  const unidas = new Set(informe.lineas.filter((l) => l.frase.includes(' se ha unido a ')).map(claveDe))
+  return TABLAS.flatMap((tabla) =>
+    [...antes.calculo.visto[tabla].values()].flatMap((ficha) => {
+      const [era, es] = [antes.crudo[tabla].get(ficha.id), ahora.crudo[tabla].get(ficha.id)]
+      if (!era || !es) return []
+      const [veia, guardaba, guarda] = [ficha, era, es].map((f) => f as unknown as Record<string, unknown>)
+      return CAMPOS[tabla].flatMap((campo) => {
+        const valor = veia![campo]
+        if (!seHaPerdido(valor, guarda![campo]) || JSON.stringify(guardaba![campo]) === JSON.stringify(guarda![campo])) return []
+        const texto = suya.get(`${tabla}:${ficha.id}`)?.textos.find((t) => t.campo === campo)
+        const deOtra = APUNTAN_A[campo]
+        if (deOtra) {
+          // Si la otra se llama igual, se lee lo mismo; y si se ha unido a ella, lo dice su línea.
+          const [era, es] = [comoSeLlama(antes, deOtra, String(valor)), comoSeLlama(ahora, deOtra, String(guarda![campo]))]
+          return texto || era === es || unidas.has(`${deOtra}:${String(valor)}`) ? [] : [`no dice que ha cambiado ${campo} de ${tabla}:${ficha.id}`]
+        }
+        const entero = Array.isArray(valor) ? valor.join('\n') : typeof valor === 'string' && !/^(clase|estado|fecha)/.test(campo) ? valor : (texto?.antes ?? '')
+        return texto?.antes === entero && entero !== '' ? [] : [`no da entero lo que decía ${campo} en ${tabla}:${ficha.id}: «${String(valor)}»`]
+      })
+    }),
+  )
+}
+
+const loQueLeFalta = ({ calculo }: Foto, id: Id): Problema[] | null => {
+  const d = calculo.visto.definiciones.get(id)
+  return d?.borradoEn === null ? faltantes(d, fuentesDe(calculo.visto)) : null
+}
+const pasaABorradores = ({ antes, ahora }: Momentos, id: Id): boolean => loQueLeFalta(antes, id)?.length === 0 && (loQueLeFalta(ahora, id)?.length ?? 0) > 0
+
+/** Cada definición que estaba documentada y ya no lo está sale en una línea, y solo en una. */
+function losBorradoresQueCalla(informe: Informe, m: Momentos): string[] {
+  const nombradas = lineasDe(informe, 'borradores').flatMap(nombradasEn)
+  return [...m.ahora.calculo.visto.definiciones.keys()].flatMap((id) => {
+    const veces = nombradas.filter((k) => k === `definiciones:${id}`).length
+    return veces === (pasaABorradores(m, id) ? 1 : 0) ? [] : [`la definición ${id} sale ${veces} veces entre las que han pasado a Borradores`]
+  })
+}
+
+const enlacesDe = (r: Retrato): string[] => [...r.keys()].filter((k) => k.startsWith('en:'))
+
+/** Si una definición ya no está en un término, y los dos se siguen viendo, se dice: porque se quitó, o porque el suyo se ha separado. */
+function lasPalabrasQueCalla(informe: Informe, { a, d }: Momentos): string[] {
+  const dichas = new Set(lineasDe(informe, 'palabras').flatMap((l) => l.con.map((t) => `en:${l.id}~${t.id}`)))
+  const conElSeparado = new Set(lineasDe(informe, 'separada').flatMap((l) => l.con.map((f) => f.id)))
+  return enlacesDe(a).flatMap((k) => {
+    const [definicion = '', termino = ''] = k.slice(3).split('~')
+    const seFue = !d.has(k) && puesto(d, `definiciones:${definicion}`) >= 2 && puesto(d, `terminos:${termino}`) >= 2
+    return seFue && !dichas.has(k) && !conElSeparado.has(definicion) ? [`no dice que ${definicion} ya no está en ${termino}`] : []
+  })
+}
+
+/** Si la preferida de un término ya no lo es, y sigue ahí con su acepción, se dice: en su línea, o en el aviso de que hay más de una marcada. */
+function lasPreferidasQueCalla(informe: Informe, { a, d, antes, ahora }: Momentos): string[] {
+  const dichas = new Set([...lineasDe(informe, 'preferida'), ...lineasDe(informe, 'aviso')].filter((l) => l.tabla === 'terminos').flatMap((l) => l.con.map((f) => `en:${f.id}~${l.id}`)))
+  const acepcion = ({ calculo }: Foto, id: Id): string => clave(calculo.visto.definiciones.get(id)?.acepcion ?? '')
+  return enlacesDe(a).flatMap((k) => {
+    const definicion = k.slice(3, k.indexOf('~'))
+    const yaNoLoEs = a.get(k) === 'preferida' && d.get(k) === 'sí' && acepcion(antes, definicion) === acepcion(ahora, definicion)
+    return yaNoLoEs && !dichas.has(k) ? [`no dice que ${k} ya no es la preferida`] : []
+  })
 }
 
 /** Lo que dice esa línea y no ha pasado. */
@@ -105,9 +192,38 @@ function loSuyo(l: Linea, { antes, ahora }: Momentos, a: Retrato, d: Retrato): s
     case 'vuelve':
       for (const k of nombradasEn(l)) if (puesto(d, k) <= puesto(a, k)) malos.push(`${k} no ha vuelto: ${situacion(a, k)} → ${situacion(d, k)}`)
       break
+    case 'sustituida': {
+      const [era, es] = [antes, ahora].map(({ crudo }) => crudo[l.tabla].get(l.id) as unknown as Record<string, unknown> | undefined)
+      if (l.textos.length === 0) malos.push('no dice qué ha cambiado')
+      for (const { campo, antes: decia, despues: dice } of l.textos) {
+        if (decia === dice) malos.push(`${campo} dice lo mismo que antes`)
+        if (JSON.stringify(era?.[campo]) === JSON.stringify(es?.[campo])) malos.push(`${campo} no ha cambiado`)
+        const enElla = ahora.calculo.visto[l.tabla].get(l.id) as unknown as Record<string, unknown> | undefined
+        if (typeof enElla?.[campo] === 'string' && !APUNTAN_A[campo] && !/^(clase|estado|fecha)/.test(campo) && enElla[campo] !== dice) malos.push(`${campo} no dice eso ahora: «${dice}»`)
+      }
+      if (!l.textos.some((t) => t.antes !== '')) malos.push('no se ha perdido nada de lo que decía')
+      break
+    }
+    case 'borradores':
+      for (const f of l.con.length > 0 ? l.con : [l]) {
+        if (JSON.stringify(loQueLeFalta(ahora, f.id)) !== JSON.stringify(l.faltan)) malos.push(`a ${claveDe(f)} no le falta eso`)
+        if (l.con.length > 0 && ahora.calculo.visto.definiciones.get(f.id)?.obraId !== l.id) malos.push(`${claveDe(f)} no es de ese documento`)
+      }
+      break
+    case 'palabras':
+      for (const t of l.con) if (!a.has(`en:${l.id}~${t.id}`) || d.has(`en:${l.id}~${t.id}`)) malos.push(`no ha dejado de estar en ${t.id}`)
+      for (const t of terminosDe(d, l.id)) if (!l.frase.includes(`«${ahora.calculo.visto.terminos.get(t)!.nombre}»`)) malos.push(`no dice que está en ${t}`)
+      break
+    case 'preferida': {
+      const lasDe = (r: Retrato) => l.con.filter((f) => r.get(`en:${f.id}~${l.id}`) === 'preferida').map((f) => f.id)
+      const [eran, son] = [lasDe(a), lasDe(d)]
+      if (puesto(a, claveDe(l)) < 2 || puesto(d, claveDe(l)) < 2) malos.push('es de un término que no se veía o que no se ve')
+      if (eran.join() === son.join()) malos.push(`no ha cambiado: ${eran.join()} → ${son.join()}`)
+      break
+    }
     case 'aviso':
       if (!ahora.calculo.derivado.avisos.some((x) => x.frase === l.frase)) malos.push('no es un aviso de los de ahora')
-      if (antes.calculo.derivado.avisos.some((x) => x.frase === l.frase)) malos.push('ya se decía antes')
+      if (antes.calculo.derivado.avisos.some((x) => x.id === l.id && x.frase === l.frase)) malos.push('ya se decía antes')
       break
   }
   return malos
