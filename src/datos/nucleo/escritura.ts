@@ -420,11 +420,13 @@ const diceSiEsPreferida = (e: Escritura, id: string): boolean => e.enlaces.get(i
 
 /**
  * Los enlaces que pone el gesto y traerían la marca sin que él lo diga: la tenían cuando se quitaron, o la trae un término unido. Da
- * igual que se viera o que la tapara otra (y saldría el aviso de que hay dos).
+ * igual que se viera, que la tapara otra (y saldría el aviso de que hay dos) o que la tape un «no» dicho en el término unido: al
+ * restaurar ese término, saldría.
  */
-function lasQueLaTraerian({ antes, e, despues }: Momento): string[] {
+function lasQueLaTraerian({ antes, e, nuevo, despues }: Momento): string[] {
   const laTiene = (c: Calculo, id: string) => grupoDePreferida(c, id) !== null || c.derivado.apagadas.has(id)
-  return [...e.enlaces.keys()].filter((id) => laTiene(despues, id) && !laTiene(antes, id) && !diceSiEsPreferida(e, id))
+  const laConserva = (id: string) => e.enlaces.get(id)?.existe?.borrado === false && nuevo.enlaces.get(id)?.preferida === true
+  return [...e.enlaces.keys()].filter((id) => (laTiene(despues, id) || laConserva(id)) && !laTiene(antes, id) && !diceSiEsPreferida(e, id))
 }
 
 /**

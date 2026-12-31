@@ -97,6 +97,13 @@ describe('Dos marcadas en el mismo sitio no salen por ningún camino, aunque una
     expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd3')).toEqual(['d1: t1*', 'd3: t1 y t3'])
   })
 
+  it('volver a ponerla en el que queda, del que se quitó cuando llegaba marcada del que se unió, y deshacer la unión', () => {
+    // Al quitarla se escribió allí entera, con su marca. La otra se marcó después, y el «no» de la primera está donde se puso, en t1.
+    const c = conUnAparato(BASE, unir('t1', 't2'), cambiarTerminosDe('d1', { poner: ['t3'], quitar: ['t2'] }), crear('d3', { t2: true }), cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }))
+    expect([marcadas(c), donde(c, 'd1', 'd3')]).toEqual([['d3~t2'], ['d1: t2 y t3', 'd3: t2*']])
+    expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd3')).toEqual(['d1: t1 y t2 y t3', 'd3: t2*'])
+  })
+
   it('guardar otra vez el formulario que la creó marcada, con su término en la papelera, donde otra sigue marcada', () => {
     const c = conUnAparato(BASE, crear('d3', { t1: true, t3: false }), marcar('d1', 't1'), cambiarTerminosDe('d1', { poner: ['t2'], quitar: [] }), mandar('t1'), crear('d3', { t1: true, t3: false }), volver('t1'))
     expect(donde(c, 'd1', 'd3')).toEqual(['d1: t1 y t2', 'd3: t1* y t3'])
