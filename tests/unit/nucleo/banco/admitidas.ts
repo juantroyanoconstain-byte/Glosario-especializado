@@ -9,12 +9,16 @@ import type { Fallo } from './inspector'
 
 /**
  * El tope, en tanto por ciento: en la P13, de las historias que sabe hacer la 1.0.0; en las demás, de todas. Es entre un tercio y la mitad más
- * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale.
+ * de lo que salió en 18 000 historias, o un 1 % en lo que apenas sale. La del [31-12 b] lleva al lado su propia medida.
  */
 const ADMITIDAS: Readonly<Record<string, number>> = {
   // Donde la 1 devolvía a la vista algo que el dueño había quitado, o la dejaba en un término del que la había quitado.
   'P13 volvía sola: lo último fue mandarla a la papelera': 55,
   'P13 volvía con lo suyo: se fue con él, y lo último de él fue mandarlo a la papelera': 45,
+  // Solo con más de un aparato: uno la vació viéndola en la papelera con su palabra «en uso», y en otro, sin saberlo, esa palabra seguía viva
+  // o volvió. Vaciarla es lo último que el dueño hizo con ella (apartados 4 y 12, [31-12 b]); en la 1 volvía con la palabra. Salió en 9 de
+  // 21 448 historias que sabe hacer la 1.0.0 (0,04 %), y donde más, en 3 de 3 567 (0,08 %): el tope es eso y la mitad más.
+  'P13 volvía sola: lo último fue vaciarla, viéndola en la papelera con algo «en uso»': 0.13,
   'P13 se ve en otro término: de ese, lo último fue quitarlo': 12,
   'P13 se ve en otro término: de ese se quitó': 2,
   // Al restaurar un término que se había unido, en la 2 recupera lo suyo; en la 1 se quedaba en el otro.

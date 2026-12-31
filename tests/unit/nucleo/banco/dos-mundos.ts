@@ -83,7 +83,7 @@ export function peorQueLaV1(historia: Historia, comparado = nadaComparado()): Fa
     if (conLa1 && conLa2) apuntarLoEscrito(escrito, conLa1, conLa2, enLa2.aparatos[aparato]!.sabe)
     const [a, b] = [enLa1.aparatos[aparato]!, enLa2.aparatos[aparato]!]
     if (b.version === 1) continue
-    for (const { clase, detalle, admitida } of [...comparar(retratoDe(a), b, diario), ...loQueSeLeePeor(a, b, escrito, diario, comparado)]) {
+    for (const { clase, detalle, admitida } of [...comparar(retratoDe(a), b, diario, historia.aparatos.length > 1), ...loQueSeLeePeor(a, b, escrito, diario, comparado)]) {
       if (vistas.has(detalle)) continue
       vistas.add(detalle)
       fallos.push({ propiedad: 'P13', clase, detalle, n, admitida })
@@ -117,7 +117,7 @@ function hacerEnLa2(mundo: Mundo, suceso: Suceso, n: number, diario: Diario): Pa
 const NO_LLEGO = 'la copia dañada no traía ese término, y la definición ya se ve en otro'
 type Diferencia = Pick<Fallo, 'clase' | 'detalle' | 'admitida'>
 
-function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
+function comparar(conLa1: Retrato, b: Aparato, diario: Diario, hayMasAparatos: boolean): Diferencia[] {
   if (b.version === 1) return []
   const conLa2 = retratoDe(b)
   const { conSuTermino, conTerminoVaciado, vaciadasConSuTermino, conSuDocumento, conDocumentoVaciado, vaciadasConSuDocumento } = b.calculo.derivado
@@ -180,6 +180,8 @@ function comparar(conLa1: Retrato, b: Aparato, diario: Diario): Diferencia[] {
     const conQuien = ultima?.vaciadaCon?.map((x) => x.slice(x.indexOf(':') + 1)) ?? conLoSuyo
     const deQue = tabla === 'definiciones' ? 'terminos' : 'obras'
     if (conQuien?.every((x) => x !== undefined && seQuito(deQue, x))) anotar(true, `volvía con lo suyo: se fue con él, y lo último de él fue mandarlo a la papelera (${tabla})`, k)
+    // Vaciarla fue lo último que se hizo con ella (apartado 12). La 1 la devolvía donde otro aparato, sin saberlo, tenía viva su palabra.
+    else if (ultima?.vaciadaCon && hayMasAparatos) anotar(true, `volvía sola: lo último fue vaciarla, viéndola en la papelera con algo «en uso» (${tabla})`, k)
     else anotar(false, `peor que en la 1 (${tabla}): en la 2, ${situacion(conLa2, k)}`, k)
   }
   return diferencias
