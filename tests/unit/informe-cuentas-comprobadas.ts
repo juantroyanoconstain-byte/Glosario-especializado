@@ -49,6 +49,11 @@ export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Fo
     const dichos = lineasDe('versiculos', t).flatMap((l) => (l.lista.length > 0 ? l.lista : (l.frase.replace(`«${l.nombre}»`, '').match(/Lucas \d+,\w+/g) ?? [])))
     if (!mismos(suyos, dichos)) malos.push(`de ${t} ya no están ${suyos.join(' ')}, y dice que ${dichos.join(' ')}`)
   }
+  // Los de un término que ya no se ve se han ido con él: los dice su línea.
+  const loDice = (t: Id, que: string): boolean => informe.lineas.some((l) => [l, ...l.con].some((f) => f.id === t) && [l.frase, ...l.lista].some((x) => x.includes(que)))
+  const yaNoEsta = (t: Id): boolean => seVe(a, `terminos:${t}`) && !seVe(d, `terminos:${t}`)
+  for (const [t, v] of versiculos(a)) if (yaNoEsta(t) && !enElOtro(d, t, v) && !loDice(t, comoRef(v))) malos.push(`${t} ya no se ve, y no dice que tenía ${v}`)
+
   const nuevos = versiculos(d).filter(([t, v]) => !a.has(`versiculo:${t}~${v}`) && !llegaCon(t) && !enElOtro(a, t, v))
   const conOtraForma = versiculos(a).filter(([t, v]) => d.has(`versiculo:${t}~${v}`) && d.get(`versiculo:${t}~${v}`) !== a.get(`versiculo:${t}~${v}`))
   debe('versiculos', nuevos.length + conOtraForma.length)
@@ -66,6 +71,11 @@ export function loQueElInformeCuentaMal(informe: Informe, antes: Foto, ahora: Fo
     const seHanIdo = soloEnUna(a, d).filter((p) => p.every(seguian))
     for (const p of seHanIdo) if (!dichas.some((ids) => p.every((id) => ids.includes(id)))) malos.push(`no dice que ${p.join(' y ')} ya no van juntos (${clase})`)
     for (const ids of dichas) for (const id of ids) if (!seHanIdo.some((p) => p.includes(id) && p.every((x) => ids.includes(x)))) malos.push(`dice de más en ${clase}: ${id}`)
+    for (const p of soloEnUna(a, d)) {
+      for (const [t, otro] of [p, [p[1], p[0]] as Pareja]) {
+        if (yaNoEsta(t) && !loDice(t, `«${nombreEn(antes, ahora, otro)}»`)) malos.push(`${t} ya no se ve, y no dice que iba con ${otro} (${clase})`)
+      }
+    }
     const conMas = soloEnUna(d, a).filter((p) => !p.some(llegaCon))
     const deCual = ([x]: Pareja): string => (clase === 'familias' ? [x, d.get(`familia:${x}`)].join(' ').split(' ').sort().join(' ') : x)
     debe(clase, new Set(conMas.map(deCual)).size)
@@ -128,6 +138,9 @@ export function loQueDiceMalQueSeQuitaria(quita: LoQueSeQuita | null, hoy: Foto,
   if (/ tiene unidos? a otros?/.test(quita.frase) !== fichas.some(unido)) malos.push(`no acierta con los unidos: ${quita.frase}`)
   return malos
 }
+
+/** Como se llama ahora o, si ya no se ve, como se llamaba. */
+const nombreEn = (antes: Foto, ahora: Foto, t: Id): string => (ahora.calculo.visto.terminos.get(t) ?? antes.calculo.visto.terminos.get(t))?.nombre ?? ''
 
 /** De una familia, sus parejas; lo demás ya va de uno en uno. */
 const sueltas = (r: Retrato, clase: string, k: string): string[][] =>

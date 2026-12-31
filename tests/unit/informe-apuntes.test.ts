@@ -81,7 +81,9 @@ describe('versículos', () => {
 
   it('los que se van o llegan con su término no se dicen aparte: lo dice la línea del término', () => {
     const enLosDos = tras(base, poner('t2', 2))
-    expect(loQueDice(enLosDos, tras(enLosDos, mandarAPapelera('terminos', 't2')))).toEqual(['papelera: El término «lagos» está en la papelera: en la copia estaba borrado.'])
+    expect(loQueDice(enLosDos, tras(enLosDos, mandarAPapelera('terminos', 't2')))).toEqual([
+      'papelera: El término «lagos» está en la papelera: en la copia estaba borrado. Tenía el versículo Lucas 1,2.',
+    ])
     const borrado = tras(enLosDos, mandarAPapelera('terminos', 't2'))
     const devuelto = alImportar(borrado, tras(borrado, restaurar('terminos', 't2'))).informe
     expect(enTexto(devuelto)).toEqual(['vuelve: El término «lagos» ha vuelto a verse: en la copia no estaba borrado.'])
@@ -122,6 +124,27 @@ describe('familias y expresiones', () => {
     expect(enTexto(informe)).toEqual(['expresiones: La expresión «agua de lago» ya no está enlazada con «lago».'])
     expect(informe.lineas[0]).toMatchObject({ id: 't4', con: [{ id: 't1' }] })
     expect(loQueCuenta(base, enLosDos)).toEqual(['Una expresión enlazada con más palabras: «agua de lago», con «agua» y «lago».'])
+  })
+})
+
+describe('lo que se va con su término, por su nombre', () => {
+  it('sus versículos, su familia y las palabras con las que iba', () => {
+    const enLosDos = tras(base, poner('t1', 5), poner('t1', 2), unirFamilia('t1', 't2'), unirFamilia('t2', 't3'), ponerExpresion('t4', 't1'), ponerExpresion('t4', 't5'))
+    expect(loQueDice(enLosDos, tras(enLosDos, mandarAPapelera('terminos', 't1')))).toEqual([
+      'papelera: El término «lago» y una definición suya están en la papelera: en la copia, el término estaba borrado. Tenía 2 versículos: Lucas 1,2 y Lucas 1,5. Era de la familia de «lagos» y «laguna». Era una de las palabras de «agua de lago».',
+    ])
+    expect(loQueDice(enLosDos, tras(enLosDos, mandarAPapelera('terminos', 't4')))).toEqual([
+      'papelera: El término «agua de lago» está en la papelera: en la copia estaba borrado. Era una expresión enlazada con «agua» y «lago».',
+    ])
+  })
+
+  it('si la copia que lo reemplaza todo no lo trae, tampoco se callan: si son muchos, todos en la lista', () => {
+    const doce = Array.from({ length: 12 }, (_, i) => i + 1)
+    const { informe } = alReemplazar(tras(base, crear('terminos', 't6', { nombre: 'río' }), ...doce.map((n) => poner('t6', n))), base)
+    expect(enTexto(informe)).toEqual([
+      'no-se-ve: El término «río» no está en la copia. Tenía 12 versículos: Lucas 1,1, Lucas 1,2, Lucas 1,3, Lucas 1,4, Lucas 1,5, Lucas 1,6, Lucas 1,7, Lucas 1,8, Lucas 1,9, Lucas 1,10 y 2 más.',
+    ])
+    expect(informe.lineas[0]?.lista).toEqual(doce.map((n) => `Lucas 1,${n}`))
   })
 })
 

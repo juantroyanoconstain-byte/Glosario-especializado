@@ -4,7 +4,7 @@
  */
 import { comparar as porNombre } from '../dominio/normalizar'
 import type { Id } from '../dominio/tipos'
-import { losApuntes, losReabiertos } from './informe-apuntes'
+import { conLoQueTenian, losApuntes, losReabiertos } from './informe-apuntes'
 import { lasQuePasanABorradores } from './informe-borradores'
 import { fichasDe, lasUnidas, loQueVuelve, losAvisos, losSeparados } from './informe-cambios'
 import { delCapitulo, deLaFicha, deQueHabla, type LoDicho } from './informe-dicho'
@@ -74,10 +74,9 @@ function informe(c: Comparacion, { noHanEntrado, comoVolver, soloDe }: Opciones)
   const textos = losTextos(c, uniones)
   const apuntes = losApuntes(c)
   const todas = [
-    ...perdidas,
+    ...conLoQueTenian([...perdidas, ...unidas], apuntes),
     ...lasQuePasanABorradores(c, (id: Id) => seDijo(deLaFicha('borradores', { tabla: 'definiciones', id }))),
     ...textos.sustituidas,
-    ...unidas,
     ...separados,
     ...lasQueCambianDePalabra(c, fichasDe(separados)),
     ...apuntes.quitados,

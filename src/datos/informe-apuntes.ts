@@ -31,11 +31,31 @@ import { agrupar } from './nucleo/vista-comun'
 interface Apuntes {
   quitados: Linea[]
   puestos: Contado[]
+  /** Lo que tenían los términos que ya no se ven: se ha ido con ellos, y si vuelven, vuelve. */
+  conSuTermino: LoQueTenia[]
+}
+
+/** «Tenía el versículo Lucas 3,5.» */
+interface LoQueTenia extends Pick<Linea, 'frase' | 'lista'> {
+  terminoId: Id
 }
 
 export function losApuntes(c: Comparacion): Apuntes {
   const partes = [losVersiculos(c), lasFamilias(c), lasExpresiones(c)]
-  return { quitados: partes.flatMap((p) => p.quitados), puestos: [...partes.flatMap((p) => p.puestos), ...losTerminados(c)] }
+  return {
+    quitados: partes.flatMap((p) => p.quitados),
+    puestos: [...partes.flatMap((p) => p.puestos), ...losTerminados(c)],
+    conSuTermino: partes.flatMap((p) => p.conSuTermino),
+  }
+}
+
+/** Las líneas de lo que se ha ido, y en las de un término, también lo que tenía. */
+export function conLoQueTenian(lineas: readonly Linea[], { conSuTermino }: Pick<Apuntes, 'conSuTermino'>): Linea[] {
+  const deCada = agrupar(conSuTermino, (x) => x.terminoId)
+  return lineas.map((l) => {
+    const suyo = deCada.get(l.id) ?? []
+    return { ...l, frase: [l, ...suyo].map((x) => x.frase).join(' '), lista: [l, ...suyo].flatMap((x) => x.lista) }
+  })
 }
 
 /** Algo que se ve en esos términos y antes no, o al revés. En su orden: «agua de lago» lleva «lago», y no al revés. */
@@ -45,19 +65,24 @@ interface Cambio {
 }
 
 /**
- * Lo que de verdad se ha puesto y se ha quitado: no lo que llega, vuelve o se va con su término, ni lo que ahora se ve en otro porque los dos se
- * han unido o separado. De eso habla la línea del término. `queEs`: qué se apunta de ellos, para reconocerlo en el otro.
+ * Lo que de verdad se ha puesto y se ha quitado, y lo que se ha ido con su término. No lo que vuelve con él, ni lo que ahora se ve en otro porque
+ * los dos se han unido o separado: de eso habla la línea del término. `queEs`: qué se apunta de ellos, para reconocerlo en el otro.
  */
-function losDeVerdad<A extends Cambio>(c: Comparacion, cambios: readonly A[], queEs: (a: A) => string = () => ''): { puestos: A[]; quitados: A[] } {
+function losDeVerdad<A extends Cambio>(c: Comparacion, cambios: readonly A[], queEs: (a: A) => string = () => ''): Record<'puestos' | 'quitados' | 'seVanConEl', A[]> {
   const elMismo = (t: Id): Id => c.ahora.calculo.derivado.destino.get(t) ?? c.antes.calculo.derivado.destino.get(t) ?? t
   const clave = (a: A): string => [...a.terminos.map(elMismo), queEs(a)].join(' ')
   const losQue = (aparece: boolean) => new Set(cambios.filter((a) => a.aparece === aparece).map(clave))
   const [aparecen, seVan] = [losQue(true), losQue(false)]
+  const yaNo = cambios.filter((a) => !a.aparece && !aparecen.has(clave(a)))
+  const siguen = (a: A): boolean => a.terminos.every((t) => sigueALaVista(c, t))
   return {
     puestos: cambios.filter((a) => a.aparece && !seVan.has(clave(a)) && a.terminos.every((t) => seVeSinHaberVuelto(c, 'terminos', t))),
-    quitados: cambios.filter((a) => !a.aparece && !aparecen.has(clave(a)) && a.terminos.every((t) => estaALaVista(c.ahora.calculo, 'terminos', t))),
+    quitados: yaNo.filter(siguen),
+    seVanConEl: yaNo.filter((a) => !siguen(a)),
   }
 }
+
+const sigueALaVista = (c: Comparacion, termino: Id): boolean => estaALaVista(c.ahora.calculo, 'terminos', termino)
 
 const contar = (que: QueSeCuenta, cuantas: number, frase: string, lista: readonly string[] = []): Contado[] =>
   cuantas > 0 ? [{ que, cuantas, frase, terminos: [], lista }] : []
@@ -66,6 +91,13 @@ const terminosPorNombre = (c: Comparacion, ids: Iterable<Id>): Nombrada[] =>
   [...new Set(ids)].map((id) => nombrar(c, 'terminos', id)).sort((a, b) => porNombre(a.nombre, b.nombre))
 
 const siNoCaben = (todos: readonly string[]): readonly string[] => (todos.length > HASTA ? todos : [])
+
+/** De cada término que ya no se ve, con cuáles iba. */
+const conCualesIban = (c: Comparacion, parejas: readonly (readonly [Id, Id])[], decir: (cuales: string) => string): LoQueTenia[] =>
+  [...agrupar(parejas.filter(([suyo]) => !sigueALaVista(c, suyo)), ([suyo]) => suyo)].map(([terminoId, suyas]) => {
+    const otros = terminosPorNombre(c, suyas.map(([, otro]) => otro))
+    return { terminoId, frase: decir(nombres(otros)), lista: siNoCaben(otros.map((t) => `«${t.nombre}»`)) }
+  })
 
 // ---------------------------------------------------------------------------
 // Versículos
@@ -76,15 +108,19 @@ type DeUnVersiculo = Efecto['versiculos'][number]
 function losVersiculos(c: Comparacion): Apuntes {
   const cambios = c.efecto.versiculos.map((v) => ({ ...v, terminos: [v.terminoId], aparece: v.antes === null }))
   const conOtraForma = cambios.filter((v) => v.antes !== null && v.despues !== null)
-  const { puestos, quitados } = losDeVerdad(c, cambios.filter((v) => v.antes === null || v.despues === null), escribirRef)
+  const { puestos, quitados, seVanConEl } = losDeVerdad(c, cambios.filter((v) => v.antes === null || v.despues === null), escribirRef)
+  const deCadaUno = (suyos: readonly DeUnVersiculo[]) =>
+    [...agrupar(suyos, (v) => v.terminoId)].map(([terminoId, versiculos]) => {
+      const refs = enOrden(versiculos)
+      return { terminoId, cuales: `${refs.length === 1 ? 'el versículo' : `${refs.length} versículos:`} ${losPrimeros(refs)}`, lista: siNoCaben(refs) }
+    })
   return {
     puestos: [...losPuestos(c, puestos), ...losDeOtraForma(c, conOtraForma)],
-    quitados: [...agrupar(quitados, (v) => v.terminoId)].map(([id, suyos]) => {
-      const suyo = nombrar(c, 'terminos', id)
-      const refs = enOrden(suyos)
-      const cuales = refs.length === 1 ? 'el versículo' : `${refs.length} versículos:`
-      return linea({ ...suyo, clase: 'versiculos', frase: `${conMayuscula(cual(suyo))} ya no tiene ${cuales} ${losPrimeros(refs)}.`, lista: siNoCaben(refs) })
+    quitados: deCadaUno(quitados).map(({ terminoId, cuales, lista }) => {
+      const suyo = nombrar(c, 'terminos', terminoId)
+      return linea({ ...suyo, clase: 'versiculos', frase: `${conMayuscula(cual(suyo))} ya no tiene ${cuales}.`, lista })
     }),
+    conSuTermino: deCadaUno(seVanConEl).map(({ terminoId, cuales, lista }) => ({ terminoId, frase: `Tenía ${cuales}.`, lista })),
   }
 }
 
@@ -120,11 +156,11 @@ function lasFamilias(c: Comparacion): Apuntes {
   const parejas = c.efecto.familias.flatMap(({ terminoId: a, antes, despues }) => {
     const deUna = (familia: readonly Id[], otra: readonly Id[], aparece: boolean) => {
       const cual = [a, ...familia].sort()[0] ?? a
-      return familia.filter((b) => !otra.includes(b)).map((b) => ({ terminos: [a, b], aparece, familia: cual }))
+      return familia.filter((b) => !otra.includes(b)).map((b) => ({ terminos: [a, b] as const, aparece, familia: cual }))
     }
     return [...deUna(despues, antes, true), ...deUna(antes, despues, false)]
   })
-  const { puestos, quitados } = losDeVerdad(c, parejas)
+  const { puestos, quitados, seVanConEl } = losDeVerdad(c, parejas)
   const porFamilia = (suyas: typeof parejas) =>
     [...agrupar(suyas, (p) => p.familia).values()].map((deEsa) => terminosPorNombre(c, deEsa.flatMap((p) => p.terminos)))
 
@@ -143,12 +179,13 @@ function lasFamilias(c: Comparacion): Apuntes {
       const frase = `Los términos ${nombres(suyos)} ya no están ${suyos.length > 2 ? 'todos ' : ''}en la misma familia.`
       return primero ? [linea({ ...primero, clase: 'familias', con: demas, frase })] : []
     }),
+    conSuTermino: conCualesIban(c, seVanConEl.map((p) => p.terminos), (cuales) => `Era de la familia de ${cuales}.`),
   }
 }
 
 function lasExpresiones(c: Comparacion): Apuntes {
   const cambios = c.efecto.expresiones.map(({ expresionId, palabraId, aparece }) => ({ aparece, terminos: [expresionId, palabraId] as const }))
-  const { puestos, quitados } = losDeVerdad(c, cambios)
+  const { puestos, quitados, seVanConEl } = losDeVerdad(c, cambios)
   const porExpresion = (suyos: typeof cambios) =>
     [...agrupar(suyos, (x) => x.terminos[0])].map(([id, suyas]) => ({
       expresion: nombrar(c, 'terminos', id),
@@ -165,6 +202,10 @@ function lasExpresiones(c: Comparacion): Apuntes {
     quitados: porExpresion(quitados).map(({ expresion, palabras }) =>
       linea({ ...expresion, clase: 'expresiones', con: palabras, frase: `La expresión «${expresion.nombre}» ya no está enlazada con ${nombres(palabras)}.` }),
     ),
+    conSuTermino: [
+      ...conCualesIban(c, seVanConEl.map((x) => x.terminos), (palabras) => `Era una expresión enlazada con ${palabras}.`),
+      ...conCualesIban(c, seVanConEl.map(({ terminos: [expresion, palabra] }) => [palabra, expresion] as const), (expresiones) => `Era una de las palabras de ${expresiones}.`),
+    ],
   }
 }
 
