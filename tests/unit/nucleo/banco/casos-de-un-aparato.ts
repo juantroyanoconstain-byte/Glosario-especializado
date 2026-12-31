@@ -212,6 +212,18 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     ponerEn('d1', 't2'),
     quitarDe('d1', 't3'),
   ]),
+  // Donde no se vació, d1 se ve además en t1, y su formulario, que solo dice t2, la quita de él. Ya no es el mismo gesto (P14, dos-mundos.ts).
+  deUnAparato('el formulario de una definición no nombra un término que se vació, y después se recupera', [
+    termino('t1'),
+    termino('t2'),
+    definicion('d1', { t1: false, t2: false }),
+    aLaPapelera('terminos', 't1'),
+    VACIAR,
+    aLaPapelera('terminos', 't2'),
+    restaurar('definiciones', 'd1'),
+    { op: 'corregir', tabla: 'definiciones', id: 'd1', campos: {}, en: { t2: PREFERIDA } },
+    recuperar('terminos', 't1'),
+  ]),
   // La expresión es posterior a su borrado, y lo mantiene «en uso» mientras el otro término esté vivo (apartado 2, c).
   deUnAparato('un término que solo se ve «en uso» por una expresión se va a la papelera con el otro, y vuelve con él', [
     termino('t1'),
