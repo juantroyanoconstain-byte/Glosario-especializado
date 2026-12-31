@@ -4,11 +4,12 @@
  * entra nunca como si nada. Todos los datos son inventados.
  */
 import { describe, expect, it } from 'vitest'
-import { crearCopia, leerCopia, leerCopiaObjeto, textoCopia, type Lectura } from '../../src/datos/formato2'
-import { mismoCrudo } from '../../src/datos/nucleo/crudo'
-import type { Crudo } from '../../src/datos/nucleo/tipos'
+import { crearCopia, leerCopia, leerCopiaObjeto, textoCopia, vuelveIgual, type Lectura, type Lista } from '../../src/datos/formato2'
+import { crudoVacio, mismoCrudo, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
+import type { Crudo, Modificable } from '../../src/datos/nucleo/tipos'
 import type { Listas } from '../../src/dominio/tipos'
 import { crudoAlAzar, listasAlAzar } from './ayudas-formato2'
+import { autor, familia, termino, versiculo } from './nucleo/ayudas'
 import { crearAzar } from './nucleo/banco/azar'
 import { inventar, PERFILES, type Perfil } from './nucleo/banco/generador'
 import { crudoDe } from './nucleo/banco/mundo'
@@ -171,5 +172,34 @@ describe('un archivo estropeado no entra como si nada', () => {
     }
     expect(cuenta.rechazadas).toBeGreaterThan(20)
     expect(cuenta.iguales).toBeGreaterThanOrEqual(7)
+  })
+})
+
+describe('de uno en uno, antes de guardarlos', () => {
+  const vuelven = (crudo: Crudo): boolean[] => TABLAS_DEL_CRUDO.flatMap((lista) => [...crudo[lista].keys()].map((id) => vuelveIgual(crudo, lista, id)))
+
+  it('todo lo que la app puede guardar vuelve igual', () => {
+    for (let semilla = 1; semilla <= 60; semilla++) {
+      const crudo = crudoAlAzar(crearAzar(semilla))
+      expect(vuelven(crudo).every(Boolean), `semilla ${semilla}`).toBe(true)
+    }
+  })
+
+  /** Todo lo que hace que la copia no se pueda leer, o que vuelva distinto, se nota mirando solo ese registro. */
+  it.each<[string, Lista, string, (crudo: Modificable<Crudo>) => void]>([
+    ['un versículo mal escrito', 'versiculos', 't1~lucas.1.dos', (c) => c.versiculos.set('t1~lucas.1.dos', { ...versiculo('t1', 'dos') })],
+    ['un apunte cuyo identificador no es el suyo', 'familias', 'otro', (c) => c.familias.set('otro', { ...familia('t1', 't2'), id: 'otro' })],
+    ['un identificador que ya es de otra tabla', 'autores', 't1', (c) => c.autores.set('t1', autor('t1'))],
+    ['un término sin nombre', 'terminos', 't9', (c) => c.terminos.set('t9', termino('t9', { nombre: ' ' }))],
+    ['una fecha interna que no es un momento', 'terminos', 't9', (c) => c.terminos.set('t9', termino('t9', { existeEn: Number.NaN }))],
+    ['un campo que la copia no lleva', 'terminos', 't9', (c) => c.terminos.set('t9', Object.assign(termino('t9'), { deMas: 1 }))],
+  ])('no vuelve igual %s', async (_, lista, id, estropear) => {
+    const crudo = Object.assign(crudoVacio(), { terminos: new Map([['t1', termino('t1')], ['t2', termino('t2')]]) })
+    estropear(crudo)
+    expect(vuelveIgual(crudo, lista, id)).toBe(false)
+    expect(vuelveIgual(crudo, 'terminos', 't2')).toBe(true)
+    // Y es verdad: la copia entera no se puede leer, o vuelve sin decir lo mismo.
+    const leida = await leerCopia(textoCopia(await crearCopia(crudo, null, CUANDO, 'pruebas')))
+    expect(leida.ok && mismoCrudo(leida.crudo, crudo)).toBe(false)
   })
 })

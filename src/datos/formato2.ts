@@ -16,7 +16,7 @@ import { limpiarFecha, validarFecha } from '../dominio/fechas'
 import { urlSegura } from '../dominio/normalizar'
 import { TABLAS, type ClaseAutor, type ClaseDefinicion, type EstadoVerificacion, type Fecha, type Id, type Listas, type Tabla } from '../dominio/tipos'
 import { erroresAutor, erroresDefinicion, erroresEdicion, erroresObra, erroresTermino, type Problema } from '../dominio/validacion'
-import { crudoVacio, fechaMasAlta, idCapitulo, idEnlace, idExpresion, idFamilia, idVersiculo, porTexto, TABLAS_DEL_CRUDO } from './nucleo/crudo'
+import { crudoVacio, fechaMasAlta, idCapitulo, idEnlace, idExpresion, idFamilia, idVersiculo, iguales, porTexto, TABLAS_DEL_CRUDO } from './nucleo/crudo'
 import { esFechaInterna, idDeTerminoValido, idValido } from './nucleo/limites'
 import { APUNTES, type ApuntePorTabla, type Crudo, type GuardadaPorTabla, type Marca, type TablaDeApuntes } from './nucleo/tipos'
 import { convertirV1 } from './v1/convertir'
@@ -571,6 +571,23 @@ export async function leerCopiaObjeto(doc: unknown): Promise<Lectura> {
   } catch (err) {
     if (err instanceof ErrorCopia) return { ok: false, error: err.message }
     return { ok: false, error: 'El archivo no se puede leer como copia del glosario.' }
+  }
+}
+
+/**
+ * ¿Volvería igual de una copia ese registro, que está en lo guardado? Lo pregunta quien guarda, antes de guardar: con uno solo que el
+ * lector no admitiera, rechazaría la copia entera, y el dueño lo descubriría en el otro aparato.
+ */
+export function vuelveIgual(crudo: Crudo, lista: Lista, id: string): boolean {
+  const registro: object | undefined = crudo[lista].get(id)
+  // Un identificador es de una sola tabla. Una ficha y su marca sí pueden estar juntas.
+  if (!registro || (lista !== 'marcas' && TABLAS.some((tabla) => tabla !== lista && crudo[tabla].has(id)))) return false
+  try {
+    const leido = leerRegistro(lista, JSON.parse(JSON.stringify(escribirRegistro(lista, registro))), 0)
+    const suId = (ID_DE_APUNTE as Partial<Record<Lista, (apunte: object) => string>>)[lista]
+    return iguales(suId ? { ...leido, id: suId(leido) } : leido, registro)
+  } catch {
+    return false
   }
 }
 
