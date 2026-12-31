@@ -1,6 +1,6 @@
 /** Los apartados a), e) y g) de la vista (vista.ts): qué enlaces cuentan, una sola preferida y cuáles no se entregan. */
 import { clave } from '../../dominio/normalizar'
-import { idEnlace, idProvisional, porTexto, segunV1 } from './crudo'
+import { idEnlace, idProvisional, porTexto, segunV1, yaNoValeLaV1 } from './crudo'
 import type { Enlace } from './tipos'
 import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista-comun'
 
@@ -9,20 +9,23 @@ import { agrupar, elMayor, NOMBRE_RECUPERADO, seVe, type EnCurso } from './vista
  * allí se cambió de término: vale el último que dijo la versión 1, y los demás se ven quitados. Solo se toca un enlace
  * «intacto», que nadie ha vuelto a escribir desde la conversión (su fecha sigue siendo la de creación de la definición).
  *
- * Devuelve los que se ven quitados por esto.
+ * Con la marca de preferida que venía de ella pasa lo mismo: donde la definición dejó de estar ya no es la preferida. Se ve sin marca
+ * también si después se ha vuelto a poner allí: una copia antigua no trae una marca que en la versión 2 no ha puesto nadie.
+ *
+ * Devuelve los que se ven quitados por esto, como se verían si siguieran puestos.
  */
-export function quitarLosDeAntes(v: EnCurso): Set<string> {
-  const quitados = new Set<string>()
-  for (const d of v.definiciones.filas.values()) {
-    const suyos = v.enlaces.de(d.id)
-    if (suyos.length < 2) continue
-    const ultimo = elMayor(suyos, (l, m) => segunV1(l) - segunV1(m) || porTexto(l.terminoId, m.terminoId))
-    for (const l of suyos) {
-      const intacto = l.segunV1 !== undefined && l.actualizadoEn === d.creadoEn
-      if (!intacto || l === ultimo || l.borradoEn !== null) continue
-      v.enlaces.poner({ ...l, borradoEn: l.actualizadoEn })
-      quitados.add(l.id)
-    }
+export function quitarLosDeAntes(v: EnCurso): Map<string, Enlace> {
+  const quitados = new Map<string, Enlace>()
+  const yaNoVale = yaNoValeLaV1(v.crudo.enlaces.values())
+  for (const l of v.crudo.enlaces.values()) {
+    const d = v.definiciones.filas.get(l.definicionId)
+    if (!d || !yaNoVale(l)) continue
+    const suyo = l.preferida && l.preferidaEn === 0 ? { ...l, preferida: false } : l
+    const intacto = l.actualizadoEn === d.creadoEn
+    if (intacto && l.borradoEn === null) {
+      quitados.set(l.id, suyo)
+      v.enlaces.poner({ ...suyo, borradoEn: l.actualizadoEn })
+    } else if (suyo !== l) v.enlaces.poner(suyo)
   }
   return quitados
 }

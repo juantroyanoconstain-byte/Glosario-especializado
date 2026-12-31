@@ -10,7 +10,7 @@
  */
 import { clave } from '../../dominio/normalizar'
 import type { Id, Tabla } from '../../dominio/tipos'
-import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, idEnlace, marcaDe, partirClave, partirEnlace } from './crudo'
+import { claveDeApunte, claveDeFicha, clonar, conExistencia, fechaMasAlta, fechaMasAltaHasta, idEnlace, marcaDe, partirClave, partirEnlace, yaNoValeLaV1 } from './crudo'
 import { efectoDe, enlaceALaVista, grupoDe, grupoDePreferida, type Efecto } from './efecto'
 import type {
   Apunte,
@@ -369,12 +369,13 @@ export interface Marcada {
 /**
  * Todas las marcadas de las definiciones que la vista conoce, se vean o no: apagadas, en la papelera (por su cuenta, con su término o
  * con su documento), en un término que se ve «en uso» sin enseñarlas, o debajo de un «no» dicho en el término al que se unió el suyo.
- * No las de lo vaciado, que no se ve de ninguna manera.
+ * No las de lo vaciado, que no se ve de ninguna manera, ni la que puso la versión 1 en un término del que ella misma la sacó después.
  */
 export function marcadasDe(crudo: Crudo, { visto, derivado }: Calculo): Marcada[] {
   const marcadas = new Map<string, Marcada>()
+  const yaNoVale = yaNoValeLaV1(crudo.enlaces.values())
   for (const l of crudo.enlaces.values()) {
-    if (!l.preferida || l.borradoEn !== null) continue
+    if (!l.preferida || l.borradoEn !== null || (l.preferidaEn === 0 && yaNoVale(l))) continue
     const d = visto.definiciones.get(l.definicionId)
     if (!d) continue
     const terminoId = derivado.destino.get(l.terminoId) ?? l.terminoId

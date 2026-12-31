@@ -169,6 +169,16 @@ describe('b) Una definición que está en los dos', () => {
     expect(seVeEn(c, 'd1')).toEqual(['n*'])
   })
 
+  it('pero la marca que le puso la versión 1, y que ya no cuenta, tampoco vuelve al unirlos', () => {
+    // En la versión 1, d1 fue la preferida de «n» y después pasó a «z». En la 2 el dueño la puso en «x», sin marcarla, y unió «x» a «n».
+    const c = ver(crudoCon({
+      terminos: [...UNIDOS, termino('z')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'n', { segunV1: 20, preferida: true }), enlace('d1', 'z', { segunV1: 30 }), enlace('d1', 'x', { preferidaEn: 0 })],
+    }))
+    expect(seVeEn(c, 'd1')).toEqual(['n', 'z'])
+  })
+
   it('si llega de dos, se mezclan los tres: lo que trajo el primero no se pierde al llegar el segundo', () => {
     const c = ver(crudoCon({
       terminos: [...UNIDOS, borrada(termino('y'), 51, 'n')],

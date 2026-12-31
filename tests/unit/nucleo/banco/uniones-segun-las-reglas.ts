@@ -59,6 +59,18 @@ function alFinal(t: Id, siguiente: ReadonlyMap<Id, Id>): Id {
 /** El término en el que se ve lo de ese: el que queda, si se unió a otro; si no, él mismo. */
 export const dondeAcaba = (c: Crudo, t: Id): Id => alFinal(t, conQuienSeUnieron(c).siguiente)
 
+/** La versión 1 solo sabía de un término por definición: el enlace que sale de lo último que dijo de ella, se haya quitado después o no. */
+function loUltimoEnLaV1(c: Crudo, definicion: Id): Enlace | undefined {
+  const suyos = [...c.enlaces.values()].filter((l) => l.definicionId === definicion && l.segunV1 !== undefined)
+  return suyos.length > 0 ? elMayor(suyos, (l) => [l.segunV1!, l.terminoId]) : undefined
+}
+
+/** ¿Lleva ese enlace una marca de preferida que cuente? La que puso la versión 1, si nadie la ha tocado en la 2, solo en lo último que dijo ella. */
+export function llevaLaMarca(c: Crudo, l: Enlace): boolean {
+  const laPusoLaV1 = l.preferidaEn === 0 && l.segunV1 !== undefined
+  return l.preferida && (!laPusoLaV1 || loUltimoEnLaV1(c, l.definicionId)?.id === l.id)
+}
+
 export function unionesSegunLasReglas(c: Crudo): Uniones {
   const { siguiente, cabezas } = conQuienSeUnieron(c)
   const fin = (t: Id): Id => alFinal(t, siguiente)
@@ -95,8 +107,7 @@ export function unionesSegunLasReglas(c: Crudo): Uniones {
     const supuesto = { id: `${d.id}~p-${d.id}`, definicionId: d.id, terminoId: `p-${d.id}`, actualizadoEn: 0, borradoEn: null, nombre: '', preferida: false, preferidaEn: 0 }
     const suyos: Enlace[] = guardados.length > 0 ? guardados : [supuesto]
     const quitados = suyos.filter((l) => l.borradoEn !== null)
-    const deLaV1 = suyos.filter((l) => l.segunV1 !== undefined)
-    const vale = deLaV1.length > 0 ? elMayor(deLaV1, (l) => [l.segunV1!, l.terminoId]) : undefined
+    const vale = loUltimoEnLaV1(c, d.id)
     const yaNoCuenta = (l: Enlace): boolean => l.segunV1 !== undefined && l.actualizadoEn === d.creadoEn && l !== vale
     const juntos = (t: Id): { puestos: Enlace[]; fuera: Enlace[] } => {
       const deLosUnidos = [...siguiente].filter(([, s]) => s === t).map(([x]) => x).sort().map(juntos)
@@ -112,8 +123,12 @@ export function unionesSegunLasReglas(c: Crudo): Uniones {
       const { puestos, fuera } = juntos(t)
       if (puestos.length === 0) return { a: elMayor(fuera, (l) => [l.actualizadoEn]), terminos: [t], puesto: false }
       const existe = elMayor(puestos, (l) => [l.actualizadoEn, JSON.stringify(l.nombre)])
-      const { preferida, preferidaEn } = elMayor(puestos, (l) => [l.preferidaEn, l.preferidaEn === 0 ? (l.segunV1 ?? -1) : 0, Number(l.preferida)])
-      return { a: { ...existe, preferida, preferidaEn, segunV1: Math.max(...puestos.map((l) => l.segunV1 ?? -1)) }, terminos: [t], puesto: true }
+      const loDice = elMayor(puestos, (l) => [l.preferidaEn, l.preferidaEn === 0 ? (l.segunV1 ?? -1) : 0, Number(llevaLaMarca(c, l))])
+      return {
+        a: { ...existe, preferida: llevaLaMarca(c, loDice), preferidaEn: loDice.preferidaEn, segunV1: Math.max(...puestos.map((l) => l.segunV1 ?? -1)) },
+        terminos: [t],
+        puesto: true,
+      }
     })
   }
 

@@ -8,7 +8,7 @@ import type { Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos
 import { comoEsta, conEsoTapado, unaVez } from './guardado'
 import { retrato, situacion } from './retrato'
 import type { Momento } from './sorpresas'
-import { dondeAcaba, elMayor, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
+import { dondeAcaba, elMayor, llevaLaMarca, unionesSegunLasReglas, type EnSuSitio } from './uniones-segun-las-reglas'
 
 /** Con qué se va cada ficha: una definición, con sus términos; una edición, con su documento. */
 type Suyos = [Tabla, Id][]
@@ -200,7 +200,7 @@ export function marcadasGuardadas(crudo: Crudo): Marcada[] {
   const { se } = loQueDicenLasReglas(crudo)
   return [...crudo.enlaces.values()].flatMap((l) => {
     const d = crudo.definiciones.get(l.definicionId)
-    if (!d || !l.preferida || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
+    if (!d || !llevaLaMarca(crudo, l) || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
     return [{ definicion: d.id, grupo: grupoDe(crudo, d.id, l.terminoId), soloEnLaV1: l.preferidaEn === 0 }]
   })
 }

@@ -211,6 +211,25 @@ describe('Lo que el dueño dice a mano de una que llega de un término unido se 
   })
 })
 
+describe('La marca que puso la versión 1 en un término del que ella misma sacó después la definición no cuenta para nada', () => {
+  /** En la 1, d1 era la preferida de t1 y pasó a t3. En la 2 se ha vuelto a poner en t1, sin marcarla, y una copia de entonces trajo la marca. */
+  const conCopia = crudoCon({
+    terminos: [termino('t1'), termino('t2'), termino('t3')],
+    definiciones: [definicion('d1'), definicion('d2')],
+    enlaces: [enlace('d1', 't1', { actualizadoEn: 50, preferida: true, segunV1: 20 }), enlace('d1', 't3', { segunV1: 30 }), enlace('d2', 't1')],
+  })
+
+  it('marcar otra no escribe nada en ella', () => {
+    expect(donde(conCopia, 'd1')).toEqual(['d1: t1 y t3'])
+    expect(hacer(conCopia, marcar('d2', 't1')).cambios).toEqual({ 'definiciones:d2': SIGUE_VIVA, 'enlaces:d2~t1': { actualizadoEn: 100, preferida: true, preferidaEn: 100 } })
+  })
+
+  it('unir su término a otro no la convierte en la preferida, tampoco si ella está en la papelera', () => {
+    expect(donde(conUnAparato(conCopia, unir('t1', 't2')), 'd1')).toEqual(['d1: t2 y t3'])
+    expect(donde(conUnAparato(conCopia, mandar('d1'), unir('t1', 't2'), volver('d1')), 'd1')).toEqual(['d1: t2 y t3'])
+  })
+})
+
 describe('Con varios aparatos pueden llegar dos, y elige el dueño', () => {
   it('la que otro vació con su término vuelve con él, marcada como estaba, y sale el aviso', () => {
     const base = conUnAparato(BASE, marcar('d1', 't1', false))

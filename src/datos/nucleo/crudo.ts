@@ -109,6 +109,21 @@ export const porTexto = (a: string, b: string): number => (a === b ? 0 : a > b ?
 /** Cuándo dijo la versión 1 que esa definición era de ese término. Si no lo dijo, antes que cualquier fecha. */
 export const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
 
+/**
+ * De qué enlaces ya no vale lo que dijo la versión 1. Ella solo sabía de un término por definición: al pasarla a otro, dejaba de estar en
+ * el de antes y de ser su preferida, aunque no lo apuntara. Vale lo último que dijo de cada una (en empate, el mayor identificador de
+ * término), aunque ese enlace se haya quitado después.
+ */
+export function yaNoValeLaV1(enlaces: Iterable<Enlace>): (l: Enlace) => boolean {
+  const ultimos = new Map<Id, Enlace>()
+  for (const l of enlaces) {
+    if (l.segunV1 === undefined) continue
+    const otro = ultimos.get(l.definicionId)
+    if (!otro || (segunV1(l) - segunV1(otro) || porTexto(l.terminoId, otro.terminoId)) > 0) ultimos.set(l.definicionId, l)
+  }
+  return (l) => l.segunV1 !== undefined && ultimos.get(l.definicionId)?.id !== l.id
+}
+
 /** ¿Dicen lo mismo? Un campo sin definir es como si no estuviera. No importa el orden de los campos. */
 export function iguales(a: unknown, b: unknown): boolean {
   if (a === b) return true
