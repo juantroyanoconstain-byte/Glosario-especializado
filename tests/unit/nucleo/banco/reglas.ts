@@ -13,6 +13,7 @@ import { cambiosDe, comoEsta, texto, type Cambio } from './guardado'
 import type { Paso } from './mundo'
 import type { Pedido } from './pedidos'
 import { comparados, definicionesDe, distintas, loVivo, retrato, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { loQueSeVaciaSolo, loQueSeVaConLoSuyo } from './segun-las-reglas'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
@@ -326,14 +327,7 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
     }
     case 'vaciar':
       exigir([...d.values()].every((como) => !como.startsWith('papelera')), 'queda algo en la papelera')
-      // Cada marca es del vaciado de lo que se veía: lleva la fecha con que la ficha se fue a la papelera, y a quién se unió.
-      for (const tabla of TABLAS) {
-        for (const f of (antes.crudo[tabla] as ReadonlyMap<Id, Registro & { unidoA?: Id }>).values()) {
-          const m = ensayo.crudo.marcas.get(f.id)
-          if (comoEsta(antes.crudo, tabla, f.id) !== 'papelera') continue
-          exigir(m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.borradoEn === f.borradoEn && m.unidoA === f.unidoA, `la marca de ${tabla}:${f.id} es ${texto(m)}, y la ficha ${texto(f)}`)
-        }
-      }
+      malos.push(...loQueNoSeVacio(paso, a))
       break
     case 'terminos':
       quedaEn(p.id, [...new Set([...terminosDe(a, p.id).filter((t) => !p.quitar.includes(t)), ...p.poner])], [...p.poner, ...p.quitar])
@@ -413,6 +407,61 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
   for (const [x, gana] of ensayo.calculo.derivado.apagadas) {
     const vuelve = deUnTermino && !(a.has(`en:${x}`) && a.has(`en:${gana}`))
     if (!antes.calculo.derivado.apagadas.has(x) && !vuelve && !seMueve(partirEnlace(x)[1])) malos.push(`${x} y ${gana} quedan marcadas las dos como preferidas`)
+  }
+  return malos
+}
+
+/**
+ * «Vaciar» quita lo que la papelera enseña, y nada más (apartado 4). Una marca, con la fecha de su existencia y a quién se unió, por cada
+ * ficha que está en la papelera en lo guardado y se ve en ella. Lo que no se ha borrado y la papelera enseñaba con ella, en la lista de esa
+ * marca; lo que enseñaba con algo «en uso», o con un documento que no existe, con su propia marca; y lo que enseñaba con el letrero (todo lo
+ * suyo ya vaciado), en las listas de las marcas que había, sin cambiarles la fecha. Lo que está «en uso» no se marca.
+ */
+function loQueNoSeVacio({ antes, ensayo }: Gesto, a: Retrato): string[] {
+  const [eran, son] = [antes.crudo.marcas, ensayo.crudo.marcas]
+  const [conLoSuyo, solas] = [loQueSeVaConLoSuyo(antes.crudo), loQueSeVaciaSolo(antes)]
+  const malos: string[] = []
+  const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  /** Las marcas nuevas que tocan, y lo que puede entrar en la lista de cada una. */
+  const [tocan, puedeEntrar] = [new Set<Id>(), new Set<string>()]
+  for (const tabla of TABLAS) {
+    for (const f of (antes.crudo[tabla] as ReadonlyMap<Id, Registro & { unidoA?: Id }>).values()) {
+      const k = `${tabla}:${f.id}`
+      const [como, m] = [comoEsta(antes.crudo, tabla, f.id), son.get(f.id)]
+      if (situacion(a, k) !== 'papelera') continue
+      if (como === 'papelera') {
+        tocan.add(f.id)
+        exigir(m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.borradoEn === f.borradoEn && m.unidoA === f.unidoA, `la marca de ${k} es ${texto(m)}, y la ficha ${texto(f)}`)
+      }
+      if (como !== 'viva') continue
+      const suyos = (conLoSuyo.get(k) ?? []).map(([suTabla, id]) => ({ id, como: comoEsta(antes.crudo, suTabla, id) }))
+      for (const x of suyos) if (x.como !== 'ausente') puedeEntrar.add(`${x.id} ${f.id}`)
+      if (solas.has(k)) {
+        tocan.add(f.id)
+        const propia = m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.unidoA === undefined && m.con === undefined
+        exigir(propia, `${k} se veía en la papelera con algo «en uso», o sin su documento, y no recibe su propia marca: ${texto(m)}`)
+        continue
+      }
+      // Con algo en la papelera, basta la lista de su marca: quien la mire después, la encuentra en ella (apartado 2, c 4: «alguna»).
+      const conAlgoEnLaPapelera = suyos.some((x) => x.como === 'papelera')
+      for (const x of suyos) {
+        if (x.como === 'ausente' || (conAlgoEnLaPapelera && x.como !== 'papelera')) continue
+        exigir(son.get(x.id)?.con?.[f.id] === f.existeEn, `${k} se veía en la papelera con ${x.id} y no entra en la lista de su marca: ${texto(son.get(x.id))}`)
+      }
+    }
+  }
+  for (const [id, era] of eran) {
+    const es = son.get(id)
+    if (tocan.has(id)) continue
+    const lista = Object.entries(era.con ?? {}).every(([x, fecha]) => (es?.con?.[x] ?? -1) >= fecha)
+    exigir(es?.tabla === era.tabla && es.actualizadoEn === era.actualizadoEn && es.borradoEn === era.borradoEn && es.unidoA === era.unidoA && lista, `la marca de ${era.tabla}:${id}, que ya estaba, cambia: ${texto(era)} → ${texto(es)}`)
+  }
+  for (const [id, m] of son) {
+    const seVeia = situacion(a, `${m.tabla}:${id}`)
+    if (!eran.has(id)) exigir(tocan.has(id), seVeia === 'papelera' ? `marca ${m.tabla}:${id}, que se iba con lo suyo: va en su lista` : `marca ${m.tabla}:${id}, que la papelera no enseñaba (${seVeia})`)
+    for (const [x, fecha] of Object.entries(m.con ?? {})) {
+      exigir(eran.get(id)?.con?.[x] === fecha || puedeEntrar.has(`${id} ${x}`), `en la lista de ${m.tabla}:${id} entra ${x}, que la papelera no enseñaba con ello`)
+    }
   }
   return malos
 }

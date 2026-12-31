@@ -54,6 +54,15 @@ const ADMITIDAS: Readonly<Record<string, number>> = {
   'P8 la copia de quien sigue en la 1 se ve de otra manera, porque su reloj iba por detrás de lo que ya había importado': 1,
   'P8 su propia copia de la versión 1 le cambia algo, por un empate exacto de fechas': 1,
   'P8 su propia copia de la versión 1 le cambia algo, porque ella, al vaciar, lo había borrado de verdad': 1,
+
+  // Las dos excepciones a P14 y P17 decididas el 31-12-2026 (apartado 12), con aparatos nuevos y nunca con uno solo: quien las encuentra
+  // mira además que haya más de uno (inspector.ts). EL TOPE ES PROVISIONAL: lo pone aquí quien junte las tres partes, midiendo con el
+  // núcleo definitivo en cuántas historias de cada cien sale cada una (es lo que cuenta `contarAdmitidas`).
+  // (1) Caso A8: lo que la papelera enseñaba con algo «en uso» se vacía con su propia marca, que gana aunque en otro aparato eso siguiera vivo.
+  'P14 lo que se vació solo, porque la papelera lo enseñaba con algo «en uso», deja de verse también donde eso seguía vivo': 3,
+  'P17 se pierde, porque se vació sola en un aparato, que la veía en la papelera con algo «en uso», y en otro, sin saberlo, eso seguía vivo': 3,
+  // (2) Caso A1: un término que se veía «en uso» solo por la fecha de una definición que tiene otra palabra en la papelera deja de verse cuando llega su vaciado.
+  'P14 un término vaciado no se ve «en uso», ni en él la definición, donde solo lo pedía la fecha de ella y tiene otra palabra en la papelera': 3,
 }
 
 /** La clase, sin decir en qué tabla ha salido. */

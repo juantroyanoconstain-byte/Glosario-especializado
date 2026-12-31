@@ -12,7 +12,7 @@ import { desdeV1 } from '../../../../src/datos/nucleo/desde-v1'
 import { efectoDe } from '../../../../src/datos/nucleo/efecto'
 import { aplicar, ensayar, noEscribeNada, type Ensayo, type Gesto } from '../../../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../../../src/datos/nucleo/fusion'
-import { restaurar, vaciarPapelera } from '../../../../src/datos/nucleo/gestos'
+import { restaurar } from '../../../../src/datos/nucleo/gestos'
 import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
@@ -22,10 +22,11 @@ import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetro
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
-import { circulosMalCortados, comparados, distintas, invariantes, loVivo, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { circulosMalCortados, comparados, distintas, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
+import { ordenesDistintos, vaciada, vaciadaSinLoSolo } from './vaciados'
 
 export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'PM', 'PV', 'PO'] as const
 export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
@@ -68,6 +69,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const recienActualizados = new Map<number, Crudo>()
   /** Los aparatos que han vaciado el glosario: sus copias de antes traen lo que ya no tienen. */
   const vaciados = new Set<number>()
+  /** Las dos excepciones decididas a P14 y P17 (apartado 12) solo se admiten con más de un aparato. */
+  let variosAparatos = false
   let n: number | null = null
 
   const toca = (p: Propiedad, parte = FRECUENCIA[p]): boolean => {
@@ -94,7 +97,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     if (lasDelDiario.includes(true)) {
       // Si ningún aparato ha trabajado con la versión 1, no se admite ninguna clase.
       for (const h of [...contraElDiario(diario, sabe, m.crudo, m.calculo), ...apuntesContraElDiario(diario, sabe, m.crudo, m.calculo)]) {
-        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && enV1.size > 0)
+        if (!solo || solo === h.propiedad) mal(h.propiedad, h.clase, h.detalle, h.admitida && (h.conVariosAparatos ? variosAparatos : enV1.size > 0))
       }
     }
     comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
@@ -145,11 +148,11 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('PM', 'importar', () => [...loQueRetrocede(antes.crudo, despues.crudo), ...loQueRetrocede(llega, despues.crudo)])
     comprobar('P15', 'importar', () => [...loQueElEfectoDiceMal(antes, despues, efectoDe(antes.calculo, despues.calculo)), ...malContado(antes.crudo, llega, despues.crudo, gano)])
     comprobar('P12', 'importar', () => sinExplicacion(antes, despues))
-    if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS)) comprobar('P14', 'vaciar e importar no es importar y vaciar', () => {
-      const a = vista(fusionarCrudo(vaciada(antes).crudo, llega).crudo)
-      const b = vaciada(despues).calculo
-      return distintas(loVivo(retrato(a)), loVivo(retrato(b))).length > 0 ? [comparados(loVivo(retrato(a)), loVivo(retrato(b)))] : []
-    })
+    if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS) && toca('P14')) {
+      const conLoQueLlega = (m: Momento): Momento => conVista(fusionarCrudo(m.crudo, llega).crudo)
+      const distintos = ordenesDistintos('vaciar e importar no es importar y vaciar', conLoQueLlega(vaciada(antes)), vaciada(despues), () => conLoQueLlega(vaciadaSinLoSolo(antes)))
+      for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
+    }
     const gesto = ultimoGesto.get(aparato)
     if (gesto && gesto.ensayo.crudo === antes.crudo && toca('P18')) for (const [clase, detalle] of operarEImportar(gesto, paso)) mal(clase === 'el efecto' ? 'P15' : 'P18', clase, detalle)
     siempre(despues, mundo.aparatos[aparato]!.sabe)
@@ -190,7 +193,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     fallos,
     mirar(paso, mundo) {
       n = paso.n
-      apuntarPaso(diario, paso)
+      variosAparatos = mundo.aparatos.length > 1
+      apuntarPaso(diario, paso, mundo.aparatos[paso.aparato]!.sabe)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
       // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.
       const suyo = mundo.aparatos[paso.aparato]!
@@ -225,10 +229,10 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       if (solo && solo !== 'P14') return
       // Un mundo entero junto, y vaciado antes o después de juntarlo. Sin copias dañadas: donde faltan filas, la papelera enseña de más.
       if (crudos.length > 1 && ![...mundo.copias.values()].some((c) => c.danada) && toca('P14')) {
-        const juntos = conVista(crudos.reduce((a, b) => fusionarCrudo(a, b).crudo))
-        const antes = conVista(crudos.map((c) => vaciada(conVista(c)).crudo).reduce((a, b) => fusionarCrudo(a, b).crudo))
-        const [a, b] = [loVivo(retrato(vaciada(antes).calculo)), loVivo(retrato(vaciada(juntos).calculo))]
-        if (distintas(a, b).length > 0) mal('P14', 'vaciar en todos y juntar no es juntar y vaciar', comparados(a, b))
+        const juntar = (suyos: readonly Crudo[]): Momento => conVista(suyos.reduce((a, b) => fusionarCrudo(a, b).crudo))
+        const cadaUno = (vaciar: (m: Momento) => Momento): Momento => vaciada(juntar(crudos.map((c) => vaciar(conVista(c)).crudo)))
+        const distintos = ordenesDistintos('vaciar en todos y juntar no es juntar y vaciar', cadaUno(vaciada), vaciada(juntar(crudos)), () => cadaUno(vaciadaSinLoSolo))
+        for (const x of distintos) mal('P14', x.clase, x.detalle, x.admitida && variosAparatos)
       }
     },
   }
@@ -286,7 +290,6 @@ const nadieCrea = (): Id => {
   throw new Error('Este gesto no tenía que crear nada.')
 }
 const hacerEn = (m: Momento, gesto: Gesto): Ensayo => ensayar(m.crudo, m.calculo, gesto, fechaMayor(m.crudo) + 1, nadieCrea)
-const vaciada = (m: Momento): Momento => hacerEn(m, vaciarPapelera())
 
 /** Lo guardado, con las filas de cada tabla y las listas de las marcas en otro orden. */
 function barajado(az: Azar, c: Crudo): Crudo {
