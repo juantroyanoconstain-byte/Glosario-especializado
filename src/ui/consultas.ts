@@ -298,6 +298,13 @@ export function terminosDeSlug(s: string, repo: ConFoto): readonly Termino[] {
   return porId ? [porId] : (indice(repo).porSlug.get(slug(s)) ?? [])
 }
 
+/** A editar una definición, desde la ficha de un término. Si está en varios, la dirección lo dice: el formulario enseña ese. */
+export const paraEditar = (definicionId: Id, desde: Id | undefined, repo: ConFoto): Ruta => ({
+  vista: 'definicion',
+  id: definicionId,
+  ...(desde !== undefined && consultas(repo).enlacesDeDefinicion(definicionId).length > 1 ? { terminoId: desde } : {}),
+})
+
 /** Si esa pantalla sigue teniendo algo que enseñar: no es la de algo que se ha borrado. */
 export function sigueExistiendo(ruta: Ruta, repo: ConFoto): boolean {
   const { visto } = repo.foto.calculo

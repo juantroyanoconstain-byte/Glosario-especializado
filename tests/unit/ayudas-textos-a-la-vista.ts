@@ -68,7 +68,7 @@ const NOMBRES_DEL_CODIGO = new Set([
   '.tabla', '.campo', '.tipo', '.modoEntrada', '.extension', 'campoTexto(0).nombre',
   // Las tablas.
   'vivos(0)', 'vivos(1)', 'registroEditable(1)', 'yaGuardadoDe(1)', 'noEncontrado(1)', 'conBorrador(0)', 'mandarAPapelera(2)',
-  'TABLAS_EDITABLES', 'TABLA_DE.obra', 'GRUPOS[0]',
+  'TABLAS_EDITABLES', 'TABLA_DE.obra', 'GRUPOS[0]', 'lineaEnUso(1)', 'avisosDe(0)',
   'nombreDe(1)',
   // Los campos de los formularios y sus partes.
   'registrar(0)', 'tramo(0)', 'idUnico(0)', 'campoDe(1)', 'get(0)', 'conCampo(1).titulo', 'texto(0)', 'texto(1)', 'texto(3)',

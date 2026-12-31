@@ -1,12 +1,14 @@
+import { enumerar } from '../../dominio/enumerar'
 import type { Termino } from '../../dominio/tipos'
 import { obraDe } from '../../dominio/validacion'
-import { indice, slugDe, type Indice } from '../consultas'
+import { mandarALaPapelera } from '../a-la-papelera'
+import { indice, paraEditar, slugDe, type Borrador } from '../consultas'
 import { barraDeMas } from '../componentes/barra'
 import { citaVisible, conSuNumero } from '../componentes/cita'
 import { estadoVacio } from '../componentes/estados'
 import { abrirMenu, type OpcionMenu } from '../componentes/menu'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
-import { borrarDefinicion } from '../componentes/tarjeta'
+import { avisosDeLaDefinicion } from '../componentes/tarjeta'
 import { h } from '../h'
 import { loQueFalta } from '../lo-que-falta'
 import { ir } from '../navegacion'
@@ -14,52 +16,63 @@ import { enlace } from '../rutas'
 import { icono } from '../svg'
 import type { Contexto, Vista } from './tipos'
 
-type Borrador = Indice['borradores'][number]
-
 /** Lo que está a medias: definiciones a las que les falta algo y términos que aún no tienen ninguna. */
 export function vistaBorradores(ctx: Contexto): Vista {
   const { repo } = ctx
   const ind = indice(repo)
 
-  const filaBorrador = ({ definicion: d, faltan }: Borrador): HTMLElement => {
-    const t = repo.estado.terminos.get(d.terminoId)
-    const nombre = t?.nombre ?? ''
+  const filaBorrador = ({ definicion: d, faltan, terminos }: Borrador): HTMLElement => {
+    const varios = terminos.length > 1
+    const nombres = enumerar(terminos.map((t) => t.nombre))
+    const sinDocumentar = terminos.filter((t) => !ind.documentadasPor.has(t.id))
+    const siguen = !varios
+      ? 'Su término sigue '
+      : sinDocumentar.length === terminos.length
+        ? 'Sus términos siguen '
+        : `${enumerar(sinDocumentar.map((t) => t.nombre))} ${sinDocumentar.length === 1 ? 'sigue' : 'siguen'} `
     const deDonde = [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
     // Lo que se viene a hacer es completarla. Lo demás, como en la tarjeta de una definición: con «···».
-    const opciones: OpcionMenu[] = [{ icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) }]
-    if (t) opciones.unshift({ icono: 'glosario', texto: 'Ver la ficha del término', hacer: () => ir({ vista: 'termino', slug: slugDe(t, repo) }) })
+    const opciones: OpcionMenu[] = [
+      ...terminos.map((t) => ({
+        icono: 'glosario' as const,
+        texto: varios ? `Ver la ficha de «${t.nombre}»` : 'Ver la ficha del término',
+        hacer: () => ir({ vista: 'termino', slug: slugDe(t, repo) }),
+      })),
+      { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void mandarALaPapelera(repo, 'definiciones', d.id) },
+    ]
     return h(
       'li',
       { class: 'registro item-borrador', 'data-definicion': d.id, tabindex: '-1' },
       h(
         'div',
         null,
-        h('p', { class: 'termino-nombre' }, nombre),
+        h('p', { class: 'termino-nombre' }, terminos.map((t) => t.nombre).join(', ')),
         d.cita ? h('p', { class: 'cita-breve' }, citaVisible(d.cita)) : '',
         deDonde ? h('p', { class: 'ayuda' }, conSuNumero(deDonde)) : '',
         h('p', { class: 'falta marca ojo' }, icono('aviso', true), h('span', null, h('b', null, 'Le falta: '), loQueFalta(faltan), '.')),
-        t && !ind.documentadasPor.has(t.id)
+        sinDocumentar.length
           ? h(
               'p',
               { class: 'marca' },
               icono('info', true),
-              h('span', null, 'Su término sigue ', h('span', { class: 'sin-documentar' }, 'sin definiciones documentadas'), '.'),
+              h('span', null, siguen, h('span', { class: 'sin-documentar' }, 'sin definiciones documentadas'), '.'),
             )
           : '',
+        avisosDeLaDefinicion(d, repo),
       ),
       // Hay uno igual en cada fila: su nombre dice de cuál es, para quien lo oye en vez de verlo.
       h(
         'div',
         { class: 'acciones' },
-        h('a', { class: 'boton suave', href: enlace({ vista: 'definicion', id: d.id }), 'aria-label': `Completar la definición de «${nombre}»` }, 'Completar'),
+        h('a', { class: 'boton suave', href: enlace(paraEditar(d.id, terminos[0]?.id, repo)), 'aria-label': `Completar la definición de ${nombres}` }, 'Completar'),
         h(
           'button',
           {
             type: 'button',
             class: 'solo-icono',
             'aria-haspopup': 'dialog',
-            'aria-label': `Más acciones de la definición de «${nombre}»`,
-            onclick: (ev: Event) => abrirMenu(ev.currentTarget as HTMLElement, `Definición a medias de «${nombre}»`, opciones),
+            'aria-label': `Más acciones de la definición de ${nombres}`,
+            onclick: (ev: Event) => abrirMenu(ev.currentTarget as HTMLElement, `Definición a medias de ${nombres}`, opciones),
           },
           icono('mas'),
         ),

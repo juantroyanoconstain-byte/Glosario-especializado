@@ -1,25 +1,28 @@
 import { describirEdicion } from '../../dominio/cita'
+import { enumerar } from '../../dominio/enumerar'
 import { fechaCorta, fechaLarga, isoADma } from '../../dominio/fechas'
 import { urlSegura } from '../../dominio/normalizar'
-import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion, type EstadoVerificacion } from '../../dominio/tipos'
+import { NOMBRE_CLASE, NOMBRE_ESTADO, type Definicion, type EstadoVerificacion, type Id, type Termino } from '../../dominio/tipos'
 import { autorDe, edicionDe, fechaEfectiva, obraDe, urlEfectiva } from '../../dominio/validacion'
-import { guardarDefinicionEn, registroEditable } from '../../datos/operaciones'
+import { fijarPreferida } from '../../datos/nucleo/gestos'
 import type { Repositorio } from '../../datos/repositorio'
-import { avisar, confirmar } from '../avisos'
-import { indice, slugDe } from '../consultas'
-import { alQuitar } from '../foco'
+import { mandarALaPapelera } from '../a-la-papelera'
+import { avisar } from '../avisos'
+import { avisosDe, paraEditar, preferidasDe, slugDe, terminosDeDefinicion } from '../consultas'
 import { h, type Hijo } from '../h'
+import { loNoPedido } from '../lo-no-pedido'
 import { ir } from '../navegacion'
-import { deshacerBorrado } from '../restaurar'
 import { enlace } from '../rutas'
 import { icono, type Icono } from '../svg'
 import { mensajeDe } from '../texto'
 import { citaVisible, conSuNumero } from './cita'
 import { abrirCompartir } from './compartir'
+import { lineaEnUso } from './en-la-papelera'
 import { marca, type TonoMarca } from './marca'
 import { abrirMenu, type OpcionMenu } from './menu'
 
-function fila(nombre: string, ...valor: Hijo[]): HTMLElement[] {
+/** Un dato de una ficha, en `<dl class="fuente">`: su nombre y lo que dice. Vacío, no sale. */
+export function fila(nombre: string, ...valor: Hijo[]): HTMLElement[] {
   const vacio = valor.every((v) => v === '' || v === null || v === undefined || v === false)
   if (vacio) return []
   return [h('dt', null, nombre), h('dd', null, ...valor)]
@@ -47,19 +50,21 @@ export function fuenteCompleta(d: Definicion, repo: Repositorio): HTMLElement {
       'Autor',
       autor ? h('a', { href: enlace({ vista: 'autor', id: autor.id }) }, autor.nombre) : '',
       autor && autor.tipos.length ? ` (${autor.tipos.join(', ')})` : '',
+      lineaEnUso(repo, 'autores', autor?.id),
     ),
-    fila('Documento', obra ? h('cite', null, obra.titulo) : '', obra?.tipoDocumento ? ` — ${obra.tipoDocumento}` : ''),
+    fila('Documento', obra ? h('cite', null, obra.titulo) : '', obra?.tipoDocumento ? ` — ${obra.tipoDocumento}` : '', lineaEnUso(repo, 'obras', obra?.id)),
     fila(
       'Promulgado por',
       promulgador && promulgador.borradoEn === null
         ? h('a', { href: enlace({ vista: 'autor', id: promulgador.id }) }, promulgador.nombre)
         : '',
+      lineaEnUso(repo, 'autores', promulgador?.id),
     ),
     fila('Fecha', fechaLarga(fecha), d.fecha ? ' (propia de esta cita)' : obra?.notaFecha ? ` — ${obra.notaFecha}` : ''),
     fila('Localización', d.localizacion ? conSuNumero(d.localizacion) : ''),
     fila('Página', d.pagina),
     fila('Acepción', d.acepcion),
-    fila('Edición o traducción', edicion ? describirEdicion(edicion) : ''),
+    fila('Edición o traducción', edicion ? describirEdicion(edicion) : '', lineaEnUso(repo, 'ediciones', edicion?.id)),
     fila('Enlace', enlaceExterno(url), url && d.fechaConsulta ? ` (consultado el ${isoADma(d.fechaConsulta)})` : ''),
     fila('Idioma original', obra?.idiomaOriginal ?? ''),
     fila('Texto original', d.textoOriginal ? h('span', { class: 'texto-original' }, d.textoOriginal) : ''),
@@ -87,46 +92,24 @@ function deDonde(d: Definicion, repo: Repositorio): string {
   return [obraDe(d, repo.fuentes)?.titulo, d.localizacion].filter(Boolean).join(', ')
 }
 
-/** Manda una definición a la papelera, avisando si es la última documentada de su término. */
-export async function borrarDefinicion(d: Definicion, repo: Repositorio): Promise<boolean> {
-  const documentadas = indice(repo).documentadasPor.get(d.terminoId) ?? []
-  const esUltima = documentadas.length === 1 && documentadas[0]?.id === d.id
-  const termino = repo.estado.terminos.get(d.terminoId)
-  const ok = await confirmar({
-    titulo: '¿Mandar esta definición a la papelera?',
-    texto: esUltima
-      ? `Es la última definición documentada de «${termino?.nombre ?? ''}»: el término quedará entre los que faltan por definir. Podrás restaurarla desde la papelera (en Más).`
-      : 'Podrás restaurarla desde la papelera (en Más).',
-    aceptar: 'Mandar a la papelera',
-    peligro: true,
-  })
-  if (!ok) return false
-  try {
-    await alQuitar(d.id, () => repo.mandarAPapelera('definiciones', d.id))
-    const queda = indice(repo).borradoresPor.get(d.terminoId) ? 'solo con borradores' : 'sin definir'
-    avisar(['Ya está en la papelera.', esUltima && `«${termino?.nombre ?? ''}» queda ${queda}.`].filter(Boolean).join(' '), 'exito', {
-      accion: deshacerBorrado(repo, 'definiciones', d.id),
-    })
-    return true
-  } catch (err) {
-    avisar(mensajeDe(err), 'error')
-    return false
-  }
-}
+/** Lo que hay que decir de una definición (que se quedó sin su palabra, que apunta a una edición que ya no existe…): se arregla al editarla. */
+export const avisosDeLaDefinicion = (d: Definicion, repo: Repositorio): HTMLElement[] =>
+  avisosDe('definiciones', d.id, repo).map((a) => h('p', { class: 'nota' }, a.frase))
 
-/** Marca una definición como la preferida de su término (y acepción), o deja de serlo. La que lo era, se desmarca sola. */
-async function cambiarPreferida(d: Definicion, repo: Repositorio, preferida: boolean): Promise<void> {
+/** La marca como la preferida de un término (y de su acepción), o deja de serlo. La que lo era se desmarca sola; en sus otros términos, nada cambia. */
+async function cambiarPreferida(d: Definicion, repo: Repositorio, terminoId: Id, preferida: boolean, en: string): Promise<void> {
   try {
-    await repo.modificar((e, reloj) => guardarDefinicionEn(e, d.id, { ...registroEditable(e, 'definiciones', d.id), preferida }, reloj))
-    avisar(preferida ? 'Es la preferida: sale la primera.' : 'Ya no es la preferida.', 'exito')
+    const hecho = await repo.hacer(fijarPreferida(d.id, terminoId, preferida))
+    const dicho = preferida ? `Es la preferida${en}: sale la primera.` : `Ya no es la preferida${en}.`
+    avisar([dicho, ...loNoPedido(hecho, { definicionId: d.id, terminos: [terminoId] })].join(' '), 'exito')
   } catch (err) {
     avisar(mensajeDe(err), 'error')
   }
 }
 
 export interface OpcionesTarjeta {
-  /** Muestra el término encima de la cita (en listas de varios términos). */
-  conTermino?: boolean
+  /** El término en cuya ficha está. Sin él (en una lista de varios), encima de la cita van todos los suyos. */
+  terminoId?: Id
   /** Calla de quién es: en la página de su autor ya lo dice el título. (En la fuente completa sigue estando.) */
   sinAutor?: boolean
   /** Muestra la fuente completa desplegada (al elegir un autor). */
@@ -144,28 +127,35 @@ export interface OpcionesTarjeta {
  */
 export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: OpcionesTarjeta = {}): HTMLElement {
   const f = repo.fuentes
-  const termino = f.termino(d.terminoId)
+  const terminos = terminosDeDefinicion(d.id, repo)
+  const otros = terminos.filter((t) => t.id !== op.terminoId)
   const obra = obraDe(d, f)
   const fecha = fechaCorta(fechaEfectiva(d, f))
-  const cual = op.conTermino && termino ? `${termino.nombre}: ${deDonde(d, repo)}` : deDonde(d, repo)
+  const cual = op.terminoId ? deDonde(d, repo) : `${terminos.map((t) => t.nombre).join(', ')}: ${deDonde(d, repo)}`
   const masDatos: Hijo[][] = [op.sinAutor ? [] : [autorDe(d, f)?.nombre], fecha ? conSuNumero(fecha) : [], d.clase === 'sin' ? [] : [NOMBRE_CLASE[d.clase].toLocaleLowerCase('es')]]
 
+  // Se es la preferida de un término, no de todos: aquí, del de la ficha o, en una lista, del único que tenga.
+  const terminoId = op.terminoId ?? (terminos.length === 1 ? terminos[0]!.id : undefined)
+  const loEsDe = terminos.filter((t) => preferidasDe(t.id, repo).has(d.id))
+  const loEs = loEsDe.some((t) => t.id === terminoId)
+  const suTermino = terminos.find((t) => t.id === terminoId)
+  const en = suTermino && terminos.length > 1 ? ` en «${suTermino.nombre}»` : ''
+
   const opciones = (): OpcionMenu[] => [
-    { icono: 'lapiz', texto: 'Editar', hacer: () => ir({ vista: 'definicion', id: d.id }) },
-    {
-      icono: 'estrella',
-      texto: d.preferida ? 'Quitar como preferida' : 'Marcar como preferida',
-      hacer: () => void cambiarPreferida(d, repo, !d.preferida),
-    },
-    { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void borrarDefinicion(d, repo) },
+    { icono: 'lapiz', texto: 'Editar', hacer: () => ir(paraEditar(d.id, op.terminoId, repo)) },
+    ...(terminoId
+      ? [{ icono: 'estrella', texto: `${loEs ? 'Quitar' : 'Marcar'} como preferida${en}`, hacer: () => void cambiarPreferida(d, repo, terminoId, !loEs, en) } as const]
+      : []),
+    { icono: 'papelera', texto: 'Mandar a la papelera', peligro: true, hacer: () => void mandarALaPapelera(repo, 'definiciones', d.id) },
   ]
+  const suFicha = (t: Termino) => enlace({ vista: 'termino', slug: slugDe(t, repo) })
 
   return h(
     'article',
     { class: `tarjeta${op.elegida ? ' elegida' : ''}`, 'data-definicion': d.id, tabindex: '-1', 'aria-label': `Definición: ${cual}` },
-    op.conTermino && termino
-      ? h('p', { class: 'tarjeta-termino' }, h('a', { href: enlace({ vista: 'termino', slug: slugDe(termino, repo) }) }, termino.nombre, icono('der', true)))
-      : '',
+    op.terminoId
+      ? ''
+      : h('p', { class: 'tarjeta-termino' }, terminos.map((t) => [h('a', { href: suFicha(t) }, t.nombre, icono('der', true)), ' '])),
     h('blockquote', { class: 'cita' }, citaVisible(d.cita)),
     h(
       'p',
@@ -180,9 +170,14 @@ export function tarjetaDefinicion(d: Definicion, repo: Repositorio, op: Opciones
       'ul',
       { class: 'marcas' },
       h('li', null, marca(...MARCA_ESTADO[d.estado])),
-      d.preferida ? h('li', null, marca('estrella', 'preferida')) : '',
+      loEs ? h('li', null, marca('estrella', 'preferida')) : '',
+      !terminoId && loEsDe.length > 0 ? h('li', null, marca('estrella', `preferida en ${enumerar(loEsDe.map((t) => t.nombre))}`)) : '',
       d.acepcion ? h('li', null, marca('glosario', ['acepción: ', d.acepcion])) : '',
     ),
+    op.terminoId && otros.length > 0
+      ? h('p', { class: 'tambien-en' }, 'También en: ', otros.map((t, n) => [n ? ', ' : '', h('a', { href: suFicha(t) }, t.nombre)]), '.')
+      : '',
+    avisosDeLaDefinicion(d, repo),
     d.miNota ? h('div', { class: 'mi-nota' }, h('b', null, 'Mi nota', h('span', { class: 'obligatorio' }, ' (no se copia con la cita)')), h('span', null, d.miNota)) : '',
     h('details', { class: 'detalles-fuente', open: op.abierta ?? false }, h('summary', { 'aria-label': `Ver fuente completa de ${cual}` }, 'Ver fuente completa'), fuenteCompleta(d, repo)),
     h(

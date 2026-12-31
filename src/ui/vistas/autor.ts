@@ -2,8 +2,9 @@ import { fechaLarga, valorOrden } from '../../dominio/fechas'
 import { comparar } from '../../dominio/normalizar'
 import { NOMBRE_CLASE_AUTOR, type Definicion, type Id, type Obra, type Termino } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva } from '../../dominio/validacion'
-import { indice, slugDe } from '../consultas'
+import { indice, slugDe, terminosDeDefinicion } from '../consultas'
 import { barra } from '../componentes/barra'
+import { letreroEnUso } from '../componentes/en-la-papelera'
 import { pintadosDe, porTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { plegarTira, type TiraPlegada } from '../componentes/tira'
@@ -29,23 +30,21 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
   const e = repo.estado
   const ind = indice(repo)
 
-  // Sus definiciones documentadas: por término (orden alfabético) y, dentro de cada uno, por fecha. De paso, qué términos
-  // tienen alguna definición tomada de cada documento.
+  // Sus definiciones documentadas: por término (orden alfabético) y, dentro de cada uno, por fecha. La que está en varios sale una
+  // sola vez, con el primero. De paso, qué términos tienen alguna definición tomada de cada documento.
   const suyas: Definicion[] = []
-  const terminosDe = new Map<Id, Set<Id>>()
-  for (const lista of ind.documentadasPor.values()) {
-    for (const d of lista) {
-      if (autorDe(d, f)?.id === a.id) suyas.push(d)
-      if (!d.obraId) continue
-      const terminos = terminosDe.get(d.obraId)
-      if (terminos) terminos.add(d.terminoId)
-      else terminosDe.set(d.obraId, new Set([d.terminoId]))
-    }
+  const terminosDe = new Map<Id, Set<Termino>>()
+  for (const d of ind.documentadas.values()) {
+    if (autorDe(d, f)?.id === a.id) suyas.push(d)
+    if (!d.obraId) continue
+    const terminos = terminosDe.get(d.obraId) ?? new Set()
+    for (const t of terminosDeDefinicion(d.id, repo)) terminos.add(t)
+    terminosDe.set(d.obraId, terminos)
   }
-  const nombreTermino = (d: Definicion) => e.terminos.get(d.terminoId)?.nombre ?? ''
+  const primerTermino = new Map(suyas.map((d) => [d.id, terminosDeDefinicion(d.id, repo)[0]?.nombre ?? '']))
   suyas.sort(
     (x, y) =>
-      comparar(nombreTermino(x), nombreTermino(y)) ||
+      comparar(primerTermino.get(x.id)!, primerTermino.get(y.id)!) ||
       valorOrden(fechaEfectiva(x, f)) - valorOrden(fechaEfectiva(y, f)) ||
       x.creadoEn - y.creadoEn,
   )
@@ -72,9 +71,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
   const documento = (o: Obra) => {
     const autorObra = o.autorId ? e.autores.get(o.autorId) : undefined
     const suAutor = autorObra?.borradoEn === null ? autorObra : undefined
-    const terminos = [...(terminosDe.get(o.id) ?? [])]
-      .flatMap((t) => e.terminos.get(t) ?? [])
-      .sort((x, y) => comparar(x.nombre, y.nombre))
+    const terminos = [...(terminosDe.get(o.id) ?? [])].sort((x, y) => comparar(x.nombre, y.nombre))
     const fecha = fechaLarga(o.fecha)
     const detalle = [o.tipoDocumento, fecha].filter(Boolean).join(', ')
     return h(
@@ -93,7 +90,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
     // Una tarjeta pesa como varios renglones de una lista.
     tramo: 30,
     hasta: (pintadosDe(ctx.guardado) ?? 0) - 1,
-    pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { conTermino: true, sinAutor: true })),
+    pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { sinAutor: true })),
   })
 
   return {
@@ -108,6 +105,7 @@ export function vistaAutor(ctx: Contexto, id: string): Vista {
         acciones: [h('a', { class: 'boton llano', href: enlace({ vista: 'editar', tabla: 'autores', id: a.id }) }, icono('lapiz', true), 'Editar autor')],
       }),
       h('h1', { tabindex: '-1' }, a.nombre),
+      letreroEnUso(repo, 'autores', a.id),
       // Qué es. Si es persona u organización, solo cuando no hay nada más que decir: un papa ya se sabe que es una persona.
       h('div', { class: 'etiquetas' }, (a.tipos.length ? a.tipos : [NOMBRE_CLASE_AUTOR[a.clase]]).map((t) => h('span', { class: 'etiqueta' }, t))),
       a.notaFechas ? h('p', { class: 'nota-fechas' }, a.notaFechas) : '',
