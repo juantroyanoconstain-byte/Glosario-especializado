@@ -20,6 +20,7 @@ import {
   mensajeDeError,
 } from './errores'
 import { crudoDesdeTablas, fuentesDe, mapa, type Estado } from './estado'
+import { formularios } from './formularios'
 import { choqueDeTablas, crearCopia, leerCopiaObjeto, vuelveIgual, type Copia } from './formato2'
 import { gestoDeFormulario, guardarEn, nuevoId, type Clon, type Destino, type EntradaPorTabla } from './guardar-en'
 import { avisosNuevos, balanceDeFusion, balanceDeReemplazo, fusionarListas, type Balance, type CopiaLeida } from './importacion'
@@ -282,6 +283,8 @@ export class Repositorio {
     await abierto.#asegurarIdBase()
     // Se borran las instantáneas que sobren (p. ej., tras migrar o tras perderse la conexión a mitad de una operación).
     await instantaneas.podar(abierto.#hechas(), { revisionActual: abierto.#revision() }).catch(() => undefined)
+    // Antes de que se abra ningún formulario: lo que haya a medias es lo último que se anotó.
+    await formularios.conectar(bd)
     if (typeof BroadcastChannel !== 'undefined') {
       abierto.#canal = new BroadcastChannel(`glosario:${nombre}`)
       abierto.#canal.onmessage = () => {
