@@ -10,19 +10,19 @@ import type { Id, Tabla } from '../../../../src/dominio/tipos'
 import type { Historia } from './mundo'
 import { VACIAS, type Pedido, type Puestos } from './pedidos'
 
-const termino = (id: Id): Pedido => ({ op: 'crear', tabla: 'terminos', id, campos: { ...VACIAS.terminos, nombre: `palabra ficticia ${id.slice(1)}` } })
-const definicion = (id: Id, en: Puestos, acepcion = ''): Pedido => ({ op: 'crear', tabla: 'definiciones', id, campos: { ...VACIAS.definiciones, cita: `Cita ficticia ${id.slice(1)}.`, acepcion }, en })
-const aLaPapelera = (tabla: Tabla, id: Id): Pedido => ({ op: 'mandar', tabla, id })
-const restaurar = (tabla: Tabla, id: Id): Pedido => ({ op: 'restaurar', tabla, id })
+export const termino = (id: Id): Pedido => ({ op: 'crear', tabla: 'terminos', id, campos: { ...VACIAS.terminos, nombre: `palabra ficticia ${id.slice(1)}` } })
+export const definicion = (id: Id, en: Puestos, acepcion = ''): Pedido => ({ op: 'crear', tabla: 'definiciones', id, campos: { ...VACIAS.definiciones, cita: `Cita ficticia ${id.slice(1)}.`, acepcion }, en })
+export const aLaPapelera = (tabla: Tabla, id: Id): Pedido => ({ op: 'mandar', tabla, id })
+export const restaurar = (tabla: Tabla, id: Id): Pedido => ({ op: 'restaurar', tabla, id })
 const otraAcepcion = (id: Id, acepcion: string): Pedido => ({ op: 'corregir', tabla: 'definiciones', id, campos: { acepcion } })
-const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
+export const unir = (otro: Id, queda: Id): Pedido => ({ op: 'unir', tabla: 'terminos', queda, otros: [otro] })
 
 const deUnAparato = (titulo: string, pedidos: readonly Pedido[]): Historia => ({
   titulo,
   aparatos: [{ version: 2, desfase: 0 }],
   sucesos: pedidos.map((pedido, i) => ({ que: 'gesto', aparato: 0, hora: 1000 + 10 * (i + 1), pedido })),
 })
-const PREFERIDA = true
+export const PREFERIDA = true
 
 export const CASOS_DE_UN_APARATO: readonly Historia[] = [
   // La otra marcada no se ve cuando vuelve la primera: sigue con su término, que está «en uso» y solo enseña lo que lo hace necesario.

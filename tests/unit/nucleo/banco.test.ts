@@ -20,11 +20,13 @@
 import { describe, expect, it } from 'vitest'
 import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
 import { CASOS_DE_UN_APARATO } from './banco/casos-de-un-aparato'
+import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, VACIADA_CON_SU_TERMINO_EN_USO } from './banco/casos-de-varios-aparatos'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
-import { PROPIEDADES } from './banco/inspector'
-import { contarHistoria, crudoDe, repetir, type Mundo } from './banco/mundo'
+import { PROPIEDADES, type Fallo } from './banco/inspector'
+import { contarHistoria, crudoDe, repetir, type Historia, type Mundo, type Paso } from './banco/mundo'
 import { ELEGIDAS, SITUACIONES } from './banco/raras'
+import { retratoDe, situacion } from './banco/retrato'
 import { comprobar, conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
@@ -58,6 +60,13 @@ function loQueFalla(cuales: readonly Cual[], hacer: (perfil: Perfil, semilla: nu
   return [...contados.values()].join('\n\n')
 }
 
+/** Lo que falla en una historia escrita a mano, con ella detrás; o nada. */
+function contados(fallos: readonly Fallo[], historia: Historia): string {
+  const donde = (n: number | null): string => (n === null ? 'al final' : `en el paso ${n + 1}`)
+  return fallos.length === 0 ? '' : `${fallos.map((f) => `${f.propiedad}, ${f.clase} (${donde(f.n)}): ${f.detalle}`).join('\n')}\n${contarHistoria(historia)}`
+}
+const todoMenosLaP13 = (historia: Historia): Fallo[] => PROPIEDADES.filter((p) => p !== 'P13').flatMap((p) => comprobar(historia, p))
+
 describe('el banco de historias', () => {
   it.each(perfiles)('perfil «%s»: se cumple todo lo prometido', (perfil) => {
     expect(loQueFalla(seguidas(perfil, PERFILES[perfil].desde + desde, cuantas), enteras)).toBe('')
@@ -75,9 +84,30 @@ describe('el banco de historias', () => {
   // Lo mínimo para llegar, con un solo aparato, a lo que P21 dice que no sale nunca (banco/casos-de-un-aparato.ts). La P13 no se mira:
   // la 1.0.0 no sabe hacer casi ninguna de estas historias.
   it.skipIf(HISTORIAS || PERFIL).each(CASOS_DE_UN_APARATO.map((h) => [h.titulo, h] as const))('con un solo aparato, %s: se cumple todo lo prometido', (_titulo, historia) => {
-    const fallos = PROPIEDADES.filter((p) => p !== 'P13').flatMap((p) => comprobar(historia, p)).filter((f) => !seAdmite(f))
-    const donde = (n: number | null): string => (n === null ? 'al final' : `en el paso ${n + 1}`)
-    expect(fallos.length === 0 ? '' : `${fallos.map((f) => `${f.propiedad}, ${f.clase} (${donde(f.n)}): ${f.detalle}`).join('\n')}\n${contarHistoria(historia)}`).toBe('')
+    expect(contados(todoMenosLaP13(historia).filter((f) => !seAdmite(f)), historia)).toBe('')
+  })
+
+  // Las reglas [31-12 b] del apartado 12, con sus casos fijos (banco/casos-de-varios-aparatos.ts). Lo que el dueño vació no vuelve, y por
+  // eso la historia no se ve igual que sin vaciar nunca: P14 y P17 se miden sin contarlo, y ahí no fallan ni admiten nada.
+  it.skipIf(HISTORIAS || PERFIL).each(CASOS_DE_LO_VACIADO.map((h) => [h.titulo, h] as const))('habiendo vaciado, %s: P14 y P17 no fallan ni admiten nada, y se cumple lo demás', (_titulo, historia) => {
+    expect(contados(todoMenosLaP13(historia).filter((f) => !seAdmite(f) || ['P14', 'P17'].includes(f.propiedad)), historia)).toBe('')
+  })
+
+  it.skipIf(HISTORIAS || PERFIL)('lo que se vació viéndolo con algo «en uso» no vuelve donde la 1.0.0 lo devolvía: con varios aparatos se admite, y nada más', () => {
+    const fallos = comprobar(VACIADA_CON_SU_TERMINO_EN_USO, 'P13')
+    expect(fallos.map((f) => `${f.clase}: ${f.detalle.split(': ')[0]}`)).toEqual(['volvía sola: lo último fue vaciarla, viéndola en la papelera con algo «en uso» (definiciones): definiciones:d1'])
+    expect(fallos.filter((f) => !seAdmite(f))).toEqual([])
+  })
+
+  it.skipIf(HISTORIAS || PERFIL)('un círculo de uniones se deshace al restaurar uno de sus términos: es lo único que P14c admite, el ensayo nombra la definición que se va a la papelera, y de allí vuelve', () => {
+    const delCirculo = comprobar(EL_CIRCULO_DE_UNIONES, 'P14c')
+    expect([...new Set(delCirculo.map((f) => `${f.clase}: ${f.detalle}`))]).toEqual(['al deshacer un círculo de uniones, una definición se va a la papelera con otro término suyo: al restaurar terminos:t2 deja de verse definiciones:d1'])
+    expect(contados([EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO].flatMap(todoMenosLaP13).filter((f) => !seAdmite(f)), EL_CIRCULO_DESHECHO)).toBe('')
+    const pasos: Paso[] = []
+    const mundo = repetir(EL_CIRCULO_DESHECHO, (paso) => void pasos.push(paso))
+    const restaura = pasos[pasos.length - 2]!
+    expect(restaura.que === 'gesto' && restaura.ensayo.efecto.fichas.map((f) => `${f.tabla}:${f.id}: ${f.antes} → ${f.despues}`).sort()).toEqual(['definiciones:d1: viva → papelera', 'terminos:t1: en uso → papelera', 'terminos:t2: papelera → viva'])
+    expect(situacion(retratoDe(mundo.aparatos[2]!), 'definiciones:d1')).toBe('viva')
   })
 
   // De las de arriba, la 1.0.0 solo sabe hacer una de cada seis.
