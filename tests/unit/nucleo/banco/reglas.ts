@@ -233,23 +233,23 @@ function apuntesDe(paso: Gesto): Set<string> {
 const conEseNombre = ({ antes }: Gesto, nombre: string): Id[] =>
   [...antes.calculo.visto.terminos.values()].filter((t) => t.borradoEn === null && clave(t.nombre) === clave(nombre)).map((t) => t.id)
 
-/** La definición de la que habla el gesto. */
+/** La definición de la que habla el gesto. Un formulario nuevo la crea o, si ya se guardó, se guarda sobre ella. */
 function laDelGesto(paso: Gesto): Id | undefined {
   const { pedido: p } = paso
-  if ('tabla' in p && p.tabla !== 'definiciones') return undefined
-  return p.op === 'crear' ? nuevas(paso, 'definiciones')[0] : 'id' in p ? p.id : undefined
+  if (!('id' in p) || ('tabla' in p && p.tabla !== 'definiciones')) return undefined
+  return p.op === 'crear' ? (nuevas(paso, 'definiciones')[0] ?? p.id) : p.id
 }
 
-/** Lo que el dueño dice a mano de una definición en un término: ponerla, quitarla, o si es la preferida. Null, si no cambia nada de eso. */
-function loQueDiceDe(paso: Gesto, definicion: Id, termino: Id): { marca?: boolean } | null {
+/** Lo que el dueño dice a mano de una definición en un término: si la deja puesta y, si habla de eso, si es la preferida. Null, si no dice nada. */
+export function loQueDiceDe(paso: Gesto, definicion: Id, termino: Id): { puesta: boolean; marca?: boolean } | null {
   const { pedido: p, antes } = paso
   if (definicion !== laDelGesto(paso)) return null
-  if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? {} : null
-  if (p.op === 'preferida') return termino === p.termino ? { marca: p.si } : null
+  if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? { puesta: p.poner.includes(termino) } : null
+  if (p.op === 'preferida') return termino === p.termino ? { puesta: true, marca: p.si } : null
   if ((p.op !== 'crear' && p.op !== 'corregir') || !p.en) return null
   const [era, queda] = [retrato(antes.calculo).get(`en:${definicion}~${termino}`), p.en[termino]]
   if (era === (queda === undefined ? undefined : queda ? 'preferida' : 'sí')) return null
-  return queda || (queda === false && era === 'preferida') ? { marca: queda } : {}
+  return { puesta: queda !== undefined, ...((queda || (queda === false && era === 'preferida')) && { marca: queda }) }
 }
 
 const cambiaDeAcepcion = ({ antes, ensayo }: Gesto, definicion: Id): boolean => {

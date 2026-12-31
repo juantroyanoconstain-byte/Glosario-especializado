@@ -17,7 +17,7 @@ import type { Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nuc
 import { vista } from '../../../../src/datos/nucleo/vista'
 import type { Estado as EstadoV1 } from '../../../datos/v1/codigo/datos/estado'
 import { barajar, type Azar } from './azar'
-import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, escondidasSinVaciar } from './diario'
+import { apuntarPaso, apuntesContraElDiario, contraElDiario, diarioVacio, dondeNadieLaPuso, escondidasSinVaciar } from './diario'
 import { cambiosDe, comoEsta, fechaMayor, filas, loQueNoSePodriaLeer, loQueRetrocede, marcasViejas, partesDe, partirClave, seVacioConLoSuyo, texto, textoDe, type Parte } from './guardado'
 import { loQueNoVaPorDelante } from './hora-real'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
@@ -25,7 +25,7 @@ import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
 import { circuloDe, circulosMalCortados, comparados, distintas, enlacesDeLasQueNoSeVen, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa, losTextosQueNoSon } from './respuestas'
-import { loQueNoSigueLasReglas } from './segun-las-reglas'
+import { dosMarcadas, loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
 import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
 import { ordenesDistintos, vaciada } from './vaciados'
@@ -92,6 +92,14 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     for (const detalle of delCirculo) mal('P14c', AL_DESHACER_UN_CIRCULO, detalle, !unSoloAparato)
   }
 
+  /** P21, en lo que tiene un aparato cuando no hay otro. Lo que cambia cada gesto se mira con el gesto. */
+  const conUnSoloAparato = (m: Momento): void => {
+    if (!unSoloAparato) return
+    comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
+    comprobar('P21', 'dos preferidas guardadas en el mismo sitio', () => dosMarcadas(m.crudo))
+    comprobar('P21', 'una definición se ve donde nadie la puso', () => dondeNadieLaPuso(diario, m.calculo))
+  }
+
   /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
     comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo), ...enlacesDeLasQueNoSeVen(m.crudo, m.calculo)])
@@ -111,7 +119,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       }
     }
     queSeRestaure(m)
-    if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
+    conUnSoloAparato(m)
     comprobar('PV', 'el orden cambia la vista', () => {
       const otra = vista(barajado(az, m.crudo))
       const [a, b] = [retrato(m.calculo), retrato(otra)]
@@ -178,7 +186,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       comprobar('P8', 'actualizarse cambia lo que se ve', () => comparar(retratoV1(paso.antes), retrato(paso.despues.calculo)), 1)
       comprobar('P8', 'no se guarda como dice el diseño', () => loQueSeConvierteMal(paso.antes, paso.despues.crudo), 1)
       comprobar('P7', 'en el limbo', () => enElLimbo(paso.despues))
-      if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(paso.despues))
+      conUnSoloAparato(paso.despues)
       return
     }
     enV1.set(paso.aparato, [...anteriores, paso.despues])

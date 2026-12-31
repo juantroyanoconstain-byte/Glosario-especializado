@@ -188,6 +188,8 @@ export const grupoDe = (crudo: Crudo, definicion: Id, termino: Id): string => `$
 export interface Marcada {
   definicion: Id
   grupo: string
+  /** La marcó la versión 1, y en la 2 no se ha dicho nada de esa marca. */
+  soloEnLaV1: boolean
 }
 
 /**
@@ -199,15 +201,22 @@ export function marcadasGuardadas(crudo: Crudo): Marcada[] {
   return [...crudo.enlaces.values()].flatMap((l) => {
     const d = crudo.definiciones.get(l.definicionId)
     if (!d || !l.preferida || l.borradoEn !== null || se.get(`definiciones:${d.id}`) === 'no se ve') return []
-    return [{ definicion: d.id, grupo: grupoDe(crudo, d.id, l.terminoId) }]
+    return [{ definicion: d.id, grupo: grupoDe(crudo, d.id, l.terminoId), soloEnLaV1: l.preferidaEn === 0 }]
   })
 }
 
-/** Dónde hay dos definiciones marcadas en lo guardado. Dos con la misma clave (el término y la acepción) acaban también en el mismo sitio. */
+/**
+ * P21. Con un solo aparato, en lo guardado no hay dos marcadas en un término y una acepción, se vean o no (apartado 3). Se mira donde acaban:
+ * dos con la misma clave guardada acaban también en el mismo sitio. No cuentan dos que solo marcó la versión 1, que al marcar otra no le
+ * quitaba la marca a la que estaba en la papelera: en cuanto la 2 deja ahí una, no queda otra.
+ */
 export function dosMarcadas(crudo: Crudo): string[] {
-  const grupos = new Map<string, Set<Id>>()
-  for (const { grupo, definicion } of marcadasGuardadas(crudo)) grupos.set(grupo, (grupos.get(grupo) ?? new Set()).add(definicion))
-  return [...grupos].filter(([, suyas]) => suyas.size > 1).map(([grupo, suyas]) => `en ${grupo} están marcadas ${[...suyas].sort().join(' y ')}`)
+  const grupos = new Map<string, Marcada[]>()
+  for (const m of marcadasGuardadas(crudo)) grupos.set(m.grupo, [...(grupos.get(m.grupo) ?? []), m])
+  return [...grupos].flatMap(([grupo, suyas]) => {
+    const distintas = [...new Set(suyas.map((m) => m.definicion))].sort()
+    return distintas.length > 1 && !suyas.every((m) => m.soloEnLaV1) ? [`en ${grupo} están marcadas ${distintas.join(' y ')}`] : []
+  })
 }
 
 /** Lo que se ve de otra manera que como dicen las reglas. */

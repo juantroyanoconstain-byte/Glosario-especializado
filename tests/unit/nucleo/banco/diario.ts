@@ -1,16 +1,17 @@
 /**
  * El diario de lo que ha hecho el dueño, para saber qué tendría que verse sin mirar cómo lo decide el núcleo: de cada cosa vale lo
- * último que se hizo con ella, por la fecha que llevó el gesto. Con él se comprueba que nada resucita (P16), que nada se pierde (P17)
- * y que todo lo que no se ve se vació a sabiendas (P7b).
+ * último que se hizo con ella, por la fecha que llevó el gesto. Con él se comprueba que nada resucita (P16), que nada se pierde (P17),
+ * que todo lo que no se ve se vació a sabiendas (P7b) y, con un solo aparato, que nada se ve donde nadie lo puso (P21).
  *
  * Un aparato solo responde de los gestos de los que tiene noticia: los suyos y los que traían las copias que ha importado.
  */
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
+import { partirEnlace } from '../../../../src/datos/nucleo/crudo'
 import type { Apunte as Suelto, Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import type { Definicion as DefinicionV1 } from '../../../datos/v1/codigo/dominio/tipos'
-import { vista } from '../../../../src/datos/nucleo/vista'
-import { cambiosDe, comoEsta, fechaMayor, partirClave } from './guardado'
+import { cambiosDe, comoEsta, partirClave } from './guardado'
 import { LE_FALTAN_FILAS, type Paso } from './mundo'
+import { loQueDiceDe } from './reglas'
 import { retrato, seVe, situacion } from './retrato'
 import { loQueEnsenaLaPapelera, loQueSeVaciaSolo } from './segun-las-reglas'
 
@@ -63,32 +64,25 @@ export function apuntarPaso(d: Diario, paso: Paso): void {
 }
 const laEscribio = (d: Diario, clave: string, fecha: number): void => void d.escribioLaV1.set(clave, Math.max(fecha, d.escribioLaV1.get(clave) ?? 0))
 
-function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extract<Paso, { que: 'gesto' }>): void {
+function apuntarGesto(d: Diario, paso: Extract<Paso, { que: 'gesto' }>): void {
+  const { n, T: fecha, pedido: p, antes, ensayo } = paso
   const cambios = cambiosDe(antes.crudo, ensayo.crudo)
   if (cambios.length === 0) return
   const escritos = new Set(cambios.map((x) => `${x.tabla}:${x.id}`))
   for (const x of cambios) if (x.parte === 'apunte') apuntar(d.hojas, `${x.tabla}:${x.id}`, { n, fecha, vida: (x.despues as Suelto).borradoEn === null, version: 2 })
   const suyo = (clave: string, vida: boolean, mas: Pick<Apunte, 'unidoA' | 'trae'> = {}): void => void (escritos.has(clave) && apuntar(d.hojas, clave, { n, fecha, vida, version: 2, ...mas }))
   const nuevas = (tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
-  // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta. Y la
-  // que llegaba de otro y seguía con el suyo sin verse, porque está «en uso»: si se le quita la marca, se escribe entera igual (apartado 3).
-  // También la que llega de otro y está en la papelera: al restaurarla, si en el que queda ya se ve otra preferida, su «no» se escribe entero.
-  const llegaba = (l: Enlace): boolean =>
-    [...antes.crudo.enlaces.values()].some((o) => o.definicionId === l.definicionId && o.borradoEn === null && antes.calculo.derivado.destino.get(o.terminoId) === l.terminoId)
-  for (const x of cambios) {
-    const l = x.despues as Enlace | undefined
-    if (x.tabla !== 'enlaces' || x.parte !== 'existencia' || l?.borradoEn !== null) continue
-    if (retrato(antes.calculo).has(`en:${x.id}`) || seguiaConElSinVerse(antes, l) || llegaba(l)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
+  // Dónde está puesta una definición lo dice él, a mano: poniéndola, quitándola, marcándola o desmarcándola. Un «no» que el gesto escribe
+  // sin que él lo diga no la pone en ningún sitio (apartado 3). Y si cambia uno de sus enlaces, los que se le habían devuelto quedan puestos.
+  for (const { id, definicionId, terminoId, borradoEn } of ensayo.crudo.enlaces.values()) {
+    const dice = loQueDiceDe(paso, definicionId, terminoId)
+    if (dice) suyo(`enlaces:${id}`, dice.puesta)
+    else if (antes.calculo.derivado.devueltos.has(id) && borradoEn === null) suyo(`enlaces:${id}`, true)
   }
   switch (p.op) {
     case 'crear':
-    case 'corregir': {
-      const id = p.op === 'crear' ? (nuevas(p.tabla)[0] ?? p.id) : p.id
-      suyo(`${p.tabla}:${id}`, true)
-      if (!p.en) return
-      for (const l of ensayo.crudo.enlaces.values()) if (l.definicionId === id && l.actualizadoEn === fecha) suyo(`enlaces:${l.id}`, l.terminoId in p.en)
-      return
-    }
+    case 'corregir':
+      return suyo(`${p.tabla}:${p.op === 'crear' ? (nuevas(p.tabla)[0] ?? p.id) : p.id}`, true)
     case 'mandar':
       return suyo(`${p.tabla}:${p.id}`, false)
     case 'restaurar': {
@@ -101,13 +95,8 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
       for (const id of p.otros) suyo(`${p.tabla}:${id}`, false, p.tabla === 'terminos' ? { unidoA: p.queda } : {})
       return
     case 'terminos':
-      suyo(`definiciones:${p.id}`, true)
-      for (const t of p.poner) suyo(`enlaces:${p.id}~${t}`, true)
-      for (const t of p.quitar) suyo(`enlaces:${p.id}~${t}`, false)
-      return
     case 'preferida':
-      suyo(`definiciones:${p.id}`, true)
-      return suyo(`enlaces:${p.id}~${p.termino}`, true)
+      return suyo(`definiciones:${p.id}`, true)
     case 'crearTerminos': // también restaura uno que estuviera en uso, si se llama igual
       for (const clave of escritos) if (clave.startsWith('terminos:')) suyo(clave, true)
       return
@@ -130,14 +119,6 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
       }
     }
   }
-}
-
-/** La definición se vería en ese término si se restaurara: él está «en uso» y enseña solo lo que lo hace necesario (apartado 2, c). */
-function seguiaConElSinVerse({ crudo, calculo }: { crudo: Crudo; calculo: Calculo }, l: Enlace): boolean {
-  const t = crudo.terminos.get(l.terminoId)
-  if (!t || situacion(retrato(calculo), `terminos:${l.terminoId}`) !== 'en uso') return false
-  const restaurado = vista({ ...crudo, terminos: new Map(crudo.terminos).set(l.terminoId, { ...t, existeEn: fechaMayor(crudo) + 1, borradoEn: null }) })
-  return retrato(restaurado).has(`en:${l.id}`)
 }
 
 /**
@@ -355,6 +336,41 @@ export function apuntesContraElDiario(d: Diario, sabe: ReadonlySet<number>, crud
     if (u?.vida && vivo(x.a) && vivo(x.b) && !r.get(`familia:${x.a}`)?.split(' ').includes(x.b)) anotar('P17', 'se pierde (familias)', `${x.a} y ${x.b} ya no son de la misma familia, y lo último fue juntarlos (paso ${u.n + 1})`)
   }
   return hallazgos
+}
+
+/**
+ * P21. Con un solo aparato, una definición se ve solo donde el dueño la puso o la tocó a mano: en ese término, o en el que se quedó con lo
+ * suyo al unirlos; y no, si la quitó después de un sitio en el que ya se veía. Devuelve las que se ven donde nadie las puso, o vuelven a
+ * uno del que él las quitó. No mira lo guardado: solo lo que se ve y el diario.
+ */
+export function dondeNadieLaPuso(d: Diario, calculo: Calculo): string[] {
+  const loUltimo = (clave: string): Apunte | undefined => d.hojas.get(clave)?.at(-1)
+  const puestaEn = new Map<Id, Map<Id, Apunte>>()
+  for (const clave of d.hojas.keys()) {
+    if (!clave.startsWith('enlaces:')) continue
+    const { definicionId, terminoId } = partirEnlace(clave.slice('enlaces:'.length))
+    puestaEn.set(definicionId, (puestaEn.get(definicionId) ?? new Map<Id, Apunte>()).set(terminoId, loUltimo(clave)!))
+  }
+  /** Lo que se puso en `de` se ve en `en`, siguiendo a quién se unió cada uno. */
+  const llega = (suyos: ReadonlyMap<Id, Apunte>, puesta: Apunte, de: Id, en: Id): boolean => {
+    let [t, seVeDesde] = [de, puesta.fecha]
+    for (;;) {
+      const quitada = suyos.get(t)
+      if (quitada?.vida === false && quitada.fecha >= seVeDesde) return false
+      if (t === en) return true
+      const union = loUltimo(`terminos:${t}`)
+      if (union?.unidoA === undefined) return false
+      ;[t, seVeDesde] = [union.unidoA, Math.max(seVeDesde, union.fecha)]
+    }
+  }
+  return [...retrato(calculo).keys()].filter((k) => k.startsWith('en:')).flatMap((k) => {
+    const { definicionId, terminoId } = partirEnlace(k.slice('en:'.length))
+    const suyos = puestaEn.get(definicionId) ?? new Map<Id, Apunte>()
+    // En la versión 1 tenía un solo término: de lo que ella dijo vale lo último.
+    const enV1 = Math.max(...[...suyos.values()].map((x) => (x.version === 1 ? x.n : -1)))
+    const laPuso = [...suyos].some(([t, x]) => x.vida === true && (x.version === 2 || x.n === enV1) && llega(suyos, x, t, terminoId))
+    return laPuso ? [] : [`${definicionId} se ve en ${terminoId}, y nadie la puso ahí`]
+  })
 }
 
 /** P7b. Lo guardado que no se ve en ningún sitio lo vació alguien viéndolo en la papelera, con esa misma existencia o una posterior. */

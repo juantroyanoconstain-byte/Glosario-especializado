@@ -3,7 +3,8 @@
  *
  * P20. «Vaciar» quita exactamente lo que la papelera enseñaba, y nada más cambia a la vista.
  * P21. Con un solo aparato no sale ningún aviso de otro aparato (nada tapado, recreado, devuelto, apagado ni con letrero) y ningún gesto
- *      cambia algo que no se dijo.
+ *      cambia algo que no se dijo. Tampoco hay dos preferidas guardadas en el mismo sitio, que acabarían saliendo juntas (`dosMarcadas`,
+ *      en segun-las-reglas.ts), ni una definición que se vea donde el dueño no la puso (`dondeNadieLaPuso`, en diario.ts).
  *
  * Se miran en el retrato, que lee la vista por su cuenta. Qué se dijo sale del pedido, no de lo que el gesto ha escrito ni de lo que
  * anuncia su efecto (que el efecto diga lo que cambia es P15).
