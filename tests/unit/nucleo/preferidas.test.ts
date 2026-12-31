@@ -93,6 +93,17 @@ describe('Dos marcadas en el mismo sitio no salen por ningún camino, aunque una
     expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd2')).toEqual(['d1: t1 y t3', 'd2: t1*'])
   })
 
+  it('si su término está «en uso» y la enseñaba, manda ella aunque el mismo formulario la ponga en otro y ahí deje de verse: igual que en dos pasos', () => {
+    const enUso = conUnAparato(BASE, conAcepcion('d2', 'una'), marcar('d2', 't1'), mandar('t1'), volver('d1'), volver('d2'))
+    expect(donde(enUso, 'd1', 'd2')).toEqual(['d1: t1*', 'd2: t1*'])
+    const deUnaVez = conUnAparato(enUso, guardar('corregir', 'definiciones', 'd1', { acepcion: 'una' }, { t1: true, t3: false }))
+    const enDosPasos = conUnAparato(enUso, conAcepcion('d1', 'una'), cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] }))
+    for (const c of [deUnaVez, enDosPasos]) {
+      expect(donde(c, 'd1', 'd2')).toEqual(['d1: t3', 'd2: t1'])
+      expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd2')).toEqual(['d1: t1* y t3', 'd2: t1'])
+    }
+  })
+
   it('cambiarla de acepción en el que queda de una unión, cuando también lo era del otro, y deshacer la unión', () => {
     const c = conUnAparato(BASE, crear('d3', { t1: true, t2: true }, 'Una'), unir('t1', 't2'), conAcepcion('d3', ''), volver('t1'))
     expect(donde(c, 'd1', 'd3')).toEqual(['d1: t1', 'd3: t1* y t2*'])

@@ -82,6 +82,18 @@ export const CASOS_DE_UN_APARATO: readonly Historia[] = [
     otraAcepcion('d1', ''),
     restaurar('terminos', 't1'),
   ]),
+  // Aquí sí se dice: su formulario la deja marcada en él. Pero también la pone en otro, y el «en uso» ya no la enseña: no se ve ninguna.
+  deUnAparato('dos preferidas: una cambia de acepción en un término «en uso» y, con el mismo formulario, se pone en otro', [
+    termino('t1'),
+    termino('t3'),
+    definicion('d1', { t3: PREFERIDA }, 'otra'),
+    definicion('d2', { t3: PREFERIDA }),
+    aLaPapelera('terminos', 't3'),
+    restaurar('definiciones', 'd1'),
+    restaurar('definiciones', 'd2'),
+    { op: 'corregir', tabla: 'definiciones', id: 'd2', campos: { acepcion: 'otra' }, en: { t3: PREFERIDA, t1: false } },
+    restaurar('terminos', 't3'),
+  ]),
   deUnAparato('dos preferidas: una cambia de acepción mientras su término está unido a otro', [
     termino('t1'),
     termino('t2'),

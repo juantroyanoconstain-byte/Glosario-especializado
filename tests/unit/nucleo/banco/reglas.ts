@@ -488,9 +488,11 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
     if (!k.startsWith('en:') || !d.has(k) || d.get(k) === como) continue
     const [definicion, t] = partirEnlace(k.slice('en:'.length))
     if (seMueve(t) || dicho(definicion, t) === (d.get(k) === 'preferida')) continue
-    // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción.
-    const suya = `en:${id}~${t}`
-    const otra = id !== undefined && acepcionDe(id) === acepcionDe(definicion) && d.get(suya) === 'preferida' && (dicho(id, t) === true || a.get(suya) === 'preferida')
+    // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción. Puede no verse ahí: si su
+    // formulario la pone además en otro término, el que está «en uso» ya no la enseña.
+    const suGrupo = grupoDe(ensayo.crudo, definicion, t)
+    const quedaMarcada = (x: Id): boolean => marcadasGuardadas(ensayo.crudo).some((m) => m.definicion === x && m.grupo === suGrupo)
+    const otra = id !== undefined && (dicho(id, t) === true || a.get(`en:${id}~${t}`) === 'preferida') && quedaMarcada(id)
     // O una que no se veía en él, y vuelve con la marca que tenía porque vuelve o se va otro término suyo: de eso solo se escribe el término.
     const vuelve = deUnTermino && definicionesDe(d, t).some((x) => !a.has(`en:${x}~${t}`) && d.get(`en:${x}~${t}`) === 'preferida' && acepcionDe(x) === acepcionDe(definicion))
     if (como !== 'preferida' || !(otra || vuelve)) malos.push(`${definicion} ${como === 'preferida' ? 'deja de ser' : 'pasa a ser'} la preferida de ${t}, y nadie lo ha dicho`)
