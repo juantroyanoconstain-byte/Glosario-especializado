@@ -57,19 +57,20 @@ export function loQueNoSeAvisa({ crudo, calculo }: Momento): string[] {
   }
   const enPapelera = (tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'papelera'
 
-  // El de «sin su palabra» nombra a cada definición (apartado 8), y el diseño no dice de qué ficha es: vale en el término recuperado o en
-  // la definición, que entonces lo nombra a él. Su texto, en `losTextosQueNoSon`.
+  // El de «sin su palabra» es de la definición y nombra en `con` el término que le falta (apartado 8): de ese término, que se ve sin estar
+  // vivo, ya se ha dicho por qué, y no lleva otro aviso. Su texto, y que lo lleva cada una, en `losTextosQueNoSon`.
   const sinPalabra = derivado.avisos.filter((a) => a.clase === 'sin-palabra')
   const sinEstarViva = (tabla: Tabla, id: Id): boolean => seVe(r, `${tabla}:${id}`) && comoEsta(crudo, tabla, id) !== 'viva'
   for (const tabla of TABLAS) {
     for (const { id } of visto[tabla].values()) {
       const loDiceUnaSuya = tabla === 'terminos' && sinPalabra.some((a) => a.con.includes(`terminos:${id}`))
-      if (!(loDiceUnaSuya && sinEstarViva(tabla, id))) exigir(sinEstarViva(tabla, id), tabla, id, 'se ve sin estar viva', 'por-necesidad', 'circulo', ...(tabla === 'terminos' ? ['sin-palabra' as const] : []))
+      exigir(sinEstarViva(tabla, id) && !loDiceUnaSuya, tabla, id, 'se ve sin estar viva y sin que lo diga una definición suya', 'por-necesidad', 'circulo')
     }
   }
   for (const a of sinPalabra) {
-    const terminos = a.tabla === 'terminos' ? [a.id] : a.con.flatMap((c) => (c.startsWith('terminos:') ? [c.slice('terminos:'.length)] : []))
-    if (!terminos.some((t) => sinEstarViva('terminos', t))) malos.push(`se avisa (sin-palabra) de ${a.tabla}:${a.id}, y no se ve en ningún término recuperado`)
+    const [suTermino, ...mas] = a.con.map((c) => (c.startsWith('terminos:') ? c.slice('terminos:'.length) : null))
+    if (a.tabla !== 'definiciones' || !suTermino || mas.length > 0) malos.push(`el aviso (sin-palabra) de ${a.tabla}:${a.id} no es de una definición que nombra el término que le falta (${a.con.join(' ')})`)
+    else if (!sinEstarViva('terminos', suTermino) || !r.has(`en:${a.id}~${suTermino}`)) malos.push(`se avisa (sin-palabra) de ${a.tabla}:${a.id}, y no se ve en el término recuperado ${suTermino}`)
   }
   /** El término lleva a este, por ser él o por haberse unido a él, y la definición está puesta en él. */
   const puestaEn = (d: Id, t: Id): boolean =>
@@ -111,7 +112,8 @@ const COMO_SE_DICE: Record<Tabla, readonly [que: string, o: string]> = {
 /**
  * P12. Los avisos cuyo texto fija el apartado 8 lo dicen con esas palabras: lo que se ve «en uso» porque lo usa una definición, la
  * definición que se ha quedado sin su palabra, la que está en la papelera con su letrero, la edición de una obra que ya no existe y el
- * término con más de una preferida. Se mira la frase, esté en el aviso de la ficha que esté: el diseño no dice de cuál es.
+ * término con más de una preferida. Se mira la frase, esté en el aviso de la ficha que esté: el diseño no dice de cuál es. Menos el de «sin su
+ * palabra», que sí lo dice: es de la definición y nombra en `con` el término que le falta.
  */
 export function losTextosQueNoSon({ crudo, calculo: { visto, derivado } }: Momento): string[] {
   const malos: string[] = []
@@ -127,7 +129,11 @@ export function losTextosQueNoSon({ crudo, calculo: { visto, derivado } }: Momen
     const nombre = nombreDe(visto, tabla, id)
     if (por.circulo.length > 0 || por.definiciones.length === 0) continue
     if (desde === 'recreada' && nombre === RECUPERADO) {
-      for (const d of por.definiciones) exigir('sin-palabra', `La definición «${cita(d)}» se ha quedado sin su palabra: se enseña en «${RECUPERADO}». Ponle la que le corresponda.`)
+      for (const d of por.definiciones) {
+        const frase = `La definición «${cita(d)}» se ha quedado sin su palabra: se enseña en «${RECUPERADO}». Ponle la que le corresponda.`
+        const suyo = derivado.avisos.find((a) => a.clase === 'sin-palabra' && a.tabla === 'definiciones' && a.id === d && a.con.includes(clave))
+        if (suyo?.frase !== frase) malos.push(`falta el aviso (sin-palabra) de la definición ${d}, que nombre a ${clave}, con su texto: ${frase} Hay: ${frases('sin-palabra').join(' | ') || 'ninguno'}`)
+      }
       continue
     }
     // Con varios motivos el diseño no dice cuál se nombra; sin ficha y sin marca nadie la vació: falta en los datos.

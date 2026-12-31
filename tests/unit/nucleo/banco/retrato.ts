@@ -136,13 +136,20 @@ export function invariantes(c: Calculo): string[] {
 }
 
 /**
- * P6. La vista no trae los enlaces de una definición que no se ve porque la tapa su propia marca (apartado 2, c): así nadie tiene que
- * cruzarlos con las definiciones que se ven. De las que se vaciaron con su término, que tampoco se ven, el diseño no lo dice: no se mira.
+ * P6. La vista no trae los enlaces de una definición que no se ve (apartado 2, c): la tapada por su propia marca, la que se vació con su
+ * término, la que solo tiene marca y la que no consta. Así nadie tiene que cruzarlos con las definiciones que se ven. Los de una que se ve
+ * en la papelera siguen viniendo, cada uno en su término o en el que quedó al unirlo: dicen de qué palabras era.
  */
-export function enlacesDeTapadas(crudo: Crudo, { visto }: Calculo): string[] {
-  return [...visto.enlaces.values()]
-    .filter((l) => comoEsta(crudo, 'definiciones', l.definicionId) === 'tapada')
-    .map((l) => `la vista trae el enlace ${l.id}, de una definición tapada por su marca`)
+export function enlacesDeLasQueNoSeVen(crudo: Crudo, { visto, derivado }: Calculo): string[] {
+  const porque = { tapada: 'tapada por su marca', vaciada: 'de la que solo queda la marca', ausente: 'que no consta', viva: 'que se vació con su término', papelera: 'que se vació con su término' }
+  const sobran = [...visto.enlaces.values()]
+    .filter((l) => !visto.definiciones.has(l.definicionId))
+    .map((l) => `la vista trae el enlace ${l.id}, de una definición ${porque[comoEsta(crudo, 'definiciones', l.definicionId)]}`)
+  const faltan = [...crudo.enlaces.values()]
+    .filter((l) => (visto.definiciones.get(l.definicionId)?.borradoEn ?? null) !== null)
+    .filter((l) => ![l.terminoId, derivado.destino.get(l.terminoId) ?? l.terminoId].some((t) => visto.enlaces.has(`${l.definicionId}~${t}`)))
+    .map((l) => `la vista no trae el enlace ${l.id}, de una definición que se ve en la papelera`)
+  return [...sobran, ...faltan]
 }
 
 /** P6. De los términos que se unieron unos con otros, en círculo, se ve el de menor identificador, y ninguno más. */

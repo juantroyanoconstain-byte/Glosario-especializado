@@ -23,7 +23,7 @@ import { loQueNoVaPorDelante } from './hora-real'
 import { crudoDe, crudoDeCopia, LE_FALTAN_FILAS, nuevosDe, TODAS_LAS_TABLAS, type Mundo, type Paso, type TablaGuardada } from './mundo'
 import { esNegativa, gestoDe, type Pedido } from './pedidos'
 import { loQueCambiaAlVaciar, loQueLeFalta, loQueNoLeToca, loQueNoQuedo, loQueSeNiegaMal } from './reglas'
-import { circulosMalCortados, comparados, distintas, enlacesDeTapadas, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { circulosMalCortados, comparados, distintas, enlacesDeLasQueNoSeVen, invariantes, retrato, retratoV1, seVe, situacion, terminosDe, type Retrato } from './retrato'
 import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa, losTextosQueNoSon } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
@@ -89,7 +89,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
 
   /** Lo que se cumple siempre en un aparato con la versión 2, haya pasado lo que haya pasado. */
   function siempre(m: Momento, sabe: ReadonlySet<number>): void {
-    comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo), ...enlacesDeTapadas(m.crudo, m.calculo)])
+    comprobar('P6', 'invariante de la vista', () => [...invariantes(m.calculo), ...circulosMalCortados(m.crudo, m.calculo), ...enlacesDeLasQueNoSeVen(m.crudo, m.calculo)])
     comprobar('PM', 'una marca vieja', () => marcasViejas(m.crudo))
     comprobar('PM', 'su copia no se podría leer', () => loQueNoSePodriaLeer(m.crudo), 0.25)
     comprobar('P6', 'no se ve lo que dicen las reglas', () => loQueNoSigueLasReglas(m))
