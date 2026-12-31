@@ -26,9 +26,10 @@ import { circulosMalCortados, comparados, distintas, enlacesDeTapadas, invariant
 import { loQueContestanMal, loQueElInformeDiceMal, loQueNoSeAvisa } from './respuestas'
 import { loQueNoSigueLasReglas } from './segun-las-reglas'
 import { loQueElEfectoDiceMal, porQueCambia, type Momento } from './sorpresas'
+import { avisosDeOtroAparato, loQueCambiaSuPropiaCopia, loQueNadieDijo, loQueVaciarCambiaDeMas } from './un-aparato'
 import { ordenesDistintos, vaciada, vaciadaSinLoSolo } from './vaciados'
 
-export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'PM', 'PV', 'PO'] as const
+export const PROPIEDADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P7b', 'P8', 'P9', 'P10', 'P12', 'P13', 'P14', 'P14c', 'P15', 'P16', 'P17', 'P18', 'P20', 'P21', 'PM', 'PV', 'PO'] as const
 export type Propiedad = (typeof PROPIEDADES)[number] | 'ERROR'
 
 export interface Fallo {
@@ -71,6 +72,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
   const vaciados = new Set<number>()
   /** Las dos excepciones decididas a P14 y P17 (apartado 12) solo se admiten con más de un aparato. */
   let variosAparatos = false
+  /** P21 es de las historias de un solo aparato (el perfil «un-aparato»): ahí no hay nadie más que pueda causar nada. */
+  let unSoloAparato = false
   let n: number | null = null
 
   const toca = (p: Propiedad, parte = FRECUENCIA[p]): boolean => {
@@ -101,6 +104,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       }
     }
     comprobar('P14c', 'no se puede restaurar', () => loQueNoSeRestaura(m))
+    if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(m))
     comprobar('PV', 'el orden cambia la vista', () => {
       const otra = vista(barajado(az, m.crudo))
       const [a, b] = [retrato(m.calculo), retrato(otra)]
@@ -116,6 +120,8 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('P5', clase, () => [...loQueNoQuedo(paso), ...repetirloEscribe(paso)])
     comprobar('P5', 'su fecha no es la más alta', () => (T > fechaMayor(antes.crudo) ? [] : [`lleva la ${T} y ya hay una de ${fechaMayor(antes.crudo)}`]))
     comprobar('P14', 'vaciar cambia lo que se ve vivo', () => loQueCambiaAlVaciar(paso))
+    if (pedido.op === 'vaciar') comprobar('P20', 'vaciar no quita lo que la papelera enseñaba, y nada más', () => loQueVaciarCambiaDeMas(antes, ensayo))
+    if (unSoloAparato) comprobar('P21', `nadie lo dijo: ${clase}`, () => loQueNadieDijo(paso))
     comprobar('P15', clase, () => {
       const igual = noEscribeNada(ensayo.escritura) || textoDe(aplicar(antes.crudo, ensayo.escritura, T)) === textoDe(ensayo.crudo)
       return [...(igual ? [] : ['lo que se guarda no es lo ensayado']), ...loQueElEfectoDiceMal(antes, ensayo, ensayo.efecto)]
@@ -148,6 +154,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     comprobar('PM', 'importar', () => [...loQueRetrocede(antes.crudo, despues.crudo), ...loQueRetrocede(llega, despues.crudo)])
     comprobar('P15', 'importar', () => [...loQueElEfectoDiceMal(antes, despues, efectoDe(antes.calculo, despues.calculo)), ...malContado(antes.crudo, llega, despues.crudo, gano)])
     comprobar('P12', 'importar', () => sinExplicacion(antes, despues))
+    if (unSoloAparato && paso.copia.version === 2) comprobar('P21', 'importar su propia copia cambia algo', () => loQueCambiaSuPropiaCopia(antes, despues))
     if (!mundo.aparatos[aparato]!.sabe.has(LE_FALTAN_FILAS) && toca('P14')) {
       const conLoQueLlega = (m: Momento): Momento => conVista(fusionarCrudo(m.crudo, llega).crudo)
       const distintos = ordenesDistintos('vaciar e importar no es importar y vaciar', conLoQueLlega(vaciada(antes)), vaciada(despues), () => conLoQueLlega(vaciadaSinLoSolo(antes)))
@@ -165,6 +172,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
       comprobar('P8', 'actualizarse cambia lo que se ve', () => comparar(retratoV1(paso.antes), retrato(paso.despues.calculo)), 1)
       comprobar('P8', 'no se guarda como dice el diseño', () => loQueSeConvierteMal(paso.antes, paso.despues.crudo), 1)
       comprobar('P7', 'en el limbo', () => enElLimbo(paso.despues))
+      if (unSoloAparato) comprobar('P21', 'sale un aviso de otro aparato', () => avisosDeOtroAparato(paso.despues))
       return
     }
     enV1.set(paso.aparato, [...anteriores, paso.despues])
@@ -194,6 +202,7 @@ export function crearInspector({ az, cuanto = 1, solo, veces }: Opciones): { mir
     mirar(paso, mundo) {
       n = paso.n
       variosAparatos = mundo.aparatos.length > 1
+      unSoloAparato = mundo.aparatos.length === 1
       apuntarPaso(diario, paso, mundo.aparatos[paso.aparato]!.sabe)
       if (paso.que === 'gesto') trasGesto(paso, mundo)
       // Tras una negativa, el aparato sigue como estaba: lo que tiene es lo que había al pedirlo.

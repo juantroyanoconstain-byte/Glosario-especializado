@@ -21,12 +21,14 @@ type Pesos = Readonly<Record<string, number>>
 interface Opciones {
   /** La primera semilla de su tanda larga. */
   desde: number
-  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos'
+  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos' | 'solo'
   /** Relojes con días de diferencia, en vez de casi iguales. */
   dias?: boolean
   /** Relojes tan atrasados que cada gesto lleva la fecha siguiente a la más alta: lo que se hace a la vez en dos aparatos, la misma. */
   parados?: boolean
-  aparatos?: 4
+  aparatos?: 1 | 4
+  /** Tres veces más larga. */
+  larga?: boolean
   /** Probabilidad de que la historia empiece con todos en la versión 1. */
   v1?: number
   /** Nadie se actualiza hasta el final. */
@@ -56,6 +58,8 @@ export const PERFILES = {
   empates: { desde: 130001, pesos: 'mixtos', v1: 0, parados: true, chocan: 0.3 },
   choques: { desde: 140001, pesos: 'mixtos', v1: 0.3, chocan: 0.35 },
   'choques-dias': { desde: 150001, pesos: 'mixtos', v1: 0.3, dias: true, chocan: 0.35 },
+  // Un solo aparato, que a veces empieza en la versión 1 y se actualiza: mucha papelera, uniones y vaciados, y ninguna copia que no sea suya (P21).
+  'un-aparato': { desde: 160001, pesos: 'solo', v1: 0.35, aparatos: 1, larga: true },
 } as const satisfies Record<string, Opciones>
 export type Perfil = keyof typeof PERFILES
 
@@ -74,6 +78,8 @@ const PESOS: Record<Opciones['pesos'], Pesos> = {
   uniones: { ...NORMALES, unirTerminos: 30, restaurarTermino: 8, vaciar: 5, versiculo: 5, familia: 5, expresion: 4, ponerTermino: 8, quitarTermino: 6 },
   vaciados: { ...INTENSOS, vaciar: 16, mandarTermino: 11, mandarDefinicion: 8, unirTerminos: 6, vaciarGlosario: 0.5 },
   nuevos: { ...INTENSOS, unirTerminos: 12, restaurarTermino: 8, vaciar: 8, crearEdicion: 4, versiculo: 5, expresion: 3, vaciarGlosario: 0.6 },
+  // Sin «Vaciar el glosario»: lo de después sería otra historia, que empieza con una copia.
+  solo: { ...INTENSOS, vaciar: 12, mandarTermino: 11, restaurarTermino: 8, mandarDefinicion: 8, restaurarDefinicion: 7, unirTerminos: 10, crearEdicion: 3, versiculo: 4, vaciarGlosario: 0 },
 }
 const EN_V1: Pesos = {
   crearTermino: 6, corregirTermino: 4, crearDefinicion: 8, corregirCita: 2.5, cambiarTermino: 3, preferida: 3, cambiarAcepcion: 0.8, cambiarDocumento: 0.7, mandarTermino: 5,
@@ -557,11 +563,11 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
 
   /** Lo siguiente que hace el dueño en ese aparato. */
   const pesos = o.pesos === 'mixtos' && intensa ? INTENSOS : PESOS[o.pesos]
-  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3 }[o.pesos]
+  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3, solo: 0.3 }[o.pesos]
   const jugar = (aparato: number): void => {
     const a = mundo.aparatos[aparato]!
     const mesa: Mesa = { az, m: mirar(a), nuevo, nombre, memoria, aparato }
-    const suyos = Object.entries(a.version === 2 ? pesos : intensa ? INTENSOS_EN_V1 : EN_V1)
+    const suyos = Object.entries(a.version === 2 ? pesos : intensa ? INTENSOS_EN_V1 : EN_V1).filter(([, peso]) => peso > 0)
     let pedido = a.version === 2 && az.prob(pDirigida) ? dirigida(mesa) : null
     for (let intento = 0; !pedido && intento < 6; intento++) pedido = JUGADAS[segunPeso(az, suyos)]!(mesa)
     // El borrador de un formulario que ya se guardó desde otra pestaña: propone un identificador que está usado, quizá en la papelera.
@@ -573,6 +579,8 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
     if (pedido?.op === 'vaciarGlosario' && mundo.copias.size > 0 && az.prob(0.75)) importar(aparato)
   }
   const importar = (aparato: number): void => emitir({ que: 'importar', aparato, copia: az.elige([...mundo.copias.keys()]) })
+  /** Con un solo aparato, las copias son suyas y de la versión 2: las de la 1 traen lo que ella, al vaciar, borró de verdad (apartado 14). */
+  const suyasDeLa2 = (): string[] => [...mundo.copias].filter(([, c]) => c.version === 2).map(([nombre]) => nombre)
   const copiar = (aparato: number, sin?: [TablaGuardada, string][]): void => emitir({ que: 'copiar', aparato, copia: `${mundo.copias.size + 1}`, ...(sin && { sin }) })
   /** Dos aparatos chocan y se pasan las copias: los dos, o solo uno, y a veces después de vaciar la papelera. */
   const chocar = (uno: number, otro: number): boolean => {
@@ -609,14 +617,19 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
 
   base(emitir, nuevo, nombre, intensa, version)
   for (let i = (intensa ? 0 : 3) + az.entero(6); i > 0; i--) jugar(0)
-  copiar(0)
+  if (cuantos > 1) copiar(0)
   for (let aparato = 1; aparato < cuantos; aparato++) emitir({ que: 'importar', aparato, copia: '1' })
 
-  for (let i = 22 + (semilla % 5) * 6; i > 0; i--) {
+  for (let i = (22 + (semilla % 5) * 6) * (o.larga ? 3 : 1); i > 0; i--) {
     const aparato = az.entero(cuantos)
     const a = mundo.aparatos[aparato]!
     const x = az()
     if (a.version === 1 && !o.sinActualizar && az.prob(P_ACTUALIZAR)) emitir({ que: 'actualizar', aparato })
+    else if (cuantos === 1) {
+      if (a.version === 2 && x < 0.04) copiar(aparato)
+      else if (a.version === 2 && x < 0.1 && suyasDeLa2().length > 0) emitir({ que: 'importar', aparato, copia: az.elige(suyasDeLa2()) })
+      else jugar(aparato)
+    }
     else if (o.dano && az.prob(o.dano)) {
       const otro = az.entero(cuantos)
       copiar(aparato, unasFilas(az, a, mundo.aparatos[otro]!))

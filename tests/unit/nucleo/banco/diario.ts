@@ -8,7 +8,8 @@
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Apunte as Suelto, Calculo, Crudo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
 import type { Definicion as DefinicionV1 } from '../../../datos/v1/codigo/dominio/tipos'
-import { cambiosDe, comoEsta } from './guardado'
+import { vista } from '../../../../src/datos/nucleo/vista'
+import { cambiosDe, comoEsta, fechaMayor } from './guardado'
 import { LE_FALTAN_FILAS, type Paso } from './mundo'
 import { retrato, seVe, situacion } from './retrato'
 import { loQueSeVaciaSolo } from './segun-las-reglas'
@@ -72,10 +73,12 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
   for (const x of cambios) if (x.parte === 'apunte') apuntar(d.hojas, `${x.tabla}:${x.id}`, { n, fecha, vida: (x.despues as Suelto).borradoEn === null, version: 2 })
   const suyo = (clave: string, vida: boolean, mas: Pick<Apunte, 'unidoA' | 'trae'> = {}): void => void (escritos.has(clave) && apuntar(d.hojas, clave, { n, fecha, vida, version: 2, ...mas }))
   const nuevas = (tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
-  // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta.
+  // Una definición que se veía en un término sin estar puesta en él (devuelta, o llegada de otro que se le unió) puede quedar puesta. Y la
+  // que llegaba de otro y seguía con el suyo sin verse, porque está «en uso»: si se le quita la marca, se escribe entera igual (apartado 3).
   for (const x of cambios) {
     const l = x.despues as Enlace | undefined
-    if (x.tabla === 'enlaces' && x.parte === 'existencia' && l?.borradoEn === null && retrato(antes.calculo).has(`en:${x.id}`)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
+    if (x.tabla !== 'enlaces' || x.parte !== 'existencia' || l?.borradoEn !== null) continue
+    if (retrato(antes.calculo).has(`en:${x.id}`) || seguiaConElSinVerse(antes, l)) apuntar(d.hojas, `enlaces:${x.id}`, { n, fecha: l.actualizadoEn, vida: true, version: 2 })
   }
   switch (p.op) {
     case 'crear':
@@ -121,6 +124,14 @@ function apuntarGesto(d: Diario, { n, T: fecha, pedido: p, antes, ensayo }: Extr
       }
     }
   }
+}
+
+/** La definición se vería en ese término si se restaurara: él está «en uso» y enseña solo lo que lo hace necesario (apartado 2, c). */
+function seguiaConElSinVerse({ crudo, calculo }: { crudo: Crudo; calculo: Calculo }, l: Enlace): boolean {
+  const t = crudo.terminos.get(l.terminoId)
+  if (!t || situacion(retrato(calculo), `terminos:${l.terminoId}`) !== 'en uso') return false
+  const restaurado = vista({ ...crudo, terminos: new Map(crudo.terminos).set(l.terminoId, { ...t, existeEn: fechaMayor(crudo) + 1, borradoEn: null }) })
+  return retrato(restaurado).has(`en:${l.id}`)
 }
 
 /**

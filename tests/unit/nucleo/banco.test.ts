@@ -1,8 +1,9 @@
 /**
  * El banco de historias del apartado 12 de DATOS-v2.md: tres o cuatro aparatos, unos con la versión 1 (el código de la 1.0.0) y otros
  * con el núcleo, que trabajan por separado, se pasan copias que llegan tarde, repetidas o dañadas y se actualizan cuando les toca.
- * Después de cada paso se comprueba lo que el diseño promete (P1 a P18, P7b, P14c, PM, PV y PO); está en banco/inspector.ts. Lo que se
- * admite que no se cumpla, casi siempre por un aparato que sigue con la 1, y en cuántas historias, en banco/admitidas.ts.
+ * Después de cada paso se comprueba lo que el diseño promete (P1 a P18, P20, P21, P7b, P14c, PM, PV y PO); está en banco/inspector.ts. Lo
+ * que se admite que no se cumpla, casi siempre por un aparato que sigue con la 1, y en cuántas historias, en banco/admitidas.ts. Hay además
+ * un perfil con un solo aparato: ahí nadie más puede causar nada, y P20 y P21 (banco/un-aparato.ts) no admiten ninguna excepción.
  *
  * Aquí van unos cientos de historias, siempre las mismas. Si una falla, el error trae su semilla y la historia en español, encogida
  * hasta dejar lo justo para que siga fallando.
@@ -64,6 +65,10 @@ describe('el banco de historias', () => {
   it.skipIf(HISTORIAS || PERFIL)('y en unas elegidas, que pasan por lo más raro', () => {
     expect(loQueFalla(ELEGIDAS, enteras)).toBe('')
     expect(SITUACIONES.filter((s) => (hecho.situaciones.get(s) ?? 0) < 3)).toEqual([])
+  }, LIMITE)
+
+  it.skipIf(HISTORIAS || PERFIL)('y en otras 40 de un solo aparato, largas: ni un aviso de otro aparato, ni un cambio que no se dijo', () => {
+    expect(loQueFalla(seguidas('un-aparato', PERFILES['un-aparato'].desde + 12, 40), enteras)).toBe('')
   }, LIMITE)
 
   // De las de arriba, la 1.0.0 solo sabe hacer una de cada seis.
