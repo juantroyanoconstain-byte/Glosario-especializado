@@ -285,6 +285,25 @@ test('si ya no está lo que se buscaba, todas las pantallas lo dicen igual y dan
   await expect(titulo(page)).toHaveText('Inicio')
 })
 
+test('en un teléfono, lo que ya no está se ve igual sea lo que sea: el título en el mismo sitio y los mismos enlaces', async ({ page }) => {
+  await page.setViewportSize(TELEFONO)
+  await crearDocumentada(page)
+  const id = 'no-esta'
+  const comoSeVe = async (destino: Destino) => {
+    // Pasando antes por otra pantalla: si no, el «No encontrado» que se mira podría ser todavía el anterior.
+    await irA(page, 'mas')
+    await expect(titulo(page)).toHaveText('Más')
+    await irA(page, destino)
+    await expect(titulo(page), rutaDe(destino)).toHaveText('No encontrado')
+    return { y: (await titulo(page).boundingBox())!.y, enlaces: await page.locator('#contenido').getByRole('link').allTextContents() }
+  }
+  const deUnAutor = await comoSeVe({ autor: id })
+  expect(deUnAutor.enlaces).toEqual(['Ir al Glosario', 'Mirar en la papelera'])
+  for (const destino of [{ termino: id }, { definicion: id }, { editar: 'terminos', id }, { editar: 'obras', id }] satisfies Destino[]) {
+    expect(await comoSeVe(destino), rutaDe(destino)).toEqual(deUnAutor)
+  }
+})
+
 test('si abrir los datos tarda, dice que está en ello; en cuanto se abren, la app', async ({ page, context }) => {
   await crearDocumentada(page)
   // Otra pestaña tiene cogidos los datos: esta los tiene que esperar.

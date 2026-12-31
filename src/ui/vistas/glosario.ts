@@ -16,7 +16,7 @@ import { saltoDeLetras } from '../componentes/letras'
 import { enlaceTermino, listaTerminos, type ListaTerminos, type SitioEnLista } from '../componentes/lista-terminos'
 import { pintadosDe } from '../componentes/por-tramos'
 import { cuentaDe, indice, slugDe, terminosDefinidosY, terminosDeSlug, terminosQueFaltan } from '../consultas'
-import { h, vaciarYPoner, type Hijo } from '../h'
+import { h, vaciarYPoner } from '../h'
 import { alPrincipio, cambiarDireccion } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
 import { icono } from '../svg'
@@ -351,12 +351,12 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       }),
     )
 
-  const conVolver = (...hijos: Hijo[]): HTMLElement =>
-    h('div', { class: 'hoja' }, barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }), hijos)
-
   /** Varios términos con el mismo enlace, porque sus nombres se escriben casi igual: que elija cuál. */
   const elegirCual = (suyos: Termino[]): HTMLElement =>
-    conVolver(
+    h(
+      'div',
+      { class: 'hoja' },
+      barra({ volver: { texto: 'Glosario', ruta: { vista: 'glosario' } }, soloTelefono: true }),
       h('h1', { tabindex: '-1' }, '¿Cuál de ellos?'),
       h('p', null, `Hay ${suyos.length} términos que se escriben casi igual. Elige el que quieres ver.`),
       h(
@@ -398,7 +398,8 @@ export function vistaGlosario(ctx: Contexto, rutaInicial: RutaGlosario): Vista {
       const [suyo] = suyos
       if (!suyo) {
         titulo = NO_ENCONTRADO
-        contenido = conVolver(yaNoEsta('Ese término'))
+        // Sin barra de volver, como las demás de «No encontrado»: «Ir al Glosario» ya está debajo.
+        contenido = h('div', { class: 'hoja' }, yaNoEsta('Ese término'))
       } else if (suyos.length > 1) {
         titulo = '¿Cuál de ellos?'
         contenido = elegirCual(suyos)
