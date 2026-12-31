@@ -8,8 +8,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_YA_GUARDADO, REINTENTOS } from '../../src/datos/errores'
+import { guardarDefinicionEn, type EntradaDefinicion } from '../../src/datos/guardar-en'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
-import { guardarDefinicionEn, type EntradaDefinicion } from '../../src/datos/operaciones'
 import { AJUSTE, type Incidencia, type Repositorio, type UltimaImportacion } from '../../src/datos/repositorio'
 import { definicionVacia } from './ayudas'
 import {
@@ -32,7 +32,7 @@ import {
 afterEach(limpiarTrasPrueba)
 
 /** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
-const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 
 /** La definición que se añade con el formulario (todo ficticio). */
 const nuevaDefinicion = (terminoId: string, obraId: string): EntradaDefinicion => ({
@@ -120,7 +120,7 @@ describe('corte justo después de guardar y otra pestaña guarda antes del reint
     const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
 
     cortarTrasGuardarYMientras(conexion(nombre), () => guardaAlgoEn(b))
-    await a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))
+    await a.modificar((e) => guardarDefinicionEn(e, null, entrada))
     vi.restoreAllMocks()
 
     expect(cuantasCon(a, entrada.cita)).toBe(1)
@@ -185,7 +185,7 @@ describe('corte justo después de guardar, otra pestaña guarda antes del reinte
 
     cortarTrasGuardarYMientrasSinReleer(conexion(nombre), () => guardaAlgoEn(b), errorDeLectura)
     // Antes fallaba con «No se pudo guardar: Fallo de lectura ficticio», aunque sí se había guardado.
-    await a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))
+    await a.modificar((e) => guardarDefinicionEn(e, null, entrada))
     vi.restoreAllMocks()
 
     expect(cuantasCon(a, entrada.cita)).toBe(1)
@@ -319,12 +319,12 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
 
     // Se guarda, pero la respuesta se pierde y los reintentos tampoco la reciben: «Recargar».
     cortarTrasGuardar(conexion(nombre), 3)
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(/Recargar/)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(/Recargar/)
     vi.restoreAllMocks()
     expect(cuantasCon(a, entrada.cita)).toBe(0) // en memoria aún no está
 
     // La conexión vuelve y se pulsa otra vez «Guardar».
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(MENSAJE_YA_GUARDADO)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(MENSAJE_YA_GUARDADO)
     expect(cuantasCon(a, entrada.cita)).toBe(1) // ya se ve la que se guardó
   })
 
@@ -334,7 +334,7 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     const { termino, definicion } = await conDatos(a, 'término ficticio')
     const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
     cortarTrasGuardar(conexion(nombre), 3)
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(/Recargar/)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(/Recargar/)
     vi.restoreAllMocks()
 
     // Se pulsa otra vez «Guardar»: la base cambió (lo de antes sí se guardó), y al leerla falla la lectura.
@@ -343,13 +343,13 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) =>
       args[0] === 'r' ? Promise.reject(new Error('Fallo de lectura ficticio')) : original(...args)) as never)
     // Este intento no se guardó: decirlo es verdad.
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(
       'No se pudo guardar: Fallo de lectura ficticio',
     )
     vi.restoreAllMocks()
 
     // Con la lectura ya bien, se dice que lo de antes sí se había guardado: la duda no se perdió.
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(MENSAJE_YA_GUARDADO)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(MENSAJE_YA_GUARDADO)
     expect(cuantasCon(a, entrada.cita)).toBe(1)
   })
 
@@ -361,7 +361,7 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
 
     cortarTrasGuardar(conexion(nombre), 3)
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(/Recargar/)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(/Recargar/)
     vi.restoreAllMocks()
     await a.recargar() // p. ej., por un aviso de otra pestaña: ya se ve lo que se guardó
     expect(cuantasCon(a, entrada.cita)).toBe(1)
@@ -379,13 +379,13 @@ describe('la conexión no volvió reintentando, pero lo guardado sí se guardó'
     const entrada = nuevaDefinicion(termino.id, definicion.obraId!)
 
     escriturasFallan(nombre, corte) // no llega a guardarse
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(/Recargar/)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(/Recargar/)
     vi.restoreAllMocks()
     await b.guardar('terminos', null, { nombre: 'término de la otra pestaña ficticio', variantes: [] })
 
-    await expect(a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))).rejects.toThrow(MENSAJE_CAMBIO_AJENO)
+    await expect(a.modificar((e) => guardarDefinicionEn(e, null, entrada))).rejects.toThrow(MENSAJE_CAMBIO_AJENO)
     expect(cuantasCon(a, entrada.cita)).toBe(0)
-    await a.modificar((e, reloj) => guardarDefinicionEn(e, null, entrada, reloj))
+    await a.modificar((e) => guardarDefinicionEn(e, null, entrada))
     expect(cuantasCon(a, entrada.cita)).toBe(1)
   })
 
@@ -409,7 +409,7 @@ describe('corte justo después de guardar y, mientras, otra pestaña abre una ve
     const nombre = nombreNuevo('ya-y-version-nueva')
     const repo = await abrir(nombre)
     // La otra pestaña abre la versión nueva justo después de que se guarde y antes de reintentar.
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     cortarTrasGuardarYMientras(conexion(nombre), () => nueva.open())
     const error = await repo.guardar('terminos', null, { nombre: 'término que sí se guardó ficticio', variantes: [] }).then(
@@ -417,7 +417,7 @@ describe('corte justo después de guardar y, mientras, otra pestaña abre una ve
       (e: unknown) => e,
     )
     expect(repo.incidencia).toBe('version-nueva')
-    // Ya está en la base (en la versión 2)…
+    // Ya está en la base (en la versión 3)…
     const terminos = (await nueva.table('terminos').toArray()) as { nombre: string }[]
     expect(terminos.map((t) => t.nombre)).toEqual(['término que sí se guardó ficticio'])
     // …así que no se sabe si se guardó (la conexión se perdió justo entonces), y eso es lo que se dice.

@@ -30,7 +30,7 @@ import {
 afterEach(limpiarTrasPrueba)
 
 /** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
-const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 
 /** Como al pulsar «Recargar»: la conexión vuelve y se abre otra vez la misma base. */
 async function recargar(repo: Repositorio, nombre: string): Promise<Repositorio> {
@@ -117,7 +117,7 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
     await conDatos(repo, 'término original ficticio')
     const copia = await copiaDeOtro('término de la copia ficticio')
     // La otra pestaña abre la versión nueva justo después de que se guarde lo importado y antes de reintentar.
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     cortarTrasGuardarYMientras(conexion(nombre), () => nueva.open())
     const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))

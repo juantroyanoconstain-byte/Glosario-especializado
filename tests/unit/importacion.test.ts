@@ -1,7 +1,7 @@
 /** Lo que se mira al importar: la hora de la copia, las listas de tipos y cuántas cosas cambian. Todo es ficticio. */
 import { describe, expect, it } from 'vitest'
 import { diferencias } from '../../src/datos/cambios'
-import { avisosNuevos, balance, balanceDeFusion, copiaDelFuturo, fusionarListas } from '../../src/datos/importacion'
+import { avisosNuevos, balanceDeFusion, balanceDeReemplazo, copiaDelFuturo, fusionarListas } from '../../src/datos/importacion'
 import { clonar } from '../../src/datos/nucleo/crudo'
 import type { Gesto } from '../../src/datos/nucleo/escritura'
 import { MARGEN_DEL_RELOJ } from '../../src/datos/nucleo/escritura'
@@ -128,7 +128,11 @@ describe('Cuántas cosas cambian al reemplazar o al volver a una instantánea', 
   it('lo que aparece, lo que desaparece y lo que queda distinto', () => {
     const otro = crudoCon({ terminos: [termino('t1', { nombre: 'otra ficticia' }), termino('t2'), termino('t9')] })
     // El segundo término también queda distinto: ya no es de la familia del primero.
-    expect(balance(vista(base), vista(otro))).toEqual({ anadidos: 1, restaurados: 0, borrados: 6, actualizados: 2 })
+    expect(balanceDeReemplazo(vista(base), vista(otro))).toEqual({ ...NADA, anadidos: 1, borrados: 6, actualizados: 2 })
+  })
+
+  it('lo que vuelve de la papelera cuenta como lo que aparece', () => {
+    expect(balanceDeReemplazo(vista(enElOtro(mandarAPapelera('terminos', 't1'))), vista(base))).toEqual({ ...NADA, anadidos: 2 })
   })
 })
 

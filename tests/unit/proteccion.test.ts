@@ -213,8 +213,8 @@ describe('reconexión y versión nueva en otra pestaña', () => {
     const nombre = `version-nueva-${Date.now()}`
     const { repo, incidencias } = await abrir(nombre)
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
-    // Otra pestaña con una versión 2 (ficticia): no queda bloqueada, porque esta cierra su conexión.
-    const nueva = crearBaseDatos(nombre, [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }])
+    // Otra pestaña con una versión 3 (ficticia): no queda bloqueada, porque esta cierra su conexión.
+    const nueva = crearBaseDatos(nombre, [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }])
     await nueva.open()
     abiertos.push({ cerrar: () => nueva.close() })
     expect(incidencias).toEqual(['version-nueva'])

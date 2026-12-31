@@ -7,6 +7,7 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { MENSAJE_CAMBIO_AJENO, MENSAJE_DATOS_DESAPARECIDOS, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
+import { mandarAPapelera, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { AJUSTE, type Incidencia, type Repositorio } from '../../src/datos/repositorio'
 import {
   abrir,
@@ -26,8 +27,10 @@ import {
 
 afterEach(limpiarTrasPrueba)
 
+/** La base tal como la dejaba la 1.0.0. */
+const CON_V1: VersionBD[] = VERSIONES_BD.slice(0, 1)
 /** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
-const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 
 describe('el navegador borra los datos con la app abierta', () => {
   it('el siguiente guardado no tira lo que hay en memoria ni culpa a otra pestaña: avisa de descargar una copia', async () => {
@@ -43,11 +46,11 @@ describe('el navegador borra los datos con la app abierta', () => {
     await expect(repo.guardar('terminos', null, { nombre: 'término nuevo', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
     expect(incidencias).toEqual(['datos-desaparecidos'])
     // Lo que hay en memoria sigue entero y se puede descargar.
-    expect(repo.exportar().datos.definiciones).toHaveLength(1)
+    expect((await repo.exportar()).datos.definiciones).toHaveLength(1)
     expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
     // No se escribe nada más en la base nueva (hasta recargar).
     await expect(repo.importar(await copiaDeOtro('de otra copia'), 'fusionar', 'x.json')).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
-    expect(repo.exportar().datos.definiciones).toHaveLength(1)
+    expect((await repo.exportar()).datos.definiciones).toHaveLength(1)
   })
 
   it('si otra pestaña empieza de cero en la base nueva, esta no sustituye lo que tiene por lo de esa base', async () => {
@@ -90,7 +93,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     await conDatos(repo)
     await borrarBase(nombre)
     expect(repo.incidencia).toBe('datos-desaparecidos')
-    expect(repo.exportar().datos.terminos).toHaveLength(1)
+    expect((await repo.exportar()).datos.terminos).toHaveLength(1)
     await expect(repo.guardar('terminos', null, { nombre: 'otro', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
   })
 
@@ -122,7 +125,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     conexion(nombre).on('versionchange', () => {
       avisada = true
     })
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     await nueva.open()
     expect(avisada).toBe(true)
@@ -143,7 +146,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     cierreForzado(nombre)
     await borrarBase(nombre)
     // Otra pestaña, con una versión más nueva de la app, abre la base: ya no existe, así que la crea vacía (versión 2).
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     await nueva.open()
     expect(await nueva.table('terminos').count()).toBe(0)
@@ -155,7 +158,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     expect(repo.incidencia).toBe('datos-desaparecidos')
     expect(incidencias).toEqual(['datos-desaparecidos'])
     expect(nombres(repo)).toEqual(['término que solo queda en memoria'])
-    expect(repo.exportar().datos.definiciones).toHaveLength(1)
+    expect((await repo.exportar()).datos.definiciones).toHaveLength(1)
   })
 
   it('si es la misma base, que otra pestaña actualizó mientras esta no tenía conexión, el aviso sigue siendo el de la versión nueva', async () => {
@@ -167,7 +170,7 @@ describe('el navegador borra los datos con la app abierta', () => {
     // Se pierde la conexión (no se borra nada) y, mientras, otra pestaña actualiza la estructura: mismos datos y mismo
     // identificador de la base.
     cierreForzado(nombre)
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     await nueva.open()
     expect(await nueva.table('terminos').count()).toBe(1)
@@ -180,7 +183,7 @@ describe('el navegador borra los datos con la app abierta', () => {
 
   it('al abrir, una base sin identificador recibe uno (también las guardadas por versiones anteriores de la app)', async () => {
     const nombre = nombreNuevo('sin-id')
-    const vieja = crearBaseDatos(nombre)
+    const vieja = crearBaseDatos(nombre, CON_V1)
     await vieja.open()
     await vieja.table('terminos').put({ id: 'termino-ficticio', nombre: 'término ficticio', variantes: [], creadoEn: 1, actualizadoEn: 1, borradoEn: null })
     vieja.close()
@@ -197,7 +200,7 @@ describe('datos de una versión anterior (sin identificador) a los que no se pud
    * poder escribir nada (p. ej., falta espacio): no se le pone identificador.
    */
   async function abrirSinPoderPonerId(nombre: string, terminos = ['término de antes ficticio']): Promise<Repositorio> {
-    const vieja = crearBaseDatos(nombre)
+    const vieja = crearBaseDatos(nombre, CON_V1)
     await vieja.open()
     for (const [i, t] of terminos.entries())
       await vieja.table('terminos').put({ id: `termino-ficticio-${i}`, nombre: t, variantes: [], creadoEn: 1, actualizadoEn: 1, borradoEn: null })
@@ -278,8 +281,19 @@ describe('datos de una versión anterior (sin identificador) a los que no se pud
     const nombre = nombreNuevo('sin-id-papelera')
     const repo = await abrirSinPoderPonerId(nombre, ['término uno ficticio', 'término dos ficticio'])
     const otra = await abrir(nombre)
-    await otra.mandarAPapelera('terminos', 'termino-ficticio-0')
-    await otra.vaciarPapelera()
+    await otra.hacer(mandarAPapelera('terminos', 'termino-ficticio-0'))
+    await otra.hacer(vaciarPapelera())
+    await repo.recargar('otra-pestana')
+    expect(repo.incidencia).toBeNull()
+    expect(nombres(repo)).toEqual(['término dos ficticio'])
+  })
+
+  it('si otra pestaña quita uno de sus registros (no todos) al importar con «Reemplazar», tampoco', async () => {
+    const nombre = nombreNuevo('sin-id-reemplazar')
+    const repo = await abrirSinPoderPonerId(nombre, ['término uno ficticio', 'término dos ficticio'])
+    const otra = await abrir(nombre)
+    const { crudo } = otra.foto
+    await otra.importar({ crudo: { ...crudo, terminos: new Map([...crudo.terminos].slice(1)) }, listas: null }, 'reemplazar')
     await repo.recargar('otra-pestana')
     expect(repo.incidencia).toBeNull()
     expect(nombres(repo)).toEqual(['término dos ficticio'])
