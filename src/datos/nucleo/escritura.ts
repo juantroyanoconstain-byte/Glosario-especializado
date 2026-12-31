@@ -369,15 +369,15 @@ export interface Marcada {
 /**
  * Todas las marcadas de las definiciones que la vista conoce, se vean o no: apagadas, en la papelera (por su cuenta, con su término o
  * con su documento), en un término que se ve «en uso» sin enseñarlas, o debajo de un «no» dicho en el término al que se unió el suyo.
- * No las de lo vaciado, que no se ve de ninguna manera. `destino` dice en qué término acaba cada uno de los unidos.
+ * No las de lo vaciado, que no se ve de ninguna manera.
  */
-export function marcadasDe(crudo: Crudo, { visto, derivado }: Calculo, destino: ReadonlyMap<Id, Id> = derivado.destino): Marcada[] {
+export function marcadasDe(crudo: Crudo, { visto, derivado }: Calculo): Marcada[] {
   const marcadas = new Map<string, Marcada>()
   for (const l of crudo.enlaces.values()) {
     if (!l.preferida || l.borradoEn !== null) continue
     const d = visto.definiciones.get(l.definicionId)
     if (!d) continue
-    const terminoId = destino.get(l.terminoId) ?? l.terminoId
+    const terminoId = derivado.destino.get(l.terminoId) ?? l.terminoId
     const id = idEnlace(d.id, terminoId)
     const suya = marcadas.get(id)
     if (suya) suya.enlaces.push(l.id)
@@ -430,21 +430,25 @@ function lasQueLaTraerian({ antes, e, despues }: Momento): string[] {
  * En lo guardado no quedan dos marcadas en un término y una acepción, se vean o no: si no, por algún camino (restaurar el término,
  * deshacer una unión…) acabarían las dos a la vista, con un aviso que un solo aparato no puede causar.
  *
- * Manda la que marca el gesto o, si cambia de acepción una que se veía marcada, ella; las demás dejan de estarlo, estén donde estén.
- * Una que llega sin que se viera marcada (estaba apagada, o debajo de un «no») no le quita el sitio a nadie: deja de estarlo ella.
- * Donde no llega ninguna no se toca nada: si había dos, son de dos aparatos, y elige el dueño. Al unir, decide unir.ts.
+ * Manda la que marca el gesto o, si cambia de acepción una que se veía marcada y ahí sigue, ella; las demás dejan de estarlo, estén donde
+ * estén. Si la que cambia no se veía marcada (estaba apagada, o debajo de un «no») o se va de ahí con el mismo gesto, no le quita el sitio
+ * a nadie: deja de estarlo ella. Donde el gesto no lleva ninguna no se toca nada: si hay dos, son de dos aparatos, y elige el dueño. Al
+ * unir, decide unir.ts.
  */
-function lasQueYaNoMandan({ crudo, antes, e, nuevo, despues }: Momento): string[] {
-  const porGrupo = (marcadas: Marcada[]) => agrupar(marcadas, (m) => grupoDe(m.terminoId, m.acepcion))
-  const grupos = [...porGrupo(marcadasDe(nuevo, despues))].filter(([, suyas]) => suyas.length > 1)
-  if (grupos.length === 0) return []
-  const deAntes = porGrupo(marcadasDe(crudo, antes, despues.derivado.destino))
+function lasQueYaNoMandan({ antes, e, nuevo, despues }: Momento): string[] {
   const elQueQueda = new Set([...e.existencia.values()].map(({ unidoA }) => unidoA))
-  return grupos.flatMap(([grupo, suyas]) => {
-    if (suyas.some((m) => elQueQueda.has(m.terminoId))) return []
-    const llegan = suyas.filter((m) => !deAntes.get(grupo)?.some((x) => x.definicionId === m.definicionId))
-    const delGesto = suyas.filter((m) => e.enlaces.get(idEnlace(m.definicionId, m.terminoId))?.preferida === true)
-    const mandan = delGesto.length > 0 ? delGesto : llegan.filter((m) => estaMarcada(antes, m))
+  const laMarcaElGesto = (m: Marcada) => e.enlaces.get(idEnlace(m.definicionId, m.terminoId))?.preferida === true
+  const cambiaDeAcepcion = (m: Marcada) => {
+    const era = antes.visto.definiciones.get(m.definicionId)
+    return era !== undefined && clave(era.acepcion) !== m.acepcion
+  }
+  const sigueAhi = (m: Marcada) => estaMarcada(despues, m) || despues.derivado.apagadas.has(idEnlace(m.definicionId, m.terminoId))
+
+  const grupos = agrupar(marcadasDe(nuevo, despues), (m) => grupoDe(m.terminoId, m.acepcion))
+  return [...grupos.values()].flatMap((suyas) => {
+    if (suyas.length < 2 || suyas.some((m) => elQueQueda.has(m.terminoId))) return []
+    const [delGesto, llegan] = [suyas.filter(laMarcaElGesto), suyas.filter(cambiaDeAcepcion)]
+    const mandan = delGesto.length > 0 ? delGesto : llegan.filter((m) => estaMarcada(antes, m) && sigueAhi(m))
     const sobran = mandan.length > 0 ? suyas.filter((m) => !mandan.includes(m)) : llegan
     return sobran.flatMap((m) => m.enlaces)
   })

@@ -7,7 +7,7 @@ import type { Tabla } from '../../../src/dominio/tipos'
 import { fechaMasAlta } from '../../../src/datos/nucleo/crudo'
 import type { Contenido, Gesto } from '../../../src/datos/nucleo/escritura'
 import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
-import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, restaurar } from '../../../src/datos/nucleo/gestos'
+import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, restaurar, vaciarPapelera } from '../../../src/datos/nucleo/gestos'
 import type { Crudo } from '../../../src/datos/nucleo/tipos'
 import { unirTerminos } from '../../../src/datos/nucleo/unir'
 import { crudoCon, definicion, enlace, termino } from './ayudas'
@@ -89,6 +89,12 @@ describe('Dos marcadas en el mismo sitio no salen por ningún camino, aunque una
   it('cambiarla de acepción en el que queda de una unión, cuando también lo era del otro, y deshacer la unión', () => {
     const c = conUnAparato(BASE, crear('d3', { t1: true, t2: true }, 'Una'), unir('t1', 't2'), conAcepcion('d3', ''), volver('t1'))
     expect(donde(c, 'd1', 'd3')).toEqual(['d1: t1', 'd3: t1* y t2*'])
+  })
+
+  it('si el mismo formulario la cambia de acepción y la quita de ahí, la otra lo sigue siendo, también al deshacer la unión', () => {
+    const c = conUnAparato(BASE, crear('d3', { t1: true, t3: false }, 'una'), unir('t1', 't2'), guardar('corregir', 'definiciones', 'd3', { acepcion: '' }, { t3: false }))
+    expect(donde(c, 'd1', 'd3')).toEqual(['d1: t2*', 'd3: t3'])
+    expect(donde(conUnAparato(c, volver('t1')), 'd1', 'd3')).toEqual(['d1: t1*', 'd3: t1 y t3'])
   })
 
   it('guardar otra vez el formulario que la creó marcada, con su término en la papelera, donde otra sigue marcada', () => {
@@ -202,5 +208,17 @@ describe('Lo que el dueño dice a mano de una que llega de un término unido se 
       'enlaces:d1~t1': SIN_PREFERIDA,
     })
     expect(hacer(unidos, volver('t1')).cambios['terminos:t1']).toEqual({ ...VIVA, unidoA: 'quitado' })
+  })
+})
+
+describe('Con varios aparatos pueden llegar dos, y elige el dueño', () => {
+  it('la que otro vació con su término vuelve con él, marcada como estaba, y sale el aviso', () => {
+    const base = conUnAparato(BASE, marcar('d1', 't1', false))
+    const uno = conUnAparato(base, marcar('d1', 't1'), mandar('t1'), vaciarPapelera())
+    const otro = hacer(base, crear('d3', { t1: true }), 200).crudo
+    const { crudo, calculo } = hacer(fusionarCrudo(uno, otro).crudo, volver('t1'), 300)
+    expect(donde(crudo, 'd1', 'd3')).toEqual(['d1: t1', 'd3: t1*'])
+    expect(calculo.derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+    expect(donde(hacer(crudo, marcar('d1', 't1'), 310).crudo, 'd1', 'd3')).toEqual(['d1: t1*', 'd3: t1'])
   })
 })
