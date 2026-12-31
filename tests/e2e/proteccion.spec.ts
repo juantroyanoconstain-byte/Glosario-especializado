@@ -467,6 +467,48 @@ test.describe('Enviar o guardar en Archivos (Web Share)', () => {
     await expect(page.getByRole('button', { name: 'Hacer una copia' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Enviar o guardar en Archivos' })).toHaveCount(0)
   })
+
+  test('si a la hora de enviarlo resulta que no deja, se dice cómo hacerla, y no cuenta como hecha', async ({ page }) => {
+    await simularCompartir(page, { aceptaJson: true })
+    await crearDocumentada(page)
+    await irA(page, 'copias')
+    const enviar = page.getByRole('button', { name: 'Enviar o guardar en Archivos' })
+    await expect(enviar).toBeVisible()
+    // Dijo que sí con un archivo pequeño, y con el de verdad dice que no.
+    await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }))
+    await enviar.click()
+    await expect(page.locator('.avisos .aviso-error')).toContainText('Este navegador no permite enviar el archivo: usa «Hacer una copia».')
+    expect(await compartidos(page)).toEqual([])
+    await expect(page.locator('.ultima-copia')).toContainText('Aún no has hecho ninguna copia.')
+  })
+})
+
+test('si hay algo guardado que una copia no podría devolver, se dice qué es al hacerla, y esa copia no cuenta como hecha', async ({ page }) => {
+  await simularCompartir(page, { aceptaJson: true })
+  await crearDocumentada(page)
+  // Nada de lo que se guarda desde la app puede quedar así: se estropea a mano.
+  await page.evaluate(async () => {
+    const esperar = <T>(p: IDBRequest<T>) => new Promise<T>((si, no) => ((p.onsuccess = () => si(p.result)), (p.onerror = () => no(p.error))))
+    const bd = await esperar(indexedDB.open('glosario-espiritual'))
+    const definiciones = bd.transaction('definiciones', 'readwrite').objectStore('definiciones')
+    const [suya] = await esperar(definiciones.getAll())
+    await esperar(definiciones.put({ ...suya, clase: 'inventada' }))
+    bd.close()
+  })
+  await page.reload()
+  await irA(page, 'copias')
+  const error = page.locator('.avisos .aviso-error')
+  const queFalla = 'Esta copia no ha salido bien: algo falla en la definición «'
+  const conEsa = async (hecho: string) => {
+    await expect(error.filter({ hasText: hecho })).toContainText(queFalla)
+    await expect(error.filter({ hasText: hecho })).toContainText('mientras tanto, no borres las copias que ya tengas.')
+    await expect(page.locator('.ultima-copia')).toContainText('Aún no has hecho ninguna copia.')
+  }
+  // El archivo se da: podría servir para recuperar lo demás.
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
+  await conEsa('Copia descargada: ')
+  await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
+  await conEsa('Copia enviada o guardada: ')
 })
 
 /** Simula `navigator.storage`: persisted/persist (con la respuesta que se elija) y estimate. */

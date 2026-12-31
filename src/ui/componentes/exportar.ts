@@ -4,17 +4,16 @@
  * - «Enviar o guardar en Archivos» (compartir el archivo), si el navegador lo permite: se decide por lo que
  *   admite el navegador (`navigator.canShare`), nunca por el dispositivo. Es lo recomendado en la app instalada
  *   en iPhone o iPad.
- * El archivo se prepara antes del toque (ver copia-preparada.ts), para llamar a `share()` sin esperas. La «última
+ * La copia se prepara antes del toque (ver copia-lista.ts, en src/datos), para llamar a `share()` sin esperas. La «última
  * copia» se anota solo si la descarga se inicia o si el envío termina bien, y solo si mientras tanto no se guardaron
  * cambios que el archivo no lleva (para eso se apunta el último cambio de los datos con que se hizo). El archivo nunca
  * se abre dentro de la app.
  */
 import { nombreArchivo } from '../../datos/copias'
 import { ErrorCambioAjeno, ErrorCopiaIncompleta, esDatosDesaparecidos, mensajeDeError } from '../../datos/errores'
-import { textoCopia } from '../../datos/formato2'
+import { copiaAPunto, type CopiaLista } from '../../datos/copia-lista'
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar } from '../avisos'
-import { prepararCopia } from '../copia-preparada'
 import { despuesDePintar, h } from '../h'
 import { icono, type Icono } from '../svg'
 
@@ -84,37 +83,39 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, h
 
 /** De dónde sale una copia: de los datos abiertos o, si el glosario no se abre, de lo que se pudo leer de él. */
 interface Origen {
-  /** Cambia con los datos. */
-  readonly ultimoCambio: number
-  /** Lo que lleva el archivo, con los datos de ahora. */
-  texto(ahora: Date): Promise<string>
-  /** La copia ya ha salido de aquí: se dice y, si se puede, se anota. `marca`: el último cambio de los datos que lleva. */
-  hecha(hecho: string, cuando: number, marca: number): Promise<void>
+  /** La copia de lo de ahora, si ya está hecha. */
+  readonly actual: CopiaLista | null
+  /** La copia de lo de ahora; si no está hecha, se hace. */
+  preparar(): Promise<CopiaLista>
+  /** La copia ya ha salido de aquí: se dice y, si está bien y se puede, se anota. */
+  hecha(hecho: string, copia: CopiaLista): Promise<void>
 }
 
 const deLosDatos = (repo: Repositorio): Origen => ({
-  get ultimoCambio() {
-    return repo.ultimoCambio
+  get actual() {
+    return copiaAPunto(repo).actual
   },
-  texto: async (ahora) => textoCopia(await repo.exportar(ahora)),
-  hecha: (hecho, cuando, marca) => anotarYAvisar(repo, cuando, marca, hecho),
+  preparar: () => copiaAPunto(repo).preparar(),
+  // Siempre con la fecha que lleva dentro: es como «Comprobar la copia» sabe después que es la última que se hizo aquí.
+  hecha: async (hecho, copia) => {
+    if (copia.problema === null) await anotarYAvisar(repo, copia.cuando, copia.marca, hecho)
+    else avisar(`${hecho} ${copia.problema}`, 'error')
+  },
 })
 
 const avisarDeQueNoSeHizo = (err: unknown) => avisar(`No se pudo hacer la copia. ${mensajeDeError(err)}`, 'error')
 
 /** «Hacer una copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
 async function descargarCopia(origen: Origen): Promise<void> {
-  const ahora = new Date()
-  // La marca y el archivo, juntos: son de los mismos datos.
-  const marca = origen.ultimoCambio
-  let texto: string
+  let copia: CopiaLista
   try {
-    texto = await origen.texto(ahora)
+    copia = await origen.preparar()
   } catch (err) {
     avisarDeQueNoSeHizo(err)
     return
   }
-  if (descargar(texto, nombreArchivo(ahora))) await origen.hecha(`Copia descargada: ${nombreArchivo(ahora)}.`, ahora.getTime(), marca)
+  const nombre = nombreArchivo(new Date(copia.cuando))
+  if (descargar(copia.texto, nombre)) await origen.hecha(`Copia descargada: ${nombre}.`, copia)
   else avisar('No se pudo iniciar la descarga de la copia.', 'error')
 }
 
@@ -175,32 +176,29 @@ export interface OpcionesCopia {
 export const botonesCopia = (repo: Repositorio, opciones?: OpcionesCopia): BotonesCopia => botones(deLosDatos(repo), opciones)
 
 /** Los de la pantalla de que el glosario no se pudo abrir, con el archivo de lo que se leyó (copiaSinAbrir): no hay dónde anotarla. */
-export const botonesDeLoLeido = (texto: string): HTMLElement =>
-  botones(
+export function botonesDeLoLeido(texto: string): HTMLElement {
+  const actual: CopiaLista = { texto, cuando: Date.now(), problema: null, marca: 0 }
+  return botones(
     {
-      ultimoCambio: 0,
-      texto: () => Promise.resolve(texto),
+      actual,
+      preparar: () => Promise.resolve(actual),
       hecha: (hecho) => Promise.resolve(avisar(`${hecho} ${RECORDATORIO_CONFIANZA}`, 'exito')),
     },
     { claseDescargar: 'boton', textoDescargar: 'Guardar una copia' },
   ).el
+}
 
 function botones(origen: Origen, opciones: OpcionesCopia = {}): BotonesCopia {
   const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Hacer una copia', dibujo } = opciones
   const conEnviar = seDejaCompartir()
-  const preparador = prepararCopia(origen, async (ahora) => archivoParaCompartir(await origen.texto(ahora), ahora))
 
   const enviar = async () => {
-    let copia = preparador.lista()
+    let copia = origen.actual
     if (!copia) {
       try {
-        copia = await preparador.preparar()
+        copia = await origen.preparar()
       } catch (err) {
         avisarDeQueNoSeHizo(err)
-        return
-      }
-      if (!copia) {
-        avisar(`Este navegador no permite enviar el archivo: usa «${textoDescargar}».`, 'error')
         return
       }
       // Hacerla ha llevado un momento, y enviarla solo vale dentro del toque.
@@ -209,10 +207,14 @@ function botones(origen: Origen, opciones: OpcionesCopia = {}): BotonesCopia {
         return
       }
     }
-    const cuando = Date.now()
-    const como = await enviarArchivo(copia.archivo)
+    const archivo = archivoParaCompartir(copia.texto, new Date(copia.cuando))
+    if (!archivo) {
+      avisar(`Este navegador no permite enviar el archivo: usa «${textoDescargar}».`, 'error')
+      return
+    }
+    const como = await enviarArchivo(archivo)
     if (como === 'fallo') avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
-    if (como === 'hecho') await origen.hecha(`Copia enviada o guardada: ${copia.archivo.name}.`, cuando, copia.marca)
+    if (como === 'hecho') await origen.hecha(`Copia enviada o guardada: ${archivo.name}.`, copia)
   }
 
   const el = h(
@@ -231,11 +233,11 @@ function botones(origen: Origen, opciones: OpcionesCopia = {}): BotonesCopia {
   // están en la pantalla, no se hace. Si no se puede, se dirá al ir a enviarlo.
   let pedido = false
   const refrescar = () => {
-    if (!conEnviar || pedido || preparador.lista()) return
+    if (!conEnviar || pedido || origen.actual) return
     pedido = true
     despuesDePintar(() => {
       pedido = false
-      if (el.isConnected) preparador.preparar().catch(() => undefined)
+      if (el.isConnected) origen.preparar().catch(() => undefined)
     })
   }
   refrescar()
