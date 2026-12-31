@@ -556,6 +556,24 @@ test('un botón sin borde que no cabe al lado baja, y su texto queda en línea c
   }
 })
 
+test('si el texto de un botón sin borde no cabe en un renglón, todos sus renglones empiezan en el mismo sitio', async ({ page }) => {
+  const copia = copiaV1()
+  const autor = copia.datos.autores.find((a) => a.nombre === 'Organización Ficticia')!
+  autor.nombre = 'Organización Ficticia de Prueba con un Nombre que no Cabe en un Renglón'
+  await importarFusionando(page, JSON.stringify(copia))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, { termino: 'palabra-ficticia', autor: autor.id })
+  const suPagina = page.getByRole('link', { name: `Ver la página de ${autor.nombre}` })
+  await expect(suPagina).toBeVisible()
+  const empiezan = await suPagina.evaluate((a) => {
+    const texto = document.createRange()
+    texto.selectNodeContents(a.firstChild!)
+    return [...texto.getClientRects()].map((r) => Math.round(r.left))
+  })
+  expect(empiezan.length).toBeGreaterThan(1)
+  expect(new Set(empiezan).size, empiezan.join(', ')).toBe(1)
+})
+
 test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, nada se pega al borde de su recuadro', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 340, height: 700 })

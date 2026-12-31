@@ -45,12 +45,13 @@
   color: var(--acento);
 }
 
-/* Sin borde: acciones secundarias, y volver */
+/* Sin borde: acciones secundarias, y volver. Si su texto no cabe en un renglón, todos empiezan igual: sin caja, no se centra nada. */
 .boton.llano {
   padding-inline: var(--e2);
   border-color: transparent;
   background: none;
   color: var(--acento);
+  text-align: start;
 }
 
 .boton.llano.peligro {
