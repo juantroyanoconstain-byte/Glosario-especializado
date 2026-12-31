@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1 } from '../datos/v1/cargar'
+import { leerCopia } from '../../src/datos/formato2'
+import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1, textoCopiaV1 } from '../datos/v1/cargar'
 import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
 
 /**
@@ -8,10 +9,14 @@ import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type
  * otra con las formas que le faltaban. Todo es ficticio.
  */
 
-/** El contenido de una copia, sin lo que cambia en cada exportación. */
-function contenidoDe(copia: object): object {
-  const { exportedAt: _fecha, appVersion: _version, ...resto } = copia as Record<string, unknown>
-  return resto
+/**
+ * Lo que lleva una copia, sea de hoy o de la 1.0.0 (que se escribía de otra manera): lo guardado y las listas de tipos, tal como los lee la
+ * app. (Que al leer la de entonces no se pierda ni cambie nada lo comprueba tests/unit/datos-v1.test.ts, sin usar el código que convierte.)
+ */
+async function contenidoDe(texto: string) {
+  const copia = await leerCopia(texto)
+  if (!copia.ok) throw new Error(copia.error)
+  return { crudo: copia.crudo, listas: copia.listas }
 }
 
 test.describe('Lo de la versión 1 sigue tras actualizar', () => {
@@ -21,7 +26,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   })
 
-  test('todos los términos siguen en la A–Z, también tras recargar, y «Descargar copia» da lo mismo que daba la 1.0.0', async ({ page }) => {
+  test('todos los términos siguen en la A–Z, también tras recargar, y la copia lleva lo mismo que la de la 1.0.0', async ({ page }) => {
     const terminos = [
       'palabra de ejemplo inventada',
       'palabra ficticia',
@@ -38,7 +43,9 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(nombresEnLaLista(page)).toHaveText(terminos)
 
     const { texto } = await descargarCopia(page)
-    expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1()))
+    const contenido = await contenidoDe(texto)
+    expect(contenido.crudo.definiciones.size).toBe(copiaV1().recuentos['definiciones'])
+    expect(contenido).toEqual(await contenidoDe(textoCopiaV1()))
   })
 
   test('los registros «ejemplo-…» que hubiera se quedan hasta que los borre yo: siguen en su ficha, lo que cambie en ellos se conserva y el que borre no vuelve', async ({
@@ -277,7 +284,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await salirSinPerderNada(page, edicionDeEdicion.clave)
   })
 
-  test('cada cosa sigue donde estaba (A–Z, Borradores, papelera, copias e instantáneas) y «Descargar copia» da lo mismo que daba la 1.0.0', async ({
+  test('cada cosa sigue donde estaba (A–Z, Borradores, papelera, copias e instantáneas) y la copia lleva lo mismo que la de la 1.0.0', async ({
     page,
   }) => {
     const { terminos, autores, obras, ediciones, definiciones } = copiaV1('b').datos
@@ -302,6 +309,8 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.locator('main')).toContainText('No hay cambios desde entonces.')
     await expect(page.locator('.zona-instantaneas li')).toHaveCount(3)
     const { texto } = await descargarCopia(page)
-    expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1('b')))
+    const contenido = await contenidoDe(texto)
+    expect(contenido.crudo.definiciones.size).toBe(copiaV1('b').recuentos['definiciones'])
+    expect(contenido).toEqual(await contenidoDe(textoCopiaV1('b')))
   })
 })
