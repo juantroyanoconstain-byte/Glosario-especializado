@@ -921,7 +921,7 @@ export class Repositorio {
         if (vaciado.ultimoCambio !== this.ultimoCambio || probado.ultimoCambio !== this.ultimoCambio) throw new ErrorVaciadoCaducado()
         const instantanea = await this.#instantaneaParaVaciar(vaciado.instantanea)
         vaciado.instantanea = instantanea.id
-        const ahora = this.#marcaDeCambio(Math.max(Date.now(), instantanea.creadaEn))
+        const ahora = this.#marcaDeCambio()
         // Esa copia lleva todo lo que había: no hay que pedirle al dueño que haga otra de un glosario vacío.
         const copias = loQueSeAnota(probado.copia, true, { ...this.#copiasAnotadas(), ultimoCambio: ahora }, Date.now())
         try {
@@ -939,7 +939,6 @@ export class Repositorio {
 
   /** Lee lo que hay de verdad en la base: otra pestaña pudo guardar algo que aquí aún no se sabe, o hacerse algo de esta que pareció perdido. */
   async #ponerseAlDia(): Promise<void> {
-    this.#comprobarVigente()
     const revision = this.#revision()
     const enDuda = this.#operacionesEnDuda
     await this.#leerTodo()

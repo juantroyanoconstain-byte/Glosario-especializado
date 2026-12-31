@@ -30,7 +30,7 @@ import type { Listas } from '../../src/dominio/tipos'
 import { textoCopiaV1 } from '../datos/v1/cargar'
 import { antesDeCadaEscritura, FALLOS, fallarEn, sinFallos, type Fallo } from './ayudas-cortes'
 import { listasAlAzar } from './ayudas-formato2'
-import { abrir, conDatos, conexion, copiaDeOtro, DIA, leida, limpiarTrasPrueba, nombreNuevo, nombres, tresImportaciones } from './ayudas-repositorio'
+import { abrir, borrarBase, cierreForzado, conDatos, conexion, copiaDeOtro, DIA, leida, limpiarTrasPrueba, nombreNuevo, nombres, tresImportaciones } from './ayudas-repositorio'
 import { crearAzar } from './nucleo/banco/azar'
 import { inventar, PERFILES, type Perfil } from './nucleo/banco/generador'
 import { crudoDe } from './nucleo/banco/mundo'
@@ -459,6 +459,28 @@ describe('si cambia algo por el camino, no se vacía nada', () => {
     expect(nombres(una)).toEqual(['palabra de después'])
   })
 
+  it('la pantalla se entera de que en la otra cambió algo, pero no de que ha cambiado nada si no es así', async () => {
+    const nombre = nombreNuevo('se-entera')
+    const repo = await abrir(nombre)
+    await completo(repo)
+    const avisos: string[] = []
+    repo.suscribir((origen) => avisos.push(origen))
+    const { preparado } = await guardarYComprobar(repo)
+    // Solo lo que anota la comprobación.
+    expect(avisos.splice(0)).toEqual(['aqui'])
+    const otra = await abrir(nombre)
+    await termino(otra, 'palabra de la otra')
+    await repo.prepararVaciado()
+    expect(avisos.splice(0)).toEqual(['otra-pestana'])
+    const prueba = await probar(repo, await repo.exportar().then(textoCopia))
+    avisos.length = 0
+    await otra.recargar()
+    await termino(otra, 'otra palabra de la otra')
+    await expect(repo.vaciar(preparado, prueba)).rejects.toThrow(CADUCADO)
+    expect(avisos).toEqual(['otra-pestana'])
+    expect(nombres(repo)).toEqual(expect.arrayContaining(['palabra de la otra', 'otra palabra de la otra']))
+  })
+
   it('volver atrás y repetir con lo de antes no vale: hay que empezar de nuevo', async () => {
     const repo = await abrir()
     await completo(repo)
@@ -712,6 +734,17 @@ describe('dos pestañas', () => {
     expect(texto).toContain('palabra de última hora')
   })
 
+  it('si se abre otra justo antes de guardar, no quita la instantánea de antes: aún no consta, pero se va a hacer', async () => {
+    const escena = await aPuntoDeVaciar()
+    const { nombre, repo, preparado, prueba } = escena
+    const [pendiente] = (await todasLasInstantaneas(nombre)).filter((i) => i.pendiente)
+    const cuenta = antesDeCadaEscritura(nombre, async () => void (await abrir(nombre)).cerrar())
+    expect(await repo.vaciar(preparado, prueba)).toBe(pendiente!.id)
+    expect(cuenta.veces).toBe(1)
+    vi.restoreAllMocks()
+    expect(await comprobarQueQuedaEntero(escena, 'con otra que se abre')).toBe('sí')
+  })
+
   it('la otra, que tenía abierto lo de antes, no lo vuelve a guardar por su cuenta', async () => {
     const { nombre, repo, preparado, prueba } = await aPuntoDeVaciar()
     const otra = await abrir(nombre)
@@ -722,6 +755,67 @@ describe('dos pestañas', () => {
     expect(await enLaBase(nombre)).toEqual(VACIO)
     await termino(otra, 'palabra de después')
     expect((await enLaBase(nombre)).crudo.terminos.size).toBe(1)
+  })
+})
+
+describe('lo que ya se hizo no se confunde con lo que se va a hacer', () => {
+  beforeEach(sinEsperas)
+
+  it('si no se supo que se había vaciado, al reintentar se ve; y si se empieza de nuevo, también', async () => {
+    for (const despues of ['reintentar', 'empezar de nuevo'] as const) {
+      const escena = await aPuntoDeVaciar()
+      const { nombre, repo, preparado, prueba } = escena
+      fallarEn(2, 'no vuelve después de guardar')
+      await expect(repo.vaciar(preparado, prueba)).rejects.toThrow(ErrorConexion)
+      sinFallos()
+      expect(loGuardado(repo), 'aquí aún no se sabe').toEqual(escena.antes)
+      const avisos: string[] = []
+      repo.suscribir((origen) => avisos.push(origen))
+      if (despues === 'reintentar') await repo.vaciar(preparado, prueba)
+      else await expect(repo.prepararVaciado()).rejects.toThrow('El glosario de este aparato ya está vacío: no hay nada que quitar.')
+      // Fue cosa de esta pestaña, no de otra.
+      expect(avisos).toEqual(['aqui'])
+      repo.cerrar()
+      expect(await comprobarQueQuedaEntero({ ...escena, repo: await abrir(nombre) }, despues)).toBe('sí')
+    }
+  })
+
+  it('la instantánea de un vaciado ya hecho no sirve para otro ni se quita, aunque no se pudieran poner en orden', async () => {
+    const escena = await aPuntoDeVaciar()
+    const { nombre, repo, preparado, prueba, antes } = escena
+    // No se pudo decir que ya cuenta: sigue anotada como pendiente.
+    vi.spyOn(AlmacenInstantaneas.prototype, 'podar').mockRejectedValue(new Error('No se puede'))
+    const primera = await repo.vaciar(preparado, prueba)
+    await repo.importar(await leida(preparado.copia.texto), 'reemplazar', 'mi-copia.json')
+    // Con los mismos datos de antes…
+    const deNuevo = await guardarYComprobar(repo)
+    expect(await cuales(repo)).toContain(primera)
+    const segunda = await repo.vaciar(deNuevo.preparado, deNuevo.prueba)
+    expect(segunda).not.toBe(primera)
+    expect(await enLaBase(nombre)).toEqual(VACIO)
+    // …y con otros.
+    await conDatos(repo, 'palabra de después')
+    await repo.prepararVaciado()
+    vi.restoreAllMocks()
+    expect(await cuales(repo)).toEqual(expect.arrayContaining([primera, segunda]))
+    await repo.restaurarInstantanea(segunda)
+    expect(esLoMismo(loGuardado(repo), antes)).toBe(true)
+  })
+
+  it('si el navegador borró los datos, o se abrió una versión más nueva de la app, no se vacía: lo que se ve puede ser lo único que queda', async () => {
+    const desaparecidos = await aPuntoDeVaciar()
+    cierreForzado(desaparecidos.nombre)
+    await borrarBase(desaparecidos.nombre)
+    const actualizada = await aPuntoDeVaciar()
+    conexion(actualizada.nombre).on('versionchange').fire({ newVersion: 30 } as IDBVersionChangeEvent)
+    for (const [{ repo, preparado, prueba, antes }, dice] of [
+      [desaparecidos, 'los datos de este navegador se han borrado o sustituido fuera de esta ventana'],
+      [actualizada, 'La app se actualizó en otra pestaña o ventana.'],
+    ] as const) {
+      await expect(repo.vaciar(preparado, prueba)).rejects.toThrow(dice)
+      await expect(repo.prepararVaciado()).rejects.toThrow(dice)
+      expect(esLoMismo(loGuardado(repo), antes)).toBe(true)
+    }
   })
 })
 
