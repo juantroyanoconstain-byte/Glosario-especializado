@@ -10,8 +10,8 @@ import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type
  */
 
 /**
- * Lo que lleva una copia, sea de hoy o de la 1.0.0 (que se escribía de otra manera): lo guardado y las listas de tipos, tal como los lee la
- * app. (Que al leer la de entonces no se pierda ni cambie nada lo comprueba tests/unit/datos-v1.test.ts, sin usar el código que convierte.)
+ * Lo que lleva una copia, leído por la app: los datos y las listas de tipos. Las de ahora se escriben de otra manera que las de la 1.0.0;
+ * que al leer una de aquellas no se pierde ni un campo lo mira tests/unit/datos-v1.test.ts.
  */
 async function contenidoDe(texto: string) {
   const copia = await leerCopia(texto)
@@ -26,7 +26,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   })
 
-  test('todos los términos siguen en la A–Z, también tras recargar, y la copia lleva lo mismo que la de la 1.0.0', async ({ page }) => {
+  test('todos los términos siguen en la A–Z, también tras recargar, y «Descargar copia» da lo mismo que daba la 1.0.0', async ({ page }) => {
     const terminos = [
       'palabra de ejemplo inventada',
       'palabra ficticia',
@@ -43,9 +43,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(nombresEnLaLista(page)).toHaveText(terminos)
 
     const { texto } = await descargarCopia(page)
-    const contenido = await contenidoDe(texto)
-    expect(contenido.crudo.definiciones.size).toBe(copiaV1().recuentos['definiciones'])
-    expect(contenido).toEqual(await contenidoDe(textoCopiaV1()))
+    expect(await contenidoDe(texto)).toEqual(await contenidoDe(textoCopiaV1()))
   })
 
   test('los registros «ejemplo-…» que hubiera se quedan hasta que los borre yo: siguen en su ficha, lo que cambie en ellos se conserva y el que borre no vuelve', async ({
@@ -284,7 +282,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await salirSinPerderNada(page, edicionDeEdicion.clave)
   })
 
-  test('cada cosa sigue donde estaba (A–Z, Borradores, papelera, copias e instantáneas) y la copia lleva lo mismo que la de la 1.0.0', async ({
+  test('cada cosa sigue donde estaba (A–Z, Borradores, papelera, copias e instantáneas) y «Descargar copia» da lo mismo que daba la 1.0.0', async ({
     page,
   }) => {
     const { terminos, autores, obras, ediciones, definiciones } = copiaV1('b').datos
@@ -309,8 +307,6 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.locator('main')).toContainText('No hay cambios desde entonces.')
     await expect(page.locator('.zona-instantaneas li')).toHaveCount(3)
     const { texto } = await descargarCopia(page)
-    const contenido = await contenidoDe(texto)
-    expect(contenido.crudo.definiciones.size).toBe(copiaV1('b').recuentos['definiciones'])
-    expect(contenido).toEqual(await contenidoDe(textoCopiaV1('b')))
+    expect(await contenidoDe(texto)).toEqual(await contenidoDe(textoCopiaV1('b')))
   })
 })
