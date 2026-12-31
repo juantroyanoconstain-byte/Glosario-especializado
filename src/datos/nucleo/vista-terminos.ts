@@ -5,7 +5,7 @@
  * siguió trabajando con una de ellas después de borrarlo («hay prueba»), es el término el que se sigue viendo.
  */
 import type { Id } from '../../dominio/tipos'
-import { borradaDesde, claveDeApunte, marcaDe, porTexto } from './crudo'
+import { borradaDesde, claveDeApunte, estadoGuardado, marcaDe, porTexto } from './crudo'
 import type { Apunte, ClaveDeApunte, Definicion, Enlace, TablaDeApuntes, Termino } from './tipos'
 import {
   agrupar,
@@ -101,11 +101,17 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
  * Hay prueba de que el dueño quería seguir viendo la definición si la restauró, o le puso ese término, después de borrar
  * el ÚLTIMO de sus términos que no están vivos. Compararla con cada uno por separado sacaría de la papelera un término
  * por algo que se hizo antes de borrar otro.
+ *
+ * Haberla restaurado no es prueba en un término vaciado si ella tiene otro en la papelera: se ve en ese, y el vaciado no hace
+ * falta. Si lo fuera, restaurarla sola devolvería a la vista, también con un solo aparato, una palabra que el dueño ya vació.
  */
 function enlacesConPrueba(v: EnCurso, d: Definicion, puestos: readonly Enlace[]): Enlace[] {
   const noVivos = puestos.filter((l) => !v.vivos.has(l.terminoId))
   const ultimo = ultimoBorrado(v, noVivos)
-  return noVivos.filter((l) => Math.max(l.actualizadoEn, d.existeEn) > ultimo)
+  const estado = (l: Enlace) => estadoGuardado(v.crudo, 'terminos', l.terminoId)
+  const hayOtroEnLaPapelera = noVivos.some((l) => estado(l) === 'papelera')
+  const soloCuentaElEnlace = (l: Enlace) => hayOtroEnLaPapelera && (estado(l) === 'tapada' || estado(l) === 'vaciada')
+  return noVivos.filter((l) => (soloCuentaElEnlace(l) ? l.actualizadoEn : Math.max(l.actualizadoEn, d.existeEn)) > ultimo)
 }
 
 const ultimoBorrado = (v: EnCurso, enlaces: readonly Enlace[]): number =>

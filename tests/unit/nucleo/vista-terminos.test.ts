@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Crudo, Enlace } from '../../../src/datos/nucleo/tipos'
+import type { Crudo, DefinicionGuardada, Enlace, Marca, Termino } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, enlace, expresion, familia, marca, termino, versiculo } from './ayudas'
 import { seVeEn, situacion, ver } from './ayudas-vista'
 
@@ -131,6 +131,56 @@ describe('c 2) Con prueba de que se siguió usando después de borrar el términ
         frase: 'La definición «Cita ficticia d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
       },
     ])
+  })
+
+  describe('con otro de sus términos en la papelera, haberla restaurado no es prueba en uno vaciado', () => {
+    /** «t2» se mandó a la papelera en el 70, y ella se restauró sola en el 80. De «t1» se dice cómo está guardado. */
+    const conOtro = (t1: { terminos?: Termino[]; marcas?: Marca[] }, enT1 = 10, mas: { definiciones?: DefinicionGuardada[]; enlaces?: Enlace[] } = {}) =>
+      ver(crudoCon({
+        terminos: [...(t1.terminos ?? []), borrada(termino('t2'), 70)],
+        definiciones: [definicion('d1', { existeEn: 80 }), ...(mas.definiciones ?? [])],
+        enlaces: [enlace('d1', 't1', { actualizadoEn: enT1 }), enlace('d1', 't2'), ...(mas.enlaces ?? [])],
+        marcas: t1.marcas ?? [],
+      }))
+    const vaciado = { terminos: [EN_PAPELERA], marcas: [VACIADO] }
+
+    it('se ve en el de la papelera, y el vaciado no vuelve: con un solo aparato, restaurarla sola no trae una palabra que ya se vació', () => {
+      const c = conOtro(vaciado)
+      expect(seVeEn(c, 'd1')).toEqual(['t2'])
+      expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['no se ve', 'en uso'])
+      expect(c.derivado.porNecesidad.get('terminos:t2')).toMatchObject({ desde: 'papelera', por: { definiciones: ['d1'] } })
+      expect(c.derivado.avisos.map((a) => a.id)).toEqual(['t2'])
+    })
+
+    it('tampoco si de él solo queda la marca', () => {
+      const c = conOtro({ marcas: [VACIADO] })
+      expect(seVeEn(c, 'd1')).toEqual(['t2'])
+      expect(situacion(c, 'terminos', 't1')).toBe('no se ve')
+    })
+
+    it('que se lo pusieran después de todo sí lo es: la fecha del enlace vale siempre', () => {
+      const c = conOtro(vaciado, 75)
+      expect(seVeEn(c, 'd1')).toEqual(['t1', 't2'])
+      expect(c.derivado.porNecesidad.get('terminos:t1')?.desde).toBe('tapada')
+    })
+
+    it('si el vaciado se ve por otra cosa, ella tampoco sale en él: está entre lo que no se ve de él', () => {
+      const c = conOtro(vaciado, 10, { definiciones: [definicion('otra')], enlaces: [enlace('otra', 't1', { actualizadoEn: 60 })] })
+      expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+      expect([seVeEn(c, 'd1'), seVeEn(c, 'otra')]).toEqual([['t2'], ['t1']])
+      expect(c.derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+    })
+
+    it('si el otro también está en la papelera, o tampoco consta, vale como siempre: a ese nadie lo vació', () => {
+      expect(seVeEn(conOtro({ terminos: [EN_PAPELERA] }), 'd1')).toEqual(['t1', 't2'])
+      expect(seVeEn(conOtro({}), 'd1')).toEqual(['t1', 't2'])
+    })
+
+    it('y si todos están vaciados, también: no hay otro sitio donde verla', () => {
+      const c = conOtro({ terminos: [EN_PAPELERA], marcas: [VACIADO, marca('terminos', 't2', 70)] })
+      expect(seVeEn(c, 'd1')).toEqual(['t1', 't2'])
+      expect(['t1', 't2'].map((t) => c.derivado.porNecesidad.get(`terminos:${t}`)?.desde)).toEqual(['tapada', 'tapada'])
+    })
   })
 })
 
