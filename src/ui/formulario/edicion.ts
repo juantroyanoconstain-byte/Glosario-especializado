@@ -39,7 +39,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
       texto('Editorial', 'editorial'),
       texto('Lugar', 'lugar'),
       texto('Año de la edición', 'anio'),
-      texto('Otros datos', 'detalles', 'Número de edición, tomo… p. ej. «3.ª ed.».'),
+      texto('Otros datos', 'detalles', 'Número de edición, tomo… p.\u00a0ej. «3.ª\u00a0ed.».'),
       texto('Enlace de la edición (opcional)', 'url', undefined, 'url'),
     )
     const error = h('p', { class: 'error-campo', hidden: true })
@@ -58,7 +58,7 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
   function pintarEdicion(): void {
     const r = resolverObra(repo.estado, s)
     if (r.tipo === 'vacia' || r.tipo === 'varias') {
-      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Primero indica la obra.'))
+      vaciarYPoner(zonaEdicion, h('p', { class: 'ayuda' }, 'Para indicar la edición que usaste, primero di cuál es la obra.'))
       return
     }
     // La edición nueva de este formulario, si ya se guardó, no sale entre las registradas: es la «nueva».
@@ -67,8 +67,8 @@ export function parteEdicion({ repo, s, cambio, campos, registrar }: Formulario)
     if (s.edicion && s.edicion !== 'nueva' && !ediciones.some((x) => x.id === s.edicion)) s.edicion = ''
     const radios = grupoRadios({
       leyenda: 'Edición o traducción que usaste',
+      ayuda: 'Hace falta si no hay ningún enlace.',
       nombre: 'edicion',
-      ayuda: 'Necesaria si no hay enlace: con editorial, año y página.',
       opciones: [
         { valor: '', etiqueta: 'No indicar edición' },
         ...ediciones.map((x) => ({ valor: x.id, etiqueta: describirEdicion(x) })),

@@ -1,5 +1,10 @@
 /* Instalar la app: los pasos en cada aparato y si ya está lista para usarla sin conexión. */
 
+/* Cómo está ahora y, si el navegador lo ofrece, su botón */
+.estado-instalacion > * + * {
+  margin-top: var(--e3);
+}
+
 /* Los pasos, numerados (es un texto, no la lista de primeros pasos) */
 .pasos {
   display: grid;
@@ -12,19 +17,6 @@
 .pasos > li::marker {
   color: var(--tinta-2);
   font-weight: 600;
-}
-
-/* Lo que puede borrar los datos: un texto en puntos */
-.vista-instalar > ul {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--e1);
-  padding-left: 1.125rem;
-  list-style: disc;
-}
-
-.vista-instalar > ul > li::marker {
-  color: var(--control);
 }
 
 /* Un punto y lo que quiere decir, a la altura del primer renglón aunque el texto ocupe dos */

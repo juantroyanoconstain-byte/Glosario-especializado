@@ -16,7 +16,7 @@ const autorElegido = (page: Page) => page.locator('.selector-autor [aria-current
 const definiciones = (page: Page) => page.locator('.tarjeta')
 
 const DE_LA_V1: { direccion: string; titulo: string; ademas?: (page: Page) => Promise<void> }[] = [
-  { direccion: '#/', titulo: 'Glosario' },
+  { direccion: '#/', titulo: 'Inicio' },
   {
     direccion: '#/termino/palabra-ficticia',
     titulo: 'palabra ficticia',

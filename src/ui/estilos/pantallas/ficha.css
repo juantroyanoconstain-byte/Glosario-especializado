@@ -41,6 +41,23 @@
   padding-inline: var(--e3);
 }
 
+/* El dato que todavía no cuenta nada: en gris, y en el teléfono pegado al de encima, sin renglón propio */
+.dos-datos > .apagado {
+  color: var(--tinta-2);
+}
+
+.dos-datos > .apagado p {
+  font-size: var(--t-menor);
+}
+
+@container (max-width: 41.99rem) {
+  .dos-datos > .apagado {
+    min-height: 0;
+    padding-block: 0 var(--e2);
+    border-top: 0;
+  }
+}
+
 @container (max-width: 23.4rem) {
   .dos-datos .boton {
     min-width: 0;
@@ -50,6 +67,7 @@
 @container (max-width: 19rem) {
   .dos-datos > li {
     flex-wrap: wrap;
+    padding-block: 0.375rem; /* en dos renglones, su alto ya no les da aire */
   }
 
   .dos-datos p {
@@ -82,7 +100,7 @@
   }
 }
 
-/* «Ver definiciones de:» y sus filtros, encima de la tira de pastillas */
+/* «Ver definiciones de:» y el botón de los demás filtros, encima de la tira de etiquetas */
 .ver-de {
   display: flex;
   flex-wrap: wrap;
@@ -101,20 +119,117 @@
   font-size: var(--t-menor);
 }
 
-.ver-de + .tira {
+/* Pegadas a su rótulo, si no hay nada en medio */
+.vista-termino > .selector-autor {
   gap: 0.375rem;
   margin-top: 0;
 }
 
 @media not all and (min-width: 64em) {
-  .ver-de + .tira.en-fila {
+  .vista-termino > .selector-autor.en-fila {
     margin-top: calc(-1 * var(--aro));
   }
 }
 
-.ver-de + .tira > .pastilla {
+.vista-termino > .filtros:not([hidden]) + .selector-autor {
+  margin-top: var(--e3);
+}
+
+.selector-autor .chip {
   padding-inline: 0.6875rem;
   font-size: var(--t-menor);
+}
+
+/* «y 12 más», que enseña las demás */
+.selector-autor .boton {
+  padding-inline: var(--e2);
+  font-size: var(--t-menor);
+}
+
+/* El orden y los demás filtros, que casi nunca hacen falta: salen al pedirlos, debajo de su botón */
+.filtros {
+  scroll-margin-top: 6rem; /* al abrirlos se baja hasta verlos (termino.ts), con su botón y la cuenta encima */
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--superficie);
+}
+
+.vista-termino > .filtros {
+  margin-top: 0;
+}
+
+.filtros > .ayuda {
+  margin-top: var(--e3);
+}
+
+.campos-filtro {
+  display: grid;
+  gap: var(--e2) var(--e4);
+}
+
+.campo-filtro > label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--t-menor);
+  font-weight: 600;
+}
+
+/* En un teléfono, el nombre al lado: así cabe lo elegido, y los seis en media pantalla */
+@container (min-width: 20rem) and (max-width: 33.99rem) {
+  .campo-filtro {
+    display: grid;
+    grid-template-columns: 8.25rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--e2);
+  }
+
+  .campo-filtro > label {
+    margin-bottom: 0;
+  }
+}
+
+@container (min-width: 34rem) {
+  .campos-filtro {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--e3);
+  }
+}
+
+/* Cuántas se ven, si hay algún filtro puesto (o si se van a poner), y cómo quitarlos */
+.filtros-activos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--e3);
+}
+
+.vista-termino > .filtros-activos {
+  margin-top: 0;
+}
+
+.filtros-activos > .boton {
+  margin-right: calc(-1 * var(--e2));
+  font-size: var(--t-menor);
+}
+
+/* Si no cabe en un renglón, va en dos, que ocupan lo mismo que el botón de al lado: este no baja a otro. */
+.estado-lista {
+  flex: 1 1 6rem;
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+}
+
+/* Su sitio, vacío, no deja hueco. (El recado no se oculta: así el lector de pantalla anuncia lo que llegue.) */
+.vista-termino > .zona-nota:empty {
+  margin-top: 0;
+}
+
+/* Lo que se abre con «···»: una cosa por renglón, y en rojo la que quita la definición de aquí */
+.dialogo-menu .peligro,
+.dialogo-menu .peligro > .i:first-child {
+  color: var(--mal);
 }
 
 /* Al final: los de su familia, las expresiones donde está y sus versículos (cada uno, un .tramo) */
@@ -125,73 +240,4 @@
     align-items: start;
     gap: 0 var(--e4);
   }
-}
-
-/* Lo mismo, como está hoy: «Ver definiciones de…», el orden y los filtros */
-.selector-titulo {
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
-.selector-autor .chips {
-  gap: 0.375rem;
-}
-
-.selector-autor .chip {
-  padding-inline: 0.6875rem;
-  font-size: var(--t-menor);
-}
-
-.controles-lista {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--e3) var(--e4);
-}
-
-.controles-lista > .campo-filtro {
-  flex: 1 1 14rem;
-}
-
-.campo-filtro > label {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-size: var(--t-menor);
-  font-weight: 600;
-}
-
-.filtros {
-  flex: 1 1 100%;
-  padding-inline: var(--e4);
-  border: 1px solid var(--linea);
-  border-radius: var(--r2);
-  background: var(--superficie);
-}
-
-.filtros[open] {
-  padding-bottom: var(--e4);
-}
-
-.campos-filtro {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: var(--e3) var(--e4);
-}
-
-.campos-filtro > .campo {
-  margin-top: 0;
-}
-
-.campos-filtro + .boton {
-  margin-top: var(--e4);
-}
-
-.estado-lista {
-  color: var(--tinta-2);
-  font-size: var(--t-menor);
-}
-
-.estado-lista:empty {
-  display: none;
 }

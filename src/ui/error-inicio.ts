@@ -22,17 +22,22 @@ export function textoErrorApertura(err: unknown): { explicacion: string; detalle
   if (esFaltaDeEspacio(err) || (err instanceof ErrorInstantanea && err.faltaEspacio))
     return {
       explicacion:
-        'No queda espacio en este dispositivo para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».',
+        'No queda espacio en este aparato para abrir tus datos con seguridad, así que no se ha tocado nada. Libera espacio y pulsa «Recargar».',
       detalle: null,
     }
   if (mensaje === MENSAJE_DATOS_MAS_NUEVOS) return { explicacion: mensaje, detalle: null }
   if (mensaje === MENSAJE_VERSION_NUEVA)
     return { explicacion: 'La app se actualizó en otra pestaña o ventana. Pulsa «Recargar» para seguir.', detalle: null }
   if (err instanceof ErrorConexion || esConexionPerdida(err))
-    return { explicacion: 'Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».', detalle: null }
+    // Abrir solo lee (y, si hay que actualizar la estructura, antes guarda cómo estaba todo): que no se ha borrado nada es verdad.
+    return {
+      explicacion:
+        'El navegador dejó de dar acceso a tus datos mientras se abrían. La app no ha borrado nada. Pulsa «Recargar»; si sigue igual, cierra del todo la app o el navegador y vuelve a abrir.',
+      detalle: null,
+    }
   return {
     explicacion:
-      'Este navegador no deja guardar datos aquí (por ejemplo, en una ventana privada o de incógnito), o el almacenamiento falló.',
+      'Este navegador no deja guardar datos aquí (pasa, por ejemplo, en una ventana privada o de incógnito), o falló al abrirlos. Abre la app en una ventana normal; si ya lo es, pulsa «Recargar».',
     detalle: mensaje,
   }
 }

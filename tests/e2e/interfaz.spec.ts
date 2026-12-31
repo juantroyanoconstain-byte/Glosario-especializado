@@ -5,16 +5,19 @@ import {
   campo,
   crearDocumentada,
   descargarCopia,
+  direccionDe,
   elegirCopia,
   EN_NUEVA_DE_UN_TERMINO,
   FICTICIA,
   guardar,
+  importarFusionando,
   irA,
   rellenarDefinicion,
   respuestaShare,
   simularCompartir,
   simularVersionNueva,
 } from './ayudas'
+import { copiaConAutoresDuplicados } from './sinteticos'
 
 test.describe('Interfaz en tamaño de teléfono', () => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -29,6 +32,33 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click({ trial: true, timeout: 1000 })
     await page.getByRole('button', { name: 'Guardar como borrador' }).click({ trial: true, timeout: 1000 })
     await page.getByRole('button', { name: 'Cancelar' }).click({ trial: true, timeout: 1000 })
+  })
+
+  test('las barras fijas no tapan lo que recibe el foco (p. ej., un título al que la app lleva): ni la de arriba ni la de navegar', async ({ page }) => {
+    await importarFusionando(page, copiaConAutoresDuplicados())
+    const titulo = page.locator('summary', { hasText: 'Posibles duplicados' })
+    await expect(titulo).toBeVisible()
+    const [barra, nav] = [(await page.locator('.barra').boundingBox())!, (await page.locator('.nav').boundingBox())!]
+    const [bordeDeArriba, bordeDeAbajo] = [barra.height, nav.y]
+    const llevar = async (alto: number) => {
+      await titulo.evaluate((el, y) => {
+        ;(el as HTMLElement).blur()
+        window.scrollBy(0, el.getBoundingClientRect().top - y)
+      }, alto)
+      return (await titulo.boundingBox())!
+    }
+
+    // El título queda justo debajo del borde de arriba, es decir, detrás de la barra.
+    expect((await llevar(10)).y).toBeLessThan(bordeDeArriba)
+    await titulo.evaluate((el) => (el as HTMLElement).focus())
+    await expect(titulo).toBeFocused()
+    await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeDeArriba)
+
+    // Y ahora, abajo del todo: detrás de la de navegar.
+    const detras = await llevar(nav.y + 20)
+    expect(detras.y + detras.height).toBeGreaterThan(bordeDeAbajo)
+    await titulo.evaluate((el) => (el as HTMLElement).focus())
+    await expect.poll(async () => (await titulo.boundingBox())!.y + detras.height).toBeLessThanOrEqual(bordeDeAbajo)
   })
 
   test('el formulario de definición lleva un solo «Cancelar», al final (la barra fija solo lleva los de guardar)', async ({ page }) => {
@@ -47,7 +77,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(page).toHaveURL(direccionDe('inicio'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
   })
 
   test('si no se puede guardar (hay que recargar), se ve el aviso de arriba, con el error dentro, y nada tapa sus botones', async ({ page }) => {
@@ -82,11 +113,38 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     await page.evaluate(() => {
       void Promise.reject(new Error('fallo inesperado ficticio'))
     })
-    await expect(aviso.locator('.error-incidencia')).toHaveText('Error inesperado: fallo inesperado ficticio')
+    await expect(aviso.locator('.error-incidencia')).toHaveText(/^Algo ha fallado\. .* \(Error inesperado: fallo inesperado ficticio\)$/)
     await expect(aviso).toHaveAttribute('role', 'alert')
     await expect(termino).toBeFocused()
     await page.keyboard.type(' y algo más')
     await expect(termino).toHaveValue('obediencia ficticia y algo más')
+  })
+
+  test('un fallo que la app no esperaba dice qué hacer, y lo del navegador, al final; si el navegador solo avisa de una medida, no se dice nada', async ({ page }) => {
+    await irA(page, 'nueva')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Añadir definición')
+    const errores = page.locator('.avisos .aviso-error')
+    // Un aviso de los de verdad: la caja crece cada vez que se mide, y el navegador deja la última para el siguiente dibujo.
+    const avisoDelNavegador = await page.evaluate(
+      () =>
+        new Promise<string>((resolver) => {
+          window.addEventListener('error', (ev) => window.setTimeout(() => resolver(ev.message)), { once: true })
+          const caja = document.createElement('div')
+          document.body.append(caja)
+          const vigia = new ResizeObserver(() => {
+            if (caja.childElementCount > 2) vigia.disconnect()
+            else caja.append(Object.assign(document.createElement('p'), { textContent: 'más alta' }))
+          })
+          vigia.observe(caja)
+        }),
+    )
+    expect(avisoDelNavegador).toMatch(/^ResizeObserver loop/)
+    await expect(errores).toHaveCount(0)
+
+    await page.evaluate(() => window.setTimeout(() => { throw new Error('fallo inesperado ficticio') }))
+    await expect(errores).toContainText([
+      /^Algo ha fallado\. Si la app deja de ir bien, ciérrala y vuelve a abrirla: lo que estés escribiendo en «Añadir definición».* se conserva\. \(Error inesperado: .*fallo inesperado ficticio\)/,
+    ])
   })
 
   // Con los datos del sitio borrados, el aviso de arriba es alto: lo explica y tiene los botones para hacer la copia.
@@ -109,7 +167,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
         // Si después falla otra cosa (aquí, enviar la copia), su error sustituye al de antes, también dentro.
         await respuestaShare(page, 'fallar')
         await aviso.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
-        await avisoIncidenciaALaVista(page, 'No se pudo enviar la copia. Prueba con «Descargar copia».')
+        await avisoIncidenciaALaVista(page, 'No se pudo enviar la copia. Prueba con «Hacer una copia».')
         await aviso.getByRole('button', { name: 'Recargar' }).click({ trial: true, timeout: 1000 })
 
         // Al abrir un formulario, el error ya es de algo de antes y se quita; el aviso sigue.
@@ -134,24 +192,42 @@ test.describe('Interfaz en tamaño de teléfono', () => {
       await expect(aviso.locator('.error-incidencia')).toHaveText('No se guardó.')
       await expect(aviso.locator('.error-incidencia')).toBeInViewport()
       await expect(page.locator('.avisos .aviso-error')).toHaveCount(0)
-      for (const nombre of ['Descargar copia', 'Enviar o guardar en Archivos', 'Recargar'])
+      for (const nombre of ['Hacer una copia', 'Enviar o guardar en Archivos', 'Recargar'])
         await aviso.getByRole('button', { name: nombre }).click({ trial: true, timeout: 1000 })
     })
   })
 
+  test('si ese aviso cabe en la pantalla, pero no con las barras, también se ve desde el principio', async ({ page }) => {
+    await crearDocumentada(page)
+    const aviso = await borrarDatosDelSitio(page)
+    // La pantalla se deja con el alto justo: el del aviso y lo que se guarda arriba, sin contar las barras de abajo. (Lo de
+    // arriba también depende del alto: con poca altura, la barra de esa parte no se queda fija.)
+    for (let vez = 0; vez < 2; vez++) {
+      const arriba = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))
+      await page.setViewportSize({ width: 390, height: Math.ceil((await aviso.boundingBox())!.height + arriba) })
+    }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(aviso).not.toBeInViewport()
+    await guardar(page)
+    await expect(aviso).toBeFocused()
+    // Tal como ha quedado, sin mover la página.
+    expect((await aviso.locator('.error-incidencia').boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  })
+
   /**
    * Los botones del aviso que se ven (aunque sea en parte) y que algo tapa, sin mover la página: cada uno se mira en
-   * nueve puntos, como en avisoIncidenciaALaVista.
+   * nueve puntos, como en avisoIncidenciaALaVista. Lo que se ve acaba donde empieza la barra de navegar.
    */
   const botonesTapados = (aviso: Locator) =>
     aviso.evaluate((el) => {
       const partes = [0.25, 0.5, 0.75]
+      const suelo = document.querySelector('.nav')!.getBoundingClientRect().top
       return [...el.querySelectorAll('button')]
         .filter((b) => {
           const r = b.getBoundingClientRect()
           const puntos = partes.flatMap((x) => partes.map((y) => [r.left + r.width * x, r.top + r.height * y] as const))
           return puntos
-            .filter(([, y]) => y >= 0 && y < window.innerHeight)
+            .filter(([, y]) => y >= 0 && y < suelo)
             .some(([x, y]) => {
               const e = document.elementFromPoint(x, y)
               return e === null || !b.contains(e)
@@ -170,13 +246,13 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     test.describe(`a ${width}×${height}, con la copia hecha desde el aviso de los datos borrados`, () => {
       test.use({ viewport: { width, height } })
 
-      for (const forma of ['Descargar copia', 'Enviar o guardar en Archivos'] as const) {
+      for (const forma of ['Hacer una copia', 'Enviar o guardar en Archivos'] as const) {
         test(`(«${forma}») el mensaje sale dentro del aviso, antes de «Recargar», y no tapa sus botones`, async ({ page }) => {
           await simularCompartir(page, { aceptaJson: true })
           await crearDocumentada(page)
           const aviso = await borrarDatosDelSitio(page)
           const boton = aviso.getByRole('button', { name: forma })
-          if (forma === 'Descargar copia') await Promise.all([page.waitForEvent('download'), boton.click()])
+          if (forma === 'Hacer una copia') await Promise.all([page.waitForEvent('download'), boton.click()])
           else await boton.click()
           const mensaje = aviso.locator('.avisos-incidencia')
           await expect(mensaje).toHaveText(
@@ -193,7 +269,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
           // …ni «Recargar», el siguiente paso, si hay que bajar para verlo (lo justo, como con el dedo).
           const recargar = aviso.getByRole('button', { name: 'Recargar' })
           const r = (await recargar.boundingBox())!
-          if (r.y + r.height > height) await page.evaluate((d) => window.scrollBy({ top: d, behavior: 'instant' }), r.y + r.height - height + 8)
+          const suelo = (await page.locator('.nav').boundingBox())!.y
+          if (r.y + r.height > suelo) await page.evaluate((d) => window.scrollBy({ top: d, behavior: 'instant' }), r.y + r.height - suelo + 8)
           await expect(recargar).toBeInViewport()
           expect(await botonesTapados(aviso)).toEqual([])
           await expect(mensaje).toHaveText(/^Copia /)
@@ -223,7 +300,7 @@ test.describe('Interfaz en tamaño de teléfono', () => {
     // Algo que la copia no tiene, para que «Reemplazar» cambie algo y quede una importación que deshacer.
     await crearDocumentada(page, { termino: 'escrito después de la copia', obra: 'Segundo Tratado Inventado' })
 
-    // En Ajustes, al elegir el archivo, su nombre sale en negrita.
+    // En Copias, al elegir el archivo, su nombre sale en negrita.
     await elegirCopia(page, texto, nombre)
     await expect(page.locator('.zona-importacion strong')).toHaveText(nombre)
     expect(await sobresale()).toEqual(nada)
@@ -247,25 +324,8 @@ test.describe('Interfaz en tamaño de teléfono', () => {
   })
 })
 
-test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
+test.describe('Interfaz en pantallas anchas', () => {
   test.use({ viewport: { width: 1280, height: 700 } })
-
-  test('la cabecera no tapa lo que recibe el foco (p. ej., un título al que la app lleva)', async ({ page }) => {
-    await irA(page, 'copias')
-    const titulo = page.getByRole('heading', { level: 2, name: 'Copias de seguridad' })
-    await expect(titulo).toBeVisible()
-    const cabecera = (await page.locator('.cabecera').boundingBox())!
-    const bordeCabecera = cabecera.y + cabecera.height
-    // El título queda justo debajo del borde de arriba, es decir, detrás de la cabecera.
-    await titulo.evaluate((el) => {
-      ;(el as HTMLElement).tabIndex = -1
-      window.scrollBy(0, el.getBoundingClientRect().top - 10)
-    })
-    expect((await titulo.boundingBox())!.y).toBeLessThan(bordeCabecera)
-    await titulo.evaluate((el) => (el as HTMLElement).focus())
-    await expect(titulo).toBeFocused()
-    await expect.poll(async () => (await titulo.boundingBox())!.y).toBeGreaterThanOrEqual(bordeCabecera)
-  })
 
   test('el formulario de definición lleva un solo «Cancelar», el de la barra de botones', async ({ page }) => {
     await irA(page, 'inicio')
@@ -282,7 +342,8 @@ test.describe('Interfaz en pantallas anchas (con la cabecera fija)', () => {
     const dialogo = page.getByRole('dialog')
     await expect(dialogo).toContainText('¿Descartar lo escrito?')
     await dialogo.getByRole('button', { name: 'Descartar' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glosario')
+    await expect(page).toHaveURL(direccionDe('inicio'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Primeros pasos')
   })
 })
 
@@ -319,7 +380,7 @@ test.describe('Avisos breves', () => {
     await expect(zona).toHaveCount(1)
     await expect(zona).toBeEmpty()
 
-    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Descargar copia de lo actual' }).click()])
+    const [descarga] = await Promise.all([page.waitForEvent('download'), dialogo.getByRole('button', { name: 'Hacer una copia de lo actual' }).click()])
     const aviso = zona.locator('.aviso')
     await expect(aviso).toContainText(`Copia descargada: ${descarga.suggestedFilename()}.`)
     await expect(aviso).toBeVisible()
@@ -337,7 +398,7 @@ test.describe('Avisos breves', () => {
     await respuestaShare(page, 'fallar')
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     const error = page.locator('.avisos .aviso-error')
-    await expect(error).toContainText('No se pudo enviar la copia. Prueba con «Descargar copia».')
+    await expect(error).toContainText('No se pudo enviar la copia. Prueba con «Hacer una copia».')
     await page.clock.runFor(10 * 60_000)
     await expect(error).toBeVisible()
 
@@ -345,7 +406,7 @@ test.describe('Avisos breves', () => {
     await respuestaShare(page, 'ok')
     await page.getByRole('button', { name: 'Enviar o guardar en Archivos' }).click()
     await expect(page.locator('.avisos')).toContainText('Copia enviada o guardada')
-    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
     await expect(page.locator('.avisos')).toContainText('Copia descargada')
     await expect(page.locator('.avisos .aviso')).toHaveCount(2)
     await expect(page.locator('.avisos')).not.toContainText('Copia enviada o guardada')
@@ -364,7 +425,7 @@ test.describe('Avisos breves', () => {
     const aviso = page.locator('.avisos .aviso-exito')
     const descargar = async () => {
       await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
-      await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+      await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
       // El ratón, lejos del mensaje.
       await page.mouse.move(0, 0)
       await expect(aviso).toContainText(/^Copia descargada: glosario-\d{4}-\d{2}-\d{2}\.json\. Guárdala en un lugar de confianza \(no va cifrada\)\./)
@@ -406,7 +467,7 @@ test.describe('Avisos breves', () => {
     const corto = page.locator('.avisos .aviso-exito', { hasText: 'Definición guardada.' })
     await expect(corto).toBeVisible()
     await irA(page, 'copias')
-    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+    await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
     const largo = page.locator('.avisos .aviso-exito', { hasText: 'Copia descargada' })
     await expect(largo).toBeVisible()
     await expect(corto).toBeVisible()
@@ -429,11 +490,12 @@ test.describe('Diálogos', () => {
     await elegirCopia(page, texto, 'copia-ficticia.json')
     await page.getByRole('button', { name: 'Reemplazar mis datos' }).click()
     const dialogo = page.getByRole('dialog')
-    // Su texto lleva «Descargar copia de lo actual» antes de «Reemplazar mis datos» y «Cancelar».
-    await expect(dialogo.getByRole('button')).toHaveText(['Descargar copia de lo actual', 'Reemplazar mis datos', 'Cancelar'])
+    // Su texto lleva «Hacer una copia de lo actual» antes de «Reemplazar mis datos» y «Cancelar».
+    await expect(dialogo.getByRole('button')).toHaveText(['Hacer una copia de lo actual', 'Reemplazar mis datos', 'Cancelar'])
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(dialogo).toHaveCount(0)
-    await expect(page.locator('.zona-deshacer')).toContainText('No hay ninguna importación que deshacer.')
+    await expect(page.locator('.zona-instantaneas')).toHaveText('Todavía no hay ninguna instantánea.')
+    await expect(page.locator('.zona-deshacer')).toBeEmpty()
   })
 })

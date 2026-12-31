@@ -3,7 +3,6 @@ import { NOMBRE_CLASE_AUTOR, type Autor, type ClaseAutor, type Edicion, type Id,
 import { vivos, type Estado } from '../../datos/estado'
 import {
   arrastrados,
-  ErrorOperacion,
   ErrorValidacion,
   guardarAutorEn,
   guardarEdicionEn,
@@ -25,16 +24,16 @@ import {
   type BorradorLocal,
   type Valores,
 } from '../componentes/borrador-local'
-import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, type Campo } from '../componentes/campos'
-import { h, idUnico, type Hijo } from '../h'
-import { enlace, ir, type TablaEditable } from '../rutas'
-import { vistaNoEncontrada } from './termino'
+import { campoFecha, campoTexto, casilla, estadoFechaDe, fechaDeEstado, grupoRadios, leyenda, resumenErrores, type Campo } from '../componentes/campos'
+import { sigueExistiendo, slugDe } from '../consultas'
+import { tramo, tramoSinTitulo } from '../formulario/comun'
+import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
+import { volverDonde, volverO } from '../navegacion'
+import { deshacerBorrado } from '../restaurar'
+import { enlace, type Ruta, type TablaEditable } from '../rutas'
+import { mensajeDe } from '../texto'
+import { vistaYaNoEsta } from './no-encontrada'
 import type { Contexto, Vista } from './tipos'
-
-function volver(): void {
-  if (history.length > 1) history.back()
-  else ir({ vista: 'inicio' })
-}
 
 function autorPorNombre(e: Estado, nombre: string) {
   const k = clave(nombre)
@@ -81,9 +80,9 @@ function conBorrador<V extends Valores>(tabla: TablaEditable, id: Id, guardado: 
  * El registro ya no existe o está en la papelera: no se puede editar (ni se resucita). Si quedó algo escrito aquí sin
  * guardar (ver conBorrador), se dice qué pasa con ello, sin prometer lo que no puede ser (ver notaDeLoAnotado).
  */
-function noEncontrado(repo: Repositorio, tabla: TablaEditable, id: Id, texto: string): Vista {
+function noEncontrado(repo: Repositorio, tabla: TablaEditable, id: Id, que: string): Vista {
   const hayImportacion = repo.ajuste(AJUSTE.ultimaImportacion) != null
-  return vistaNoEncontrada(texto, notaDeLoAnotado(repo.estado, tabla, id, `${tabla}:${id}`, hayImportacion))
+  return vistaYaNoEsta(que, notaDeLoAnotado(repo.estado, tabla, id, `${tabla}:${id}`, hayImportacion))
 }
 
 interface Formulario {
@@ -92,30 +91,39 @@ interface Formulario {
   guardar: () => Promise<void>
   contenido: Hijo[]
   escrito: Escrito<Valores>
-  borrar?: () => Promise<void>
+  /** Lo manda a la papelera, si se confirma. Devuelve si se hizo. */
+  borrar: () => Promise<boolean>
+  /**
+   * Dónde se ve lo que se edita (Inicio, si no tiene pantalla propia): adonde se sale si no hay ninguna pantalla anterior
+   * de la app a la que volver.
+   */
+  dondeSeVe: () => Ruta
+  alSalir?: () => void
 }
 
-function pantalla(titulo: string, f: Formulario): Vista {
+function pantalla(repo: Repositorio, titulo: string, f: Formulario): Vista {
   const { borrador, aviso } = f.escrito
-  const resumen = h('div', { class: 'resumen-errores', role: 'alert', tabindex: '-1', hidden: true })
+  /** Al guardar puede cambiar: si se cambia el nombre de un término, también su dirección. */
+  const alEntrar = f.dondeSeVe()
+  const resumen = resumenErrores()
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
   // Cancelar descarta lo escrito sin preguntar (como siempre en estas pantallas): tampoco queda anotado.
   const cancelar = () => {
     borrador.borrar()
-    volver()
+    volverO(f.dondeSeVe(), alEntrar)
+  }
+  const borrar = async () => {
+    // Se vuelve a donde se estaba antes de su ficha, que ya no tiene nada que enseñar.
+    if ((await f.borrar()) && form.isConnected) volverDonde((r) => sigueExistiendo(r, repo), { vista: 'glosario' })
   }
   const form = h(
     'form',
     { class: 'formulario', novalidate: true },
-    resumen,
+    resumen.el,
     f.contenido,
-    h(
-      'div',
-      { class: 'acciones acciones-formulario' },
-      botonGuardar,
-      h('button', { type: 'button', class: 'boton', onclick: cancelar }, 'Cancelar'),
-      f.borrar ? h('button', { type: 'button', class: 'boton peligro', onclick: () => void f.borrar?.() }, 'Mandar a la papelera') : '',
-    ),
+    // Al final de los campos, y no en la barra: allí se llevaba el sitio más ancho, y es lo que menos se hace.
+    h('div', { class: 'acciones' }, h('button', { type: 'button', class: 'boton llano peligro', onclick: () => void borrar() }, 'Mandar a la papelera')),
+    h('div', { class: 'acciones acciones-formulario' }, botonGuardar, h('button', { type: 'button', class: 'boton', onclick: cancelar }, 'Cancelar')),
   )
   // Hay cambios sin guardar desde que se escribe o se marca algo: se anotan en este dispositivo.
   form.addEventListener('input', () => borrador.cambio())
@@ -123,7 +131,7 @@ function pantalla(titulo: string, f: Formulario): Vista {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault()
     for (const c of f.campos.values()) c.mostrarError(null)
-    resumen.hidden = true
+    resumen.quitar()
     botonGuardar.disabled = true
     // Por si se pierde la conexión justo después de guardar: lo escrito ya está anotado.
     if (borrador.modificado()) borrador.anotarYa()
@@ -131,15 +139,15 @@ function pantalla(titulo: string, f: Formulario): Vista {
       await f.guardar()
       borrador.borrar()
       avisar('Cambios guardados.', 'exito')
-      volver()
+      // Si mientras se guardaba ya se había ido a otra pantalla, se queda en ella.
+      if (form.isConnected) volverO(f.dondeSeVe(), alEntrar)
     } catch (err) {
       if (err instanceof ErrorValidacion) {
-        for (const p of err.problemas) (f.campos.get(p.campo) ?? f.campos.get('nombre') ?? f.campos.get('titulo'))?.mostrarError(p.mensaje)
-        resumen.replaceChildren(h('h2', null, 'No se guardó: revisa estos datos'), h('ul', null, err.problemas.map((p) => h('li', null, p.mensaje))))
-        resumen.hidden = false
-        resumen.focus()
+        const errores = err.problemas.map((p) => ({ mensaje: p.mensaje, campo: f.campos.get(p.campo) ?? f.campos.get('nombre') ?? f.campos.get('titulo') }))
+        for (const { mensaje, campo } of errores) campo?.mostrarError(mensaje)
+        resumen.mostrar('No se guardó: revisa estos datos', errores)
       } else {
-        avisar(err instanceof Error ? err.message : String(err), 'error')
+        avisar(mensajeDe(err), 'error')
       }
     } finally {
       botonGuardar.disabled = false
@@ -150,11 +158,14 @@ function pantalla(titulo: string, f: Formulario): Vista {
     esFormulario: true,
     tieneCambios: () => borrador.modificado(),
     el: h('section', { class: 'vista-editar' }, h('h1', { tabindex: '-1' }, titulo), aviso, form),
-    destruir: () => borrador.destruir(),
+    destruir: () => {
+      borrador.destruir()
+      f.alSalir?.()
+    },
   }
 }
 
-/** Manda el registro a la papelera, si se confirma. Lo escrito sin guardar se descarta. */
+/** Manda el registro a la papelera, si se confirma. Lo escrito sin guardar se descarta. Devuelve si se hizo. */
 async function mandarAPapelera(
   repo: Repositorio,
   borrador: BorradorLocal,
@@ -162,17 +173,17 @@ async function mandarAPapelera(
   id: Id,
   titulo: string,
   texto: string,
-  despues: () => void,
-) {
+): Promise<boolean> {
   const ok = await confirmar({ titulo, texto, aceptar: 'Mandar a la papelera', peligro: true })
-  if (!ok) return
+  if (!ok) return false
   try {
     await repo.mandarAPapelera(tabla, id)
     borrador.borrar()
-    avisar('Enviado a la papelera.', 'exito')
-    despues()
+    avisar('Ya está en la papelera.', 'exito', { accion: deshacerBorrado(repo, tabla, id) })
+    return true
   } catch (err) {
-    avisar(err instanceof ErrorOperacion ? err.message : String(err), 'error')
+    avisar(mensajeDe(err), 'error')
+    return false
   }
 }
 
@@ -180,7 +191,7 @@ const valoresTermino = (t: Termino) => ({ nombre: t.nombre, variantes: t.variant
 
 function editarTermino(repo: Repositorio, id: Id): Vista {
   const t = repo.estado.terminos.get(id)
-  if (!t || t.borradoEn !== null) return noEncontrado(repo, 'terminos', id, 'Ese término no existe o está en la papelera.')
+  if (!t || t.borradoEn !== null) return noEncontrado(repo, 'terminos', id, 'Ese término')
   const escrito = conBorrador('terminos', id, valoresTermino(t), 'este término')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()
@@ -197,10 +208,11 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
     }),
   )
   const n = arrastrados(repo.estado, 'terminos', id).length
-  return pantalla('Editar término', {
+  return pantalla(repo, 'Editar término', {
     campos,
     escrito,
-    contenido: [...campos.values()].map((c) => c.envoltorio),
+    dondeSeVe: () => ({ vista: 'termino', slug: slugDe(repo.estado.terminos.get(id) ?? t, repo) }),
+    contenido: [tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
       await repo.modificar((e, reloj) => {
         const v = combinar(base, s, valoresTermino(registroEditable(e, 'terminos', id)))
@@ -215,9 +227,10 @@ function editarTermino(repo: Repositorio, id: Id): Vista {
         id,
         '¿Mandar el término a la papelera?',
         n
-          ? `Se mandarán a la papelera «${t.nombre}» y sus ${n} ${n === 1 ? 'definición' : 'definiciones'}. Al restaurar el término, vuelven con él.`
+          ? n === 1
+            ? `Se mandarán a la papelera «${t.nombre}» y su definición. Al restaurar el término, vuelve con él.`
+            : `Se mandarán a la papelera «${t.nombre}» y sus ${n} definiciones. Al restaurar el término, vuelven con él.`
           : `Se mandará «${t.nombre}» a la papelera.`,
-        () => ir({ vista: 'inicio' }),
       ),
   })
 }
@@ -226,7 +239,7 @@ const valoresAutor = (a: Autor) => ({ nombre: a.nombre, clase: a.clase as ClaseA
 
 function editarAutor(repo: Repositorio, id: Id): Vista {
   const a = repo.estado.autores.get(id)
-  if (!a || a.borradoEn !== null) return noEncontrado(repo, 'autores', id, 'Ese autor no existe o está en la papelera.')
+  if (!a || a.borradoEn !== null) return noEncontrado(repo, 'autores', id, 'Ese autor u organización')
   const escrito = conBorrador('autores', id, valoresAutor(a), 'este autor')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()
@@ -248,7 +261,7 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
   const tipos = h(
     'fieldset',
     { class: 'campo tipos' },
-    h('legend', null, 'Tipos (puedes marcar varios)'),
+    leyenda('Tipos (puedes marcar varios)'),
     h(
       'div',
       { class: 'opciones-tipos' },
@@ -267,12 +280,21 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
   campos.set('otroTipo', campoTexto({ etiqueta: 'Otro tipo (se añadirá a la lista)', valor: s.otroTipo, alCambiar: (v) => (s.otroTipo = v) }))
   campos.set(
     'notaFechas',
-    campoTexto({ etiqueta: 'Fechas de vida o pontificado (opcional)', valor: s.notaFechas, ayuda: 'Texto libre, p. ej. «papa de 1978 a 2005».', alCambiar: (v) => (s.notaFechas = v) }),
+    campoTexto({ etiqueta: 'Fechas de vida o pontificado (opcional)', valor: s.notaFechas, ayuda: 'Texto libre, p.\u00a0ej. «papa de 1978 a 2005».', alCambiar: (v) => (s.notaFechas = v) }),
   )
-  return pantalla('Editar autor u organización', {
+  return pantalla(repo, 'Editar autor u organización', {
     campos,
     escrito,
-    contenido: [campos.get('nombre')!.envoltorio, campos.get('clase')!.envoltorio, tipos, campos.get('otroTipo')!.envoltorio, campos.get('notaFechas')!.envoltorio],
+    dondeSeVe: () => ({ vista: 'autor', id }),
+    contenido: [
+      tramoSinTitulo(
+        campos.get('nombre')!.envoltorio,
+        campos.get('clase')!.envoltorio,
+        tipos,
+        campos.get('otroTipo')!.envoltorio,
+        campos.get('notaFechas')!.envoltorio,
+      ),
+    ],
     guardar: async () => {
       await repo.modificar(
         (e, reloj) => {
@@ -284,7 +306,7 @@ function editarAutor(repo: Repositorio, id: Id): Vista {
         { tiposAutor: [s.otroTipo] },
       )
     },
-    borrar: () => mandarAPapelera(repo, escrito.borrador, 'autores', id, '¿Mandar este autor a la papelera?', `Se mandará «${a.nombre}» a la papelera.`, () => ir({ vista: 'inicio' })),
+    borrar: () => mandarAPapelera(repo, escrito.borrador, 'autores', id, '¿Mandar este autor a la papelera?', `Se mandará «${a.nombre}» a la papelera.`),
   })
 }
 
@@ -303,7 +325,7 @@ const valoresObra = (e: Estado, o: Obra) => ({
 
 function editarObra(repo: Repositorio, id: Id): Vista {
   const o = repo.estado.obras.get(id)
-  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Esa obra no existe o está en la papelera.')
+  if (!o || o.borradoEn !== null) return noEncontrado(repo, 'obras', id, 'Esa obra')
   const e = repo.estado
   const escrito = conBorrador('obras', id, valoresObra(e, o), 'esta obra')
   const { s, base } = escrito
@@ -330,28 +352,45 @@ function editarObra(repo: Repositorio, id: Id): Vista {
   campos.set('notaFecha', campoTexto({ etiqueta: '¿De dónde sale esa fecha? (opcional)', valor: s.notaFecha, alCambiar: (v) => (s.notaFecha = v) }))
   campos.set('idiomaOriginal', campoTexto({ etiqueta: 'Idioma original (opcional)', valor: s.idiomaOriginal, alCambiar: (v) => (s.idiomaOriginal = v) }))
   campos.set('urlObra', campoTexto({ etiqueta: 'Enlace general (opcional)', valor: s.url, tipo: 'url', modoEntrada: 'url', nombre: 'urlObra', alCambiar: (v) => (s.url = v) }))
-  const ediciones = vivos(e, 'ediciones').filter((x) => x.obraId === id)
+  // Un formulario no se vuelve a pintar cuando cambian los datos, pero esta lista solo se mira: siempre está al día (también
+  // al volver de borrar una edición y pulsar «Deshacer»).
+  const listaEdiciones = h('ul', { class: 'lista' })
+  const ediciones = h('section', { class: 'seccion' }, h('h2', null, 'Ediciones de esta obra'), listaEdiciones)
+  const pintarEdiciones = () => {
+    const suyas = vivos(repo.estado, 'ediciones').filter((x) => x.obraId === id)
+    ediciones.hidden = !suyas.length
+    vaciarYPoner(
+      listaEdiciones,
+      suyas.map((x) =>
+        h(
+          'li',
+          null,
+          h(
+            'a',
+            { class: 'enlace-fila', href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) },
+            h('span', null, describirEdicion(x)),
+            ' ',
+            h('span', { class: 'nr' }, 'Editar'),
+          ),
+        ),
+      ),
+    )
+  }
+  pintarEdiciones()
   const nombres = [...new Set(vivos(e, 'autores').map((a) => a.nombre))].sort(comparar)
-  return pantalla('Editar obra', {
+  const los = (...nombres: string[]) => nombres.map((n) => campos.get(n)!.envoltorio)
+  return pantalla(repo, 'Editar obra', {
     campos,
     escrito,
+    dondeSeVe: () => ({ vista: 'inicio' }),
     contenido: [
       h('datalist', { id: idListaAutores }, nombres.map((n) => h('option', { value: n }))),
       h('datalist', { id: idListaTipos }, repo.listas.tiposDocumento.map((n) => h('option', { value: n }))),
-      ...[...campos.values()].map((c) => c.envoltorio),
-      ediciones.length
-        ? h(
-            'section',
-            { class: 'bloque' },
-            h('h2', null, 'Ediciones de esta obra'),
-            h(
-              'ul',
-              null,
-              ediciones.map((x) => h('li', null, describirEdicion(x), ' ', h('a', { href: enlace({ vista: 'editar', tabla: 'ediciones', id: x.id }) }, 'Editar'))),
-            ),
-          )
-        : '',
+      tramoSinTitulo(los('titulo', 'autor', 'promulgadoPor', 'tipoDocumento', 'fechaObra', 'notaFecha')),
+      tramo('mas', 'Más datos', los('idiomaOriginal', 'urlObra')),
+      ediciones,
     ],
+    alSalir: repo.suscribir(pintarEdiciones),
     guardar: async () => {
       await repo.modificar(
         (borrador: Estado, reloj: Reloj) => {
@@ -382,7 +421,7 @@ function editarObra(repo: Repositorio, id: Id): Vista {
         { tiposDocumento: [s.tipoDocumento] },
       )
     },
-    borrar: () => mandarAPapelera(repo, escrito.borrador, 'obras', id, '¿Mandar esta obra a la papelera?', `Se mandará «${o.titulo}» a la papelera (con sus ediciones sin usar).`, () => ir({ vista: 'inicio' })),
+    borrar: () => mandarAPapelera(repo, escrito.borrador, 'obras', id, '¿Mandar esta obra a la papelera?', `Se mandará «${o.titulo}» a la papelera (con sus ediciones sin usar).`),
   })
 }
 
@@ -398,7 +437,7 @@ const valoresEdicion = (x: Edicion) => ({
 
 function editarEdicion(repo: Repositorio, id: Id): Vista {
   const x = repo.estado.ediciones.get(id)
-  if (!x || x.borradoEn !== null) return noEncontrado(repo, 'ediciones', id, 'Esa edición no existe o está en la papelera.')
+  if (!x || x.borradoEn !== null) return noEncontrado(repo, 'ediciones', id, 'Esa edición')
   const escrito = conBorrador('ediciones', id, valoresEdicion(x), 'esta edición')
   const { s, base } = escrito
   const campos = new Map<string, Campo>()
@@ -415,10 +454,11 @@ function editarEdicion(repo: Repositorio, id: Id): Vista {
   texto('detalles', 'Otros datos (número de edición, tomo…)')
   texto('url', 'Enlace (opcional)', 'urlEdicion')
   const obra = repo.estado.obras.get(x.obraId)
-  return pantalla('Editar edición', {
+  return pantalla(repo, 'Editar edición', {
     campos,
     escrito,
-    contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', ...[...campos.values()].map((c) => c.envoltorio)],
+    dondeSeVe: () => ({ vista: 'inicio' }),
+    contenido: [obra ? h('p', null, 'Edición de ', h('cite', null, obra.titulo), '.') : '', tramoSinTitulo([...campos.values()].map((c) => c.envoltorio))],
     guardar: async () => {
       await repo.modificar((e, reloj) => {
         const actual = registroEditable(e, 'ediciones', id)
@@ -426,7 +466,7 @@ function editarEdicion(repo: Repositorio, id: Id): Vista {
         guardarEdicionEn(e, id, { obraId: actual.obraId, ...combinar(base, s, valoresEdicion(actual)) }, reloj)
       })
     },
-    borrar: () => mandarAPapelera(repo, escrito.borrador, 'ediciones', id, '¿Mandar esta edición a la papelera?', 'Se mandará a la papelera.', volver),
+    borrar: () => mandarAPapelera(repo, escrito.borrador, 'ediciones', id, '¿Mandar esta edición a la papelera?', 'Se mandará a la papelera.'),
   })
 }
 

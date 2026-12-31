@@ -18,6 +18,15 @@ html {
   scroll-padding-bottom: calc(var(--pie) + var(--pie-fijo) + var(--mensajes-abajo) + var(--e4));
 }
 
+/*
+ * Mientras la app vuelve a poner la página donde estaba (navegacion.ts), que Chrome no la mueva por su cuenta. La sujeta
+ * al primer texto que se ve y, al llegar las letras de la app, ese texto cambia un poco de alto aunque la línea no: la
+ * corría unos puntos cada vez que se recargaba.
+ */
+html[data-colocando] {
+  overflow-anchor: none;
+}
+
 body {
   margin: 0;
   background: var(--fondo);
@@ -222,6 +231,11 @@ body {
 [hidden],
 .oculto {
   display: none !important;
+}
+
+/* Ni se ve, ni se lee en voz alta, ni se puede usar; pero ocupa su sitio: lo de alrededor no se mueve cuando sale. */
+.guarda-sitio {
+  visibility: hidden;
 }
 
 /* Oculto a la vista, pero se lee en voz alta (o se usa con el teclado: el selector de archivo). */

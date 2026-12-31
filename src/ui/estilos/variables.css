@@ -192,7 +192,20 @@
   --mensajes-arriba: 0rem;
 }
 
-:root:has(.acciones-formulario):not(:has(.aviso-incidencia)) {
+/*
+ * Lo que la página tiene que saber de la pantalla que hay puesta: si lleva barra de guardar (y en ella el renglón de lo
+ * que falta), si arriba hay un aviso de que no se puede guardar, cuántos mensajes breves hay y si está la navegación.
+ *
+ * Se pregunta por el sitio exacto de cada cosa («> body > #app > …»), nunca por «lo que haya dentro, esté donde esté»:
+ * eso obliga al navegador a recorrer la página entera cada vez que cambia algo en ella, y con el glosario entero pintado
+ * son decenas de miles de elementos. La barra de guardar va en uno de dos sitios: en una pantalla de una columna
+ * (section > .formulario) o en la de dos (.dos > .principal-col > .hoja > .formulario). Con los :where(), cada regla pesa
+ * lo mismo que si solo nombrara lo último: así siguen ganando las que tienen que ganar.
+ */
+:root:has(
+    > :where(body) > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(body) > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ):not(:has(> :where(body) > :where(#app) > :where(.avisos-fijos) > :where(.zona-incidencia) > .aviso-incidencia)) {
   --mensajes-abajo: 0rem;
   --mensajes-arriba: var(--mensajes);
 }
@@ -202,30 +215,36 @@
  * cabe, ninguno: no quedaría sitio para lo que se quiere ver.
  */
 @media (min-height: 20em) {
-  :root:has(.avisos > .aviso) {
+  :root:has(> :where(body) > .avisos > .aviso) {
     --mensajes: 7rem;
   }
 }
 
 @media (min-height: 30.01em) {
-  :root:has(.avisos > .aviso + .aviso) {
+  :root:has(> :where(body) > .avisos > .aviso + .aviso) {
     --mensajes: 13.5rem;
   }
 }
 
-:root:has(.acciones-formulario) {
+:root:has(
+    > :where(body) > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(body) > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ) {
   --pie-fijo: 4.5rem;
 }
 
 /* En el teléfono y la tableta (todo lo que no es un computador), la de navegar está abajo; en el computador, a un lado. */
 @media not all and (min-width: 64em) {
   /* La de guardar, con el renglón «Faltan 3 datos» encima de los botones. */
-  :root:has(.que-falta) {
+  :root:has(
+      > :where(body) > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > :where(.acciones-formulario) > .que-falta,
+      > :where(body) > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > :where(.acciones-formulario) > .que-falta
+    ) {
     --pie-fijo: 7.25rem;
   }
 
-  :root:has(.nav) {
-    --pie: calc(var(--alto-barra) + env(safe-area-inset-bottom));
+  :root:has(> :where(body) > :where(#app) > .nav) {
+    --pie: calc(var(--alto-barra) + 1px + env(safe-area-inset-bottom)); /* con su línea de arriba */
     --pie-seguro: 0rem;
   }
 }
@@ -254,7 +273,10 @@
     --alto-cabecera: 0rem;
   }
 
-  :root:has(.acciones-formulario) {
+  :root:has(
+      > :where(body) > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+      > :where(body) > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+    ) {
     --pie-fijo: 0rem;
   }
 }

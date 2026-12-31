@@ -1,12 +1,23 @@
 // Orden de las definiciones en la ficha de un término (criterio 2): de la más antigua a la más reciente o al revés,
-// con la preferida primero y las de fecha desconocida al final. Todos los datos son ficticios («Autor Ficticio…»,
-// «Obra Inventada…», enlaces .invalid y citas que dicen no serlo).
+// con la preferida primero y las de fecha desconocida al final. Y, después, qué términos faltan por definir, a cuál
+// lleva cada enlace y si una pantalla sigue teniendo algo que enseñar. Todos los datos son ficticios («Autor Ficticio…», «Obra Inventada…», enlaces .invalid y citas que dicen no
+// serlo).
 import { afterEach, describe, expect, it } from 'vitest'
 import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import type { Repositorio } from '../../src/datos/repositorio'
-import type { Autor, Definicion, Fecha, Id } from '../../src/dominio/tipos'
+import type { Autor, Definicion, Fecha, Id, Termino } from '../../src/dominio/tipos'
 import { estaDocumentada } from '../../src/dominio/validacion'
-import { ordenarDefiniciones } from '../../src/ui/consultas'
+import {
+  cuentaDe,
+  indice,
+  ordenarDefiniciones,
+  sigueExistiendo,
+  slugDe,
+  terminosDefinidosY,
+  terminosDeSlug,
+  terminosQueFaltan,
+} from '../../src/ui/consultas'
+import type { Ruta } from '../../src/ui/rutas'
 import { definicionVacia, obraFicticia } from './ayudas'
 import { abrir, limpiarTrasPrueba } from './ayudas-repositorio'
 
@@ -207,5 +218,103 @@ describe('Orden de las definiciones de un término (criterio 2)', () => {
     const esperado = ['500', 'antes de 1000', '1000', 'después de 1000', '1500']
     expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo))).toEqual(esperado)
     expect(etiquetas(ordenarDefiniciones(enMemoria(repo), repo, true))).toEqual([...esperado].reverse())
+  })
+})
+
+describe('qué términos hay y cuáles faltan por definir', () => {
+  /** Un término con esas definiciones: «d», documentada; «b», en borrador. */
+  const conDefiniciones = async (repo: Repositorio, nombre: string, cuales: string): Promise<Termino> =>
+    repo.modificar((e, reloj) => {
+      const t = guardarTerminoEn(e, null, { nombre, variantes: [] }, reloj)
+      const autor = [...e.autores.values()][0] ?? guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
+      const obra = [...e.obras.values()][0] ?? guardarObraEn(e, null, obraFicticia(autor.id), reloj)
+      for (const cual of cuales) {
+        const d = { ...definicionVacia(t.id), cita: 'Texto de prueba, no es una cita real.' }
+        guardarDefinicionEn(e, null, cual === 'd' ? { ...d, obraId: obra.id, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' } : d, reloj)
+      }
+      return t
+    })
+  const nombres = (ts: readonly Termino[]) => ts.map((t) => t.nombre)
+
+  it('faltan los que no tienen ninguna definición documentada, en orden alfabético; con ellos o sin ellos, la lista va en orden', async () => {
+    const repo = await abrir()
+    await conDefiniciones(repo, 'cesta inventada', 'db')
+    await conDefiniciones(repo, 'barca inventada', 'bb')
+    await conDefiniciones(repo, 'ancla inventada', '')
+    const definido = await conDefiniciones(repo, 'ánfora inventada', 'dd')
+    const cuentas = [...repo.estado.terminos.values()].map((t) => {
+      const { documentadas, borradores } = cuentaDe(t, repo)
+      return `${t.nombre}: ${documentadas} y ${borradores}`
+    })
+    expect(cuentas).toEqual(['cesta inventada: 1 y 1', 'barca inventada: 0 y 2', 'ancla inventada: 0 y 0', 'ánfora inventada: 2 y 0'])
+
+    expect(nombres(terminosQueFaltan(repo))).toEqual(['ancla inventada', 'barca inventada'])
+    expect(nombres(terminosDefinidosY([], repo))).toEqual(['ánfora inventada', 'cesta inventada'])
+    expect(nombres(terminosDefinidosY(terminosQueFaltan(repo), repo))).toEqual(['ancla inventada', 'ánfora inventada', 'barca inventada', 'cesta inventada'])
+    // Al juntarlos no se tocan los del índice, que usan las demás pantallas.
+    expect(nombres(indice(repo).terminosIndice)).toEqual(['ánfora inventada', 'cesta inventada'])
+
+    // Lo que está en la papelera no falta, y al cambiar los datos se vuelve a mirar.
+    for (const d of indice(repo).documentadasPor.get(definido.id) ?? []) await repo.mandarAPapelera('definiciones', d.id)
+    expect(nombres(terminosQueFaltan(repo))).toEqual(['ancla inventada', 'ánfora inventada', 'barca inventada'])
+    await repo.mandarAPapelera('terminos', definido.id)
+    expect(nombres(terminosQueFaltan(repo))).toEqual(['ancla inventada', 'barca inventada'])
+  })
+
+  it('un enlace lleva a su término; si dos se escriben casi igual, a los dos, y cada uno tiene además el suyo', async () => {
+    const repo = await abrir()
+    const uno = await conDefiniciones(repo, 'Sauce Inventado', 'd')
+    expect(slugDe(uno, repo)).toBe('sauce-inventado')
+    expect(terminosDeSlug('sauce-inventado', repo)).toEqual([uno])
+    const otro = await conDefiniciones(repo, 'saucé inventado', '')
+    // El enlace que se guardó cuando solo había uno: ahora pueden ser los dos.
+    expect(nombres(terminosDeSlug('sauce-inventado', repo))).toEqual(['Sauce Inventado', 'saucé inventado'])
+    expect([slugDe(uno, repo), slugDe(otro, repo)]).toEqual([uno.id, otro.id])
+    expect(nombres(terminosDeSlug(otro.id, repo))).toEqual(['saucé inventado'])
+    await repo.mandarAPapelera('terminos', uno.id)
+    expect(nombres(terminosDeSlug('sauce-inventado', repo))).toEqual(['saucé inventado'])
+    expect(terminosDeSlug(uno.id, repo)).toEqual([])
+    expect(terminosDeSlug('no-existe', repo)).toEqual([])
+  })
+})
+
+describe('si una pantalla sigue teniendo algo que enseñar (para no volver a la de algo borrado)', () => {
+  it('la de algo que está en la papelera, o que no existe, no; las demás, sí', async () => {
+    const { repo, definicion } = await crear([{ etiqueta: 'la que se borra', obra: { precision: 'anio', anio: 1225 } }])
+    const def = definicion('la que se borra')
+    const termino = repo.estado.terminos.get(def.terminoId)
+    const obra = repo.estado.obras.get(def.obraId ?? '')
+    if (!termino || !obra?.autorId) throw new Error('Faltan los datos de la prueba.')
+    const autorId = obra.autorId
+    const slug = slugDe(termino, repo)
+
+    const deLaDefinicion: Ruta[] = [{ vista: 'definicion', id: def.id }]
+    const delTermino: Ruta[] = [
+      { vista: 'termino', slug },
+      { vista: 'termino', slug, autor: autorId },
+      { vista: 'nueva', terminoId: termino.id },
+      { vista: 'editar', tabla: 'terminos', id: termino.id },
+    ]
+    const delAutor: Ruta[] = [
+      { vista: 'autor', id: autorId },
+      { vista: 'editar', tabla: 'autores', id: autorId },
+    ]
+    const deLaObra: Ruta[] = [{ vista: 'editar', tabla: 'obras', id: obra.id }]
+    const siempre: Ruta[] = [{ vista: 'inicio' }, { vista: 'glosario' }, { vista: 'nueva' }, { vista: 'copias' }, { vista: 'mas' }]
+    const cuales = (rutas: Ruta[]) => rutas.map((r) => sigueExistiendo(r, repo))
+
+    for (const rutas of [deLaDefinicion, delTermino, delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
+    // De lo que depende de otra cosa a lo que no: cada una se lleva sus pantallas y ninguna más.
+    await repo.mandarAPapelera('definiciones', def.id)
+    expect(cuales(deLaDefinicion)).not.toContain(true)
+    for (const rutas of [delTermino, delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
+    await repo.mandarAPapelera('terminos', termino.id)
+    expect(cuales(delTermino)).not.toContain(true)
+    for (const rutas of [delAutor, deLaObra, siempre]) expect(cuales(rutas)).not.toContain(false)
+    await repo.mandarAPapelera('obras', obra.id)
+    await repo.mandarAPapelera('autores', autorId)
+    expect(cuales([...delAutor, ...deLaObra])).not.toContain(true)
+    expect(cuales(siempre)).not.toContain(false)
+    expect(cuales([{ vista: 'autor', id: 'no-existe' }, { vista: 'termino', slug: 'no-existe' }, { vista: 'no-encontrada' }])).not.toContain(true)
   })
 })

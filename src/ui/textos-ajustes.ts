@@ -1,6 +1,6 @@
 /**
- * Textos de Ajustes (importar, deshacer, restaurar y «Unir» posibles duplicados), sin nada de pantalla: así se
- * pueden probar sin navegador.
+ * Textos de Copias (importar, deshacer, restaurar y «Unir» posibles duplicados), sin nada de pantalla: así se pueden
+ * probar sin navegador. (Se llama así porque en la versión 1 todo eso estaba en Ajustes.)
  */
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
 import type { InformeImportacion } from '../datos/repositorio'
@@ -27,7 +27,7 @@ const NO_SE_SABE: Record<Accion, string> = {
 }
 
 /**
- * El mensaje de un error, sin lo que se dice de lo escrito al pedir recargar: es verdad, pero en Ajustes no se escribe
+ * El mensaje de un error, sin lo que se dice de lo escrito al pedir recargar: es verdad, pero en Copias no se escribe
  * nada (el aviso de arriba ya lo dice entero).
  */
 export function mensajeEnAjustes(err: unknown): string {
@@ -38,7 +38,7 @@ export function mensajeEnAjustes(err: unknown): string {
  * Qué decir si falla importar, deshacer, restaurar o unir. «No se importó nada» (o «deshizo», «restauró», «unió») solo
  * cuando es seguro. Si se perdió la conexión al guardar, no se sabe si se llegó a guardar (el repositorio lo trata como
  * dudoso): se dice así, y qué hacer. Si lo que se intentó antes sí se había guardado, se dice tal cual, sin «No se…
- * nada» delante. En Ajustes no se escribe nada: no se habla de «lo escrito».
+ * nada» delante. En Copias no se escribe nada: no se habla de «lo escrito».
  */
 export function textoSiFalla(accion: Accion, err: unknown): string {
   const mensaje = mensajeDe(err)
@@ -70,9 +70,19 @@ export function textoCopiaElegida(exportedAt: string, appVersion: string): strin
   return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
 }
 
-const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación» (en «Instantáneas», más abajo).'
+/** Lo último de un informe: el botón está justo debajo. */
+export const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación», aquí debajo.'
 
-/** Las líneas del informe de una importación (sin los avisos ni los posibles duplicados, que van aparte). */
+/** Si cambió algo pero nada de lo que cuentan los números: lo borrado, o los tipos de autor y de documento de las listas. */
+const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
+
+/** Los números de un informe, sin los que son 0; si lo son todos, vacío. */
+const contados = (partes: [cuantos: number, texto: string][]): string => enumerar(partes.filter(([n]) => n).map(([, texto]) => texto))
+
+/**
+ * Las líneas del informe de una importación. La primera dice lo que ha pasado; con los avisos, los posibles duplicados y
+ * PUEDES_DESHACER, que van aparte, se completa.
+ */
 export function lineasImportacion(inf: InformeImportacion): string[] {
   if (!inf.cambios)
     return [
@@ -80,18 +90,25 @@ export function lineasImportacion(inf: InformeImportacion): string[] {
         ? 'Tus datos ya eran iguales a los de la copia: no se cambió nada.'
         : 'Fusión terminada: la copia no cambiaba nada (tus datos ya tenían todo lo que trae).',
     ]
-  if (inf.modo === 'reemplazar')
-    return [
-      'Datos reemplazados por los de la copia.',
-      `${plural(inf.anadidos, 'registro que no tenías', 'registros que no tenías')}, ${inf.actualizados} con otro contenido y ${plural(inf.borrados, 'que ya no está', 'que ya no están')}.`,
-      PUEDES_DESHACER,
-    ]
+  if (inf.modo === 'reemplazar') {
+    const cambios = contados([
+      [inf.anadidos, plural(inf.anadidos, 'elemento que no tenías', 'elementos que no tenías')],
+      [inf.actualizados, `${inf.actualizados} con otro contenido`],
+      [inf.borrados, plural(inf.borrados, 'que ya no está', 'que ya no están')],
+    ])
+    return ['Datos reemplazados por los de la copia.', cambios ? `${cambios}.` : NADA_A_LA_VISTA]
+  }
+  const cambios = contados([
+    [inf.anadidos, plural(inf.anadidos, 'nuevo', 'nuevos')],
+    [inf.actualizados, plural(inf.actualizados, 'actualizado', 'actualizados')],
+    [inf.restaurados, plural(inf.restaurados, 'restaurado', 'restaurados')],
+    [inf.borrados, `${plural(inf.borrados, 'borrado', 'borrados')} (porque el borrado era más reciente)`],
+  ])
   return [
-    `Fusión terminada: ${plural(inf.anadidos, 'nuevo', 'nuevos')}, ${plural(inf.actualizados, 'actualizado', 'actualizados')}, ${plural(inf.restaurados, 'restaurado', 'restaurados')} y ${plural(inf.borrados, 'borrado', 'borrados')} (porque el borrado era más reciente).`,
+    cambios ? `Fusión terminada: ${cambios}.` : `Fusión terminada. ${NADA_A_LA_VISTA}`,
     ...(inf.conservados
-      ? [`${plural(inf.conservados, 'registro se quedó como estaba', 'registros se quedaron como estaban')} porque tu versión era igual o más reciente.`]
+      ? [`${plural(inf.conservados, 'elemento se quedó como estaba', 'elementos se quedaron como estaban')} porque tu versión era igual o más reciente.`]
       : []),
-    PUEDES_DESHACER,
   ]
 }
 

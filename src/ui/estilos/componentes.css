@@ -45,12 +45,13 @@
   color: var(--acento);
 }
 
-/* Sin borde: acciones secundarias, y volver */
+/* Sin borde: acciones secundarias, y volver. Si su texto no cabe en un renglón, todos empiezan igual: sin caja, no se centra nada. */
 .boton.llano {
   padding-inline: var(--e2);
   border-color: transparent;
   background: none;
   color: var(--acento);
+  text-align: start;
 }
 
 .boton.llano.peligro {
@@ -103,9 +104,8 @@
   opacity: 0.55;
 }
 
-/* Un botón que parece un enlace, dentro de un texto o de un formulario; o un enlace suelto, al lado de botones */
-.boton-enlace,
-.acciones > a:not([class]) {
+/* Un botón que parece un enlace, dentro de un texto o de un formulario */
+.boton-enlace {
   display: inline-flex;
   align-items: center;
   min-height: var(--toque);
@@ -129,9 +129,17 @@
   flex: 1 1 auto;
 }
 
-/* Un botón llano al principio de un renglón: su texto, en línea con lo de encima */
-:is(.fila-botones, .acciones) > .boton.llano:first-child {
+/*
+ * Un botón llano no tiene borde: si empieza un renglón (porque es el primero o porque no cabe al lado y baja), su texto va
+ * en línea con lo de encima. Lo que se corre a la izquierda lo lleva de más el hueco: al lado de otro, no se le acerca.
+ */
+:is(.fila-botones, .acciones) > .boton.llano,
+.aviso-instalar.plegado > .boton {
   margin-left: calc(-1 * var(--e2));
+}
+
+:is(.fila-botones, .acciones):where(:has(> .boton.llano)) {
+  column-gap: var(--e4);
 }
 
 /* --- Campos ----------------------------------------------------------------- */
@@ -375,6 +383,18 @@ input.corto {
   cursor: pointer;
 }
 
+/*
+ * Vacío, lo que dice el buscador pesa más que el sitio de esa «×», que Chrome le guarda aunque no haya nada que borrar. Si
+ * ni así cabe (un teléfono estrecho, con la letra del navegador al doble), se ve que sigue.
+ */
+.entrada-busqueda:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
+.entrada-busqueda:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
+
 /* --- Casillas y opciones ----------------------------------------------------- */
 
 /* El cuadrito (o el círculo) se dibuja aquí: igual en todos los aparatos. */
@@ -450,9 +470,7 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
  * Una casilla o una opción con su texto; todo el renglón se toca. El dibujo va a la altura del primer renglón, aunque el
  * texto ocupe más.
  */
-.casilla > label,
-.opcion > label,
-label.opcion {
+:is(.casilla, .opcion) > label {
   display: flex;
   align-items: flex-start;
   gap: 0.625rem;
@@ -464,8 +482,7 @@ label.opcion {
   cursor: pointer;
 }
 
-:is(.casilla, .opcion) > label > input,
-label.opcion > input {
+:is(.casilla, .opcion) > label > input {
   margin-top: calc((1.3 * var(--t-dato) - 1.375rem) / 2);
 }
 
@@ -475,16 +492,59 @@ label.opcion > input {
   margin: calc((1.3 * var(--t-dato) - var(--toque)) / 3) 0 var(--e2) calc(1.375rem + 0.625rem);
 }
 
-label.opcion > span {
-  display: block;
-}
-
-label.opcion :is(strong, .ayuda) {
-  display: block;
-}
-
 .casilla + .casilla {
   margin-top: 0;
+}
+
+/*
+ * Elegir una entre varias (grupoRadios, en src/ui/componentes/campos.ts): cada opción en su recuadro, que se toca entero, y
+ * la elegida, teñida. Van seguidas y saltan de renglón; si alguna lleva su ayuda, una debajo de otra, a lo ancho.
+ */
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+}
+
+.opciones:has(> .opcion > .ayuda) {
+  flex-direction: column;
+}
+
+.opciones > .opcion {
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  padding-inline: var(--e3);
+  border: 1px solid var(--control);
+  border-radius: var(--r2);
+  background: var(--superficie);
+  overflow-wrap: anywhere;
+}
+
+/* Se toca el recuadro entero, también su ayuda: la etiqueta lo cubre. El círculo queda encima, y se sigue tocando igual. */
+.opciones > .opcion > label::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.opciones > .opcion input {
+  position: relative;
+  z-index: 1;
+}
+
+.opciones > .opcion:has(:checked) {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.opciones > .opcion:has(:focus-visible) {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.opciones > .opcion input:focus-visible {
+  outline: 0;
 }
 
 /*
@@ -821,16 +881,14 @@ label.opcion :is(strong, .ayuda) {
 /* Una caja con renglones. Las de hoy (términos, resultados, papelera…) tienen el mismo aspecto. */
 .lista,
 .lista-terminos,
-.lista-resultados,
-.lista-papelera,
-.lista-sin-definiciones {
+.lista-resultados {
   border: 1px solid var(--linea);
   border-radius: var(--r3);
   background: var(--superficie);
   overflow: hidden;
 }
 
-:is(.lista, .lista-terminos, .lista-resultados, .lista-papelera, .lista-sin-definiciones) > li + li {
+:is(.lista, .lista-terminos, .lista-resultados) > li + li {
   border-top: 1px solid var(--linea);
 }
 
@@ -843,7 +901,7 @@ label.opcion :is(strong, .ayuda) {
   --esquina-abajo: calc(var(--r3) - 1px);
 }
 
-:is(.enlace-fila, .termino):focus-visible {
+:is(.enlace-fila, .termino, .apartado > summary):focus-visible {
   border-radius: var(--esquina-arriba, var(--r1)) var(--esquina-arriba, var(--r1)) var(--esquina-abajo, var(--r1)) var(--esquina-abajo, var(--r1));
 }
 
@@ -923,6 +981,19 @@ label.opcion :is(strong, .ayuda) {
   grid-column: 1;
 }
 
+/* En el teléfono más estrecho, los dos datos caben en un renglón si el segundo deja su dibujo: que no cuenta nada ya lo dice. */
+@media not all and (min-width: 64em) {
+  @container (max-width: 21rem) {
+    .termino > .datos {
+      column-gap: 0.625rem;
+    }
+
+    .termino > .datos > span + span > .figura {
+      display: none;
+    }
+  }
+}
+
 .termino > .i {
   grid-column: 2;
   grid-row: 1 / 3;
@@ -959,6 +1030,54 @@ label.opcion :is(strong, .ayuda) {
   }
 }
 
+/*
+ * Algo guardado, en una lista, con lo que se puede hacer con él (Borradores y Papelera): qué es y, si hay sitio, sus botones
+ * al lado; si no, debajo.
+ */
+.registro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e3) var(--e5);
+  padding: var(--e3) var(--e4);
+  overflow-wrap: anywhere;
+}
+
+.registro > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+/* Con una cita, el texto pide más sitio: en el teléfono, el renglón entero. */
+.registro > :has(> .cita-breve) {
+  flex-basis: 20rem;
+}
+
+.registro > :first-child > * + * {
+  margin-top: var(--e1);
+}
+
+/* Si solo lleva un botón («Restaurar»), siempre a la derecha, baje o no de renglón. */
+.registro > .acciones:has(> .boton:only-child) {
+  margin-left: auto;
+}
+
+/* De una cita larga, el principio: basta para saber cuál es, y así se ven varias de una vez. */
+.registro .cita-breve {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.registro a.termino-nombre {
+  align-items: center;
+  min-height: var(--toque);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
 /* «Mostrar más», al final de una lista larga (src/ui/componentes/por-tramos.ts) */
 .mostrar-mas {
   display: flex;
@@ -983,6 +1102,48 @@ label.opcion :is(strong, .ayuda) {
   font-size: var(--t-menor);
 }
 
+/*
+ * Un renglón de una lista que se despliega (src/ui/componentes/apartado.ts): el título y, debajo, cómo está lo de dentro.
+ * Se pulsa de un borde al otro, como los que llevan a otro sitio.
+ */
+.apartado > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--e3);
+  min-height: 3.75rem;
+  margin-inline: 0;
+  padding: var(--e2) var(--e4);
+}
+
+.apartado > summary > h2 {
+  color: var(--tinta);
+  font-size: var(--t-dato);
+}
+
+.apartado > summary > small {
+  grid-column: 1;
+  color: var(--tinta-2);
+  font-weight: 400;
+}
+
+.apartado > summary > small.ojo {
+  color: var(--ojo);
+}
+
+.apartado > summary > small.mal {
+  color: var(--mal);
+}
+
+.apartado > summary::after {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.apartado > .dentro {
+  padding: 0 var(--e4) var(--e4);
+}
+
 /* Cosas una debajo de otra, con el mismo aire */
 .pila {
   display: grid;
@@ -1005,8 +1166,7 @@ label.opcion :is(strong, .ayuda) {
 .riesgos ul,
 .resumen-errores ul,
 .resumen-copia ul,
-.informe ul,
-.bloque > ul:not([class]) {
+.informe ul {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
@@ -1014,7 +1174,7 @@ label.opcion :is(strong, .ayuda) {
   list-style: disc;
 }
 
-:is(.vinetas, .recuentos, .faltan, .contenido-candidato, .lista-documentos, .riesgos ul, .resumen-errores ul, .resumen-copia ul, .informe ul, .bloque > ul:not([class])) > li::marker {
+:is(.vinetas, .recuentos, .faltan, .contenido-candidato, .lista-documentos, .riesgos ul, .resumen-errores ul, .resumen-copia ul, .informe ul) > li::marker {
   color: var(--control);
 }
 
@@ -1025,11 +1185,6 @@ label.opcion :is(strong, .ayuda) {
   border: 1px solid var(--linea);
   border-radius: var(--r3);
   background: var(--superficie);
-}
-
-/* Un sitio que espera algo (el resultado de importar…) no deja hueco mientras está vacío. */
-.bloque > div:empty {
-  margin-top: 0;
 }
 
 /* Algo que conviene saber antes de seguir */
@@ -1132,9 +1287,8 @@ label.opcion :is(strong, .ayuda) {
   margin-top: var(--e1);
 }
 
-/* Sin borde: su texto, en línea con el de encima (también si baja de renglón) */
-.recado > .boton.llano,
-.recado > .fila-botones > .boton.llano {
+/* Sin borde: su texto, en línea con el de encima */
+.recado > .boton.llano {
   margin-left: calc(-1 * var(--e2));
 }
 
@@ -1315,15 +1469,21 @@ details[open] > summary > .gira {
   margin-top: var(--e3);
 }
 
-.tarjeta > .referencia + :is(.marcas, .etiquetas) {
+.tarjeta > .referencia + .marcas {
   margin-top: var(--e2);
+}
+
+/* El renglón de «Ver fuente completa» ya trae su aire: para tocarlo bien, es más alto que sus letras. */
+.tarjeta > .detalles-fuente,
+.tarjeta > .detalles-fuente:not([open]) + footer {
+  margin-top: 0;
 }
 
 .tarjeta > :first-child {
   padding-top: var(--e4);
 }
 
-.tarjeta > :last-child:not(.acciones, footer) {
+.tarjeta > :last-child:not(footer) {
   padding-bottom: var(--e4);
 }
 
@@ -1335,14 +1495,23 @@ details[open] > summary > .gira {
 
 .tarjeta-termino {
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
+  overflow-wrap: anywhere;
 }
 
-/* Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
+/* Como en las demás listas de términos: en negro, y la flecha dice que lleva a su ficha.
+   Se toca bien sin separar más los renglones: lo que le falta de alto sobresale por arriba y por abajo. */
 .tarjeta-termino > a {
   display: inline-flex;
   align-items: center;
+  gap: var(--e1);
   min-height: var(--toque);
   margin-block: calc((1.35em - var(--toque)) / 2);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.tarjeta-termino > a > .i {
+  color: var(--control);
 }
 
 /* Por encima de las etiquetas de debajo, que si no taparían un lado del aro */
@@ -1416,7 +1585,7 @@ details[open] > summary > .gira {
  * El pie: las acciones, sin borde, para que no compitan con la cita. Cada botón lleva su aire a los lados; el pie lo
  * descuenta, y así la primera palabra empieza justo donde el texto de encima.
  */
-.tarjeta > :is(.acciones, footer) {
+.tarjeta > footer {
   --aire: var(--e2);
   display: flex;
   flex-wrap: wrap;
@@ -1427,7 +1596,7 @@ details[open] > summary > .gira {
   border-top: 1px solid var(--linea);
 }
 
-.tarjeta > :is(.acciones, footer) > .boton {
+.tarjeta > footer > .boton {
   gap: 0.3125rem;
   margin: 0;
   padding-inline: var(--aire);
@@ -1437,16 +1606,16 @@ details[open] > summary > .gira {
   font-size: var(--t-menor);
 }
 
-.tarjeta > :is(.acciones, footer) > .boton.peligro {
+.tarjeta > footer > .boton.peligro {
   color: var(--mal);
 }
 
 /* Los dibujos no llenan su cuadro: se corren lo que les sobra. */
-.tarjeta > :is(.acciones, footer) > .boton:first-child > .i {
+.tarjeta > footer > .boton:first-child > .i {
   margin-left: -0.125rem;
 }
 
-.tarjeta > :is(.acciones, footer) > .solo-icono:last-child {
+.tarjeta > footer > .solo-icono:last-child {
   margin-inline: auto -0.1875rem;
 }
 
@@ -1455,7 +1624,7 @@ details[open] > summary > .gira {
     --dentro: var(--e5);
   }
 
-  .tarjeta > :is(.acciones, footer) {
+  .tarjeta > footer {
     justify-content: flex-start;
     gap: 0 var(--e2);
   }
@@ -1463,11 +1632,11 @@ details[open] > summary > .gira {
 
 /* En un teléfono estrecho, las palabras bastan: así caben en un renglón, con «···» al final. */
 @container (max-width: 24rem) {
-  .tarjeta > :is(.acciones, footer) {
+  .tarjeta > footer {
     --aire: 0.375rem;
   }
 
-  .tarjeta > :is(.acciones, footer) > .boton > .i {
+  .tarjeta > footer > .boton > .i {
     display: none;
   }
 }
@@ -1521,10 +1690,7 @@ details[open] > summary > .gira {
   margin-top: var(--e5);
 }
 
-.formulario > .campo + .campo {
-  margin-top: var(--e4);
-}
-
+/* Lo último antes de la barra */
 .formulario > :has(+ .acciones-formulario) {
   margin-bottom: var(--e5);
 }
@@ -1538,45 +1704,36 @@ details[open] > summary > .gira {
   align-self: flex-start;
 }
 
-/* Un apartado del formulario: su título y sus campos */
-.seccion > legend,
-.seccion > summary {
-  margin-bottom: 0;
+/*
+ * Un tramo del formulario (tramo, en src/ui/formulario/comun.ts): su título y sus campos. En el teléfono, los campos van
+ * de lado a lado, sobre el fondo; con sitio, en su caja, como los tramos de las demás pantallas.
+ */
+.seccion > :is(legend, h2) {
+  margin-bottom: var(--e2);
+}
+
+:is(.seccion > h2, .seccion > legend > h2) {
   color: var(--tinta);
-  font-size: var(--t-lugar);
+  font-size: var(--t-base);
   font-weight: 700;
   line-height: 1.3;
 }
 
-:where(.seccion, .obra-nueva, .edicion-nueva, .zona-obra, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
+@container (min-width: 36rem) {
+  .seccion > .dentro {
+    padding: var(--e4) var(--e5) var(--e5);
+    border: 1px solid var(--linea);
+    border-radius: var(--r3);
+    background: var(--superficie);
+  }
+}
+
+:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-edicion, .zona-autor, .zona-verificacion) > :where(* + *) {
   margin-top: var(--e3);
 }
 
-:where(.seccion, .obra-nueva, .edicion-nueva) > .campo + .campo {
+:where(.seccion > .dentro, .apartado > .dentro, .obra-nueva, .edicion-nueva, .zona-verificacion) > .campo + .campo {
   margin-top: var(--e4);
-}
-
-/* El apartado que se despliega: de lado a lado, con una línea encima */
-details.seccion {
-  border-top: 1px solid var(--linea);
-}
-
-details.seccion > summary {
-  justify-content: space-between;
-  min-height: 3.25rem;
-}
-
-.formulario > details.seccion + details.seccion {
-  margin-top: 0;
-}
-
-/* Abierto: lo primero, cerca de su título; y lo último, tan lejos de la línea que viene como el título siguiente. */
-details.seccion > summary + * {
-  margin-top: var(--e1);
-}
-
-details.seccion[open] {
-  padding-bottom: var(--e4);
 }
 
 /* Qué falta o qué está mal, todo junto y arriba */
@@ -1652,10 +1809,6 @@ details.seccion[open] {
   .acciones-formulario > .boton {
     flex: 0 1 auto;
     padding-inline: var(--e4);
-  }
-
-  .acciones-formulario > .peligro {
-    margin-left: auto;
   }
 }
 
@@ -1755,6 +1908,56 @@ details.seccion[open] {
   margin-top: var(--e5);
 }
 
+/*
+ * Los botones de una pregunta, y lo que se avise desde ella, se quedan abajo, a la vista. Si no cabe entera (una pantalla
+ * pequeña, la letra muy grande), lo que se desplaza es lo de encima, que se difumina al llegar a ellos.
+ */
+.dialogo > .pie-dialogo {
+  position: sticky;
+  bottom: calc(-1 * var(--e5)); /* el borde del cuadro: se cuenta desde su relleno */
+  margin: var(--e3) calc(-1 * var(--e5)) calc(-1 * var(--e5));
+  padding: var(--e3) var(--e5) var(--e5);
+  background: var(--superficie);
+  box-shadow: 0 calc(-1 * var(--e2)) var(--e2) var(--superficie);
+}
+
+/* Al llegar con el teclado a algo de lo de encima, no queda debajo de ellos. */
+.dialogo:has(> .pie-dialogo) {
+  scroll-padding-bottom: 8.5rem;
+}
+
+/* El sitio de un mensaje, un renglón entero. Vacío no deja hueco, y no se oculta: así se anuncia lo que llegue. */
+.pie-dialogo > :is(p, .avisos-dialogo) {
+  flex: 1 0 100%;
+}
+
+.pie-dialogo > :is(p, .avisos-dialogo):empty {
+  position: absolute;
+}
+
+/* Tan bajo (un teléfono tumbado con la página ampliada) que taparían lo que hay que leer: van al final. */
+@media (max-height: 20em) {
+  .dialogo > .pie-dialogo {
+    position: static;
+  }
+
+  .dialogo:has(> .pie-dialogo) {
+    scroll-padding-bottom: 0;
+  }
+}
+
+/* En el teléfono, a lo ancho: uno al lado de otro o, si no caben, uno debajo de otro */
+@media not all and (min-width: 64em) {
+  .pie-dialogo > .boton {
+    flex: 1 1 auto;
+  }
+}
+
+/* Lo que se explica, en párrafos separados (van juntos en un div: ver confirmar, en src/ui/avisos.ts) */
+:where(.dialogo-texto > div) > :where(* + *) {
+  margin-top: var(--e3);
+}
+
 /* Lo que se va a copiar, tal como quedará, en su recuadro */
 .dialogo > .vista-previa {
   padding: var(--e3) var(--e4);
@@ -1771,27 +1974,52 @@ details.seccion[open] {
 
 /* --- Mensajes breves («Definición guardada») -------------------------------------- */
 
-/* Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. */
+/*
+ * Los de la página flotan abajo, sin tapar ni la navegación ni lo que hay detrás: solo se tocan los propios mensajes. El
+ * que llega se pone encima: el que ya estaba no se mueve, y su botón no se escapa justo al ir a pulsarlo.
+ */
 .avisos {
   position: fixed;
   right: var(--margen-der);
   bottom: calc(var(--pie) + var(--pie-seguro) + var(--e3));
   left: var(--margen-izq);
   z-index: 40;
-  display: grid;
+  display: flex;
+  flex-direction: column-reverse;
   gap: var(--e2);
   max-width: 32rem;
   margin-inline: auto;
   pointer-events: none;
 }
 
+/* En el computador, la hoja empieza junto a la navegación: a la derecha tapan menos lo que se lee, y sus botones. */
+@media (min-width: 64em) {
+  .avisos {
+    left: auto;
+    width: 26rem;
+  }
+}
+
+/* En una muy ancha, donde todo va en el centro (armazon.css), con lo demás, y no en la otra punta */
+@media (min-width: 100em) {
+  .avisos {
+    right: max(var(--margen-der), (100vw - var(--tope)) / 2 + var(--e5));
+  }
+}
+
 /*
  * En los formularios salen arriba, para no tapar la barra de guardar; salvo si arriba hay un aviso de que no se puede
- * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso.
+ * guardar (hay que recargar): entonces, abajo, para no tapar ese aviso. (Se pregunta por el sitio de cada cosa: por qué,
+ * en variables.css.)
  */
-body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
+body:has(
+    > :where(#app) > :where(.contenido) > :where(section) > :where(.formulario) > .acciones-formulario,
+    > :where(#app) > :where(.contenido) > :where(.dos) > :where(.principal-col) > :where(.hoja) > :where(.formulario) > .acciones-formulario
+  ):not(:has(> :where(#app) > :where(.avisos-fijos) > :where(.zona-incidencia) > .aviso-incidencia))
+  > .avisos {
   top: calc(var(--alto-aviso) + var(--e3) + env(safe-area-inset-top));
   bottom: auto;
+  flex-direction: column;
 }
 
 /* Los de un diálogo van dentro de él: los de la página quedarían detrás del fondo, sin responder. */
@@ -1816,11 +2044,27 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
   pointer-events: auto;
 }
 
-.aviso > p {
+.aviso > p,
+.aviso-con-accion > p {
   flex: 1;
   min-width: 0;
   padding-block: 0.6875rem;
   overflow-wrap: anywhere;
+}
+
+/* Con botón («Deshacer»): al lado del texto o, si no cabe, debajo */
+.aviso-con-accion {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  column-gap: var(--e2);
+  min-width: 0;
+}
+
+.aviso-con-accion > p {
+  flex: 1 1 8rem;
 }
 
 .aviso-exito {
@@ -1880,6 +2124,90 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 /* Su texto es corto: con menos sitio también cabe el botón al lado. */
 .aviso-actualizacion > p {
   flex-basis: 8rem;
+}
+
+/* El de instalar: lo que dice se despliega; sus botones, al lado o, si está desplegado, debajo */
+.aviso-instalar:not(.plegado) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e4);
+}
+
+.aviso-instalar > .riesgos {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.aviso-instalar > .riesgos[open] {
+  flex-basis: 100%;
+}
+
+.aviso-instalar > .acciones {
+  margin-top: 0;
+}
+
+.aviso-instalar summary {
+  color: var(--tinta);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.aviso-instalar summary::after {
+  color: var(--acento);
+}
+
+/* En el teléfono, sin abrir, el botón que más importa, que va el primero, y el de plegarlo. */
+@media not all and (min-width: 64em) {
+  .aviso-instalar > .riesgos:not([open]) + .acciones > .boton:not(:first-child, .boton-plegar) {
+    display: none;
+  }
+
+  /* Con los dos no cabe al lado: la frase va entera encima, bien junta. */
+  @container (max-width: 34rem) {
+    .aviso-instalar:has(.boton-plegar) > .riesgos {
+      flex-basis: 100%;
+    }
+
+    .aviso-instalar:has(.boton-plegar):has(> .riesgos:not([open])) {
+      row-gap: var(--e1);
+      padding-block: var(--e2) var(--e1);
+    }
+  }
+}
+
+/*
+ * En el computador la flecha va detrás de la última palabra, y con la suya («Más motivos»): suelta, no se sabía qué abría, y
+ * al otro lado parecía de los botones. Su hueco es de la palabra, y ella no ocupa nada: así no baja nunca sola de renglón.
+ */
+@media (min-width: 64em) {
+  .aviso-instalar summary {
+    display: block;
+  }
+
+  .aviso-instalar .mas-motivos {
+    padding-right: calc(var(--e2) + 0.5rem);
+    color: var(--acento);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .aviso-instalar summary::after {
+    margin: 0 0 0 -0.5rem;
+    vertical-align: 0.125em;
+  }
+}
+
+/* Plegado, un renglón sin caja */
+.aviso-instalar.plegado {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tinta-2);
+}
+
+.aviso-instalar.plegado > p {
+  flex-basis: 10rem;
 }
 
 /* El recordatorio de copia: el texto y, debajo, todos sus botones seguidos, aunque vengan en dos grupos */
@@ -1942,14 +2270,13 @@ body:has(.acciones-formulario):not(:has(.aviso-incidencia)) > .avisos {
 
 /* Lo que ahora no se puede usar se ve gris, y se sigue leyendo. (.boton, .solo-icono y los campos, en su sitio.) */
 .boton.llano:disabled,
-.tarjeta > :is(.acciones, footer) > .boton:disabled,
+.tarjeta > footer > .boton:disabled,
 .boton-enlace:disabled,
 .enlace-fila:disabled,
 .letra:disabled,
 :is(.pastilla, .chip):disabled,
 .pastilla.grande:has(:disabled),
-:is(.casilla, .opcion) > label:has(:disabled),
-label.opcion:has(:disabled) {
+:is(.casilla, .opcion) > label:has(:disabled) {
   color: var(--tinta-2);
   cursor: default;
 }
@@ -1990,12 +2317,12 @@ label.opcion:has(:disabled) {
   }
 
   .boton.llano:not(:disabled):hover,
-  .tarjeta > :is(.acciones, footer) > .boton:not(:disabled):hover {
+  .tarjeta > footer > .boton:not(:disabled):hover {
     background: var(--acento-suave);
   }
 
   .boton.llano.peligro:not(:disabled):hover,
-  .tarjeta > :is(.acciones, footer) > .boton.peligro:not(:disabled):hover {
+  .tarjeta > footer > .boton.peligro:not(:disabled):hover {
     background: var(--mal-suave);
   }
 
@@ -2008,8 +2335,17 @@ label.opcion:has(:disabled) {
   }
 
   .enlace-fila:not(:disabled):hover,
-  .termino:not(.elegido):hover {
+  .termino:not(.elegido):hover,
+  .apartado > summary:hover {
     background: var(--hundido);
+  }
+
+  /* Lo que se pulsa y es solo texto, sin caja que cambie de color */
+  summary:not(.apartado > *, .aviso-instalar *):hover,
+  .aviso-instalar summary:hover .mas-motivos,
+  :is(.tarjeta-termino > a, .registro a.termino-nombre):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .letra:not(:disabled):hover,
@@ -2127,21 +2463,19 @@ label.opcion:has(:disabled) {
   /* Sin color de fondo, lo elegido lleva un marco por dentro. */
   :is(.pastilla, .chip):is([aria-pressed='true'], [aria-current]:not([aria-current='false'])),
   .pastilla.grande:has(:checked),
-  .nav a[aria-current],
-  .nav-principal a[aria-current='page'] {
+  .nav a[aria-current] {
     outline: 2px solid Highlight;
     outline-offset: -4px;
   }
 
-  :is(.pastilla, .chip, .nav a, .nav-principal a):focus-visible {
+  :is(.pastilla, .chip, .nav a):focus-visible {
     outline: 3px solid Highlight;
     outline-offset: 1px;
   }
 
   /* A un botón apagado ya le pone su gris el navegador; a una etiqueta, no. */
   .pastilla.grande:has(:disabled),
-  :is(.casilla, .opcion) > label:has(:disabled),
-  label.opcion:has(:disabled) {
+  :is(.casilla, .opcion) > label:has(:disabled) {
     color: GrayText;
   }
 
@@ -2169,5 +2503,73 @@ label.opcion:has(:disabled) {
   .termino.elegido:focus-visible {
     outline: 4px solid CanvasText;
     outline-offset: -4px;
+  }
+}
+
+/* --- En papel (o en un PDF) ------------------------------------------------------------ */
+
+/*
+ * Lo que se lee, seguido y a todo lo ancho. Lo que solo sirve para tocar no sale: la barra de navegar, que se queda fija,
+ * salía en todas las hojas y tapaba un renglón. (La app pinta antes las listas enteras: por-tramos.ts; y siempre en claro:
+ * apariencia.ts.)
+ */
+@media print {
+  :root {
+    --fondo: var(--superficie);
+    --margen: 0rem;
+    --pie: 0rem;
+    --fija: static;
+  }
+
+  .nav,
+  .avisos-fijos,
+  .avisos,
+  .saltar,
+  .barra,
+  .boton,
+  .busqueda,
+  .letras,
+  .interruptor,
+  .termino > .i,
+  .tarjeta-termino > a > .i,
+  .lista-lado > .hoja > .cabeza-lista,
+  .con-ficha > .panel,
+  .con-lista:not(.con-ficha) > .principal-col,
+  .vista-termino > :is(.ver-de, .filtros, .selector-autor),
+  .tarjeta > footer,
+  .detalles-fuente:not([open]),
+  .mostrar-mas,
+  .acciones-formulario {
+    display: none !important;
+  }
+
+  /* También a lo ancho, donde la lista y la ficha iban al lado, y la lista se desplazaba por su cuenta. */
+  #app:has(> .nav),
+  .dos,
+  .dos.con-lista {
+    display: block;
+    max-width: none;
+  }
+
+  .panel {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+
+  .tarjeta {
+    padding-bottom: var(--e4);
+  }
+
+  :is(.tarjeta, .termino, .lista > li) {
+    break-inside: avoid;
+  }
+
+  :is(h1, h2, h3) {
+    break-after: avoid;
+  }
+
+  .indice-az .lista-terminos > li {
+    content-visibility: visible !important;
   }
 }

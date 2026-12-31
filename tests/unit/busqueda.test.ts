@@ -1,7 +1,7 @@
 // Búsqueda (criterio 5). Los términos de prueba son palabras sueltas y las citas, claramente inventadas.
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { crearBuscador, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
+import { crearBuscador, dondeEstan, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
 import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
 import { Repositorio } from '../../src/datos/repositorio'
 import { buscar } from '../../src/ui/busqueda'
@@ -100,6 +100,31 @@ describe('Buscador', () => {
   })
 })
 
+describe('dónde está lo encontrado, para señalarlo', () => {
+  /** Lo que se señalaría en ese texto al buscar eso. */
+  const senaladas = (consulta: string, refId: string, texto: string) => {
+    const palabras = buscador.buscar(consulta).find((c) => c.refId === refId)?.palabras ?? []
+    return dondeEstan(texto, new Set(palabras)).map(([desde, hasta]) => texto.slice(desde, hasta))
+  }
+
+  it('la palabra entera tal como está escrita, se busque con tilde o sin ella, a medias o con una errata', () => {
+    for (const consulta of ['inventada', 'INVENTADA', 'invént', 'inventaad']) {
+      expect(senaladas(consulta, 'def-tomas', 'Cita inventada para las pruebas: «Inventada».'), consulta).toEqual(['inventada', 'Inventada'])
+    }
+    expect(senaladas('oracion', 'oracion', 'oración')).toEqual(['oración'])
+  })
+
+  it('todas las palabras de la búsqueda, y ninguna otra', () => {
+    expect(senaladas('gracia cita', 'def-otro', 'Otra cita inventada que menciona la gracia.')).toEqual(['cita', 'gracia'])
+    expect(senaladas('gracia', 'gracia', 'desgracia, gracias; gracia')).toEqual(['gracia'])
+  })
+
+  it('sin nada que señalar, nada', () => {
+    expect(dondeEstan('Un texto inventado.', new Set())).toEqual([])
+    expect(dondeEstan('', new Set(['texto']))).toEqual([])
+  })
+})
+
 describe('Buscar en los datos de la app', () => {
   let abiertos: Repositorio[] = []
   let n = 0
@@ -136,6 +161,8 @@ describe('Buscar en los datos de la app', () => {
     expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_FUENTES.defRegla])
     // El término solo tiene un borrador: sale una sola vez, a través de ese borrador.
     expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
+    // Y de cada uno, qué palabras suyas coinciden.
+    expect([...(r.palabras.get(ID_FUENTES.defRegla) ?? [])]).toEqual(['relleno'])
     // Las documentadas no se mezclan con los borradores.
     expect(buscar(repo, 'apuntado').borradores.total).toBe(1)
     expect(buscar(repo, 'apuntado').definiciones.total).toBe(0)

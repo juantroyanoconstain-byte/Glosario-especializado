@@ -94,6 +94,21 @@ test.describe('Criterio 6: sin conexión', () => {
     expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
   })
 
+  test('sin red también se leen las licencias de las letras, desde «Acerca de», sin salir de la app', async ({ page, context }) => {
+    await prepararSinConexion(page)
+    await context.setOffline(true)
+    await comprobarSinRed(page)
+    await irA(page, 'ajustes')
+    for (const letra of ['Literata', 'Source Sans 3']) {
+      const abierta = context.waitForEvent('page')
+      await page.getByRole('link', { name: `la licencia de ${letra}`, exact: true }).click()
+      const licencia = await abierta
+      await expect(licencia.locator('body')).toContainText('SIL OPEN FONT LICENSE Version 1.1')
+      await licencia.close()
+    }
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes')
+  })
+
   test('sin red: responde el service worker; se crea, edita, busca, elige por autor y exporta; todo persiste', async ({ page, context }) => {
     await prepararSinConexion(page)
 
@@ -120,7 +135,7 @@ test.describe('Criterio 6: sin conexión', () => {
     await irA(page, { termino: SLUG_FUENTES })
     await page.getByRole('link', { name: 'Papa Ficticio · 1975' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(1)
-    await expect(page.locator('.tarjeta .referencia')).toHaveText('— Papa Ficticio, Exhortación Inventada, n. 91, 2.º párrafo (1975)')
+    await expect(page.locator('.tarjeta .referencia')).toHaveText('Exhortación Inventada, n. 91, 2.º párrafo Papa Ficticio · 1975 · enseñanza o descripción')
 
     // Exportar.
     const { texto } = await descargarCopia(page)

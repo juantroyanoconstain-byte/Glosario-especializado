@@ -4,18 +4,22 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
-import { cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
+import { campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, rellenarDefinicion, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
 import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
 const COMPUTADOR = { width: 1280, height: 800 }
 
 test.describe('La barra de guardar', () => {
-  /** Lo que queda por debajo de la barra, ya en el final de la página. */
+  /** Lo que queda por debajo de la barra, ya en el final de la página: hasta la de navegar, si está abajo, o hasta el borde. */
   const loDeDebajo = async (page: Page) => {
     await expect(page.locator('.acciones-formulario')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    return page.locator('.acciones-formulario').evaluate((b) => Math.round(window.innerHeight - b.getBoundingClientRect().bottom))
+    return page.locator('.acciones-formulario').evaluate((b) => {
+      const nav = document.querySelector('.nav')!.getBoundingClientRect()
+      const suelo = nav.width === document.documentElement.clientWidth ? nav.top : window.innerHeight
+      return Math.round(suelo - b.getBoundingClientRect().bottom)
+    })
   }
 
   test('al llegar al final de la página sigue pegada abajo, sin una franja de fondo debajo', async ({ page }) => {
@@ -41,13 +45,49 @@ test.describe('La barra de guardar', () => {
     expect(await loDeDebajo(page)).toBe(0)
   })
 
-  test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
+  test('al editar solo lleva «Guardar» y «Cancelar»; «Mandar a la papelera» va al final de los campos, donde se llega a él', async ({ page }) => {
     await cargarCuatroFuentes(page)
+    const pantallas = [
+      { editar: 'terminos', id: ID_FUENTES.termino },
+      { editar: 'autores', id: ID_FUENTES.papa },
+      { editar: 'obras', id: ID_FUENTES.regla },
+      { editar: 'ediciones', id: ID_FUENTES.edicionRegla },
+    ] satisfies Destino[]
+    const barra = page.locator('.acciones-formulario')
+    const papelera = page.getByRole('button', { name: 'Mandar a la papelera' })
+    for (const ancho of [320, 1280]) {
+      await page.setViewportSize({ width: ancho, height: 568 })
+      for (const destino of pantallas) {
+        await irA(page, destino)
+        const cual = `${rutaDe(destino)}, a ${ancho} px`
+        await expect(barra.getByRole('button'), cual).toHaveText(['Guardar', 'Cancelar'])
+        await papelera.scrollIntoViewIfNeeded()
+        await papelera.click({ trial: true })
+        // Debajo del último campo, y encima de la barra: nunca debajo de ella ni al lado de «Guardar».
+        const [suya, deLaBarra] = [(await papelera.boundingBox())!, (await barra.boundingBox())!]
+        const ultimo = await page.locator('.formulario').evaluate((f) => Math.max(...[...f.querySelectorAll('input, select, textarea, a')].map((e) => e.getBoundingClientRect().bottom)))
+        expect(suya.y, cual).toBeGreaterThanOrEqual(ultimo)
+        expect(suya.y + suya.height, cual).toBeLessThanOrEqual(deLaBarra.y)
+      }
+    }
+  })
+
+  test('sus botones miden lo mismo de alto, aunque el texto de uno no quepa en un renglón', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
-    await irA(page, { editar: 'obras', id: ID_FUENTES.tratado })
-    const altos = await page.locator('.acciones-formulario > .boton').evaluateAll((b) => b.map((x) => Math.round(x.getBoundingClientRect().height)))
-    expect(altos).toHaveLength(3)
-    expect(new Set(altos).size, altos.join(', ')).toBe(1)
+    await irA(page, 'nueva')
+    await expect(page.locator('.acciones-formulario')).toBeVisible()
+    await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+    // «Cancelar» no se cuenta: en un teléfono va al final del formulario.
+    const botones = await page.locator('.acciones-formulario > .boton:visible').evaluateAll((todos) =>
+      todos.map((b) => {
+        const texto = document.createRange()
+        texto.selectNodeContents(b)
+        return { alto: Math.round(b.getBoundingClientRect().height), renglones: new Set([...texto.getClientRects()].map((r) => Math.round(r.top))).size }
+      }),
+    )
+    expect(botones).toHaveLength(2)
+    expect(Math.max(...botones.map((b) => b.renglones)), 'uno no cabe en un renglón').toBeGreaterThan(1)
+    expect(new Set(botones.map((b) => b.alto)).size, JSON.stringify(botones)).toBe(1)
   })
 
   test('con el renglón «Faltan 3 datos», los botones siguen centrados en la barra donde ese renglón no sale', async ({ page }) => {
@@ -68,25 +108,29 @@ test.describe('La barra de guardar', () => {
   })
 
   test('encima del formulario, un botón o una etiqueta sueltos miden lo que su texto: no se estiran de lado a lado', async ({ page }) => {
-    await irA(page, 'nueva')
-    // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
-    const anchos = await page.locator('#contenido > section').evaluate((pantalla) =>
-      (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
-        const [etiqueta, ...clases] = cual.split('.')
-        const pieza = document.createElement(etiqueta!)
-        pieza.className = clases.join(' ')
-        pieza.textContent = 'Uno'
-        pantalla.prepend(pieza)
-        return { cual, ancho: pieza.getBoundingClientRect().width }
-      }),
-    )
-    expect(anchos.filter((p) => p.ancho > 120)).toEqual([])
+    await cargarCuatroFuentes(page)
+    // Una lleva el formulario en la columna principal (al lado, en el computador, dice lo que hace falta); la otra, suelto.
+    for (const destino of ['nueva', { editar: 'obras', id: ID_FUENTES.tratado }] satisfies Destino[]) {
+      await irA(page, destino)
+      // Hoy no los lleva ninguna pantalla, pero es un descuido fácil: con esa barra, la pantalla es una columna que se llena.
+      const anchos = await page.locator('form.formulario').evaluate((formulario) =>
+        (['button.boton', 'a.boton.llano', 'span.etiqueta', 'span.num'] as const).map((cual) => {
+          const [etiqueta, ...clases] = cual.split('.')
+          const pieza = document.createElement(etiqueta!)
+          pieza.className = clases.join(' ')
+          pieza.textContent = 'Uno'
+          formulario.parentElement!.prepend(pieza)
+          return { cual, ancho: pieza.getBoundingClientRect().width }
+        }),
+      )
+      expect(anchos.filter((p) => p.ancho > 120), rutaDe(destino)).toEqual([])
+    }
   })
 })
 
 test('en «Copiar o compartir», el texto que se va a copiar va en su recuadro', async ({ page }) => {
   await crearDocumentada(page)
-  await page.locator('.tarjeta').getByRole('button', { name: 'Copiar o compartir' }).click()
+  await page.locator('.tarjeta').getByRole('button', { name: /^Copiar la cita de / }).click()
   const dialogo = page.getByRole('dialog')
   const texto = dialogo.getByLabel('Texto que se copiará')
   await expect(texto).toBeVisible()
@@ -115,7 +159,7 @@ test('los mensajes breves no tapan lo que recibe el foco al ir con el tabulador'
       await irA(page, destino)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titulo)
       await page.evaluate((a) => document.querySelector('.avisos')!.replaceChildren(a!), aviso)
-      await page.locator('#contenido h1').focus()
+      await page.getByRole('heading', { level: 1 }).focus()
       const paradas: { que: string; tapado: boolean }[] = []
       for (;;) {
         await page.keyboard.press('Tab')
@@ -150,7 +194,7 @@ test.describe('Los avisos que se quedan arriba', () => {
     await page.clock.setSystemTime(new Date('2026-03-20T10:00:00Z'))
     await irA(page, 'borradores')
     const aviso = page.locator('.aviso-recordatorio')
-    const [copiar, despues] = [aviso.getByRole('button', { name: 'Descargar copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
+    const [copiar, despues] = [aviso.getByRole('button', { name: 'Hacer una copia' }), aviso.getByRole('button', { name: 'Ahora no' })]
     for (const pantalla of [TELEFONO, COMPUTADOR]) {
       await page.setViewportSize(pantalla)
       await expect(despues).toBeVisible()
@@ -180,33 +224,74 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
   expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
 })
 
-test('en el índice, la cuenta no estruja el nombre del término, y con la letra más grande va debajo, en línea con él', async ({ page }) => {
+test('si el glosario no se puede abrir, lo que lo dice lleva su margen a los dos lados y no pasa de un ancho cómodo de leer', async ({ page }) => {
+  // El navegador no deja usar su almacenamiento: no hay navegación ni ninguna otra pantalla.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('fallo ficticio', 'UnknownError')
+    }
+  })
+  await page.goto('./')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No se pudo abrir el glosario')
+  for (const width of [320, 390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const texto = (await page.locator('.error-inicio p').first().boundingBox())!
+    expect(texto.x, `margen de la izquierda a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(width - texto.x - texto.width, `margen de la derecha a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(texto.width, `ancho del texto a ${width} px`).toBeLessThanOrEqual(44 * 16)
+  }
+})
+
+test('en el índice, los datos de un término no estrujan su nombre, y con la letra más grande van debajo, en línea con él', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 320, height: 568 })
   await irA(page, 'glosario')
   const fila = page.locator('.lista-terminos > li').first()
   const parte = await fila.evaluate((f) => {
-    const cuenta = f.querySelector('.cuenta')!
+    const cuenta = f.querySelector('.datos > span > span')!
     const antes = cuenta.textContent
     cuenta.textContent = '12 definiciones y 3 borradores de prueba'
-    const ancho = f.querySelector('a')!.getBoundingClientRect().width / f.getBoundingClientRect().width
+    const ancho = f.querySelector('.termino-nombre')!.getBoundingClientRect().width / f.getBoundingClientRect().width
     cuenta.textContent = antes
     return ancho
   })
   expect(parte).toBeGreaterThan(0.4)
 
   await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
-  const [nombre, cuenta] = await fila.evaluate((f) =>
-    [f.querySelector('a')!, f.querySelector('.cuenta')!].map((e) => {
-      const letras = document.createRange()
-      letras.selectNodeContents(e)
-      const { left, top, bottom } = letras.getBoundingClientRect()
-      return { left, top, bottom, renglones: letras.getClientRects().length }
-    }),
-  )
-  expect(cuenta!.top).toBeGreaterThan(nombre!.top)
-  expect(Math.abs(cuenta!.left - nombre!.left)).toBeLessThan(2)
-  expect(cuenta!.renglones).toBe(1)
+  const { nombre, datos, renglones } = await fila.evaluate((f) => {
+    const letras = (e: Element) => {
+      const r = document.createRange()
+      r.selectNodeContents(e)
+      return r
+    }
+    const caja = (e: Element) => {
+      const { left, top } = letras(e).getBoundingClientRect()
+      return { left, top }
+    }
+    return {
+      nombre: caja(f.querySelector('.termino-nombre')!),
+      datos: caja(f.querySelector('.datos')!),
+      renglones: [...f.querySelectorAll('.datos > span > span')].map((e) => letras(e).getClientRects().length),
+    }
+  })
+  expect(datos.top).toBeGreaterThan(nombre.top)
+  expect(Math.abs(datos.left - nombre.left)).toBeLessThan(2)
+  expect(renglones).toEqual([1, 1])
+})
+
+test('una palabra larguísima se parte: no se sale de ninguna pantalla donde salga', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const LARGA = 'palabralarguisimaeinventadaquenocabeenunrenglon'
+  await importarFusionando(page, copiaConTerminos([LARGA]))
+  await irA(page, { termino: LARGA })
+  const autor = (await page.locator('dl.fuente a').first().getAttribute('href'))!
+  for (const donde of ['glosario', { termino: LARGA }, { enlace: autor }, 'inicio'] satisfies Destino[]) {
+    await irA(page, donde)
+    if (donde === 'inicio') await page.getByLabel('Buscar').fill('palabralarguisima')
+    await expect(page.locator('h1, .termino, .tarjeta-termino, .resultado-termino').filter({ hasText: LARGA, visible: true }).first()).toBeVisible()
+    const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(sobra, JSON.stringify(donde)).toBe(0)
+  }
 })
 
 test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho de teléfono', () => {
@@ -240,7 +325,7 @@ test.describe('Piezas que todavía no lleva ninguna pantalla, a cualquier ancho 
       const mas = document.createElement('button')
       mas.className = 'solo-icono'
       pie.append(mas)
-      tarjeta.querySelector('.acciones')!.replaceWith(pie)
+      tarjeta.querySelector('footer')!.replaceWith(pie)
     })
     const renglones = () => {
       const centros = [...document.querySelector('.tarjeta > footer')!.children].map((b) => {
@@ -298,18 +383,8 @@ test('el botón que cierra un capítulo va de lado a lado en un teléfono y mide
 })
 
 test('en la lista de al lado de la ficha, los términos van en línea con las letras, también en una tableta tumbada', async ({ page }) => {
-  await irA(page, 'borradores')
-  await page.locator('#contenido').evaluate((contenido) => {
-    const crear = (etiqueta: string, clase: string, ...hijos: (Node | string)[]) => {
-      const e = document.createElement(etiqueta)
-      e.className = clase
-      e.append(...hijos)
-      return e
-    }
-    const termino = crear('a', 'termino elegido', crear('span', 'termino-nombre', 'palabra ficticia'), crear('span', 'datos', '1 definición'))
-    const lado = crear('aside', 'panel lista-lado', crear('h2', '', 'P'), crear('ul', '', crear('li', '', termino)))
-    contenido.replaceChildren(crear('section', 'dos con-lista', lado, crear('div', 'principal-col', crear('div', 'hoja'))))
-  })
+  await cargarCuatroFuentes(page)
+  await irA(page, { termino: SLUG_FUENTES })
   for (const { width, letra } of [{ width: 1024, letra: '' }, { width: 1280, letra: '' }, { width: 1280, letra: 'muy-grande' }]) {
     await page.setViewportSize({ width, height: 768 })
     await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
@@ -330,7 +405,13 @@ test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) 
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     const [referencia, primero] = await page.locator('.tarjeta').first().evaluate((tarjeta) =>
-      [tarjeta.querySelector('.referencia')!, tarjeta.querySelector('.acciones > .boton')!].map((e) => {
+      [tarjeta.querySelector('.referencia')!, tarjeta.querySelector('footer > .boton')!].map((e) => {
+        // Con un dibujo delante, empieza donde su tinta: su cuadro (de 24 × 24) tiene algo de aire, y su trazo, grosor.
+        const dibujo = e.querySelector('svg')
+        if (dibujo?.getClientRects().length) {
+          const grosor = (Number.parseFloat(getComputedStyle(dibujo).strokeWidth) * dibujo.getBoundingClientRect().width) / 24
+          return Math.min(...[...dibujo.children].map((trazo) => trazo.getBoundingClientRect().left)) - grosor / 2
+        }
         const letras = document.createRange()
         letras.selectNodeContents(e)
         return letras.getBoundingClientRect().left
@@ -340,31 +421,35 @@ test('el pie de una tarjeta empieza donde el texto de encima', async ({ page }) 
   }
 })
 
+/** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
+async function vestidos(page: Page, cambio: () => void): Promise<number> {
+  const cdp = await page.context().newCDPSession(page)
+  const sucesos: { name: string; args: { elementCount?: number } }[] = []
+  cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
+  await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
+  await page.evaluate(cambio)
+  const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
+  await cdp.send('Tracing.end')
+  await fin
+  await cdp.detach()
+  // El del cambio está entero: acaba antes de dejar de grabar. Si algo se mueve en la pantalla (un mensaje breve que se va),
+  // de vez en cuando se deja de grabar a mitad de otro, de después: ese llega sin su cuenta.
+  const veces = sucesos.flatMap((s) => (s.name === 'UpdateLayoutTree' && s.args.elementCount !== undefined ? [s.args.elementCount] : []))
+  expect(veces.length).toBeGreaterThan(0)
+  return veces.reduce((n, cuantos) => n + cuantos, 0)
+}
+
 test('con el glosario entero a la vista, un mensaje breve o una fila nueva no obligan a repasar toda la página', async ({ page }) => {
   await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
   await irA(page, 'glosario')
+  await listaEntera(page)
   await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
   await page.evaluate(() => document.querySelector('.avisos')!.replaceChildren())
 
-  /** Cuántos elementos vuelve a vestir el navegador tras un cambio. Es una cuenta, no un tiempo: no depende de la máquina. */
-  const vestidos = async (cambio: () => void): Promise<number> => {
-    const cdp = await page.context().newCDPSession(page)
-    const sucesos: { name: string; args: { elementCount?: number } }[] = []
-    cdp.on('Tracing.dataCollected', ({ value }) => sucesos.push(...(value as unknown as typeof sucesos)))
-    await page.evaluate(() => document.body.offsetHeight) // lo que hubiera pendiente, antes de empezar a contar
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline' })
-    await page.evaluate(cambio)
-    const fin = new Promise((listo) => cdp.once('Tracing.tracingComplete', listo))
-    await cdp.send('Tracing.end')
-    await fin
-    await cdp.detach()
-    const veces = sucesos.filter((s) => s.name === 'UpdateLayoutTree')
-    expect(veces.length).toBeGreaterThan(0)
-    return veces.reduce((n, s) => n + s.args.elementCount!, 0)
-  }
   // Con reglas del tipo «…:has(x) > span», el navegador tiene que mirar otra vez todos los «span» de la página.
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const aviso = document.createElement('div')
       aviso.className = 'aviso'
       document.querySelector('.avisos')!.append(aviso)
@@ -373,7 +458,7 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
     'al sacar un mensaje',
   ).toBeLessThan(50)
   expect(
-    await vestidos(() => {
+    await vestidos(page, () => {
       const lista = document.querySelector('.lista-terminos')!
       lista.append(lista.lastElementChild!.cloneNode(true))
       void document.body.offsetHeight
@@ -382,9 +467,151 @@ test('con el glosario entero a la vista, un mensaje breve o una fila nueva no ob
   ).toBeLessThan(50)
 })
 
+test('con el glosario entero a la vista, que la pantalla cambie de clase tampoco obliga a repasar lo que tiene dentro', async ({ page }) => {
+  await importarFusionando(page, copiaConTerminos(Array.from({ length: 400 }, (_, i) => `palabra inventada ${i}`)))
+  await irA(page, 'glosario')
+  await listaEntera(page)
+  await expect(page.locator('.lista-terminos > li')).toHaveCount(400)
+
+  // Es lo que pasa al abrir una ficha al lado de la lista, y al cerrarla: la pantalla lleva una clase más, o una menos. Con
+  // una regla que pregunte por el atributo «class» entero («div:not([class]) > *»), cualquier clase que cambie, la que sea,
+  // hace que el navegador vuelva a vestir todo lo de dentro: aquí, los 400 renglones.
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.add('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al poner la ficha al lado',
+  ).toBeLessThan(50)
+  expect(
+    await vestidos(page, () => {
+      document.querySelector('.vista-glosario')!.classList.remove('con-ficha')
+      void document.body.offsetHeight
+    }),
+    'al quitarla',
+  ).toBeLessThan(50)
+})
+
+test('lo que se despliega y el nombre de un término cambian al pasar el ratón, como todo lo que se pulsa', async ({ page }) => {
+  await page.setViewportSize(COMPUTADOR)
+  await importarFusionando(page, copiaConTerminos(['palabra ficticia'], [], ['vocablo sin definir']))
+  const cambia = async (que: Locator) => {
+    const como = () =>
+      que.evaluate((e) => {
+        const { backgroundColor, textDecorationLine } = getComputedStyle(e)
+        return { backgroundColor, textDecorationLine }
+      })
+    await page.mouse.move(0, 0)
+    const antes = await como()
+    await que.hover()
+    await expect.poll(como).not.toEqual(antes)
+  }
+  await irA(page, { termino: 'palabra-ficticia' })
+  await cambia(page.locator('.tarjeta summary'))
+  await irA(page, 'nueva')
+  await cambia(page.locator('[data-seccion="mas"] > summary'))
+  await irA(page, 'borradores')
+  await cambia(page.getByRole('link', { name: 'vocablo sin definir', exact: true }))
+  // El aviso de instalar, en su palabra: entero, serían tres renglones subrayados.
+  await cambia(page.getByText('Más motivos', { exact: true }))
+})
+
+test('un renglón que se despliega se pulsa de un borde al otro, como los que llevan a otro sitio', async ({ page }) => {
+  await irA(page, 'instalar')
+  const renglon = page.locator('.vista-instalar .lista > li').nth(1)
+  const { width, height } = (await renglon.boundingBox())!
+  for (const [x, abierto] of [[2, true], [width - 3, false]] as const) {
+    await renglon.click({ position: { x, y: Math.min(height, 60) / 2 } })
+    await expect(renglon.locator('details[open]')).toHaveCount(abierto ? 1 : 0)
+  }
+})
+
+test('un botón sin borde que no cabe al lado baja, y su texto queda en línea con lo de encima', async ({ page }) => {
+  await importarFusionando(page, textoCopiaV1())
+  await page.getByRole('button', { name: 'Plegar aviso' }).click()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.evaluate(() => (document.documentElement.dataset.letra = 'muy-grande'))
+  /** De los que empiezan un renglón sin ser los primeros de su fila: cuánto se separa su texto de donde empieza la fila. */
+  const bajados = () =>
+    page.locator(':is(.fila-botones, .acciones, .cuanto-hay, .plegado) > .boton.llano:not(:first-child)').evaluateAll((todos) =>
+      todos.flatMap((b) => {
+        if (b.getBoundingClientRect().top < b.previousElementSibling!.getBoundingClientRect().bottom) return []
+        const texto = document.createRange()
+        texto.selectNodeContents(b)
+        const fila = b.parentElement!
+        return [Math.round(texto.getBoundingClientRect().left - fila.getBoundingClientRect().left - parseFloat(getComputedStyle(fila).paddingLeft))]
+      }),
+    )
+  const noEsta = 'algo-que-no-existe'
+  // Al editar una definición, su obra lleva dos: «Editar los datos de la obra» y «Es otra obra con el mismo título».
+  const conSuObra = copiaV1().datos.definiciones.find((d) => d.obraId && !d.borradoEn)!.id
+  for (const destino of [{ definicion: conSuObra }, 'papelera', { termino: noEsta }, { autor: noEsta }, { definicion: noEsta }, { editar: 'obras', id: noEsta }] satisfies Destino[]) {
+    await irA(page, destino)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    const separados = await bajados()
+    // Uno es el del aviso de instalar, que está en todas.
+    expect(separados.length, `alguno baja en ${rutaDe(destino)}`).toBeGreaterThan(1)
+    // (Un píxel es su borde, que no se ve.)
+    expect(separados.filter((d) => Math.abs(d) > 1), rutaDe(destino)).toEqual([])
+  }
+})
+
+test('si el texto de un botón sin borde no cabe en un renglón, todos sus renglones empiezan en el mismo sitio', async ({ page }) => {
+  const copia = copiaV1()
+  const autor = copia.datos.autores.find((a) => a.nombre === 'Organización Ficticia')!
+  autor.nombre = 'Organización Ficticia de Prueba con un Nombre que no Cabe en un Renglón'
+  await importarFusionando(page, JSON.stringify(copia))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, { termino: 'palabra-ficticia', autor: autor.id })
+  const suPagina = page.getByRole('link', { name: `Ver la página de ${autor.nombre}` })
+  await expect(suPagina).toBeVisible()
+  const empiezan = await suPagina.evaluate((a) => {
+    const texto = document.createRange()
+    texto.selectNodeContents(a.firstChild!)
+    return [...texto.getClientRects()].map((r) => Math.round(r.left))
+  })
+  expect(empiezan.length).toBeGreaterThan(1)
+  expect(new Set(empiezan).size, empiezan.join(', ')).toBe(1)
+})
+
+test('en la ficha, si «Añadir» no cabe al lado de cuántas definiciones hay, nada se pega al borde de su recuadro', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  await page.setViewportSize({ width: 340, height: 700 })
+  for (const letra of ['grande', 'muy-grande']) {
+    await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
+    await irA(page, { termino: SLUG_FUENTES })
+    const fila = page.locator('.dos-datos > li').first()
+    await expect(fila.getByRole('link', { name: 'Añadir definición' })).toBeVisible()
+    const { arriba, abajo, baja } = await fila.evaluate((li) => {
+      const [caja, texto, boton] = [li, li.querySelector('p')!, li.querySelector('a')!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect]
+      return { arriba: texto.top - caja.top, abajo: caja.bottom - boton.bottom, baja: boton.top >= texto.bottom - 1 }
+    })
+    expect(baja, `con la letra ${letra}, baja`).toBe(true)
+    expect(Math.min(arriba, abajo), `con la letra ${letra}`).toBeGreaterThan(5)
+  }
+})
+
+test('lo que aún no cuenta nada no echa la cita hacia abajo: los dos datos caben en un renglón de la lista y en un recuadro corto de la ficha', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  const alto = (algo: Locator) => algo.evaluate((e) => e.getBoundingClientRect().height)
+  // En el más estrecho, en la lista: el nombre y un renglón.
+  await page.setViewportSize({ width: 320, height: 568 })
+  await irA(page, 'glosario')
+  const [uno, otro] = await page.locator('.lista-terminos .datos > span').evaluateAll((dos) => dos.map((d) => d.getBoundingClientRect().top))
+  expect(uno).toBe(otro)
+  expect(await alto(page.locator('.lista-terminos .termino'))).toBeLessThan(70)
+  // En la ficha, el que no cuenta nada va en gris y sin renglón propio; y «Ver fuente completa» ocupa lo que se toca, y nada más.
+  await irA(page, { termino: SLUG_FUENTES })
+  expect(await alto(page.locator('.dos-datos'))).toBeLessThan(80)
+  const tarjeta = page.locator('.tarjeta').first()
+  const deMas = await tarjeta.evaluate((t) => t.querySelector('footer')!.getBoundingClientRect().top - t.querySelector('.marcas')!.getBoundingClientRect().bottom)
+  expect(deMas).toBeGreaterThanOrEqual(44)
+  expect(deMas).toBeLessThan(46)
+})
+
 test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe más de un renglón', async ({ page }) => {
   const medir = (raiz: Locator) =>
-    raiz.locator('.casilla > label, .opcion > label, label.opcion').evaluateAll((etiquetas) =>
+    raiz.locator('.casilla > label, .opcion > label').evaluateAll((etiquetas) =>
       etiquetas.map((l) => {
         const dibujo = l.querySelector('input')!.getBoundingClientRect()
         // Renglón a renglón, solo las letras: las cajas que las envuelven no cuentan.
@@ -404,21 +631,62 @@ test('una casilla y su texto empiezan a la misma altura, aunque el texto ocupe m
         }
       }),
     )
-  const comprobar = (medidas: Awaited<ReturnType<typeof medir>>) => {
-    expect(medidas.some((m) => m.renglones > 1), 'alguna ocupa más de un renglón').toBe(true)
+  const comprobar = (medidas: Awaited<ReturnType<typeof medir>>, algunaLarga = true) => {
+    expect(medidas.some((m) => m.renglones > 1), 'alguna ocupa más de un renglón').toBe(algunaLarga)
     expect(medidas.filter((m) => m.diferencia > 1.5)).toEqual([])
     expect(medidas.filter((m) => m.alto < 43.9)).toEqual([])
   }
   await cargarCuatroFuentes(page)
-  await page.setViewportSize({ width: 768, height: 1024 })
+  // En un teléfono no caben en un renglón ni algún tipo de autor ni una edición, con su traductor, su editorial y su año.
+  await page.setViewportSize({ width: 390, height: 844 })
   await irA(page, { editar: 'autores', id: ID_FUENTES.medieval })
   await expect(page.getByRole('group', { name: 'Tipos (puedes marcar varios)' })).toBeVisible()
   comprobar(await medir(page.locator('form')))
+  await irA(page, { definicion: ID_FUENTES.defRegla })
+  await expect(campo(page, 'edicion')).toBeVisible()
+  comprobar(await medir(campo(page, 'edicion')))
 
+  // Los formatos de una cita son cortos, y llevan su ayuda debajo.
+  await page.setViewportSize({ width: 768, height: 1024 })
   await irA(page, { termino: SLUG_FUENTES })
-  await page.locator('.tarjeta').first().getByRole('button', { name: 'Copiar o compartir' }).click()
+  await page.locator('.tarjeta').first().getByRole('button', { name: /^Copiar la cita de / }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  comprobar(await medir(page.getByRole('dialog')))
+  comprobar(await medir(page.getByRole('dialog')), false)
+})
+
+test('lo que se aclara entre paréntesis al final del nombre de un campo va en gris y sin negrita, también en el de un grupo', async ({ page }) => {
+  await cargarCuatroFuentes(page)
+  /** Todos los nombres de campos y de grupos que acaban en un paréntesis, y cómo se ve lo de dentro. */
+  const parentesis = () =>
+    page.locator('form :is(label, legend)').evaluateAll((todos) =>
+      todos
+        .filter((e) => /\S \([^()]+\)$/.test(e.textContent!.trim()) && !e.querySelector('input'))
+        .map((e) => {
+          const ultimo = e.lastElementChild ?? e
+          const { color, fontWeight } = getComputedStyle(ultimo)
+          return { nombre: e.textContent!.trim(), solo: /^ ?\([^()]+\)$/.test(ultimo.textContent!), como: `${color}, ${fontWeight}` }
+        }),
+    )
+  const vistos: Awaited<ReturnType<typeof parentesis>> = []
+  const formularios: Destino[] = [
+    { definicion: ID_FUENTES.defRegla },
+    { editar: 'terminos', id: ID_FUENTES.termino },
+    { editar: 'autores', id: ID_FUENTES.medieval },
+    { editar: 'obras', id: ID_FUENTES.tratado },
+    { editar: 'ediciones', id: ID_FUENTES.edicionRegla },
+  ]
+  for (const destino of formularios) {
+    await irA(page, destino)
+    await expect(page.locator('form')).toBeVisible()
+    vistos.push(...(await parentesis()))
+  }
+  // Los datos de una obra y de un autor nuevos salen al escribir unos que no están.
+  await rellenarDefinicion(page, { termino: 'palabra inventada', obra: 'Obra inventada que no está', autor: 'Autor Ficticio que no está' })
+  vistos.push(...(await parentesis()))
+
+  expect(vistos.map((v) => v.nombre)).toEqual(expect.arrayContaining(['Tipos (puedes marcar varios)', 'Fecha propia de esta cita (opcional)', 'Término (obligatorio)']))
+  expect(vistos.filter((v) => !v.solo), 'el paréntesis va aparte').toEqual([])
+  expect([...new Set(vistos.map((v) => v.como))], 'todos iguales').toHaveLength(1)
 })
 
 test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfono', async ({ page }) => {
@@ -448,15 +716,23 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   const idDe = (filas: FilaV1[]) => vivas(filas)[0]!.id
   const PANTALLAS: Destino[] = [
     'inicio',
+    'biblia',
     'glosario',
+    'glosarioConLosQueFaltan',
     { termino: 'palabra-ficticia' },
+    // Con las etiquetas de los autores y, al final, el enlace a la página del elegido.
+    { termino: 'palabra-ficticia', autor: autores.find((a) => a.nombre === 'Organización Ficticia')!.id },
     { termino: 'termino-solo-con-borradores-ficticio' },
+    { termino: 'un-termino-que-no-existe' },
     'nueva',
+    { nuevaDe: 'una palabra que no está' },
     { definicion: idDe(definiciones) },
     { editar: 'terminos', id: idDe(terminos) },
     { editar: 'autores', id: idDe(autores) },
     { editar: 'obras', id: idDe(obras) },
     { editar: 'ediciones', id: idDe(ediciones) },
+    'localizar',
+    'mas',
     'borradores',
     'papelera',
     'copias',
@@ -492,6 +768,35 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
       return { sobra: document.documentElement.scrollWidth - document.documentElement.clientWidth, pequenos }
     })
 
+  test('los títulos que van fuera de una caja son iguales en todas: del mismo tamaño y a la misma distancia de lo suyo', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR)
+    await importarFusionando(page, textoCopiaV1())
+    const vistos: Record<string, string[]> = {}
+    for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
+      await irA(page, destino)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const suyos = await page.locator('#contenido h2').evaluateAll((todos) =>
+        todos
+          // «Ver definiciones de:» no es el título de un trozo de la pantalla: es la etiqueta de la fila que lleva debajo.
+          .filter((h2) => h2.checkVisibility() && !h2.closest('.ver-de'))
+          .filter((h2) => {
+            for (let e = h2.parentElement!; e.id !== 'contenido'; e = e.parentElement!) {
+              const { backgroundColor, borderLeftWidth } = getComputedStyle(e)
+              if (backgroundColor !== 'rgba(0, 0, 0, 0)' || borderLeftWidth !== '0px') return false
+            }
+            return true
+          })
+          .map((h2) => {
+            // En un formulario, el título de un tramo es el de su grupo de campos.
+            const aire = (h2.closest('legend') ?? h2).nextElementSibling!.getBoundingClientRect().top - h2.getBoundingClientRect().bottom
+            return { como: `${getComputedStyle(h2).fontSize}, a ${Math.round(aire)} px`, texto: h2.textContent! }
+          }),
+      )
+      for (const { como, texto } of suyos) (vistos[como] ??= []).push(`${rutaDe(destino)}: ${texto}`)
+    }
+    expect(Object.keys(vistos), JSON.stringify(vistos, null, 2)).toHaveLength(1)
+  })
+
   for (const { pantalla, letra } of [
     { pantalla: { width: 320, height: 568 }, letra: null },
     { pantalla: { width: 320, height: 568 }, letra: 'muy-grande' },
@@ -503,8 +808,10 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
       if (letra) await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
       for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
         await irA(page, destino)
-        await expect(page.locator('#contenido h1')).toBeVisible()
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await page.locator('details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
+        const filtros = page.locator('[data-accion="filtros"][aria-expanded="false"]')
+        if (await filtros.count()) await filtros.click()
         expect(await mirar(page), rutaDe(destino)).toEqual({ sobra: 0, pequenos: [] })
       }
     })

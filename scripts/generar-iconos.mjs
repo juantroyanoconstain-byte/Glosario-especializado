@@ -11,8 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const raiz = fileURLToPath(new URL('../', import.meta.url))
-const FONDO = '#6b1d2a'
-const TRAZO = '#faf7f2'
+// Los colores de la app (--acento y --sobre-acento, en src/ui/estilos/variables.css). Si cambian, también en el favicon.
+const FONDO = '#1f4b84'
+const TRAZO = '#ffffff'
 const DIBUJO = `
   <g fill="none" stroke="${TRAZO}" stroke-width="22" stroke-linejoin="round" stroke-linecap="round">
     <path d="M256 196c-40-28-96-36-152-28v216c56-8 112 0 152 28c40-28 96-36 152-28V168c-56-8-112 0-152 28z"/>

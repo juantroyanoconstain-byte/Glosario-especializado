@@ -15,6 +15,7 @@ import {
   direccionDe,
   elegirCopia,
   EN_EDITAR_DEFINICION,
+  enElMenuDe,
   FICTICIA,
   guardar,
   importarFusionando,
@@ -47,7 +48,9 @@ async function abrir(page: Page, destino: Destino, h1: string): Promise<void> {
 /** Otra pestaña con la app (empieza en Inicio: al guardar, «Editar…» vuelve a la pantalla anterior). */
 async function otraPestana(page: Page): Promise<Page> {
   const otra = await page.context().newPage()
-  await abrir(otra, 'inicio', 'Glosario')
+  await irA(otra, 'inicio')
+  // Con el glosario vacío, Inicio enseña los «Primeros pasos».
+  await expect(titulo(otra)).toHaveText(/^(Inicio|Primeros pasos)$/)
   return otra
 }
 
@@ -69,11 +72,6 @@ async function salirYVolver(page: Page, destino: Destino): Promise<void> {
 }
 
 const CLAVE_NUEVA = 'glosario-espiritual:formulario:nueva'
-
-/** Abre en «Añadir definición» la sección plegable «Dónde consultarla» (allí se elige la edición). */
-async function abrirConsulta(page: Page): Promise<void> {
-  await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
-}
 
 /**
  * Guarda una definición documentada, pero el formulario no llega a borrar lo anotado, como si la respuesta se hubiera
@@ -178,7 +176,6 @@ test.describe('«Añadir definición»', () => {
     }, CLAVE_NUEVA)
     await irA(page, 'nueva')
     await expect(page.getByText(RECUPERADO)).toBeVisible()
-    await abrirConsulta(page)
     // Es la nueva de este formulario: ni sale entre las registradas ni se ofrece «otra».
     await expect(page.getByRole('radio', { name: 'Añadir la edición que usé' })).toBeChecked()
     await expect(page.getByRole('radio', { name: /Editorial Ficticia/ })).toHaveCount(0)
@@ -191,7 +188,6 @@ test.describe('«Añadir definición»', () => {
     // La obra sigue con una sola edición: la misma, corregida.
     await irA(page, 'nueva')
     await campo(page, 'obra').getByRole('combobox').fill(FICTICIA.obra)
-    await abrirConsulta(page)
     await expect(campo(page, 'edicion').getByRole('radio')).toHaveCount(3)
     await expect(page.getByRole('radio', { name: 'Editorial Ficticia Corregida', exact: true })).toBeVisible()
   })
@@ -281,7 +277,7 @@ async function abrirEditarDefinicion(page: Page): Promise<{ definicion: string }
   await irA(page, { termino: SLUG })
   const tarjeta = page.locator('.tarjeta')
   const editar = { definicion: (await tarjeta.getAttribute('data-definicion')) ?? '' }
-  await tarjeta.getByRole('link', { name: 'Editar' }).click()
+  await enElMenuDe(tarjeta, 'Editar')
   await expect(titulo(page)).toHaveText('Editar definición')
   await expect(page).toHaveURL(direccionDe(editar))
   return editar
@@ -314,7 +310,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await guardar(page)
     await expect(page).toHaveURL(direccionDe({ termino: SLUG }))
     await expect(page.locator('.tarjeta')).toContainText('cap. 9')
-    await expect(page.locator('.tarjeta .mi-nota')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
+    await expect(page.locator('.tarjeta .mi-nota > span')).toHaveText('Nota escrita en la otra pestaña (ficticia).')
   })
 
   test('en dos pestañas: si en la otra se renombra el término, la definición sigue en él (no en uno nuevo con el nombre de antes)', async ({ page }) => {
@@ -374,7 +370,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
     await localizacion(page).fill('cap. 9')
     await renombrarTermino(page, SLUG, 'término corregido ficticio')
     await irA(page, { termino: 'termino-corregido-ficticio' })
-    await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+    await enElMenuDe(page.locator('.tarjeta'), 'Editar')
     await expect(page).toHaveURL(direccionDe(editar))
     await expect(page.getByText(RECUPERADO)).toBeVisible()
     await expect(page.getByText(OJO_DEFINICION)).toBeVisible()
@@ -417,7 +413,7 @@ test.describe('«Editar definición»: lo que se cambia por otro lado no se desh
   })
 })
 
-test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guardar', () => {
+test.describe('Una definición que ya no está: qué pasa con lo escrito sin guardar', () => {
   test('en la papelera se conserva y vuelve al restaurarla; borrada definitivamente (sin importación que deshacer), se dice y se descarta', async ({ page }) => {
     await crearDocumentada(page)
     const editar = await abrirEditarDefinicion(page)
@@ -426,9 +422,10 @@ test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guard
     // Sin guardar, se manda a la papelera desde su ficha.
     await borrarDefinicionDe(page, SLUG)
     expect(await anotado()).not.toBeNull()
-    await abrir(page, editar, 'Definición no encontrada')
+    await abrir(page, editar, 'No encontrado')
+    await expect(page.getByText('Esa definición no existe o está en la papelera.')).toBeVisible()
     await expect(
-      page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'),
+      page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato. Si lo restauras desde la papelera, lo recuperarás al volver a «Editar».'),
     ).toBeVisible()
 
     // Al restaurarla, vuelve lo escrito.
@@ -443,19 +440,19 @@ test.describe('«Definición no encontrada»: qué pasa con lo escrito sin guard
     // volver.
     await borrarDefinicionDe(page, SLUG)
     await vaciarPapelera(page)
-    await abrir(page, editar, 'Definición no encontrada')
+    await abrir(page, editar, 'No encontrado')
     await expect(page.getByText('Se borró definitivamente (al vaciar la papelera), así que lo que estabas escribiendo aquí ya no se puede recuperar.')).toBeVisible()
     expect(await anotado()).toBeNull()
     // Ya no queda nada de lo que avisar.
     await page.reload()
-    await expect(titulo(page)).toHaveText('Definición no encontrada')
+    await expect(titulo(page)).toHaveText('No encontrado')
     await expect(page.getByText('lo que estabas escribiendo')).toHaveCount(0)
   })
 })
 
 /** Lo que se dice de lo escrito si se borró definitivamente y hay una importación que deshacer. */
 const BORRADA_AL_IMPORTAR =
-  'Se borró al vaciar la papelera. Si fue en otro dispositivo y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este dispositivo: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
+  'Se borró al vaciar la papelera. Si fue en otro aparato y llegó así al importar una copia, lo que estabas escribiendo aquí sigue anotado en este aparato: lo recuperarás si deshaces la última importación y vuelves a «Editar».'
 
 type Editar = Extract<Destino, { editar: string }>
 /** Lo que tiene anotado en este dispositivo esa pantalla «Editar…» (null si nada). */
@@ -613,14 +610,14 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await abrir(page, EDITAR_OBRA_2, 'Editar obra')
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.locator('.avisos')).toContainText('Enviado a la papelera.')
+    await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
 
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
-    await expect(page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este dispositivo.')).toBeVisible()
+    await expect(page.getByText('Lo que estabas escribiendo aquí no se ha perdido: sigue anotado en este aparato.')).toBeVisible()
 
     await irA(page, 'papelera')
-    await page.locator('.lista-papelera li').filter({ hasText: 'Tratado Inventado 2' }).getByRole('button', { name: 'Restaurar' }).click()
+    await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
     await expect(page.locator('.avisos')).toContainText('Restaurado.')
     await abrir(page, EDITAR_EDICION_2, 'Editar edición')
     await expect(page.getByText(RECUPERADO)).toBeVisible()
@@ -637,11 +634,11 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     expect(await anotadoEn(page, EDITAR_EDICION_2)).not.toBeNull()
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.locator('.avisos')).toContainText('Enviado a la papelera.')
+    await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
     await vaciarPapelera(page)
 
     // Los datos llegaron al importar, y esa importación se puede deshacer: no se da por perdido, por si se borró en
-    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver «Definición no encontrada»).
+    // otro dispositivo (ver la prueba siguiente). Sin importación que deshacer, sí (ver «Una definición que ya no está»).
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(page.getByText('Esa edición no existe o está en la papelera.')).toBeVisible()
     await expect(page.getByText(BORRADA_AL_IMPORTAR)).toBeVisible()
@@ -692,7 +689,7 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
 
     await abrir(page, EDITAR_EDICION_2, 'No encontrado')
     await expect(
-      page.getByText('Lo que estabas escribiendo aquí sigue anotado en este dispositivo: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'),
+      page.getByText('Lo que estabas escribiendo aquí sigue anotado en este aparato: si vuelve a estar entre tus datos (por ejemplo, al deshacer la última importación o al importar una copia que lo tenga), lo recuperarás al volver a «Editar».'),
     ).toBeVisible()
     await expect(page.getByText('papelera, lo recuperarás')).toHaveCount(0)
 
@@ -730,9 +727,9 @@ test.describe('Pantallas «Editar…»: lo escrito se conserva al recargar', () 
     await page.getByLabel('Idioma original (opcional)').fill('idioma que no se guarda (ficticio)')
     await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
-    await expect(page.locator('.avisos')).toContainText('Enviado a la papelera.')
+    await expect(page.locator('.avisos')).toContainText('Ya está en la papelera.')
     await irA(page, 'papelera')
-    await page.locator('.lista-papelera li').filter({ hasText: 'Tratado Inventado 2' }).getByRole('button', { name: 'Restaurar' }).click()
+    await page.getByRole('button', { name: 'Restaurar «Tratado Inventado 2»' }).click()
     await expect(page.locator('.avisos')).toContainText('Restaurado.')
     await abrir(page, EDITAR_OBRA_2, 'Editar obra')
     await expect(page.getByText(RECUPERADO)).toHaveCount(0)

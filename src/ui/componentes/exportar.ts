@@ -1,6 +1,6 @@
 /**
  * Hacer una copia de los datos:
- * - «Descargar copia», siempre;
+ * - «Hacer una copia» (descargarla), siempre, y con el mismo nombre en Copias y en los avisos;
  * - «Enviar o guardar en Archivos» (compartir el archivo), si el navegador lo permite: se decide por lo que
  *   admite el navegador (`navigator.canShare`), nunca por el dispositivo. Es lo recomendado en la app instalada
  *   en iPhone o iPad.
@@ -15,6 +15,7 @@ import { ErrorCambioAjeno, ErrorCopiaIncompleta, esDatosDesaparecidos, mensajeDe
 import type { Repositorio } from '../../datos/repositorio'
 import { avisar } from '../avisos'
 import { h, vaciarYPoner } from '../h'
+import { icono, type Icono } from '../svg'
 
 /** Descarga un archivo con el contenido indicado. Devuelve true si la descarga se inició. */
 export function descargar(texto: string, nombre: string, tipo = 'application/json'): boolean {
@@ -80,7 +81,7 @@ async function anotarYAvisar(repo: Repositorio, cuando: number, marca: number, h
   }
 }
 
-/** «Descargar copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
+/** «Hacer una copia»: genera el archivo y, si la descarga se inicia, anota la fecha de la última copia. */
 export async function descargarCopia(repo: Repositorio): Promise<boolean> {
   const ahora = new Date()
   // La marca y el archivo, juntos: son de los mismos datos.
@@ -124,12 +125,18 @@ export interface BotonesCopia {
   refrescar(): void
 }
 
+export interface OpcionesCopia {
+  /** Cómo se guarda en iPhone o iPad, debajo de los botones (solo si el navegador deja enviar el archivo). */
+  ayuda?: boolean
+  claseDescargar?: string
+  textoDescargar?: string
+  /** El dibujo de delante del que descarga. */
+  dibujo?: Icono
+}
+
 /** Los botones para hacer una copia, con el archivo para compartir ya preparado. */
-export function botonesCopia(
-  repo: Repositorio,
-  opciones: { ayuda?: boolean; claseDescargar?: string; textoDescargar?: string } = {},
-): BotonesCopia {
-  const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Descargar copia' } = opciones
+export function botonesCopia(repo: Repositorio, opciones: OpcionesCopia = {}): BotonesCopia {
+  const { ayuda = true, claseDescargar = 'boton primario', textoDescargar = 'Hacer una copia', dibujo } = opciones
   const el = h('div', { class: 'botones-copia' })
   let preparado: { archivo: File; version: number; marca: number; dia: string } | null = null
   let pintadoConEnviar: boolean | null = null
@@ -146,7 +153,7 @@ export function botonesCopia(
     if (!preparado || preparado.version !== repo.version || preparado.dia !== hoyISO(new Date())) preparar()
     const p = preparado
     if (!p) {
-      avisar('Este navegador no permite enviar el archivo: usa «Descargar copia».', 'error')
+      avisar(`Este navegador no permite enviar el archivo: usa «${textoDescargar}».`, 'error')
       return
     }
     const cuando = Date.now()
@@ -155,7 +162,7 @@ export function botonesCopia(
     } catch (err) {
       // Cerrar el menú sin elegir nada no es un error, pero tampoco cuenta como copia.
       if (err instanceof DOMException && err.name === 'AbortError') return
-      avisar('No se pudo enviar la copia. Prueba con «Descargar copia».', 'error')
+      avisar(`No se pudo enviar la copia. Prueba con «${textoDescargar}».`, 'error')
       return
     }
     await anotarYAvisar(repo, cuando, p.marca, `Copia enviada o guardada: ${p.archivo.name}.`)
@@ -171,7 +178,7 @@ export function botonesCopia(
       h(
         'div',
         { class: 'acciones' },
-        h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(repo) }, textoDescargar),
+        h('button', { type: 'button', class: claseDescargar, onclick: () => void descargarCopia(repo) }, dibujo ? icono(dibujo, true) : null, textoDescargar),
         conEnviar ? h('button', { type: 'button', class: 'boton', onclick: () => void enviar() }, 'Enviar o guardar en Archivos') : null,
       ),
       conEnviar && ayuda ? h('p', { class: 'ayuda' }, AYUDA_ENVIAR) : null,

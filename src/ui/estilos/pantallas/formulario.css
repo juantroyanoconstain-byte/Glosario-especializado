@@ -1,9 +1,30 @@
 /* Añadir y editar: definiciones, términos, autores, obras y ediciones. Las piezas comunes están en componentes.css. */
 
 /* Aquí el título es el de una tarea, no el nombre de nada: en la letra de la app y más pequeño. */
-:is(.vista-formulario, .vista-editar) > h1 {
+:is(.vista-formulario, .vista-editar) h1 {
   font: 700 var(--t-titulo) / 1.25 var(--letra);
   letter-spacing: 0;
+}
+
+/*
+ * La cita se escribe con la letra con la que luego se lee, y su cuadro crece con ella: así se repasa entera, sin mirarla
+ * por una rendija. (Donde el navegador no sabe hacerlo crecer, se estira de la esquina, como siempre.)
+ */
+:is([data-campo='cita'], [data-campo='textoOriginal']) textarea {
+  font: 400 var(--t-lectura) / 1.5 var(--lectura);
+}
+
+.formulario textarea {
+  field-sizing: content;
+}
+
+[data-campo='cita'] textarea {
+  min-height: 8.5rem;
+}
+
+/* Una fecha es corta: su cuadro también, si hay sitio para que se note. */
+.campo > input[type='date'] {
+  max-width: 14rem;
 }
 
 /* Los tipos de un autor (Papa, Santo…): casillas en columnas iguales */
@@ -17,20 +38,40 @@
   margin-top: 0;
 }
 
-/* Lo que depende de lo que se elija (la obra, su autor, la edición): en línea, con una raya al lado */
-.resumen-obra,
+/* Lo que depende de lo que se elija (la obra nueva, su autor, la edición): en línea, con una raya al lado */
 .obra-nueva,
 .edicion-nueva {
   padding-left: var(--e3);
   border-left: 3px solid var(--riel);
 }
 
+/* La obra que ya se tiene: de quién es y qué se puede hacer con ella */
 .resumen-obra {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--e1) 0.625rem;
+  padding: var(--e3) var(--e3) var(--e1);
+  border: 1px solid var(--linea);
+  border-radius: var(--r2);
+  background: var(--hundido);
   font-size: var(--t-dato);
+  overflow-wrap: anywhere;
 }
 
-.resumen-obra p + p {
-  margin-top: var(--e1);
+.resumen-obra > .i {
+  color: var(--bien);
+}
+
+.resumen-obra > p + p {
+  grid-column: 2;
+}
+
+.resumen-obra > .acciones {
+  row-gap: 0;
+}
+
+.resumen-obra > .acciones > .boton.llano {
+  text-align: left;
 }
 
 /* Una fecha: su precisión y, según cuál sea, el día, el mes, el año o el siglo */
@@ -61,4 +102,35 @@
 
 .fecha > .vista-previa:empty {
   display: none;
+}
+
+/* Al lado del formulario, en el computador: lo que hace falta, un renglón por cosa, y cada uno lleva a su campo */
+.panel.necesario {
+  padding-top: var(--arriba, var(--e6));
+}
+
+/* A la altura del título de la pantalla */
+.necesario > h2 {
+  margin-bottom: var(--e2);
+  font-size: var(--t-base);
+  line-height: 1.75rem;
+}
+
+.necesario > .faltan {
+  padding-left: 0;
+  border-block: 1px solid var(--linea);
+  list-style: none;
+}
+
+.necesario > .faltan > li + li {
+  border-top: 1px solid var(--linea);
+}
+
+.necesario > .faltan a {
+  font-size: var(--t-dato);
+  text-decoration: none;
+}
+
+.necesario > .ayuda {
+  margin-top: var(--e3);
 }

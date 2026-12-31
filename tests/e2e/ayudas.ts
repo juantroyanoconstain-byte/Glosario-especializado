@@ -1,7 +1,7 @@
 /**
  * Ayudas para las pruebas de extremo a extremo. Los datos son claramente ficticios.
  */
-import { expect, type Download, type Page } from '@playwright/test'
+import { expect, type Download, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { copiaCuatroFuentes } from './sinteticos'
 
@@ -35,31 +35,42 @@ export const FICTICIA: Required<DatosFormulario> = {
 
 /**
  * Las pantallas con dirección fija, llamadas por lo que las pruebas van a hacer en ellas. Este apartado es lo único de
- * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio. Por eso
- * hay nombres que hoy llevan al mismo lugar: el índice A–Z está en Inicio, y las copias, en Ajustes.
+ * las pruebas que sabe en qué dirección (#/…) está cada cosa: si cambia, se cambia aquí y en ningún otro sitio.
  * (`page.goto('./')` no es ir a una pantalla: es abrir la app desde cero, y eso lo dice cada prueba.)
  */
 const PANTALLAS = {
   /** El buscador, los avisos y «Primeros pasos»; también, «otra pantalla» cuando solo hace falta salir de donde se está. */
   inicio: '#/',
-  /** El índice A–Z. */
-  glosario: '#/',
+  biblia: '#/biblia',
+  /** El índice A–Z, con su buscador. */
+  glosario: '#/glosario',
+  /** El mismo, con los términos que aún no tienen ninguna definición. */
+  glosarioConLosQueFaltan: '#/glosario?faltan=1',
+  localizar: '#/localizar',
+  mas: '#/mas',
   nueva: '#/nueva',
   borradores: '#/borradores',
   papelera: '#/papelera',
-  /** «Tus datos», las copias, importar, la protección de los datos, las instantáneas y los posibles duplicados. */
-  copias: '#/ajustes',
-  /** Lo demás de Ajustes: instalar, el uso sin conexión y «Acerca de». */
+  /** Cómo están los datos y hacer una copia, traer una, las instantáneas, los posibles duplicados y lo que hay en este aparato. */
+  copias: '#/copias',
+  /** Los colores, el tamaño de la letra, el atajo del teclado, instalar, el uso sin conexión y «Acerca de». */
   ajustes: '#/ajustes',
   instalar: '#/instalar',
 } as const
 
 export type Destino =
   | keyof typeof PANTALLAS
-  /** La ficha de un término, por su enlace («slug»); con `autor` (su identificador), con ese autor ya elegido. */
-  | { termino: string; autor?: string }
+  /**
+   * La ficha de un término, por su enlace («slug»). Con `autor` (su identificador), con ese autor ya elegido; con
+   * `definicion` (el suyo), en esa definición.
+   */
+  | { termino: string; autor?: string; definicion?: string }
+  /** «Añadir definición», con el nombre de un término que aún no existe ya escrito. */
+  | { nuevaDe: string }
   /** «Editar definición», por el identificador de la definición. */
   | { definicion: string }
+  /** La página de un autor u organización, por su identificador. */
+  | { autor: string }
   /** «Editar término», «Editar obra»…, por el identificador de lo que se edita. */
   | { editar: 'terminos' | 'autores' | 'obras' | 'ediciones'; id: string }
   /** Una dirección que da la propia app: el `href` de uno de sus enlaces. */
@@ -68,8 +79,13 @@ export type Destino =
 /** La dirección (#/…) de un destino. */
 export function rutaDe(destino: Destino): string {
   if (typeof destino === 'string') return PANTALLAS[destino]
-  if ('termino' in destino) return `#/termino/${destino.termino}${destino.autor ? `?autor=${destino.autor}` : ''}`
+  if ('termino' in destino) {
+    const detras = [destino.autor && `autor=${destino.autor}`, destino.definicion && `definicion=${destino.definicion}`].filter(Boolean).join('&')
+    return `#/termino/${destino.termino}${detras && `?${detras}`}`
+  }
+  if ('nuevaDe' in destino) return `#/nueva?nombre=${encodeURIComponent(destino.nuevaDe)}`
   if ('definicion' in destino) return `#/definicion/${destino.definicion}`
+  if ('autor' in destino) return `#/autor/${destino.autor}`
   if ('editar' in destino) return `#/editar/${destino.editar}/${destino.id}`
   return destino.enlace
 }
@@ -113,11 +129,8 @@ export async function rellenarDefinicion(page: Page, d: DatosFormulario): Promis
   }
   if (d.cita) await campo(page, 'cita').getByRole('textbox').fill(d.cita)
   if (d.localizacion) await campo(page, 'localizacion').getByRole('textbox').fill(d.localizacion)
-  if (d.url || d.tomadaDe) {
-    await page.locator('details[data-seccion="consulta"]').evaluate((el) => ((el as HTMLDetailsElement).open = true))
-    if (d.url) await campo(page, 'url').getByRole('textbox').fill(d.url)
-    if (d.tomadaDe) await campo(page, 'tomadaDe').getByRole('textbox').fill(d.tomadaDe)
-  }
+  if (d.url) await campo(page, 'url').getByRole('textbox').fill(d.url)
+  if (d.tomadaDe) await campo(page, 'tomadaDe').getByRole('textbox').fill(d.tomadaDe)
 }
 
 export async function guardar(page: Page): Promise<void> {
@@ -136,12 +149,12 @@ export async function crearDocumentada(page: Page, d: Partial<DatosFormulario> =
   await expect(page.locator('.tarjeta').first()).toBeVisible()
 }
 
-/** Pulsa «Descargar copia» en Ajustes y devuelve el texto del archivo descargado. */
+/** Pulsa «Hacer una copia» en Copias y devuelve el texto del archivo descargado. */
 export async function descargarCopia(page: Page): Promise<{ texto: string; descarga: Download }> {
   await irA(page, 'copias')
   // Se quitan los mensajes breves que haya, para que el de esta copia sea nuevo seguro.
   await page.evaluate(() => document.querySelector('.avisos')?.replaceChildren())
-  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar copia' }).click()])
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Hacer una copia' }).click()])
   const ruta = await descarga.path()
   // La app solo da este mensaje después de guardar la fecha de la copia: así, recargar justo
   // después no la pierde (en GitHub, más lento, a veces se recargaba antes de guardarla).
@@ -149,10 +162,16 @@ export async function descargarCopia(page: Page): Promise<{ texto: string; desca
   return { texto: await readFile(ruta, 'utf8'), descarga }
 }
 
-/** Elige un archivo de copia en Ajustes (sin confirmar todavía la importación). */
+/** Elige un archivo de copia en Copias (sin confirmar todavía la importación). */
 export async function elegirCopia(page: Page, texto: string, nombre = 'glosario-prueba.json'): Promise<void> {
   await irA(page, 'copias')
   await page.locator('input[type="file"]').setInputFiles({ name: nombre, mimeType: 'application/json', buffer: Buffer.from(texto, 'utf8') })
+}
+
+/** Despliega las instantáneas, que en Copias están plegadas (si ya lo están, no hace nada). */
+export async function abrirInstantaneas(page: Page): Promise<void> {
+  const apartado = page.locator('details[data-apartado="instantaneas"]')
+  if (!(await apartado.evaluate((d) => (d as HTMLDetailsElement).open))) await apartado.locator('summary').click()
 }
 
 /** Quita la fecha de exportación para comparar copias hechas en momentos distintos. */
@@ -172,15 +191,39 @@ export async function importarFusionando(page: Page, texto: string): Promise<voi
   await expect(page.locator('.informe')).toContainText('Fusión terminada')
 }
 
-/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Ajustes. */
+/** Trae las cuatro fuentes ficticias de «palabra ficticia» (ver copiaCuatroFuentes), importándolas en Copias. */
 export async function cargarCuatroFuentes(page: Page): Promise<void> {
   await importarFusionando(page, copiaCuatroFuentes())
+}
+
+/** Los nombres de los términos de la lista del Glosario. (Cada renglón lleva además sus dos datos.) */
+export const nombresEnLaLista = (page: Page): Locator => page.locator('.lista-terminos .termino-nombre')
+
+/** Los renglones de esa lista: lo que se pulsa para abrir la ficha de cada término. */
+export const terminosDeLaLista = (page: Page): Locator => page.locator('.lista-terminos a.termino')
+
+/** Baja por una lista larga, que se pinta por tramos, hasta que está entera. */
+export async function listaEntera(page: Page): Promise<void> {
+  const resto = page.locator('.mostrar-mas')
+  await expect(async () => {
+    if (await resto.count()) await resto.evaluate((e) => e.scrollIntoView())
+    await expect(resto).toHaveCount(0, { timeout: 200 })
+  }).toPass()
+}
+
+/** Abre el menú «···» de una tarjeta y elige una de las cosas que se pueden hacer con ella. */
+export async function enElMenuDe(
+  tarjeta: Locator,
+  accion: 'Editar' | 'Marcar como preferida' | 'Quitar como preferida' | 'Mandar a la papelera',
+): Promise<void> {
+  await tarjeta.getByRole('button', { name: /^Más acciones de / }).click()
+  await tarjeta.page().getByRole('dialog').getByRole('button', { name: accion, exact: true }).click()
 }
 
 /** Manda a la papelera la (única) definición de la ficha indicada, confirmando el diálogo. */
 export async function borrarDefinicionDe(page: Page, slug: string): Promise<void> {
   await irA(page, { termino: slug })
-  await page.locator('.tarjeta').getByRole('button', { name: 'Borrar' }).click()
+  await enElMenuDe(page.locator('.tarjeta'), 'Mandar a la papelera')
   await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
   await expect(page.locator('.tarjeta')).toHaveCount(0)
 }
@@ -188,7 +231,7 @@ export async function borrarDefinicionDe(page: Page, slug: string): Promise<void
 /** Cambia la cita de la (única) definición de la ficha indicada y la guarda. */
 export async function editarCitaDe(page: Page, slug: string, cita: string): Promise<void> {
   await irA(page, { termino: slug })
-  await page.locator('.tarjeta').getByRole('link', { name: 'Editar' }).click()
+  await enElMenuDe(page.locator('.tarjeta'), 'Editar')
   await expect(page).toHaveURL(EN_EDITAR_DEFINICION)
   await campo(page, 'cita').getByRole('textbox').fill(cita)
   await guardar(page)
@@ -266,7 +309,7 @@ export async function vaciarPapelera(page: Page): Promise<void> {
   await irA(page, 'papelera')
   await page.getByRole('button', { name: 'Vaciar la papelera' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Vaciar la papelera' }).click()
-  await expect(page.getByText('La papelera está vacía.')).toBeVisible()
+  await expect(page.getByText('La papelera está vacía')).toBeVisible()
 }
 
 /**
@@ -311,3 +354,32 @@ export const terminarShare = (page: Page) => page.evaluate(() => (window as unkn
 /** Los archivos que recibió el `share` simulado, con su texto y si se llamó dentro del toque. */
 export const compartidos = (page: Page) =>
   page.evaluate(() => (window as unknown as { compartidos: { nombre: string; tipo: string; texto: string; dentroDelClic: boolean }[] }).compartidos)
+
+/**
+ * De lo que encaja con `patron` en la pantalla abierta, lo que queda repartido entre dos renglones y con qué ancho: se mira
+ * desde un teléfono pequeño hasta un computador. Lo que está plegado no cuenta; y si no hay nada que mirar, falla.
+ */
+export async function partidos(page: Page, patron: RegExp): Promise<string[]> {
+  const mal: string[] = []
+  for (let ancho = 320; ancho <= 1280; ancho += 24) {
+    await page.setViewportSize({ width: ancho, height: 800 })
+    const vistos = await page.locator('#contenido').evaluate((e, patron) => {
+      const letras: { nodo: Text; en: number }[] = []
+      const paseo = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+      for (let n = paseo.nextNode() as Text | null; n; n = paseo.nextNode() as Text | null) for (let en = 0; en < n.length; en++) letras.push({ nodo: n, en })
+      return [...(e.textContent ?? '').matchAll(patron)].flatMap((m) => {
+        const alturas = letras.slice(m.index, m.index + m[0].length).map(({ nodo, en }) => {
+          const letra = document.createRange()
+          letra.setStart(nodo, en)
+          letra.setEnd(nodo, en + 1)
+          const { top, height } = letra.getBoundingClientRect()
+          return height ? Math.round(top) : null
+        })
+        return alturas.includes(null) ? [] : [{ texto: m[0], entero: new Set(alturas).size === 1 }]
+      })
+    }, patron)
+    expect(vistos.length, `nada que encaje con ${patron} a ${ancho} px`).toBeGreaterThan(0)
+    mal.push(...vistos.filter((v) => !v.entero).map((v) => `${v.texto} a ${ancho} px`))
+  }
+  return mal
+}

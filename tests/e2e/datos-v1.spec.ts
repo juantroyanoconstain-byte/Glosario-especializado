@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia, guardar, irA, type Destino } from './ayudas'
+import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
 
 /**
  * Un navegador en el que estuvo la versión 1.0.0 (sus datos congelados: tests/datos/v1, con su LEEME.md), abierto con
@@ -33,9 +33,9 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
       'vocablo imaginario',
     ]
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText(terminos)
+    await expect(nombresEnLaLista(page)).toHaveText(terminos)
     await page.reload()
-    await expect(page.locator('.lista-terminos a')).toHaveText(terminos)
+    await expect(nombresEnLaLista(page)).toHaveText(terminos)
 
     const { texto } = await descargarCopia(page)
     expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1()))
@@ -54,11 +54,11 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     for (const id of definiciones) await expect(tarjeta(id)).toContainText('texto de relleno sin contenido real')
 
     // Cambio uno y mando otro a la papelera.
-    await tarjeta(primera).getByRole('link', { name: 'Editar' }).click()
+    await enElMenuDe(tarjeta(primera), 'Editar')
     await campo(page, 'cita').getByRole('textbox').fill('Cita inventada de ejemplo, cambiada por mí.')
     await guardar(page)
     await expect(tarjeta(primera)).toContainText('cambiada por mí')
-    await tarjeta(segunda).getByRole('button', { name: 'Borrar' }).click()
+    await enElMenuDe(tarjeta(segunda), 'Mandar a la papelera')
     await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
     await expect(page.locator('.tarjeta')).toHaveCount(3)
 
@@ -283,7 +283,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     const { terminos, autores, obras, ediciones, definiciones } = copiaV1('b').datos
     const enLaPapelera = [terminos, autores, obras, ediciones, definiciones].flat().filter((r) => r.borradoEn !== null)
     await irA(page, 'glosario')
-    await expect(page.locator('.lista-terminos a')).toHaveText([
+    await expect(nombresEnLaLista(page)).toHaveText([
       'término completo ficticio',
       'término de apoyo ficticio',
       'término de la instantánea ficticio',
@@ -298,7 +298,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.locator('.lista-papelera li')).toHaveCount(enLaPapelera.length)
     // Sabe cuándo se hizo la última copia y no enseña la instantánea de la importación que se cortó.
     await irA(page, 'copias')
-    await expect(page.locator('main')).toContainText('Última copia: 30-03-2026')
+    await expect(page.locator('.ultima-copia')).toContainText(/^Última copia: hace \d+ días\. 30-03-2026 a las /)
     await expect(page.locator('main')).toContainText('No hay cambios desde entonces.')
     await expect(page.locator('.zona-instantaneas li')).toHaveCount(3)
     const { texto } = await descargarCopia(page)

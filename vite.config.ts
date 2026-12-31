@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { RUTA_BASE } from './ruta-base.ts'
+import { NOMBRE_APP } from './src/configuracion.ts'
 
 const paquete = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -78,16 +79,19 @@ export default defineConfig({
       // Los iconos ya entran en la precarga por globPatterns: así no salen repetidos.
       includeManifestIcons: false,
       manifest: {
-        name: 'Glosario espiritual',
+        // Se puede cambiar el nombre, pero no la dirección de inicio ni el alcance: sin «id», es lo que le dice al navegador
+        // que esta es la misma app que el dueño ya tiene instalada.
+        name: NOMBRE_APP,
         short_name: 'Glosario',
-        description: 'Glosario personal de términos espirituales documentados, cada definición con su fuente exacta.',
+        description: 'Glosario personal de palabras de la Biblia, cada definición con su fuente exacta.',
         lang: 'es',
         dir: 'ltr',
         start_url: './',
         scope: './',
         display: 'standalone',
-        background_color: '#faf7f2',
-        theme_color: '#6b1d2a',
+        // El fondo de la app en claro (--fondo, en variables.css): el manifiesto no admite otro para el oscuro.
+        background_color: '#f3f2ee',
+        theme_color: '#f3f2ee',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

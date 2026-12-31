@@ -1,13 +1,12 @@
 /** Dónde consultar la cita: el enlace con su fecha, la edición usada (ver edicion.ts) y «Tomada de». */
 import { h } from '../h'
-import type { Formulario } from './comun'
+import { tramo, type Formulario } from './comun'
 
 export function seccionConsulta({ texto }: Formulario, zonaEdicion: HTMLElement): HTMLElement {
-  return h(
-    'details',
-    { class: 'seccion plegable', 'data-seccion': 'consulta' },
-    h('summary', null, 'Dónde consultarla'),
-    h('p', { class: 'ayuda' }, 'Hace falta un enlace que lleve al texto citado (con su fecha de consulta) o una edición con editorial, año y página.'),
+  return tramo(
+    'consulta',
+    'Dónde consultarla',
+    h('p', { class: 'ayuda' }, 'Con un enlace que lleve al texto citado y el día en que lo consultaste, o con la edición que usaste: editorial, año y página.'),
     texto('url', 'Enlace concreto de la cita', {
       tipo: 'url',
       modoEntrada: 'url',
