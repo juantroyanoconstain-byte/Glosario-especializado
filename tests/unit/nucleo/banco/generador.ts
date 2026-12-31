@@ -2,7 +2,7 @@
  * Inventa historias: tres o cuatro aparatos que parten de una base común, trabajan por separado y se pasan copias que llegan tarde,
  * repetidas o dañadas; unos empiezan en la versión 1 y se actualizan cuando les toca. Sale del generador con el que se midió el diseño
  * (sus perfiles, sus pesos y sus jugadas dirigidas a lo delicado) y hace además lo que él no tenía: formularios que cambian varias cosas
- * a la vez, crear varios términos de una vez, y unir varios, autores u obras.
+ * a la vez, crear varios términos de una vez, unir varios, autores u obras, y recuperar parte de lo que deja de verse al importar.
  */
 import type { Ref } from '../../../../src/dominio/biblia/libros'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
@@ -11,6 +11,7 @@ import { crearAzar, segunPeso, type Azar } from './azar'
 import { filas } from './guardado'
 import { crearMundo, crudoDe, suceder, TODAS_LAS_TABLAS, type Aparato, type Historia, type Mundo, type Paso, type Suceso, type TablaGuardada } from './mundo'
 import type { Pedido, Puestos } from './pedidos'
+import { lasQueDejanDeVerse } from './lo-que-se-recupera'
 import { retratoDe, situacion } from './retrato'
 
 // ---------------------------------------------------------------------------
@@ -21,7 +22,7 @@ type Pesos = Readonly<Record<string, number>>
 interface Opciones {
   /** La primera semilla de su tanda larga. */
   desde: number
-  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos' | 'solo'
+  pesos: 'mixtos' | 'uniones' | 'vaciados' | 'nuevos' | 'solo' | 'soloRecupera'
   /** Relojes con días de diferencia, en vez de casi iguales. */
   dias?: boolean
   /** Relojes tan atrasados que cada gesto lleva la fecha siguiente a la más alta: lo que se hace a la vez en dos aparatos, la misma. */
@@ -60,6 +61,8 @@ export const PERFILES = {
   'choques-dias': { desde: 150001, pesos: 'mixtos', v1: 0.3, dias: true, chocan: 0.35 },
   // Un solo aparato, que a veces empieza en la versión 1 y se actualiza: mucha papelera, uniones y vaciados, y ninguna copia que no sea suya (P21).
   'un-aparato': { desde: 160001, pesos: 'solo', v1: 0.35, aparatos: 1, larga: true },
+  // Y otro en el que además se recupera lo que se vació. La app solo lo ofrece al importar, pero las reglas de lo vaciado se cruzan más así.
+  'un-aparato-recupera': { desde: 170001, pesos: 'soloRecupera', v1: 0.35, aparatos: 1, larga: true },
 } as const satisfies Record<string, Opciones>
 export type Perfil = keyof typeof PERFILES
 
@@ -73,13 +76,15 @@ const INTENSOS: Pesos = {
   ...NORMALES, crearTermino: 3, mandarTermino: 10, restaurarTermino: 6, vaciar: 6, unirTerminos: 8, unirDocumentos: 6, mandarDefinicion: 6, restaurarDefinicion: 6,
   quitarTermino: 9, ponerTermino: 9, mandarDocumento: 7, restaurarDocumento: 7, cambiarDocumento: 5, crearEdicion: 3, moverEdicion: 1.5, crearDefinicion: 7,
 }
+// Sin «Vaciar el glosario»: lo de después sería otra historia, que empieza con una copia.
+const SOLO: Pesos = { ...INTENSOS, vaciar: 12, mandarTermino: 11, restaurarTermino: 8, mandarDefinicion: 8, restaurarDefinicion: 7, unirTerminos: 10, crearEdicion: 3, versiculo: 4, vaciarGlosario: 0 }
 const PESOS: Record<Opciones['pesos'], Pesos> = {
   mixtos: NORMALES, // y los intensos, la mitad de las veces
   uniones: { ...NORMALES, unirTerminos: 30, restaurarTermino: 8, vaciar: 5, versiculo: 5, familia: 5, expresion: 4, ponerTermino: 8, quitarTermino: 6 },
   vaciados: { ...INTENSOS, vaciar: 16, mandarTermino: 11, mandarDefinicion: 8, unirTerminos: 6, vaciarGlosario: 0.5 },
   nuevos: { ...INTENSOS, unirTerminos: 12, restaurarTermino: 8, vaciar: 8, crearEdicion: 4, versiculo: 5, expresion: 3, vaciarGlosario: 0.6 },
-  // Sin «Vaciar el glosario»: lo de después sería otra historia, que empieza con una copia.
-  solo: { ...INTENSOS, vaciar: 12, mandarTermino: 11, restaurarTermino: 8, mandarDefinicion: 8, restaurarDefinicion: 7, unirTerminos: 10, crearEdicion: 3, versiculo: 4, vaciarGlosario: 0 },
+  solo: SOLO,
+  soloRecupera: { ...SOLO, recuperar: 16 },
 }
 const EN_V1: Pesos = {
   crearTermino: 6, corregirTermino: 4, crearDefinicion: 8, corregirCita: 2.5, cambiarTermino: 3, preferida: 3, cambiarAcepcion: 0.8, cambiarDocumento: 0.7, mandarTermino: 5,
@@ -111,6 +116,8 @@ interface Mirada {
   edicionesDe(obraId: Id | null): Id[]
   obrasDe(autorId: Id): Id[]
   autorDe(obraId: Id): Id | null
+  /** Lo que se vació y sigue guardado: no se ve en ningún sitio. */
+  vaciadas: { tabla: Tabla; id: Id }[]
   /** Definiciones que guardan una obra o una edición que no se ve. */
   sinReferencia: Id[]
   /** Las que se habían quedado sin ningún término y se ven en uno de los que tenían. */
@@ -144,6 +151,7 @@ function mirar(a: Aparato): Mirada {
     sinUsar: (tabla) => aLaVista[tabla].filter((id) => !usados.has(id)),
     enLaPapelera: porTabla(['papelera']),
     enUso: TABLAS.flatMap((tabla) => usadas[tabla].map((id) => ({ tabla, id }))),
+    vaciadas: a.version === 1 ? [] : TABLAS.flatMap((tabla) => [...a.crudo[tabla].keys()].filter((id) => !a.calculo.visto[tabla].has(id)).map((id) => ({ tabla, id }))),
     enlaces,
     edicionesDe: (obraId) => aLaVista.ediciones.filter((id) => tablas.ediciones.get(id)?.obraId === obraId),
     obrasDe: (autorId) => aLaVista.obras.filter((id) => tablas.obras.get(id)!.autorId === autorId || tablas.obras.get(id)!.promulgadoPorId === autorId),
@@ -251,6 +259,7 @@ const JUGADAS: Record<string, Jugada> = {
   restaurarDefinicion: restaurar('definiciones'),
   restaurarDocumento: (mesa) => restaurar(mesa.az.elige(DOCUMENTOS))(mesa),
   vaciar: () => ({ op: 'vaciar' }),
+  recuperar: ({ az, m }) => algo(az, m.vaciadas, ({ tabla, id }) => ({ op: 'recuperar', tabla, id })),
   unirTerminos: ({ az, m, memoria }) => {
     const suyos = m.aLaVista.terminos
     if (suyos.length < 2) return null
@@ -519,6 +528,8 @@ const P_IMPORTAR = 0.2
 const P_CHOCAR = 0.08
 const P_REPETIR = 0.05
 const P_DOS_VECES = 0.06
+/** En qué parte de las importaciones en las que algo deja de verse se recupera alguna de esas cosas. */
+const P_RECUPERAR = 0.4
 /** Lo que cambia en un formulario entre guardarlo una vez y otra. */
 const OTRA_COSA: Record<Tabla, (az: Azar) => object> = {
   terminos: (az) => ({ variantes: [`variante ${az.entero(3)}`] }),
@@ -552,18 +563,26 @@ export function inventar(perfil: Perfil, semilla: number, alPasar: (paso: Paso, 
   const nombre = (): string => `nombre ficticio ${o.pesos === 'uniones' ? 0 : az.entero(6)}`
   let hora = o.dias ? 1_700_000_000_000 : 1000
   type SinHora<S> = S extends Suceso ? Omit<S, 'hora'> : never
-  const emitir = (suceso: SinHora<Suceso>): void => {
-    const s = { ...suceso, hora: (hora += az.elige(RATOS[clase])) } as Suceso
+  const emitir = (suceso: SinHora<Suceso>, suAzar = az): void => {
+    const s = { ...suceso, hora: (hora += suAzar.elige(RATOS[clase])) } as Suceso
     const antes = mundo.aparatos[s.aparato]!
     sucesos.push(s)
     const paso = suceder(mundo, s, sucesos.length - 1)
     if (s.que === 'gesto' && paso?.que !== 'negado') recordar(memoria, s.pedido, s.aparato, antes)
     if (paso) alPasar(paso, mundo)
+    if (paso?.que === 'importar') recuperar(paso)
+  }
+  /** Otro vació algo que aquí se veía, y el dueño recupera una de esas cosas, o dos. Con su propio azar: donde no pasa, la historia es la de siempre. */
+  const azAlRecuperar = crearAzar(semilla + 1_000_000_007)
+  const recuperar = ({ aparato, antes, despues }: Extract<Paso, { que: 'importar' }>): void => {
+    const seVan = lasQueDejanDeVerse(antes.calculo, despues.calculo)
+    if (seVan.length === 0 || !azAlRecuperar.prob(P_RECUPERAR)) return
+    for (const [tabla, id] of varios(azAlRecuperar, seVan, azAlRecuperar.elige([1, 1, 2]))) emitir({ que: 'gesto', aparato, pedido: { op: 'recuperar', tabla, id } }, azAlRecuperar)
   }
 
   /** Lo siguiente que hace el dueño en ese aparato. */
   const pesos = o.pesos === 'mixtos' && intensa ? INTENSOS : PESOS[o.pesos]
-  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3, solo: 0.3 }[o.pesos]
+  const pDirigida = { mixtos: o.dano ? 0.2 : 0.05, uniones: 0.05, vaciados: 0.22, nuevos: 0.3, solo: 0.3, soloRecupera: 0.3 }[o.pesos]
   const jugar = (aparato: number): void => {
     const a = mundo.aparatos[aparato]!
     const mesa: Mesa = { az, m: mirar(a), nuevo, nombre, memoria, aparato }
