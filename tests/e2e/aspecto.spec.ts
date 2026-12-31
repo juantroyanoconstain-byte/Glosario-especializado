@@ -3,8 +3,10 @@
  * un renglón, un recuadro que se queda sin vestir. Los colores y las letras los vigila tests/unit/estilos.test.ts.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { vivos } from '../../src/datos/estado'
 import { copiaV1, textoCopiaV1, type FilaV1 } from '../datos/v1/cargar'
 import { campo, cargarCuatroFuentes, crearDocumentada, importarFusionando, irA, listaEntera, rellenarDefinicion, respuestaShare, rutaDe, simularCompartir, type Destino } from './ayudas'
+import { dosPreferidas, todoEnUso, traer } from './ayudas-varios'
 import { copiaConTerminos, ID_FUENTES, SLUG_FUENTES } from './sinteticos'
 
 const TELEFONO = { width: 390, height: 844 }
@@ -712,6 +714,8 @@ test('en una fecha, cada «a. C.» va al lado de su año, también en un teléfo
 test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   /** Las de la copia congelada de la versión 1: nombres largos, varios autores, borradores y papelera. Todo es ficticio. */
   const { autores, obras, ediciones, definiciones, terminos } = copiaV1().datos
+  /** Y lo que la versión 1 no podía tener: una definición en dos términos, con dos preferidas en uno; y de todo en la papelera, pero en uso. */
+  const [VARIOS, USADO] = [dosPreferidas(), todoEnUso()]
   const vivas = (filas: FilaV1[]) => filas.filter((f) => !f.borradoEn)
   const idDe = (filas: FilaV1[]) => vivas(filas)[0]!.id
   const PANTALLAS: Destino[] = [
@@ -731,6 +735,13 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
     { editar: 'autores', id: idDe(autores) },
     { editar: 'obras', id: idDe(obras) },
     { editar: 'ediciones', id: idDe(ediciones) },
+    { termino: VARIOS.lago },
+    { definicion: VARIOS.compartida },
+    { termino: USADO.termino },
+    { editar: 'terminos', id: USADO.termino },
+    { editar: 'autores', id: USADO.autor },
+    { editar: 'obras', id: USADO.obra },
+    { editar: 'ediciones', id: USADO.edicion },
     'localizar',
     'mas',
     'borradores',
@@ -745,8 +756,16 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
     await irA(page, 'glosario')
     await page.getByRole('searchbox').fill('fictici')
     const enlaces = page.locator('.resultado-autor > a')
-    await expect(enlaces).toHaveCount(vivas(autores).length)
+    await expect(enlaces).toHaveCount(vivas(autores).length + vivos(VARIOS.a.e, 'autores').length + vivos(USADO.a.e, 'autores').length)
     return enlaces.evaluateAll((todos) => todos.map((a) => ({ enlace: a.getAttribute('href')! })))
+  }
+
+  /** Pone todos los datos y dice todas las pantallas que hay que mirar. */
+  const conTodo = async (page: Page): Promise<Destino[]> => {
+    await importarFusionando(page, textoCopiaV1())
+    await traer(page, VARIOS)
+    await traer(page, USADO)
+    return [...PANTALLAS, ...(await paginasDeAutores(page))]
   }
 
   /**
@@ -770,9 +789,8 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
 
   test('los títulos que van fuera de una caja son iguales en todas: del mismo tamaño y a la misma distancia de lo suyo', async ({ page }) => {
     await page.setViewportSize(COMPUTADOR)
-    await importarFusionando(page, textoCopiaV1())
     const vistos: Record<string, string[]> = {}
-    for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
+    for (const destino of await conTodo(page)) {
       await irA(page, destino)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       const suyos = await page.locator('#contenido h2').evaluateAll((todos) =>
@@ -804,9 +822,9 @@ test.describe('Todas las pantallas, con datos y con todo desplegado', () => {
   ]) {
     test(`a ${pantalla.width} px${letra ? ' y con la letra más grande' : ''}, nada se sale por los lados y todo se toca bien`, async ({ page }) => {
       await page.setViewportSize(pantalla)
-      await importarFusionando(page, textoCopiaV1())
+      const todas = await conTodo(page)
       if (letra) await page.evaluate((l) => (document.documentElement.dataset.letra = l), letra)
-      for (const destino of [...PANTALLAS, ...(await paginasDeAutores(page))]) {
+      for (const destino of todas) {
         await irA(page, destino)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await page.locator('details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))

@@ -2,11 +2,13 @@
  * Los datos de las pruebas de lo que solo pasa con los datos nuevos: una definición en varios términos, y lo que está en la papelera (o se
  * vació de ella) pero se sigue viendo porque otra cosa lo usa. Hechos con el núcleo de la app, como los dejaría un aparato. Todo es ficticio.
  */
+import { expect, type Page } from '@playwright/test'
 import { idEnlace } from '../../src/datos/nucleo/crudo'
 import { cambiarTerminosDe, fijarPreferida, mandarAPapelera, restaurar } from '../../src/datos/nucleo/gestos'
 import type { Id } from '../../src/dominio/tipos'
 import { Aparato, crearBasicos, definicionVacia, obraFicticia } from '../unit/ayudas'
-import { juntos } from './aparatos'
+import { copiaDe, juntos } from './aparatos'
+import { campo, guardar, importarFusionando, irA } from './ayudas'
 
 const DIA = 24 * 60 * 60 * 1000
 const CONSULTADA = { localizacion: 'cap. 2', fechaConsulta: '2026-01-01' }
@@ -14,6 +16,12 @@ const CONSULTADA = { localizacion: 'cap. 2', fechaConsulta: '2026-01-01' }
 export const EN_LOS_DOS = 'Cita inventada para las pruebas.'
 export const SOLO_DEL_LAGO = 'Otra cita inventada, solo del lago.'
 export const A_MEDIAS = 'Una cita inventada a medias.'
+
+/** Junta en la app los datos de uno de estos aparatos, y dice cómo se llama por dentro cada cosa. */
+export async function traer<T>(page: Page, { a, ...ids }: T & { a: Aparato }): Promise<Omit<T & { a: Aparato }, 'a'>> {
+  await importarFusionando(page, await copiaDe(a))
+  return ids
+}
 
 /** «lago inventado» y «monte ficticio» comparten una definición y un borrador; el lago tiene además otra. */
 export function dosTerminos() {
@@ -54,6 +62,20 @@ export function devueltaASuTermino() {
   const juntas = juntos(a, otro)
   const [suyo] = [lago, monte].filter((t) => juntas.e.enlaces.get(idEnlace(compartida, t))?.borradoEn === null)
   return { a: juntas, lago, monte, suyo: suyo!, definicion: compartida }
+}
+
+/** «Editar definición» de una que se ha ido a la papelera con su término, desde otra pestaña, mientras se cambiaba: se intenta guardar. */
+export async function guardarUnaQueSeFue(page: Page, definicion: Id, termino: Id): Promise<void> {
+  await irA(page, { definicion })
+  await campo(page, 'localizacion').getByRole('textbox').fill('cap. 9')
+  const otra = await page.context().newPage()
+  await irA(otra, { editar: 'terminos', id: termino })
+  await otra.getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await otra.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera' }).click()
+  await expect(otra.locator('.avisos')).toContainText('Ya está en la papelera.')
+  await otra.close()
+  await guardar(page)
+  await expect(page.locator('.formulario .recado')).toBeFocused()
 }
 
 export const EN_USO = {

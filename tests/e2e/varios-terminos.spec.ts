@@ -1,8 +1,7 @@
 /** Una definición que está en varios términos: hoy llega así con una copia (desde el formulario, todavía no se le ponen más). */
 import { expect, test, type Page } from '@playwright/test'
-import { copiaDe } from './aparatos'
-import { campo, direccionDe, enElMenuDe, guardar, importarFusionando, irA } from './ayudas'
-import { A_MEDIAS, devueltaASuTermino, dosPreferidas, dosTerminos, EN_LOS_DOS, SOLO_DEL_LAGO } from './ayudas-varios'
+import { campo, direccionDe, enElMenuDe, guardar, irA } from './ayudas'
+import { A_MEDIAS, devueltaASuTermino, dosPreferidas, dosTerminos, EN_LOS_DOS, SOLO_DEL_LAGO, traer } from './ayudas-varios'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./')
@@ -11,13 +10,6 @@ test.beforeEach(async ({ page }) => {
 const tarjeta = (page: Page, definicion: string) => page.locator(`.tarjeta[data-definicion="${definicion}"]`)
 const aviso = (page: Page) => page.locator('.avisos')
 
-/** Trae los dos términos que comparten una definición. */
-async function traerDosTerminos(page: Page) {
-  const { a, ...ids } = dosTerminos()
-  await importarFusionando(page, await copiaDe(a))
-  return ids
-}
-
 /** Abre el «···» de una tarjeta y pulsa lo que diga eso. */
 async function enSuMenu(page: Page, definicion: string, accion: string) {
   await tarjeta(page, definicion).getByRole('button', { name: /^Más acciones de / }).click()
@@ -25,7 +17,7 @@ async function enSuMenu(page: Page, definicion: string, accion: string) {
 }
 
 test('cada ficha dice en cuáles más está, y lleva a ellas', async ({ page }) => {
-  const { lago, monte, compartida, sola } = await traerDosTerminos(page)
+  const { lago, monte, compartida, sola } = await traer(page, dosTerminos())
   await irA(page, { termino: lago })
   await expect(tarjeta(page, compartida)).toContainText(`También en: monte ficticio.`)
   await expect(tarjeta(page, sola)).not.toContainText('También en')
@@ -40,7 +32,7 @@ test('cada ficha dice en cuáles más está, y lleva a ellas', async ({ page }) 
 })
 
 test('al editarla desde una ficha, el campo es ese término: los demás se dicen al lado y se quedan', async ({ page }) => {
-  const { lago, monte, compartida } = await traerDosTerminos(page)
+  const { lago, monte, compartida } = await traer(page, dosTerminos())
   await irA(page, { termino: 'monte-ficticio' })
   await enElMenuDe(tarjeta(page, compartida), 'Editar')
   await expect(page).toHaveURL(new RegExp(`#/definicion/${compartida}\\?termino=${monte}$`))
@@ -71,7 +63,7 @@ test('al editarla desde una ficha, el campo es ese término: los demás se dicen
 })
 
 test('la preferida lo es de una ficha: en la otra no se marca', async ({ page }) => {
-  const { lago, monte, autor, compartida, sola } = await traerDosTerminos(page)
+  const { lago, monte, autor, compartida, sola } = await traer(page, dosTerminos())
   await irA(page, { termino: lago })
   await enSuMenu(page, compartida, 'Marcar como preferida en «lago inventado»')
   await expect(aviso(page)).toContainText('Es la preferida en «lago inventado»: sale la primera.')
@@ -98,7 +90,7 @@ test('la preferida lo es de una ficha: en la otra no se marca', async ({ page })
 })
 
 test('en las listas sale una sola vez, con todos sus términos', async ({ page }) => {
-  const { autor, compartida, borrador } = await traerDosTerminos(page)
+  const { autor, compartida, borrador } = await traer(page, dosTerminos())
   // En la página de su autor
   await irA(page, { autor })
   await expect(page.getByRole('heading', { name: 'Sus definiciones (2)' })).toBeVisible()
@@ -131,7 +123,7 @@ test('en las listas sale una sola vez, con todos sus términos', async ({ page }
 })
 
 test('mandarla a la papelera la quita de los dos, y se dice antes; «Deshacer» la devuelve a los dos', async ({ page }) => {
-  const { lago, monte, compartida } = await traerDosTerminos(page)
+  const { lago, monte, compartida } = await traer(page, dosTerminos())
   await irA(page, { termino: lago })
   await enElMenuDe(tarjeta(page, compartida), 'Mandar a la papelera')
   const pregunta = page.getByRole('dialog')
@@ -152,7 +144,7 @@ test('mandarla a la papelera la quita de los dos, y se dice antes; «Deshacer» 
 })
 
 test('al mandar un término a la papelera, lo que está también en otro se queda en él, y se dice', async ({ page }) => {
-  const { lago, monte, compartida } = await traerDosTerminos(page)
+  const { lago, monte, compartida } = await traer(page, dosTerminos())
   await irA(page, { editar: 'terminos', id: lago })
   await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
   const pregunta = page.getByRole('dialog')
@@ -172,8 +164,7 @@ test('al mandar un término a la papelera, lo que está también en otro se qued
 })
 
 test('si hay dos preferidas, cada una de un aparato, la ficha lo dice y deja elegir', async ({ page }) => {
-  const { a, lago, compartida, sola } = dosPreferidas()
-  await importarFusionando(page, await copiaDe(a))
+  const { lago, compartida, sola } = await traer(page, dosPreferidas())
   await irA(page, { termino: lago })
   const letrero = page.locator('.recado')
   await expect(letrero.locator('p')).toHaveText(
@@ -190,8 +181,7 @@ test('si hay dos preferidas, cada una de un aparato, la ficha lo dice y deja ele
 })
 
 test('lo que hay que arreglar en una definición se dice en su tarjeta y en su formulario', async ({ page }) => {
-  const { a, lago, definicion } = devueltaASuTermino()
-  await importarFusionando(page, await copiaDe(a))
+  const { lago, definicion } = await traer(page, devueltaASuTermino())
   const frase = `A la definición «${EN_LOS_DOS}» se le quitaron todos sus términos: se sigue viendo en «lago inventado». Cámbiaselo si no es el suyo.`
   await irA(page, { termino: lago })
   await expect(tarjeta(page, definicion).locator('.nota')).toHaveText(frase)

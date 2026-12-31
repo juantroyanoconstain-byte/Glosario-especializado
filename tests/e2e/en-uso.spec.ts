@@ -1,8 +1,7 @@
 /** Lo que está en la papelera y se sigue viendo, porque otra cosa lo usa: se dice por qué, no se edita y se puede restaurar desde ahí mismo. */
 import { expect, test, type Page } from '@playwright/test'
-import { copiaDe } from './aparatos'
-import { direccionDe, importarFusionando, irA } from './ayudas'
-import { EN_USO, todoEnUso } from './ayudas-varios'
+import { direccionDe, irA } from './ayudas'
+import { EN_USO, todoEnUso, traer } from './ayudas-varios'
 
 const titulo = (page: Page) => page.getByRole('heading', { level: 1 })
 const aviso = (page: Page) => page.locator('.avisos')
@@ -16,10 +15,8 @@ const porQue = {
 } as const
 
 async function traerlo(page: Page) {
-  const { a, ...ids } = todoEnUso()
   await page.goto('./')
-  await importarFusionando(page, await copiaDe(a))
-  return ids
+  return traer(page, todoEnUso())
 }
 
 /** De qué se puede restaurar algo en la papelera. */

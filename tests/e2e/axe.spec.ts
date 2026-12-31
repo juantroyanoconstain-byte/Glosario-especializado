@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test'
 import axe from 'axe-core'
 import { abrirInstantaneas, elegirCopia, guardar, importarFusionando, irA, type Destino } from './ayudas'
 import { copiaConAutoresDuplicados, copiaConTerminos, copiaCuatroFuentes, ID_FUENTES, juntarCopias, SLUG_FUENTES } from './sinteticos'
+import { dosPreferidas, guardarUnaQueSeFue, todoEnUso, traer } from './ayudas-varios'
 
 const PALABRAS = { otro: 'otro término ficticio', aMedias: 'término a medias ficticio', sinDefinir: 'término sin definir ficticio', borrado: 'término borrado ficticio' }
 
@@ -29,6 +30,11 @@ type Vista = [nombre: string, abrir: (page: Page) => Promise<void>]
 
 const en = (destino: Destino) => (page: Page) => irA(page, destino)
 const FICHA: Destino = { termino: SLUG_FUENTES }
+
+/** Una definición que está en dos términos, y en uno hay dos preferidas. */
+const VARIOS = dosPreferidas()
+/** Un término, su documento, su edición y sus autores, en la papelera, pero en uso. */
+const USADO = todoEnUso()
 
 /** Las que se ven distintas cuando todavía no hay nada. */
 const VACIAS: Vista[] = [
@@ -67,6 +73,29 @@ const PANTALLAS: Vista[] = [
   ['Editar autor', en({ editar: 'autores', id: ID_FUENTES.papa })],
   ['Editar documento', en({ editar: 'obras', id: ID_FUENTES.regla })],
   ['Editar edición', en({ editar: 'ediciones', id: ID_FUENTES.edicionRegla })],
+  [
+    'Ficha, con una definición que está también en otro término y con dos preferidas',
+    async (page) => {
+      await traer(page, VARIOS)
+      await irA(page, { termino: VARIOS.lago })
+      await expect(page.getByRole('button', { name: 'Dejar solo la que se ve' })).toBeVisible()
+    },
+  ],
+  ['Editar definición, de dos términos', en({ definicion: VARIOS.compartida })],
+  [
+    'Ficha, en uso, con la fuente entera',
+    async (page) => {
+      await traer(page, USADO)
+      await irA(page, { termino: USADO.termino })
+      await page.locator('.detalles-fuente summary').click()
+      await expect(page.locator('.nota-linea.en-uso')).toHaveCount(4)
+    },
+  ],
+  ['Autor, en uso', en({ autor: USADO.autor })],
+  ['Editar término, en uso', en({ editar: 'terminos', id: USADO.termino })],
+  ['Editar documento, en uso', en({ editar: 'obras', id: USADO.obra })],
+  ['Editar edición, en uso', en({ editar: 'ediciones', id: USADO.edicion })],
+  ['Editar definición, que se ha ido a la papelera', (page) => guardarUnaQueSeFue(page, VARIOS.sola, VARIOS.lago)],
   ['Localizar', en('localizar')],
   ['Más', en('mas')],
   ['Borradores', en('borradores')],
@@ -100,6 +129,31 @@ const DIALOGOS: Vista[] = [
       await page.locator('.tarjeta').first().getByRole('button', { name: /^Más acciones de / }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera', exact: true }).click()
       await expect(page.getByRole('dialog', { name: '¿Mandar esta definición a la papelera?' })).toBeVisible()
+    },
+  ],
+  [
+    'Mandar a la papelera una definición que está en dos términos',
+    async (page) => {
+      await traer(page, VARIOS)
+      await irA(page, { termino: VARIOS.lago })
+      await page.locator(`.tarjeta[data-definicion="${VARIOS.compartida}"]`).getByRole('button', { name: /^Más acciones de / }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Mandar a la papelera', exact: true }).click()
+      await expect(page.getByRole('dialog')).toContainText('monte ficticio')
+    },
+  ],
+  [
+    'Mandar a la papelera un término, con sus definiciones',
+    async (page) => {
+      await irA(page, { editar: 'terminos', id: VARIOS.lago })
+      await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
+    },
+  ],
+  [
+    'Restaurar un término en uso, con lo que vuelve con él',
+    async (page) => {
+      await traer(page, USADO)
+      await irA(page, { termino: USADO.termino })
+      await page.locator('.recado.en-uso').getByRole('button').click()
     },
   ],
   [
