@@ -16,6 +16,7 @@ afterEach(limpiarTrasPrueba)
 
 const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 const PRIVADA = /ventana privada/
+const ABRIR = Dexie.prototype.open
 
 /** Una base con un término, guardada por la versión actual. */
 async function baseConUnTermino(nombre: string): Promise<void> {
@@ -102,28 +103,51 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     expect(await bd.table('terminos').count()).toBe(1)
   })
 
+  /** Lo que se pida de esa base se queda esperando hasta que se suelte, como al recargar sin haber cerrado la otra pestaña. */
+  function sinRespuesta(nombre: string): () => void {
+    let soltar!: () => void
+    const cogida = new Promise<void>((ok) => (soltar = ok))
+    vi.spyOn(Dexie.prototype, 'open').mockImplementation(function (this: Dexie) {
+      return Dexie.Promise.resolve(this.name === nombre ? cogida : undefined).then(() => ABRIR.call(this))
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    return () => {
+      vi.useRealTimers()
+      soltar()
+    }
+  }
+
   it('si el navegador ni siquiera deja mirar la base (se recargó sin haber cerrado la otra pestaña), se avisa al poco, y termina en cuanto deja', async () => {
     const nombre = nombreNuevo('sin-respuesta')
     await baseConUnTermino(nombre)
-    let soltar!: () => void
-    const cogida = new Promise<void>((ok) => (soltar = ok))
-    const original = Dexie.prototype.open
-    vi.spyOn(Dexie.prototype, 'open').mockImplementation(function (this: Dexie) {
-      return Dexie.Promise.resolve(this.name === nombre ? cogida : undefined).then(() => original.call(this))
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const soltar = sinRespuesta(nombre)
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
     const alBloquear = vi.fn()
     const apertura = abrirBaseDatos(almacen, nombre, CON_V3, { alBloquear })
     await vi.advanceTimersByTimeAsync(1500)
     expect(alBloquear).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(alBloquear).toHaveBeenCalledTimes(1)
-    vi.useRealTimers()
+    await vi.waitFor(() => expect(alBloquear).toHaveBeenCalledTimes(1))
     soltar()
     const bd = await apertura
     anotarAbierto({ cerrar: () => bd.close() })
     expect(await bd.table('terminos').count()).toBe(1)
+  })
+
+  it('si tarda, pero la base ya es la de ahora (un aparato lento), no se dice que falte nada por actualizar; ni si aún no hay ninguna', async () => {
+    const nombre = nombreNuevo('lento')
+    await baseConUnTermino(nombre)
+    for (const cual of [nombre, nombreNuevo('lento-y-vacio')]) {
+      const soltar = sinRespuesta(cual)
+      const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(cual)))
+      const alBloquear = vi.fn()
+      const apertura = abrirBaseDatos(almacen, cual, VERSIONES_BD, { alBloquear })
+      await vi.advanceTimersByTimeAsync(20_000)
+      soltar()
+      const bd = await apertura
+      anotarAbierto({ cerrar: () => bd.close() })
+      expect(alBloquear).not.toHaveBeenCalled()
+    }
   })
 
   it('si la otra pestaña cierra la base al recibir el aviso (lo normal), no se avisa de nada', async () => {
