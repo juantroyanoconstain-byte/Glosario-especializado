@@ -275,4 +275,18 @@ describe('Con datos al azar, también dañados', () => {
     // Que los datos al azar pasan de verdad por todo eso, y no se han quedado en casos vacíos.
     expect(Math.min(...Object.values(vistas))).toBeGreaterThan(50)
   })
+
+  it('al término que queda de un círculo no lo pide nada más: cuenta como vivo, y su aviso es siempre el del círculo', () => {
+    let circulos = 0
+    for (let s = 1; s <= 400; s++) {
+      const { derivado } = ver(alAzar(s))
+      for (const [clave, { por }] of derivado.porNecesidad) {
+        if (por.circulo.length === 0) continue
+        circulos++
+        expect({ ...por, circulo: [] }).toEqual({ definiciones: [], obras: [], ediciones: [], apuntes: [], circulo: [] })
+        expect(derivado.avisos.filter((a) => `${a.tabla}:${a.id}` === clave).map((a) => a.clase)).toEqual(['circulo'])
+      }
+    }
+    expect(circulos).toBeGreaterThan(50)
+  })
 })

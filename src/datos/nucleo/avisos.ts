@@ -106,9 +106,12 @@ const quienLaNecesita = (id: Id, { por }: Necesidad): Aviso['con'] => [
   ...por.apuntes,
 ]
 
-/** Un término del que no queda ni el nombre, hecho para las definiciones que se enseñan en él. De un círculo se dice que lo es. */
+/**
+ * Un término del que no queda ni el nombre, hecho para las definiciones que se enseñan en él. El que queda de un círculo no es de
+ * esos: cuenta como vivo, y ninguna definición lo pide.
+ */
 const sinSuPalabra = ({ desde, por }: Necesidad, nombre: string): boolean =>
-  desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0 && por.circulo.length === 0
+  desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0
 
 function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, nombre: string, { desde, por }: Necesidad): Pick<Aviso, 'clase' | 'frase'> {
   if (por.circulo.length > 0) {
