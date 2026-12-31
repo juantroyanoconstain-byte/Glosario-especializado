@@ -100,7 +100,9 @@ const DIRECCIONES = ['', 'https://fuentes.invalid/de-prueba', 'http://fuentes.in
 const DIAS = ['', '2026-12-30', '2024-02-29', '0001-01-01']
 
 /** Identificadores de todas las formas que valen: cortos, solo cifras, con nombres que ya significan algo en JavaScript, de 100 letras… */
-const IDS_RAROS = ['constructor', 'toString', 'hasOwnProperty', 'valueOf', '0', '00', '123', '1e3', 'A', 'a-b_c', 'p-', 'p-x', 'Z'.repeat(100), `p-${'d'.repeat(100)}`, 'x'.repeat(99)]
+const IDS_RAROS = ['constructor', 'toString', 'hasOwnProperty', 'valueOf', '0', '00', '123', '1e3', 'A', 'a-b_c', 'p-', 'p-x', 'Z'.repeat(100), 'x'.repeat(99)]
+/** El de un término puede ser el del recuperado de una definición: «p-» y el de ella. */
+const IDS_RAROS_DE_TERMINO = [...IDS_RAROS, `p-${'Z'.repeat(100)}`, `p-${'d'.repeat(100)}`]
 
 const FECHAS_INTERNAS = [0, 1, 2, 999, 1_700_000_000_000, 1_766_000_000_000, FECHA_INTERNA_MAXIMA - 1, FECHA_INTERNA_MAXIMA]
 
@@ -112,9 +114,9 @@ export function listasAlAzar(az: Azar): Listas | null {
 export function crudoAlAzar(az: Azar, tamano = 5): Crudo {
   const crudo: Modificable<Crudo> = crudoVacio()
   const usados = new Set<Id>()
-  const nuevoId = (): Id => {
+  const nuevoId = (tabla: Tabla): Id => {
     for (;;) {
-      const id = az.prob(0.3) ? az.elige(IDS_RAROS) : `${az.elige(['t', 'd', 'x', '9', 'p-'])}${az.entero(1000)}`
+      const id = az.prob(0.3) ? az.elige(tabla === 'terminos' ? IDS_RAROS_DE_TERMINO : IDS_RAROS) : `${az.elige(['t', 'd', 'x', '9', 'p-'])}${az.entero(1000)}`
       if (!usados.has(id)) return usados.add(id), id
     }
   }
@@ -122,11 +124,11 @@ export function crudoAlAzar(az: Azar, tamano = 5): Crudo {
   const cuantos = (): number => az.entero(tamano + 1)
   /** A veces, uno que no está en ningún sitio: lo guardado puede nombrar cosas que este aparato no tiene. */
   const alguno = (de: ReadonlyMap<Id, unknown>): Id => (de.size > 0 && az.prob(0.8) ? az.elige([...de.keys()]) : `suelto-${az.entero(50)}`)
-  const ficha = () => ({ id: nuevoId(), creadoEn: cuando(), actualizadoEn: cuando(), existeEn: cuando(), borradoEn: az.prob(0.3) ? cuando() : null })
+  const ficha = (tabla: Tabla) => ({ id: nuevoId(tabla), creadoEn: cuando(), actualizadoEn: cuando(), existeEn: cuando(), borradoEn: az.prob(0.3) ? cuando() : null })
   const apunte = () => ({ actualizadoEn: cuando(), borradoEn: az.prob(0.3) ? cuando() : null })
 
   for (let n = cuantos(); n > 0; n--) {
-    const f = ficha()
+    const f = ficha('terminos')
     crudo.terminos.set(f.id, {
       ...f,
       nombre: textoRaro(az, true),
@@ -136,11 +138,11 @@ export function crudoAlAzar(az: Azar, tamano = 5): Crudo {
     })
   }
   for (let n = cuantos(); n > 0; n--) {
-    const f = ficha()
+    const f = ficha('autores')
     crudo.autores.set(f.id, { ...f, nombre: textoRaro(az, true), clase: az.elige(['persona', 'organizacion']), tipos: textosRaros(az), notaFechas: textoRaro(az) })
   }
   for (let n = cuantos(); n > 0; n--) {
-    const f = ficha()
+    const f = ficha('obras')
     crudo.obras.set(f.id, {
       ...f,
       titulo: textoRaro(az, true),
@@ -154,14 +156,14 @@ export function crudoAlAzar(az: Azar, tamano = 5): Crudo {
     })
   }
   for (let n = cuantos(); n > 0; n--) {
-    const f = ficha()
+    const f = ficha('ediciones')
     const campos = { titulo: textoRaro(az), traductor: textoRaro(az), editorial: textoRaro(az) }
     // Una edición lleva al menos uno de los tres.
     if (!campos.titulo.trim() && !campos.traductor.trim() && !campos.editorial.trim()) campos[az.elige(['titulo', 'traductor', 'editorial'] as const)] = textoRaro(az, true)
     crudo.ediciones.set(f.id, { ...f, obraId: alguno(crudo.obras), ...campos, lugar: textoRaro(az), anio: textoRaro(az), detalles: textoRaro(az), url: az.elige(DIRECCIONES) })
   }
   for (let n = cuantos(); n > 0; n--) {
-    const f = ficha()
+    const f = ficha('definiciones')
     const verificada = az.prob(0.3)
     crudo.definiciones.set(f.id, {
       ...f,
@@ -220,7 +222,7 @@ export function crudoAlAzar(az: Azar, tamano = 5): Crudo {
   for (let n = cuantos(); n > 0; n--) {
     const tabla: Tabla = az.elige(TABLAS)
     const suyas: ReadonlyMap<Id, unknown> = crudo[tabla]
-    const id = suyas.size > 0 && az.prob(0.5) ? az.elige([...suyas.keys()]) : nuevoId()
+    const id = suyas.size > 0 && az.prob(0.5) ? az.elige([...suyas.keys()]) : nuevoId(tabla)
     const marca: Marca = { id, tabla, borradoEn: cuando(), actualizadoEn: cuando() }
     if (tabla === 'terminos' && az.prob(0.4)) marca.unidoA = alguno(crudo.terminos)
     if ((tabla === 'terminos' || tabla === 'obras') && az.prob(0.6)) {

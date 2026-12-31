@@ -17,7 +17,7 @@ import {
   type Lista,
 } from '../../src/datos/formato2'
 import { fechaMasAlta, TABLAS_DEL_CRUDO } from '../../src/datos/nucleo/crudo'
-import { FECHA_INTERNA_MAXIMA, idValido } from '../../src/datos/nucleo/limites'
+import { FECHA_INTERNA_MAXIMA, idDeTerminoValido, idValido } from '../../src/datos/nucleo/limites'
 import type { Crudo } from '../../src/datos/nucleo/tipos'
 import { vista } from '../../src/datos/nucleo/vista'
 import { autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './nucleo/ayudas'
@@ -331,17 +331,45 @@ describe('fichas', () => {
     expect(leida.fechaMasAlta).toBe(FECHA_INTERNA_MAXIMA)
   })
 
-  it('un identificador: hasta 100 caracteres; hasta 102 si empieza por «p-»', async () => {
-    const [cien, cientoDos] = ['a'.repeat(100), `p-${'d'.repeat(100)}`]
-    expect([cien, cientoDos, '0', 'A', 'a-b_c', 'p-', '9z'].map(idValido)).toEqual([true, true, true, true, true, true, true])
-    expect([`${cien}a`, `${cientoDos}d`, `q-${'d'.repeat(100)}`, `pp-${'d'.repeat(99)}`, '', '-a', '_a', 'a b', 'á', 7, null, undefined].map(idValido)).toEqual(Array.from({ length: 12 }, () => false))
-    const leida = await buenaTocada((c) => {
-      reg(c, 'terminos', 3).id = cientoDos
-      reg(c, 'autores').id = cien
-      reg(c, 'enlaces').terminoId = cientoDos
+  describe('un identificador: hasta 100 caracteres; el de un término, también «p-» y el de una definición', () => {
+    const [cien, cientoDos] = ['d'.repeat(100), `p-${'d'.repeat(100)}`]
+
+    it('cuáles valen', () => {
+      const deTodos = [cien, '0', 'A', 'a-b_c', 'p-', 'p--', '9z']
+      const deNinguno = [`${cien}d`, `${cientoDos}d`, `q-${cien}`, `pp-${'d'.repeat(99)}`, `p--${'d'.repeat(99)}`, '', '-a', '_a', 'a b', 'á', 'a\n', 7, null, undefined]
+      expect(deTodos.filter((id) => !idValido(id) || !idDeTerminoValido(id))).toEqual([])
+      expect(deNinguno.filter((id) => idValido(id) || idDeTerminoValido(id))).toEqual([])
+      expect([idValido(cientoDos), idDeTerminoValido(cientoDos)]).toEqual([false, true])
     })
-    expect(leida.crudo.terminos.has(cientoDos) && leida.crudo.autores.has(cien)).toBe(true)
-    expect(leida.crudo.enlaces.has(`d1~${cientoDos}`)).toBe(true)
+
+    it('el de un término recuperado entra en todos los sitios en los que se nombra un término', async () => {
+      const leida = await buenaTocada((c) => {
+        reg(c, 'terminos', 3).id = cientoDos
+        reg(c, 'terminos', 2).unidoA = cientoDos
+        reg(c, 'autores').id = cien
+        reg(c, 'definiciones', 2).terminoId = cientoDos
+        reg(c, 'enlaces').terminoId = cientoDos
+        reg(c, 'versiculos').terminoId = cientoDos
+        Object.assign(reg(c, 'familias'), { a: `p-a${'d'.repeat(99)}`, b: cientoDos })
+        Object.assign(reg(c, 'expresiones'), { expresionId: cientoDos, palabraId: `p-a${'d'.repeat(99)}` })
+        Object.assign(reg(c, 'marcas'), { id: `p-b${'d'.repeat(99)}`, unidoA: cientoDos })
+      })
+      expect(leida.crudo.terminos.has(cientoDos) && leida.crudo.autores.has(cien)).toBe(true)
+      expect(leida.crudo.enlaces.has(`d1~${cientoDos}`)).toBe(true)
+      expect(leida.crudo.versiculos.get(`${cientoDos}~lucas.1.1`)?.terminoId).toBe(cientoDos)
+    })
+
+    // Si una definición se pudiera llamar así, el de su término recuperado tendría 104 y ya no se podría volver a leer.
+    rechaza([
+      ['en un autor, no', (c) => void (reg(c, 'autores').id = cientoDos), 'Autor n.º 1: el identificador «id» no es válido.'],
+      ['en una obra, no', (c) => void (reg(c, 'obras').id = cientoDos), 'Obra n.º 1: el identificador «id» no es válido.'],
+      ['en una edición, no', (c) => void (reg(c, 'ediciones').id = cientoDos), 'Edición n.º 1: el identificador «id» no es válido.'],
+      ['en una definición, no', (c) => void (reg(c, 'definiciones').id = cientoDos), 'Definición n.º 1: el identificador «id» no es válido.'],
+      ['en la definición de un enlace, no', (c) => void (reg(c, 'enlaces').definicionId = cientoDos), 'Enlace de definición n.º 1: el identificador «definicionId» no es válido.'],
+      ['en la marca de algo que no es un término, no', (c) => void (reg(c, 'marcas', 3).id = cientoDos), 'Marca de borrado n.º 3: el identificador «id» no es válido.'],
+      ['en la lista de una marca, no', (c) => void (reg(c, 'marcas').con = { [cientoDos]: 10 }), 'Marca de borrado n.º 1: el campo «con» no es válido.'],
+      ['en el autor de una obra, no', (c) => void (reg(c, 'obras').autorId = cientoDos), 'Obra n.º 1: el identificador «autorId» no es válido.'],
+    ])
   })
 
   it('lo que falta en una línea es lo vacío; un campo a null o un identificador vacío, también', async () => {

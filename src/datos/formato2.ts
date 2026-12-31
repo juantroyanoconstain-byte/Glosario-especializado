@@ -18,7 +18,7 @@ import { TABLAS, type ClaseAutor, type ClaseDefinicion, type EstadoVerificacion,
 import { erroresAutor, erroresDefinicion, erroresEdicion, erroresObra, erroresTermino, type Problema } from '../dominio/validacion'
 import { crudoVacio, fechaMasAlta, idCapitulo, idEnlace, idExpresion, idFamilia, idVersiculo, porTexto, TABLAS_DEL_CRUDO } from './nucleo/crudo'
 import { desdeV1 } from './nucleo/desde-v1'
-import { esFechaInterna, idValido } from './nucleo/limites'
+import { esFechaInterna, idDeTerminoValido, idValido } from './nucleo/limites'
 import { APUNTES, type ApuntePorTabla, type Crudo, type GuardadaPorTabla, type Marca, type TablaDeApuntes } from './nucleo/tipos'
 import { FORMATO, leerCopiaV1Objeto } from './v1/lector'
 import { estadoV1DesdeDatos, type DatosV1 } from './v1/tipos'
@@ -115,10 +115,12 @@ interface Opcional<V> extends Clase<V> {
 
 const opcional = <V>({ leer, escribir }: Clase<V>): Opcional<V> => ({ leer, ...(escribir && { escribir }), falta: 'opcional' })
 
-const IDENTIFICADOR: Fijo<Id> = {
-  leer: (v, donde, campo) => (idValido(v) ? v : rechazar(`${donde}: el identificador «${campo}» no es válido.`)),
+const identificador = (vale: (x: unknown) => x is Id): Fijo<Id> => ({
+  leer: (v, donde, campo) => (vale(v) ? v : rechazar(`${donde}: el identificador «${campo}» no es válido.`)),
   falta: 'obligatorio',
-}
+})
+const IDENTIFICADOR = identificador(idValido)
+const DE_TERMINO = identificador(idDeTerminoValido)
 
 /** Vacío es que no lo tiene, como en el formato 1. */
 const IDENTIFICADOR_O_NADA: Fijo<Id | null> = {
@@ -224,7 +226,7 @@ const FICHA = { id: IDENTIFICADOR, creadoEn: FECHA_INTERNA, actualizadoEn: FECHA
 const APUNTE = { actualizadoEn: FECHA_INTERNA, borradoEn: FECHA_DE_BORRADO }
 
 const ESQUEMAS: { readonly [L in Lista]: Esquema<Escrito[L]> } = {
-  terminos: { ...FICHA, unidoA: opcional(IDENTIFICADOR), nombre: TEXTO, variantes: TEXTOS },
+  terminos: { ...FICHA, id: DE_TERMINO, unidoA: opcional(DE_TERMINO), nombre: TEXTO, variantes: TEXTOS },
   autores: { ...FICHA, nombre: TEXTO, clase: CLASE_DE_AUTOR, tipos: TEXTOS, notaFechas: TEXTO },
   obras: {
     ...FICHA,
@@ -242,7 +244,7 @@ const ESQUEMAS: { readonly [L in Lista]: Esquema<Escrito[L]> } = {
     ...FICHA,
     contenidoEn: opcional(FECHA_INTERNA),
     // Los dos de la versión 1, que se conservan sin usarlos.
-    terminoId: opcional(IDENTIFICADOR),
+    terminoId: opcional(DE_TERMINO),
     preferida: opcional(SI_O_NO),
     acepcion: TEXTO,
     obraId: IDENTIFICADOR_O_NADA,
@@ -262,12 +264,12 @@ const ESQUEMAS: { readonly [L in Lista]: Esquema<Escrito[L]> } = {
     notaVerificacion: TEXTO,
     miNota: TEXTO,
   },
-  enlaces: { definicionId: IDENTIFICADOR, terminoId: IDENTIFICADOR, nombre: TEXTO, preferida: SI_O_NO, preferidaEn: FECHA_INTERNA, segunV1: opcional(FECHA_INTERNA), ...APUNTE },
-  versiculos: { terminoId: IDENTIFICADOR, libro: LIBRO, capitulo: CAPITULO, versiculo: VERSICULO, otraForma: SI_O_NO, ...APUNTE },
-  familias: { a: IDENTIFICADOR, b: IDENTIFICADOR, ...APUNTE },
-  expresiones: { expresionId: IDENTIFICADOR, palabraId: IDENTIFICADOR, ...APUNTE },
+  enlaces: { definicionId: IDENTIFICADOR, terminoId: DE_TERMINO, nombre: TEXTO, preferida: SI_O_NO, preferidaEn: FECHA_INTERNA, segunV1: opcional(FECHA_INTERNA), ...APUNTE },
+  versiculos: { terminoId: DE_TERMINO, libro: LIBRO, capitulo: CAPITULO, versiculo: VERSICULO, otraForma: SI_O_NO, ...APUNTE },
+  familias: { a: DE_TERMINO, b: DE_TERMINO, ...APUNTE },
+  expresiones: { expresionId: DE_TERMINO, palabraId: DE_TERMINO, ...APUNTE },
   capitulos: { libro: LIBRO, capitulo: CAPITULO, ...APUNTE },
-  marcas: { id: IDENTIFICADOR, tabla: TABLA, borradoEn: FECHA_INTERNA, actualizadoEn: FECHA_INTERNA, unidoA: opcional(IDENTIFICADOR), con: opcional(CON) },
+  marcas: { id: DE_TERMINO, tabla: TABLA, borradoEn: FECHA_INTERNA, actualizadoEn: FECHA_INTERNA, unidoA: opcional(DE_TERMINO), con: opcional(CON) },
 }
 
 /** Campos que cambian lo que se ve. En un registro al que no le tocan, la copia está estropeada: no se adivina qué quiso decir. */
@@ -306,6 +308,7 @@ const COMPROBAR: { readonly [L in Lista]?: (registro: Escrito[L], donde: string)
   // El mismo lazo no puede venir escrito de dos maneras: sus puntas van en orden.
   familias: (f, donde) => void (f.a < f.b || rechazar(`${donde}: no tiene el formato esperado.`)),
   marcas: (m, donde) => {
+    if (m.tabla !== 'terminos') IDENTIFICADOR.leer(m.id, donde, 'id')
     if (m.unidoA !== undefined && m.tabla !== 'terminos') noEsValido(donde, 'unidoA')
     if (m.con !== undefined && m.tabla !== 'terminos' && m.tabla !== 'obras') noEsValido(donde, 'con')
   },

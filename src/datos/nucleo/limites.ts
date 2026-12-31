@@ -17,12 +17,17 @@ export function esFechaInterna(x: unknown): x is number {
   return typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= FECHA_INTERNA_MAXIMA
 }
 
-const ID = /^[0-9A-Za-z][0-9A-Za-z_-]*$/
+const ID = /^[0-9A-Za-z][0-9A-Za-z_-]{0,99}$/
+
+/** ¿Sirve como identificador? Letras sin tilde, cifras, guion y guion bajo, sin empezar por guion; hasta 100 caracteres. */
+export function idValido(x: unknown): x is Id {
+  return typeof x === 'string' && ID.test(x)
+}
 
 /**
- * ¿Sirve como identificador? Letras sin tilde, cifras, guion y guion bajo, sin empezar por guion; hasta 100 caracteres, o
- * 102 si empieza por «p-», que es como se llama el término recuperado de una definición (`idProvisional`).
+ * El de un término puede ser además «p-» y el de una definición, hasta 102: así se llama el término recuperado de ella
+ * (`idProvisional`). Solo el de un término: si una definición pudiera llamarse así, el de su término recuperado no cabría.
  */
-export function idValido(x: unknown): x is Id {
-  return typeof x === 'string' && x.length <= (x.startsWith('p-') ? 102 : 100) && ID.test(x)
+export function idDeTerminoValido(x: unknown): x is Id {
+  return idValido(x) || (typeof x === 'string' && x.startsWith('p-') && idValido(x.slice(2)))
 }
