@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mandarAPapelera, terminarCapitulo, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { HA_CAMBIADO } from '../../src/ui/anunciar'
 import { definicionVacia, obraFicticia, type Aparato } from '../unit/ayudas'
-import { apuntar, CITA_CAMBIADA, conMuchosCambios, copiaDe, deLosDosAparatos, queSeCruzan, terminoDe } from './aparatos'
+import { apuntar, CITA_CAMBIADA, conMuchosCambios, copiaDe, deLosDosAparatos, PAPELERA, papeleraConDeTodo, queSeCruzan, terminoDe } from './aparatos'
 import { abrirInstantaneas, crearDocumentada, elegirCopia, importarFusionando, irA, nombresEnLaLista } from './ayudas'
 import { copiaConTerminos } from './sinteticos'
 
@@ -18,14 +18,29 @@ const renglones = (page: Page) => page.locator('.lo-que-cambio li > span')
 const IGUAL = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
 
 const LO_DE_CRUZARSE = [
+  'El término «nube de algodón» y una definición suya ya no se ven: en la copia se habían vaciado de la papelera.',
   'El término «lago inventado» y una definición suya están en la papelera: en la copia, el término estaba borrado.',
+  'La definición «Cita inventada: monte ficticio.» ha pasado a Borradores. Falta la localización exacta (número, capítulo, cuestión y artículo, canon, página…).',
   `La definición «${CITA_CAMBIADA.ahora}» ha cambiado por lo que traía la copia: cita literal.`,
+  'La definición «Cita inventada: monte ficticio.» ha cambiado por lo que traía la copia: localización exacta.',
   'El término «colina de juguete» se ha unido a «monte ficticio», como en la copia: una definición suya se ve ahora en «monte ficticio».',
   'El término «isla de mentira» ya no tiene el versículo Lucas 1,5.',
+  'Un capítulo que ya no está terminado: Lucas 2.',
   'Un término nuevo: «cueva de papel».',
   'Un término con algún dato que no tenía.',
   'Un capítulo terminado más: Lucas 3.',
 ]
+/** Los mismos cuando el dueño ya ha cambiado algo: no se sabe qué hizo la copia y qué él. */
+const SIN_DECIR_QUIEN = [
+  'El término «nube de algodón» y una definición suya ya no se ven: se vaciaron de la papelera.',
+  'El término «lago inventado» y una definición suya están en la papelera.',
+  LO_DE_CRUZARSE[2]!,
+  `La definición «${CITA_CAMBIADA.ahora}» ha cambiado: cita literal.`,
+  'La definición «Cita inventada: monte ficticio.» ha cambiado: localización exacta.',
+  'El término «colina de juguete» se ha unido a «monte ficticio»: una definición suya se ve ahora en «monte ficticio».',
+  ...LO_DE_CRUZARSE.slice(6),
+]
+const COMO_VOLVER = /^Para volver a tener lo que no lleva «Recuperar», ponlo otra vez a mano o, .+ usa «Deshacer la última importación»\.$/
 
 async function cruzarse(page: Page): Promise<void> {
   const { aqui, otro } = queSeCruzan()
@@ -49,9 +64,15 @@ test.describe('lo que ha cambiado, por su nombre', () => {
     const loCopiado = await anotarLoCopiado(page)
     await cruzarse(page)
     await expect(reciente(page)).toBeFocused()
+    // Cómo se vuelve a tener lo que no se puede recuperar, una vez; y entonces no se repite que se puede deshacer.
+    await expect(reciente(page).locator('.ayuda')).toHaveText(COMO_VOLVER)
 
     const enlaceDe = (nombre: string) => reciente(page).getByRole('link', { name: nombre, exact: true })
     await expect(enlaceDe('lago inventado')).toHaveAttribute('href', '#/papelera')
+    // Lo que ya no está en ningún sitio no lleva a ninguno.
+    await expect(enlaceDe('nube de algodón')).toHaveCount(0)
+    // Un borrador no sale en la ficha de su término: se ve donde se pone lo que le falta.
+    await expect(enlaceDe('Cita inventada: monte ficticio.').first()).toHaveAttribute('href', /^#\/definicion\/[\w-]+$/)
     await expect(enlaceDe('isla de mentira')).toHaveAttribute('href', '#/termino/isla-de-mentira')
     await expect(enlaceDe('cueva de papel')).toHaveAttribute('href', '#/termino/cueva-de-papel')
     // El que se unió a otro está en la papelera.
@@ -63,10 +84,10 @@ test.describe('lo que ha cambiado, por su nombre', () => {
     await expect(cuales).toHaveAccessibleDescription(LO_DE_CRUZARSE[0]!)
     await cuales.focus()
     await page.keyboard.press('Enter')
-    await expect(reciente(page).locator('.plegable-dentro li').first()).toHaveText('La definición «Cita inventada para las pruebas.»')
+    await expect(reciente(page).locator('.plegable-dentro li').first()).toHaveText('La definición «Cita inventada de la nube.»')
 
     // Lo que el dueño había escrito, entero y con sus renglones, y para poder copiarlo.
-    await reciente(page).locator('summary', { hasText: 'Ver lo que decía' }).click()
+    await reciente(page).locator('summary', { hasText: 'Ver lo que decía' }).first().click()
     const textos = reciente(page).locator('.texto-cambiado')
     await expect(textos).toHaveCount(1)
     await expect(textos.locator('strong')).toHaveText('Cita literal')
@@ -149,6 +170,152 @@ test.describe('lo que ha cambiado, por su nombre', () => {
     await expect(losDemas).toHaveAccessibleDescription('Está en la papelera')
     await losDemas.click()
     await expect(renglones(page)).toHaveCount(26)
+  })
+})
+
+test.describe('desde su renglón se recupera lo que se ha ido', () => {
+  const boton = (page: Page, nombre: string, como = 'Recuperar') => page.locator('.lo-que-cambio').getByRole('button', { name: `${como} «${nombre}»`, exact: true })
+  const elDe = (page: Page, nombre: string) => page.locator('.lo-que-cambio li').filter({ has: page.getByRole('button', { name: `Recuperar «${nombre}»` }) })
+  const loDicho = (page: Page) => page.locator('.avisos .aviso p')
+
+  test('antes dice qué va a volver; después su renglón ya no está, y se sigue por el que queda en su sitio', async ({ page }) => {
+    await cruzarse(page)
+    const dialogo = page.getByRole('dialog')
+    await boton(page, 'nube de algodón').click()
+    await expect(dialogo.getByRole('heading')).toHaveText('¿Recuperar el término «nube de algodón»?')
+    await expect(dialogo.locator('.dialogo-texto p')).toHaveText(['El término «nube de algodón» y una definición suya volverán a verse.'])
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(renglones(page)).toHaveText(LO_DE_CRUZARSE)
+
+    // Todo con el teclado, uno detrás de otro.
+    await expect(boton(page, 'nube de algodón')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialogo.getByRole('button', { name: 'Recuperar' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(loDicho(page).last()).toHaveText('Recuperado.')
+    await expect(renglones(page)).toHaveText(SIN_DECIR_QUIEN.slice(1))
+    await expect(elDe(page, 'lago inventado')).toBeFocused()
+    await expect(elDe(page, 'lago inventado')).toBeInViewport()
+
+    for (const suyo of [page.getByRole('link', { name: 'lago inventado' }), boton(page, 'lago inventado')]) {
+      await page.keyboard.press('Tab')
+      await expect(suyo).toBeFocused()
+    }
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(elDe(page, 'colina de juguete')).toBeFocused()
+
+    await boton(page, 'colina de juguete').focus()
+    await page.keyboard.press('Enter')
+    await expect(dialogo.locator('.dialogo-texto p')).toHaveText([
+      'El término «colina de juguete» volverá a verse.',
+      'Una definición suya se verá otra vez en «colina de juguete», y ya no en «monte ficticio».',
+    ])
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.lo-que-cambio').getByRole('button', { name: /^Recuperar/ })).toHaveCount(0)
+    await expect(reciente(page).getByRole('heading', { name: 'Lo que ha cambiado' })).toBeFocused()
+    // De lo demás, cómo se vuelve.
+    await expect(reciente(page).locator('.ayuda')).toHaveText(COMO_VOLVER)
+
+    // (En la lista, los que tienen algo documentado: lo de «monte ficticio» ha pasado a Borradores, y el nuevo no tiene nada.)
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page)).toHaveText(['colina de juguete', 'isla de mentira', 'lago inventado', 'nube de algodón'])
+  })
+
+  test('otro día, igual; y lo que estaba abierto sigue abierto', async ({ page }) => {
+    await cruzarse(page)
+    await page.reload()
+    await expect(renglones(page)).toHaveText(LO_DE_CRUZARSE)
+    await queCambio(page).locator('summary', { hasText: 'Ver lo que decía' }).first().click()
+    await expect(queCambio(page).locator('.texto-cambiado')).toContainText(CITA_CAMBIADA.antes.split('\n')[1]!)
+    await boton(page, 'lago inventado').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Recuperar' }).click()
+    await expect(renglones(page)).toHaveText(SIN_DECIR_QUIEN.filter((frase) => !frase.includes('lago inventado')))
+    await expect(queCambio(page).locator('.texto-cambiado')).toBeVisible()
+    await expect(elDe(page, 'colina de juguete')).toBeFocused()
+
+    await page.reload()
+    await queCambio(page).locator('summary').first().click()
+    await expect(boton(page, 'nube de algodón')).toBeVisible()
+    await expect(boton(page, 'lago inventado')).toHaveCount(0)
+  })
+
+  test('si son muchos, los que se habían pedido siguen a la vista', async ({ page }) => {
+    const { aqui, otro } = await conMuchosCambios()
+    await importarFusionando(page, await copiaDe(aqui))
+    await importarFusionando(page, await copiaDe(otro))
+    await reciente(page).locator('summary', { hasText: 'Ver 22 más' }).click()
+    const todos = page.locator('.lo-que-cambio li[data-registro]')
+    await expect(todos).toHaveCount(25)
+    const elDiez = todos.nth(9)
+    const elSiguiente = await todos.nth(10).getAttribute('data-registro')
+
+    await elDiez.getByRole('button').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Recuperar' }).click()
+    await expect(reciente(page).locator('summary', { hasText: 'Ver 21 más' })).toBeVisible()
+    await expect(todos).toHaveCount(24)
+    await expect(elDiez).toHaveAttribute('data-registro', elSiguiente!)
+    await expect(elDiez).toBeFocused()
+    await expect(elDiez).toBeInViewport()
+  })
+
+  test('también lo que se va al volver atrás: lo que se restauró después de importar', async ({ page }) => {
+    const a = deLosDosAparatos()
+    a.hacer(mandarAPapelera('terminos', terminoDe(a, 'lago inventado')))
+    await importarFusionando(page, await copiaDe(a))
+    await importarFusionando(page, copiaConTerminos(['roca de goma']))
+    await irA(page, 'papelera')
+    await page.getByRole('button', { name: 'Restaurar «lago inventado»' }).click()
+    const dialogo = page.getByRole('dialog')
+    await dialogo.getByRole('button', { name: 'Restaurar' }).click()
+    await expect(page.getByText('La papelera está vacía')).toBeVisible()
+
+    await irA(page, 'copias')
+    await page.getByRole('button', { name: 'Deshacer la última importación' }).click()
+    await dialogo.getByRole('button', { name: 'Deshacer la importación' }).click()
+    const alDeshacer = page.locator('.deshacer .informe')
+    const delLago = renglones(page).filter({ hasText: 'lago inventado' })
+    await expect(delLago).toHaveText('El término «lago inventado» y una definición suya están en la papelera.')
+    // Lo que vino con la copia no se puede recuperar así: ya no queda nada guardado. Se dice cómo volver a ello.
+    await expect(alDeshacer).toContainText('roca de goma')
+    await expect(boton(page, 'roca de goma')).toHaveCount(0)
+    await expect(alDeshacer.locator('.ayuda')).toHaveText(/ restaura la instantánea más reciente\.$/)
+
+    await boton(page, 'lago inventado').click()
+    await dialogo.getByRole('button', { name: 'Recuperar' }).click()
+    await expect(delLago).toHaveCount(0)
+    await expect(alDeshacer).toContainText('roca de goma')
+    await irA(page, 'glosario')
+    await expect(nombresEnLaLista(page)).toHaveText(['isla de mentira', 'lago inventado', 'monte ficticio'])
+  })
+
+  test('de lo que se sigue viendo porque algo lo usa, «Restaurar»', async ({ page }) => {
+    await importarFusionando(page, await copiaDe(papeleraConDeTodo()))
+    const { documentoEnUso, enUso } = PAPELERA
+    await expect(renglones(page).filter({ hasText: 'pero se sigue viendo' })).toHaveCount(2)
+    await boton(page, documentoEnUso, 'Restaurar').click()
+    const dialogo = page.getByRole('dialog', { name: `¿Restaurar el documento «${documentoEnUso}»?` })
+    await expect(dialogo.locator('.dialogo-texto p')).toHaveText([`El documento «${documentoEnUso}» ya no estará en la papelera.`])
+    await dialogo.getByRole('button', { name: 'Restaurar' }).click()
+    await expect(loDicho(page).last()).toHaveText('Restaurado.')
+    await expect(boton(page, documentoEnUso, 'Restaurar')).toHaveCount(0)
+    await expect(boton(page, enUso, 'Restaurar')).toBeVisible()
+  })
+
+  test('si ya se recuperó en otra pestaña, lo dice, y su renglón se va', async ({ page, context }) => {
+    await cruzarse(page)
+    const otra = await context.newPage()
+    await irA(otra, 'papelera')
+    await otra.getByRole('button', { name: 'Restaurar «lago inventado»' }).click()
+    await otra.getByRole('dialog').getByRole('button', { name: 'Restaurar' }).click()
+    await expect(otra.getByRole('button', { name: 'Restaurar «lago inventado»' })).toHaveCount(0)
+
+    await page.bringToFront()
+    await boton(page, 'lago inventado').click()
+    await expect(page.locator('.avisos .aviso-error p')).toHaveText('No hace falta recuperarlo: ya se ve.')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(boton(page, 'lago inventado')).toHaveCount(0)
+    await expect(renglones(page)).toHaveCount(LO_DE_CRUZARSE.length - 1)
   })
 })
 

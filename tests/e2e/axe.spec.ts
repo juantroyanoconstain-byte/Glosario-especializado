@@ -108,7 +108,7 @@ const PANTALLAS: Vista[] = [
     async (page) => {
       await importarLoDelOtro(page, queSeCruzan())
       await page.locator('.informe details').evaluateAll((todos) => todos.forEach((d) => ((d as HTMLDetailsElement).open = true)))
-      await expect(page.locator('.texto-cambiado')).toBeVisible()
+      await expect(page.locator('.texto-cambiado')).toHaveCount(2)
     },
   ],
   [
@@ -211,6 +211,13 @@ const DIALOGOS: Vista[] = [
       await irA(page, 'copias')
       await abrirInstantaneas(page)
       await page.getByRole('button', { name: /^Restaurar la instantánea del / }).first().click()
+    },
+  ],
+  [
+    'Recuperar algo que se fue al traer una copia',
+    async (page) => {
+      await importarLoDelOtro(page, queSeCruzan())
+      await page.getByRole('button', { name: 'Recuperar «lago inventado»' }).click()
     },
   ],
 ]
