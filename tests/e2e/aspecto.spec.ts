@@ -224,6 +224,24 @@ test('el número de un lugar baja entero al renglón siguiente, y solo se parte 
   expect(medidas.map((m) => m.renglones > 1)).toEqual([false, false, true])
 })
 
+test('si el glosario no se puede abrir, lo que lo dice lleva su margen a los dos lados y no pasa de un ancho cómodo de leer', async ({ page }) => {
+  // El navegador no deja usar su almacenamiento: no hay navegación ni ninguna otra pantalla.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('fallo ficticio', 'UnknownError')
+    }
+  })
+  await page.goto('./')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No se pudo abrir el glosario')
+  for (const width of [320, 390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const texto = (await page.locator('.error-inicio p').first().boundingBox())!
+    expect(texto.x, `margen de la izquierda a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(width - texto.x - texto.width, `margen de la derecha a ${width} px`).toBeGreaterThanOrEqual(16)
+    expect(texto.width, `ancho del texto a ${width} px`).toBeLessThanOrEqual(44 * 16)
+  }
+})
+
 test('en el índice, los datos de un término no estrujan su nombre, y con la letra más grande van debajo, en línea con él', async ({ page }) => {
   await cargarCuatroFuentes(page)
   await page.setViewportSize({ width: 320, height: 568 })

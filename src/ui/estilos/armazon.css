@@ -20,9 +20,10 @@
 /*
  * Al elegir otra letra en Ajustes cambia lo que cabe, pero no el ancho de la columna, y Chrome no vuelve a mirar las
  * reglas de @container hasta que ese ancho cambia (o se recarga la app). Este margen, que no llega a verse, crece con la
- * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento.
+ * letra: así el ancho cambia siempre y cada pantalla se coloca bien al momento. (Si el glosario no se abre, ahí no hay
+ * letra que elegir, y esa pantalla es a la vez la columna y la hoja: le quitaría su margen de la derecha.)
  */
-#contenido,
+#contenido:not(.error-inicio),
 .avisos-fijos {
   padding-inline-end: 0.01rem;
 }
