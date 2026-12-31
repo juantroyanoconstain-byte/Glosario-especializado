@@ -138,8 +138,8 @@ describe('Uno borra, y otro sigue usando lo mismo sin saberlo', () => {
       expect(comoEsta(enOtro(50, ponerEn('t1', '2')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'papelera')
     })
 
-    it('se ve si otro dice después que es parte de una expresión, y no si lo junta en una familia', () => {
-      expect(comoEsta(enOtro(150, ponerExpresion('t3', 't1')), 'terminos', 't1')).toBe('en uso')
+    it('se ve si otro dice después que es parte de una expresión, pero solo si no está vaciado, y nunca si lo junta en una familia', () => {
+      expect(comoEsta(enOtro(150, ponerExpresion('t3', 't1')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'en uso')
       expect(comoEsta(enOtro(150, unirFamilia('t3', 't1')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'papelera')
     })
   })
@@ -167,6 +167,15 @@ describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () 
     const otro = tras(BASE, [100, poner('d1', 't2')])
     expect(donde(juntar(tras(borrado, [210, vaciarPapelera()]), otro))).toBe('t2')
     expect(donde(tras(juntar(borrado, otro), [210, vaciarPapelera()]))).toBe('t2')
+  })
+
+  it('la palabra vaciada que otro puso después en una expresión deja de verse también en el otro, y al importar se dice cuál', () => {
+    const otro = tras(BASE, [150, ponerExpresion('t3', 't1')])
+    const c = juntar(tras(BASE, [100, mandarAPapelera('terminos', 't1')], [110, vaciarPapelera()]), otro)
+    const { fichas, expresiones } = efectoDe(ver(otro), ver(c))
+    expect(fichas.map((f) => `${f.nombre}: ${f.antes} → ${f.despues}`)).toEqual(['palabra ficticia t1: viva → no se ve', 'Cita ficticia d1.: viva → no se ve'])
+    expect(expresiones).toEqual([{ expresionId: 't3', palabraId: 't1', aparece: false }])
+    expect([comoEsta(c, 'terminos', 't3'), ver(c).derivado.avisos]).toEqual(['viva', []])
   })
 
   it('lo que quien vació no llegó a ver no se da por vaciado: está en la papelera, dice que su término ya no existe, y se puede restaurar', () => {

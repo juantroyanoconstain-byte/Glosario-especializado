@@ -70,9 +70,29 @@ export const VACIADA_QUE_SE_SIGUE_VIENDO = historia('lo que se vació con un té
   hace(A, restaurar('definiciones', 'd1')),
 ])
 
+/**
+ * Apartado 2, c 2: B hace una expresión con t1, sin saber que A lo ha vaciado. Al juntar, t1 no se ve en ninguno de los dos, y la expresión
+ * se queda sin él: una expresión no devuelve lo vaciado. Es lo que cuesta que con un solo aparato no vuelva nunca.
+ */
+export const EXPRESION_CON_UNA_PALABRA_VACIADA = historia('una expresión hecha con una palabra que otro aparato había vaciado', [0, 0], [
+  hace(A, termino('t1')),
+  hace(A, termino('t2')),
+  hace(A, definicion('d1', { t1: false })),
+  copia(A, '1'),
+  importa(B, '1'),
+  hace(A, aLaPapelera('terminos', 't1')),
+  hace(A, VACIAR),
+  hace(B, { op: 'expresion', expresion: 't2', palabra: 't1' }),
+  copia(A, '2'),
+  importa(B, '2'),
+  copia(B, '3'),
+  importa(A, '3'),
+])
+
 export const CASOS_DE_LO_VACIADO: readonly Historia[] = [
   VACIADA_CON_SU_TERMINO_EN_USO,
   VACIADA_QUE_SE_SIGUE_VIENDO,
+  EXPRESION_CON_UNA_PALABRA_VACIADA,
   // Apartado 2, c 2, caso A1, que también hace aparecer: si C vacía t1 y después se juntan, d2 no se ve en t1, porque tiene otra palabra en
   // la papelera; si antes de juntar B vacía la suya, todas las de d2 quedan vaciadas, y se ve en t1. El enlace es de algo vaciado: no
   // cuenta. (solo-nuevos-vaciados 110312, del generador de entonces; el reloj de B va tres días por delante)

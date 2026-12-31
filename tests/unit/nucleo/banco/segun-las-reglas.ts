@@ -65,13 +65,18 @@ function decirLasReglas(crudo: Crudo): { se: Map<string, string>; conLoSuyo: Map
     for (const x of piden) pedir('terminos', x.t)
     return { d, puestos, posibles: puestos.filter((x) => !sinVida.includes(x) || conPrueba.includes(x)), piden }
   })
-  // Un versículo o una expresión de después de borrar el término también lo hacen necesario.
+  // Un versículo de después de borrar el término también lo hace necesario, y una expresión.
   const deDespues = (en: number, t: Id): boolean => viva('terminos', t) || en > borrada('terminos', t)
   const puestos = <A,>(suyos: ReadonlyMap<string, EnSuSitio<A>>) => [...suyos].filter(([, x]) => x.puesto).map(([k, x]) => ({ k, ...x }))
   const [losVersiculos, lasExpresiones] = [puestos(uniones.versiculos), puestos(uniones.expresiones)]
   const seVen = <X extends { a: { actualizadoEn: number }; terminos: readonly Id[] }>(suyos: X[]): X[] => suyos.filter((x) => x.terminos.every((t) => deDespues(x.a.actualizadoEn, t)))
-  const [versiculos, expresiones] = [seVen(losVersiculos), seVen(lasExpresiones)]
-  for (const t of [...versiculos, ...expresiones].flatMap((x) => x.terminos)) pedir('terminos', t)
+  const versiculos = seVen(losVersiculos)
+  for (const t of versiculos.flatMap((x) => x.terminos)) pedir('terminos', t)
+  // A un término vaciado no lo devuelve una expresión: si a estas alturas no se ve por otra cosa, no se ven ni él ni ella, y ella no pide
+  // tampoco al otro. Al que está en la papelera sin vaciar, sí.
+  const niSeVeNiSeVera = (t: Id): boolean => !seVe('terminos', t) && ['tapada', 'vaciada'].includes(comoEsta(crudo, 'terminos', t))
+  const expresiones = seVen(lasExpresiones).filter((x) => !x.terminos.some(niSeVeNiSeVera))
+  for (const t of expresiones.flatMap((x) => x.terminos)) pedir('terminos', t)
   for (const { k, a } of versiculos) {
     const donde = `versiculo:${k.replace(/~otra$/, '')}`
     if (se.get(donde) !== 'misma') se.set(donde, a.otraForma ? 'otra' : 'misma')

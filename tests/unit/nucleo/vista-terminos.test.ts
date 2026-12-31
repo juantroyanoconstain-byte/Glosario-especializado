@@ -477,6 +477,46 @@ describe('c) Un término necesario por un versículo o por una expresión', () =
     expect([situacion(ninguna, 'terminos', 't1'), situacion(ninguna, 'terminos', 't2')]).toEqual(['papelera', 'papelera'])
   })
 
+  describe('a uno que se vació no lo hace necesario ninguna expresión, por posterior que sea', () => {
+    const DESPUES = { actualizadoEn: 60 }
+
+    it.each<[string, Termino[]]>([
+      ['tenga su ficha', [EN_PAPELERA]],
+      ['no la tenga', []],
+    ])('%s, y sea él la expresión o una de sus palabras: no se ve, y no se avisa de nada', (_, suFicha) => {
+      for (const suya of [expresion('t1', 't2', DESPUES), expresion('t2', 't1', DESPUES)]) {
+        const c = ver(crudoCon({ terminos: [...suFicha, termino('t2')], expresiones: [suya], marcas: [VACIADO] }))
+        expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['no se ve', 'viva'])
+        expect(c.derivado.avisos).toEqual([])
+      }
+    })
+
+    /** t1 está vaciado, y t2, en la papelera. */
+    const conLaOtraEnLaPapelera = (cosas: Parameters<typeof crudoCon>[0] = {}) =>
+      ver(crudoCon({ terminos: [EN_PAPELERA, borrada(termino('t2'), 55)], expresiones: [expresion('t2', 't1', DESPUES)], marcas: [VACIADO], ...cosas }))
+
+    it('ni a la otra palabra: sin él, la expresión no se ve', () => {
+      const c = conLaOtraEnLaPapelera()
+      expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['no se ve', 'papelera'])
+    })
+
+    it.each<[string, Parameters<typeof crudoCon>[0]]>([
+      ['un versículo', { versiculos: [versiculo('t1', '1', DESPUES)] }],
+      ['una definición', { definiciones: [definicion('d1')], enlaces: [enlace('d1', 't1', DESPUES)] }],
+    ])('si se ve porque lo pide %s, sigue viéndose, y la expresión con él', (_, cosas) => {
+      const c = conLaOtraEnLaPapelera(cosas)
+      expect([situacion(c, 'terminos', 't1'), situacion(c, 'terminos', 't2')]).toEqual(['en uso', 'en uso'])
+      expect(c.derivado.porNecesidad.get('terminos:t1')?.por.apuntes).not.toContain('expresiones:t2~t1')
+      expect(c.derivado.porNecesidad.get('terminos:t2')?.por.apuntes).toEqual(['expresiones:t2~t1'])
+      expect(c.visto.expresiones.get('t2~t1')?.borradoEn).toBeNull()
+    })
+
+    it('al que alguien siguió usando después de vaciarlo ya no lo tapa su marca: en la papelera, es como los demás', () => {
+      const c = ver(crudoCon({ terminos: [borrada(termino('t1'), 55), termino('t2')], expresiones: [expresion('t2', 't1', DESPUES)], marcas: [VACIADO] }))
+      expect(situacion(c, 'terminos', 't1')).toBe('en uso')
+    })
+  })
+
   it('un lazo de familia no hace necesario a nadie', () => {
     expect(situacion(
       ver(crudoCon({ terminos: [EN_PAPELERA, termino('t2')], familias: [familia('t1', 't2', { actualizadoEn: 90 })] })),

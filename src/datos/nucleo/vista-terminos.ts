@@ -108,9 +108,8 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
 function enlacesConPrueba(v: EnCurso, d: Definicion, puestos: readonly Enlace[]): Enlace[] {
   const noVivos = puestos.filter((l) => !v.vivos.has(l.terminoId))
   const ultimo = ultimoBorrado(v, noVivos)
-  const estado = (l: Enlace) => estadoGuardado(v.crudo, 'terminos', l.terminoId)
-  const hayOtroEnLaPapelera = noVivos.some((l) => estado(l) === 'papelera')
-  const soloCuentaElEnlace = (l: Enlace) => hayOtroEnLaPapelera && (estado(l) === 'tapada' || estado(l) === 'vaciada')
+  const hayOtroEnLaPapelera = noVivos.some((l) => estadoGuardado(v.crudo, 'terminos', l.terminoId) === 'papelera')
+  const soloCuentaElEnlace = (l: Enlace) => hayOtroEnLaPapelera && estaVaciado(v, l.terminoId)
   return noVivos.filter((l) => (soloCuentaElEnlace(l) ? l.actualizadoEn : Math.max(l.actualizadoEn, d.existeEn)) > ultimo)
 }
 
@@ -119,23 +118,33 @@ const ultimoBorrado = (v: EnCurso, enlaces: readonly Enlace[]): number =>
 
 const terminosDe = (enlaces: readonly Enlace[]): Id[] => enlaces.map((l) => l.terminoId).sort()
 
+/** ¿Lo vació el dueño, y nadie lo ha usado después? Tenga su ficha o no. */
+const estaVaciado = (v: EnCurso, termino: Id): boolean => ['tapada', 'vaciada'].includes(estadoGuardado(v.crudo, 'terminos', termino))
+
 // ---------------------------------------------------------------------------
 // Los términos
 // ---------------------------------------------------------------------------
 
 /**
- * Un versículo puesto en un término después de borrarlo también lo hace necesario. Una expresión, solo si la otra palabra
- * está viva o le pasa lo mismo: si no, tampoco se vería. Los lazos de familia no cuentan.
+ * Un versículo puesto en un término después de borrarlo también lo hace necesario. Una expresión, solo si la otra palabra se ve también
+ * (está viva o le pasa lo mismo): si no, tampoco se vería ella. Los lazos de familia no cuentan.
+ *
+ * A un término vaciado no lo hace necesario ninguna expresión: mientras la otra palabra no se ve, tampoco se ven ni ella ni él, y el dueño
+ * lo vacía; si contara, al volver la otra traería, también con un solo aparato, una palabra que ya vació. Si la pide otra cosa, se ve.
  */
 function mirarApuntes(v: EnCurso, pedidos: Pedidos): void {
-  const cuenta = (a: Apunte, termino: Id) => v.vivos.has(termino) || esPosterior(v, a, termino)
   for (const a of v.versiculos.filas.values()) {
     if (a.borradoEn !== null || v.vivos.has(a.terminoId) || !esPosterior(v, a, a.terminoId)) continue
     pedir(pedidos, a.terminoId).apuntes.push(claveDeApunte('versiculos', a.id))
   }
+  // Los vaciados que haya que enseñar ya están todos pedidos: ninguna expresión añade otro.
+  const seVera = (a: Apunte, termino: Id) =>
+    v.vivos.has(termino) || (esPosterior(v, a, termino) && (!estaVaciado(v, termino) || pedidos.has(termino)))
   for (const a of v.expresiones.filas.values()) {
-    if (a.borradoEn !== null || !cuenta(a, a.expresionId) || !cuenta(a, a.palabraId)) continue
-    for (const t of [a.expresionId, a.palabraId]) if (!v.vivos.has(t)) pedir(pedidos, t).apuntes.push(claveDeApunte('expresiones', a.id))
+    if (a.borradoEn !== null || !seVera(a, a.expresionId) || !seVera(a, a.palabraId)) continue
+    for (const t of [a.expresionId, a.palabraId]) {
+      if (!v.vivos.has(t) && !estaVaciado(v, t)) pedir(pedidos, t).apuntes.push(claveDeApunte('expresiones', a.id))
+    }
   }
 }
 
