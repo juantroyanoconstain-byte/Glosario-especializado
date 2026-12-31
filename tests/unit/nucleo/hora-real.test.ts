@@ -1,10 +1,17 @@
 /**
  * P19 del apartado 12 de DATOS-v2.md: gana lo último en hora real, aunque un aparato tenga la hora mal.
  *
- * Las historias están en banco/hora-real.ts: dos aparatos con la hora bien y uno con la hora mal trabajan unos días y se pasan copias;
- * al final se mira, ficha a ficha, si quedó como la dejó el dueño la última vez. Aquí van unas pocas de cada caso, siempre las
- * mismas. Los topes salen de la medida larga: con la regla del reloj de antes, en historias como estas no quedaba como la dejó el
- * dueño una de cada veinte fichas que el aparato adelantado ni había tocado; con la de ahora, ninguna.
+ * Las historias están en banco/hora-real.ts: dos aparatos con la hora bien y uno con la hora mal trabajan unos días sobre un glosario
+ * que ya existía y se pasan copias; al final se mira, ficha a ficha, si quedó como la dejó el dueño la última vez. Aquí van unas pocas
+ * de cada caso, siempre las mismas. Los topes salen de la medida larga (1 000 historias de cada caso, 31-12-2026):
+ *
+ * - Si el de la hora mal toca otras fichas, todo queda como lo dejó el dueño, tenga el reloj como lo tenga: 0 de 9 516 fichas. Con la
+ *   regla de antes (subir siempre por encima de todo lo guardado), con el reloj tres días adelantado quedaban mal 444.
+ * - Si toca las mismas que los demás, lo que él toca se decide por su hora (apartado 14) y ahí sí queda algo mal; pero nada de lo que
+ *   él ni creó ni tocó (0 de 2 561; antes, 128), y en total menos que con la 1.0.0 (con tres días de adelanto, 1 150 frente a 1 359;
+ *   con tres de atraso, 899 frente a 956).
+ * - Con un aparato que sigue en la 1.0.0, o actualizándose por el camino, el de la hora mal que toca otras fichas no añade nada a lo
+ *   que ya pasa con los relojes bien.
  */
 import { describe, expect, it } from 'vitest'
 import { DIA, EMPIEZA, HORA, variasEnHoraReal, type Caso, type Cuenta, type Toca, type Versiones } from './banco/hora-real'
@@ -19,7 +26,14 @@ const RELOJES: readonly (readonly [string, number])[] = [
   ['un año adelantada', 365 * DIA],
   ['en 2099', Date.UTC(2099, 0, 1) - EMPIEZA],
 ]
-const hechas = (caso: Caso, todosConLaV1 = false) => variasEnHoraReal(caso, 1, HISTORIAS, todosConLaV1)
+/** Cada caso se hace una sola vez, aunque lo miren dos pruebas. */
+const yaHechas = new Map<string, ReturnType<typeof variasEnHoraReal>>()
+function hechas(caso: Caso, todosConLaV1 = false): ReturnType<typeof variasEnHoraReal> {
+  const clave = JSON.stringify([caso, todosConLaV1])
+  const suyas = yaHechas.get(clave) ?? variasEnHoraReal(caso, 1, HISTORIAS, todosConLaV1)
+  yaHechas.set(clave, suyas)
+  return suyas
+}
 const malEnTotal = (cuentas: readonly Cuenta[]): number => cuentas.reduce((suma, c) => suma + c.mal, 0)
 
 describe('P19. Gana lo último en hora real', () => {
@@ -41,8 +55,9 @@ describe('P19. Gana lo último en hora real', () => {
     })
   })
 
-  it('y aunque toque lo mismo que los demás, en total no queda peor que con la 1.0.0', () => {
-    const casos = [-12 * HORA, 3 * DIA].flatMap((desfase) => (['lo mismo', 'mitad'] as const).map((toca): Caso => ({ desfase, toca, versiones: 'v2' })))
+  // El atrasado escribe con su hora, no por encima de lo último que conoce: es el caso que la regla nueva deja algo peor que la de antes.
+  it.each([RELOJES[1]!, RELOJES[2]!, RELOJES[4]!])('con la hora %s, aunque toque lo mismo que los demás, en total no queda peor que con la 1.0.0', (_, desfase) => {
+    const casos = (['lo mismo', 'mitad'] as const).map((toca): Caso => ({ desfase, toca, versiones: 'v2' }))
     const conLaV1 = malEnTotal(casos.map((caso) => hechas(caso, true).cuenta))
     expect(malEnTotal(casos.map((caso) => hechas(caso).cuenta))).toBeLessThanOrEqual(conLaV1)
     // Ahí la hora mal estropea de verdad: si no, no se habría comparado nada.
