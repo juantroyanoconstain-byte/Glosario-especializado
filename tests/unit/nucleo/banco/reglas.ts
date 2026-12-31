@@ -336,6 +336,7 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
       exigir(d.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí'), `en ${p.termino} queda ${d.get(`en:${p.id}~${p.termino}`) ?? 'fuera'}`)
       // Marcarla, también si ya era la que se veía, deja sin marca a las que lo estaban a la vez: así se quita el aviso de que hay dos.
       for (const [otra, gana] of ensayo.calculo.derivado.apagadas) exigir(!p.si || gana !== `${p.id}~${p.termino}`, `${otra} sigue marcada a la vez que ella`)
+      if (p.si && situacion(d, `terminos:${p.termino}`) === 'en uso') malos.push(...marcadasQueSiguenConEl(paso, p.id, p.termino))
       quedaEn(p.id, terminosDe(a, p.id), [p.termino])
       break
     case 'versiculo':
@@ -376,6 +377,24 @@ export function loQueNoQuedo(elPaso: Gesto): string[] {
   }
   malos.push(...preferidasQueNadieCambia(paso, a, d))
   return malos
+}
+
+/**
+ * Marcar la preferida en un término «en uso» quita también la marca a las de esa acepción que siguen con él sin verse en él: las que están
+ * en la papelera con él y las que él tiene ocultas (apartado 3, caso A2). Si no, al restaurarlo saldrían dos marcadas, y el aviso de que
+ * hay dos, sin que con un solo aparato nadie lo hubiera hecho. Se mira como lo vería el dueño: con el término restaurado. Las que no se
+ * veían en ningún sitio (vaciadas con él en un aparato, y él «en uso» por otro) no entran: de esas la regla no dice nada.
+ */
+function marcadasQueSiguenConEl({ T, ensayo }: Gesto, definicion: Id, termino: Id): string[] {
+  const t = ensayo.crudo.terminos.get(termino)
+  if (!t || t.unidoA !== undefined) return []
+  const restaurado = vista({ ...ensayo.crudo, terminos: new Map(ensayo.crudo.terminos).set(termino, { ...t, existeEn: T + 1, borradoEn: null }) })
+  const suyo = `${definicion}~${termino}`
+  return [...restaurado.derivado.apagadas].flatMap(([otra, gana]) => {
+    const laOtra = otra === suyo ? gana : gana === suyo ? otra : undefined
+    const seVeia = laOtra !== undefined && ensayo.calculo.visto.definiciones.has(partirEnlace(laOtra)[0])
+    return seVeia ? [`${laOtra} sigue marcada sin verse en ${termino}: al restaurarlo saldrían dos preferidas`] : []
+  })
 }
 
 /**
