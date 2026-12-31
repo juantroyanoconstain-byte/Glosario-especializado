@@ -301,8 +301,9 @@ function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>
     return dice || (antes.calculo.derivado.devueltos.has(x.id) && cambiaOtro) ? null : 'lo pone o lo quita, y de él no se ha dicho nada'
   }
 
-  // Mandar un término a la papelera no dice nada de ninguna preferida: sus grupos se van enteros y vuelven igual.
-  if (p.op === 'mandar' && p.tabla === 'terminos') return 'mandar un término a la papelera no escribe ninguna marca de preferida'
+  // Mandar un término a la papelera no dice nada de ninguna preferida: sus grupos se van enteros y vuelven igual. El de otro, que se ve «en
+  // uso», puede quedarse sin la que mandaba, si se va con este: ahí vale lo mismo que con cualquier gesto.
+  if (p.op === 'mandar' && p.tabla === 'terminos' && dondeAcaba(antes.crudo, termino) === p.id) return 'mandar un término a la papelera no escribe ninguna marca suya de preferida'
   const aMano = ensayo.crudo.enlaces.get(x.id)!.actualizadoEn === T
   const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
   if (d.preferidaEn !== T) {

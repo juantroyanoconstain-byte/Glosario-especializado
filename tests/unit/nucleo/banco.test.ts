@@ -20,7 +20,7 @@
 import { describe, expect, it } from 'vitest'
 import { contarAdmitidas, salenDeMas, seAdmite } from './banco/admitidas'
 import { CASOS_DE_UN_APARATO } from './banco/casos-de-un-aparato'
-import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, EXPRESION_CON_UNA_PALABRA_VACIADA, VACIADA_CON_SU_TERMINO_EN_USO, VACIADA_QUE_SE_SIGUE_VIENDO } from './banco/casos-de-varios-aparatos'
+import { CASOS_DE_LO_VACIADO, EL_CIRCULO_DE_UNIONES, EL_CIRCULO_DESHECHO, EXPRESION_CON_UNA_PALABRA_VACIADA, SE_VA_LA_PREFERIDA_DE_OTRO, VACIADA_CON_SU_TERMINO_EN_USO, VACIADA_QUE_SE_SIGUE_VIENDO } from './banco/casos-de-varios-aparatos'
 import { cambiaPorVaciar, conActualizaciones, nadaComparado } from './banco/dos-mundos'
 import { inventar, PERFILES, type Perfil } from './banco/generador'
 import { textoDe } from './banco/guardado'
@@ -28,7 +28,7 @@ import { PROPIEDADES, type Fallo } from './banco/inspector'
 import { lasQueDejanDeVerse } from './banco/lo-que-se-recupera'
 import { contarHistoria, crudoDe, repetir, type Historia, type Mundo, type Paso } from './banco/mundo'
 import { ELEGIDAS, SITUACIONES } from './banco/raras'
-import { retratoDe, situacion } from './banco/retrato'
+import { retrato, retratoDe, situacion } from './banco/retrato'
 import { comprobar, conLaV1, contar, nadaHecho, probar, type Encontrado } from './banco/tandas'
 
 const { HISTORIAS, DESDE = '0', PERFIL } = process.env
@@ -124,6 +124,16 @@ describe('el banco de historias', () => {
     const comparado = nadaComparado()
     expect(cambiaPorVaciar(VACIADA_QUE_SE_SIGUE_VIENDO, comparado)).toEqual([])
     expect(comparado).toMatchObject({ historias: 1, hastaElFinal: 1 })
+  })
+
+  it.skipIf(HISTORIAS || PERFIL)('mandar un término a la papelera no cambia a la vista ninguna preferida, ni donde había dos y la que mandaba se va con él', () => {
+    expect(contados(todoMenosLaP13(SE_VA_LA_PREFERIDA_DE_OTRO).filter((f) => !seAdmite(f)), SE_VA_LA_PREFERIDA_DE_OTRO)).toBe('')
+    const enT2: unknown[] = []
+    repetir(SE_VA_LA_PREFERIDA_DE_OTRO, (paso) => {
+      const calculo = paso.que === 'gesto' ? paso.ensayo.calculo : paso.que === 'importar' ? paso.despues.calculo : undefined
+      if (calculo) enT2.push([...['d1', 'd2'].map((d) => retrato(calculo).get(`en:${d}~t2`)), calculo.derivado.avisos.some((a) => a.clase === 'preferidas')])
+    })
+    expect(enT2.slice(-3)).toEqual([['preferida', 'sí', true], [undefined, 'sí', false], ['preferida', 'sí', false]])
   })
 
   it.skipIf(HISTORIAS || PERFIL)('un círculo de uniones se deshace al restaurar uno de sus términos: es lo único que P14c admite, el ensayo nombra la definición que se va a la papelera, y de allí vuelve', () => {
