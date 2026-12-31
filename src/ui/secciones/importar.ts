@@ -35,7 +35,7 @@ function resumenCopia({ copia: c, archivo, migradaDesde }: CopiaElegida): HTMLEl
           h(
             'li',
             null,
-            enumerar([plural(vivos('autores'), 'autor u organización', 'autores y organizaciones'), plural(vivos('obras'), 'obra', 'obras'), plural(vivos('ediciones'), 'edición', 'ediciones')]),
+            enumerar([plural(vivos('autores'), 'autor u organización', 'autores y organizaciones'), plural(vivos('obras'), 'documento', 'documentos'), plural(vivos('ediciones'), 'edición', 'ediciones')]),
           ),
           borrados.length ? h('li', null, enumerar(borrados)) : null,
         ),

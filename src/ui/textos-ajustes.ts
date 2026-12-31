@@ -117,23 +117,23 @@ export function enumerar(partes: string[]): string {
   return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
 }
 
-/** «recibe las definiciones del otro; el otro va a la papelera». */
-export function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): string {
-  const uno = otros === 1
-  if (tabla === 'obras')
-    return `«${nombre}» recibe las definiciones y las ediciones ${uno ? 'de la otra; la otra va' : 'de las otras; las otras van'} a la papelera.`
-  const que = tabla === 'terminos' ? 'las definiciones y las variantes' : 'las obras'
-  return `«${nombre}» recibe ${que} ${uno ? 'del otro; el otro va' : 'de los otros; los otros van'} a la papelera.`
+const RECIBE: Record<TablaUnible, string> = {
+  terminos: 'las definiciones y las variantes',
+  autores: 'los documentos',
+  obras: 'las definiciones y las ediciones',
 }
 
-/** «El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.» (según cuántos y si son obras). */
-export function textoAyudaUnion(tabla: TablaUnible, otros: number): string {
-  const uno = otros === 1
-  if (tabla === 'obras')
-    return uno
-      ? 'La otra se puede restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ella.'
-      : 'Las otras se pueden restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ellas.'
-  return uno
+/** «recibe las definiciones del otro; el otro va a la papelera». */
+export function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): string {
+  return `«${nombre}» recibe ${RECIBE[tabla]} ${otros === 1 ? 'del otro; el otro va' : 'de los otros; los otros van'} a la papelera.`
+}
+
+/**
+ * «El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.» (según cuántos). Es lo
+ * mismo para los términos, los autores y los documentos: por ahora, no depende de la tabla.
+ */
+export function textoAyudaUnion(_tabla: TablaUnible, otros: number): string {
+  return otros === 1
     ? 'El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.'
     : 'Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.'
 }
@@ -168,10 +168,10 @@ export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion
       texto = `Unidos: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')}; ${plural(inf.aPapelera, 'término fue', 'términos fueron')} a la papelera.`
       break
     case 'autores':
-      texto = `Unidos: «${nombre}» recibió ${plural(inf.obras, 'obra', 'obras')}; ${plural(inf.aPapelera, 'autor fue', 'autores fueron')} a la papelera.`
+      texto = `Unidos: «${nombre}» recibió ${plural(inf.obras, 'documento', 'documentos')}; ${plural(inf.aPapelera, 'autor fue', 'autores fueron')} a la papelera.`
       break
     case 'obras':
-      texto = `Unidas: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')} y ${plural(inf.ediciones, 'edición', 'ediciones')}; ${plural(inf.aPapelera, 'obra fue', 'obras fueron')} a la papelera.`
+      texto = `Unidos: «${nombre}» recibió ${plural(inf.definiciones, 'definición', 'definiciones')} y ${plural(inf.ediciones, 'edición', 'ediciones')}; ${plural(inf.aPapelera, 'documento fue', 'documentos fueron')} a la papelera.`
       break
   }
   return [

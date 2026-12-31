@@ -22,7 +22,7 @@ export function seccionTusDatos({ repo }: Contexto): Seccion {
       h('li', null, cuantos(r.terminos, 'término', 'términos')),
       h('li', null, cuantos(nDocumentadas, 'definición documentada', 'definiciones documentadas'), ' y ', h('b', null, ind.borradores.length), ' en borrador'),
       h('li', null, cuantos(r.autores, 'autor u organización', 'autores y organizaciones')),
-      h('li', null, cuantos(r.obras, 'obra', 'obras'), ' y ', cuantos(r.ediciones, 'edición', 'ediciones')),
+      h('li', null, cuantos(r.obras, 'documento', 'documentos'), ' y ', cuantos(r.ediciones, 'edición', 'ediciones')),
     )
   }
 
