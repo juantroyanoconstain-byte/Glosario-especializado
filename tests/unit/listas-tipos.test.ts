@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { MENSAJE_CAMBIO_AJENO } from '../../src/datos/errores'
 import { guardarObraEn } from '../../src/datos/guardar-en'
+import { LISTAS_POR_DEFECTO } from '../../src/dominio/tipos'
 import { obraFicticia } from './ayudas'
 import { abrir, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
@@ -56,6 +57,14 @@ describe('listas de tipos', () => {
     // Repetido (aunque cambien mayúsculas o tildes), no se añade otra vez.
     await b.guardar('autores', null, { ...autor, nombre: 'Tercer Autor Ficticio', tipos: [] }, { tiposAutor: ['tipo ficticio a'] })
     expect(b.listas.tiposAutor.filter((t) => t.toLowerCase() === 'tipo ficticio a')).toHaveLength(1)
+  })
+
+  it('un tipo nuevo se guarda limpio, como en la ficha; uno en blanco no se añade', async () => {
+    const repo = await abrir()
+    const tipos = ['  Tipo Ficticio Nuevo ', '   ']
+    const autor = await repo.guardar('autores', null, { nombre: 'Autor Ficticio', clase: 'persona', tipos, notaFechas: '' }, { tiposAutor: tipos })
+    expect(autor.tipos).toEqual(['Tipo Ficticio Nuevo'])
+    expect(repo.listas.tiposAutor).toEqual([...LISTAS_POR_DEFECTO.tiposAutor, 'Tipo Ficticio Nuevo'])
   })
 
   it('el autor y su tipo nuevo se guardan juntos: si no se guarda uno, tampoco el otro', async () => {

@@ -196,14 +196,18 @@ describe('el navegador borra los datos con la app abierta', () => {
 
 describe('datos de una versión anterior (sin identificador) a los que no se pudo poner uno al abrir', () => {
   /**
-   * Una base como las de la versión anterior (sin identificador ni revisión; con esos términos) que se abre sin
+   * Una base como las de la versión anterior (sin identificador ni revisión; con esos términos y autores) que se abre sin
    * poder escribir nada (p. ej., falta espacio): no se le pone identificador.
    */
-  async function abrirSinPoderPonerId(nombre: string, terminos = ['término de antes ficticio']): Promise<Repositorio> {
+  async function abrirSinPoderPonerId(nombre: string, terminos = ['término de antes ficticio'], autores: string[] = []): Promise<Repositorio> {
     const vieja = crearBaseDatos(nombre, CON_V1)
     await vieja.open()
     for (const [i, t] of terminos.entries())
       await vieja.table('terminos').put({ id: `termino-ficticio-${i}`, nombre: t, variantes: [], creadoEn: 1, actualizadoEn: 1, borradoEn: null })
+    for (const [i, a] of autores.entries()) {
+      const autor = { id: `autor-ficticio-${i}`, nombre: a, clase: 'persona', tipos: [], notaFechas: '' }
+      await vieja.table('autores').put({ ...autor, creadoEn: 1, actualizadoEn: 1, borradoEn: null })
+    }
     vieja.close()
     const original = Dexie.prototype.transaction
     let fallar = true
@@ -230,6 +234,15 @@ describe('datos de una versión anterior (sin identificador) a los que no se pud
     expect(repo.incidencia).toBe('datos-desaparecidos')
     expect(nombres(repo)).toEqual(['término de antes ficticio'])
     expect(nombres(await abrir(nombre))).toEqual([])
+  })
+
+  it('también si lo único que había era un autor', async () => {
+    const nombre = nombreNuevo('sin-id-un-autor')
+    const repo = await abrirSinPoderPonerId(nombre, [], ['Autor Ficticio de antes'])
+    cierreForzado(nombre)
+    await borrarBase(nombre)
+    await expect(repo.guardar('terminos', null, { nombre: 'término nuevo ficticio', variantes: [] })).rejects.toThrow(MENSAJE_DATOS_DESAPARECIDOS)
+    expect([...repo.estado.autores.values()].map((a) => a.nombre)).toEqual(['Autor Ficticio de antes'])
   })
 
   it('si además otra pestaña ya empezó de cero en la base nueva, esta no se queda vacía: avisa', async () => {

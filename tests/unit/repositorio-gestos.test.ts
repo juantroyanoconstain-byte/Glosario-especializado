@@ -1,6 +1,7 @@
 /**
- * De lo que hace el dueño a la base de datos: los gestos, con su anuncio (`preparar` y `hacer`), y los formularios. Todos los datos son
- * ficticios. Que lo guardado sea lo que tiene que ser, con historias al azar, está en repositorio-historias.test.ts.
+ * De lo que hace el dueño a la base de datos: los gestos, con su anuncio (`preparar` y `hacer`), los formularios, y lo que se sabe de
+ * una importación. Todos los datos son ficticios. Que lo guardado sea lo que tiene que ser, con historias al azar, está en
+ * repositorio-historias.test.ts.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ErrorOperacion } from '../../src/datos/error-operacion'
@@ -8,8 +9,17 @@ import { MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
 import { textoCopia } from '../../src/datos/formato2'
 import { guardarDefinicionEn, guardarTerminoEn, nuevoId } from '../../src/datos/guardar-en'
 import { mismoCrudo } from '../../src/datos/nucleo/crudo'
-import { fijarPreferida, mandarAPapelera, ponerVersiculo, restaurar, terminarCapitulo, unirFamilia } from '../../src/datos/nucleo/gestos'
+import {
+  crearTerminos,
+  fijarPreferida,
+  mandarAPapelera,
+  ponerVersiculo,
+  restaurar,
+  terminarCapitulo,
+  unirFamilia,
+} from '../../src/datos/nucleo/gestos'
 import { MARGEN_DEL_RELOJ } from '../../src/datos/nucleo/escritura'
+import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
 import { unirTerminos } from '../../src/datos/nucleo/unir'
 import { AJUSTE, type Caducado, type Hecho, type Plan, type Repositorio } from '../../src/datos/repositorio'
 import { definicionVacia, obraFicticia } from './ayudas'
@@ -74,6 +84,15 @@ describe('Anunciar y hacer', () => {
     expect(hecho).toMatchObject({ hecho: true, antes: plan.antes, efecto: plan.efecto })
     expect(hecho.hecho && hecho.despues.crudo).toBe(repo.foto.crudo)
     expect((await abrir(nombre)).estado.terminos.get(t.id)?.borradoEn).not.toBeNull()
+  })
+
+  it('lo que crea un plan es lo que se anunció: los mismos términos, no otros iguales', async () => {
+    const repo = await abrir()
+    const nuevo = (nombre: string) => ({ nombre, existente: null, otraForma: false })
+    const plan = repo.preparar(crearTerminos({ ref: null, terminos: [nuevo('uno ficticio'), nuevo('dos ficticio')], familias: [[0, 1]], expresiones: [] }))
+    await repo.hacer(plan)
+    expect([...repo.estado.terminos.keys()]).toEqual([...plan.despues.calculo.visto.terminos.keys()])
+    expect(repo.estado.terminos.size).toBe(2)
   })
 
   it('la fecha es la de cuando se confirma, no la de cuando se anunció', async () => {
@@ -205,17 +224,22 @@ describe('Nunca se guarda nada que no pudiera volver de una copia', () => {
     expect(repo.estado.terminos.size).toBe(0)
   })
 
-  it('algo que ya estaba mal no impide seguir trabajando, ni quitarlo', async () => {
+  it('algo que ya estaba mal no impide seguir trabajando, ni mandarlo a la papelera, ni corregirlo', async () => {
     const nombre = nombreNuevo('ya-estaba-mal')
     const repo = await abrir(nombre)
-    const { termino: t } = await conDatos(repo)
-    // Lo pone otra mano, no la app: un término en un versículo que no se puede leer.
-    const id = `${t.id}~lucas.1.el que sea`
-    await conexion(nombre).table('versiculos').put({ id, terminoId: t.id, ...MAL, otraForma: false, actualizadoEn: 1, borradoEn: null })
+    const { termino: t, definicion } = await conDatos(repo)
+    // Lo pone otra mano, no la app: un término sin nombre, y otro en un versículo que no se puede leer.
+    const bd = conexion(nombre)
+    await bd.table('terminos').update(t.id, { nombre: '' })
+    await bd.table('versiculos').put({ id: `${t.id}~lucas.1.el que sea`, terminoId: t.id, ...MAL, otraForma: false, actualizadoEn: 1, borradoEn: null })
     await repo.recargar()
     await termino(repo, 'otro término ficticio')
     await repo.hacer(mandarAPapelera('terminos', t.id))
     expect(repo.estado.terminos.get(t.id)!.borradoEn).not.toBeNull()
+    await repo.hacer(restaurar('terminos', t.id))
+    await repo.guardar('terminos', t.id, { nombre: 'término corregido', variantes: [] })
+    expect(nombres(repo)).toEqual(['otro término ficticio', 'término corregido'])
+    expect(repo.estado.definiciones.get(definicion.id)!.borradoEn).toBeNull()
   })
 })
 
@@ -284,6 +308,69 @@ describe('Una copia lleva lo que hay cuando se pide', () => {
     await termino(repo, 'uno de después')
     expect((await leida(textoCopia(await pedida))).crudo.terminos.size).toBe(1)
     expect((await leida(textoCopia(await repo.exportar()))).crudo.terminos.size).toBe(2)
+  })
+})
+
+describe('Lo que se sabe al terminar de importar', () => {
+  /**
+   * Aquí hay una definición restaurada ella sola (su término se ve porque ella lo usa: eso ya se había dicho) y, después de la copia,
+   * otra nueva. En el otro aparato, el término de otra definición se fue a la papelera, y después su obra, que es la que usa la nueva.
+   */
+  async function dosAparatos() {
+    const [aqui, alli] = [await abrir(), await abrir()]
+    const suelta = await conDatos(aqui, 'término de la papelera')
+    await aqui.hacer(mandarAPapelera('terminos', suelta.termino.id))
+    await aqui.hacer(restaurar('definiciones', suelta.definicion.id))
+    const { termino: t, definicion } = await conDatos(aqui, 'término ficticio')
+    await alli.importar(await leida(await aqui.exportar()), 'reemplazar')
+    await alli.hacer(mandarAPapelera('definiciones', definicion.id))
+    await alli.hacer(mandarAPapelera('obras', definicion.obraId!))
+    await aqui.guardar('definiciones', null, { ...definicionVacia(t.id), obraId: definicion.obraId, cita: 'Otra cita inventada.' })
+    expect(aqui.derivado.avisos).toHaveLength(1)
+    return { aqui, antes: aqui.foto, copia: await leida(await alli.exportar()) }
+  }
+
+  it('al fusionar: cuántas cosas cambian, qué hay que decir y no se había dicho, cómo estaba y cómo queda, y de quién es cada cosa', async () => {
+    const { aqui, antes, copia } = await dosAparatos()
+    const informe = await aqui.importar(copia, 'fusionar', 'de-alli.json')
+    // Se ha ido una definición; la obra sigue viéndose, porque la usa la nueva; y las otras seis de la copia no cambian nada.
+    expect(informe).toMatchObject({ modo: 'fusionar', cambios: true, anadidos: 0, restaurados: 0, borrados: 1, actualizados: 0, otros: 1, conservados: 6 })
+    expect(informe.avisos).toEqual([expect.stringContaining('Tratado Inventado de término ficticio')])
+    expect(informe.antes).toBe(antes)
+    expect(informe.despues).toBe(aqui.foto)
+    expect(informe.gano).toEqual(fusionarCrudo(antes.crudo, copia.crudo).gano)
+  })
+
+  it('al reemplazar, lo de aquí que no va en la copia también se ha ido; y no hay nada de lo que decir de quién es', async () => {
+    const { aqui, antes, copia } = await dosAparatos()
+    const informe = await aqui.importar(copia, 'reemplazar', 'de-alli.json')
+    expect(informe).toMatchObject({ modo: 'reemplazar', cambios: true, anadidos: 0, restaurados: 0, borrados: 3, actualizados: 0, otros: 0, conservados: 0 })
+    expect(informe).toMatchObject({ avisos: [], gano: null })
+    expect(informe.antes).toBe(antes)
+    expect(informe.despues).toBe(aqui.foto)
+    expect(mismoCrudo(aqui.foto.crudo, copia.crudo)).toBe(true)
+  })
+
+  it('las listas de tipos se juntan al fusionar, y son las de la copia al reemplazar', async () => {
+    const [aqui, alli] = [await abrir(), await abrir()]
+    const deAqui = { tiposAutor: ['Tipo de Aquí'], tiposDocumento: ['Documento Ficticio'] }
+    const deAlli = { tiposAutor: ['Tipo de Allí'], tiposDocumento: ['documento ficticio'] }
+    await aqui.guardarListas(deAqui)
+    await alli.guardarListas(deAlli)
+    const copia = await leida(await alli.exportar())
+    await aqui.importar(copia, 'fusionar')
+    expect(aqui.listas).toEqual({ tiposAutor: ['Tipo de Aquí', 'Tipo de Allí'], tiposDocumento: ['Documento Ficticio'] })
+    await aqui.importar(copia, 'reemplazar')
+    expect(aqui.listas).toEqual(deAlli)
+  })
+
+  it('si un identificador es aquí de otra cosa, no se fusiona, y no cambia nada', async () => {
+    const [aqui, alli] = [await abrir(), await abrir()]
+    const { resultado: id } = await aqui.modificar((e) => guardarTerminoEn(e, { nuevo: 'uno-ficticio' }, { nombre: 'término ficticio', variantes: [] }))
+    await alli.guardar('autores', { nuevo: id }, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' })
+    const { foto } = aqui
+    await expect(aqui.importar(await leida(await alli.exportar()), 'fusionar')).rejects.toThrow(/pertenecen a otra cosa/)
+    expect([aqui.foto, await aqui.instantaneas()]).toEqual([foto, []])
   })
 })
 
