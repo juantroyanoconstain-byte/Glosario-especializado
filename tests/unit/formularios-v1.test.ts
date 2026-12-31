@@ -8,6 +8,7 @@ import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Repositorio } from '../../src/datos/repositorio'
 import { leerBorradorLocal, llevarBorradorLocal, recuperarEdicion } from '../../src/ui/componentes/borrador-local'
+import { terminosDeDefinicion } from '../../src/ui/consultas'
 import { formularioRecuperado, recuperarFormulario, resolverObra, type EstadoFormulario } from '../../src/ui/vistas/formulario'
 import { basesV1, formulariosBV1, formulariosV1, sembrarBases, type BaseCongelada } from '../datos/v1/cargar'
 import { anotarAbierto, limpiarTrasPrueba } from './ayudas-repositorio'
@@ -55,7 +56,8 @@ function sinIds(texto: string): { escrito: Record<string, unknown>; base: unknow
 describe('Los formularios que la 1.0.0 dejó a medias', () => {
   const { casos, localStorage: anotado } = formulariosV1()
   beforeEach(() => void almacenCon(anotado))
-  const visible = ({ ids: _ids, ...resto }: EstadoFormulario) => resto
+  // Lo que no se escribe (los identificadores y de qué término es el nombre) lo pone el formulario de ahora al abrirse.
+  const visible = ({ ids: _ids, suTermino: _suTermino, ...resto }: EstadoFormulario) => resto
 
   it.each([
     ['a', formulariosV1()],
@@ -111,6 +113,8 @@ describe('Los formularios que la 1.0.0 dejó a medias', () => {
     const antes = visible(formularioRecuperado(base, repo.estado)!) as Record<string, unknown>
     expect(Object.keys(escrito).filter((k) => !isDeepStrictEqual(escrito[k], antes[k])).sort()).toEqual(['localizacion', 'miNota'])
     expect(recuperado!.s).toMatchObject({ localizacion: 'parte 2, cuestión 10, art. 4 (cambio a medias)', miNota: 'Nota inventada escrita a medias.' })
+    // La 1.0.0 solo anotaba el nombre del término: es el que tiene la definición.
+    expect(recuperado!.s.suTermino).toEqual({ id: terminosDeDefinicion(definicion, repo)[0]!.id, nombre: escrito.termino })
     expect(repo.estado.definiciones.get(definicion)).toMatchObject({ localizacion: 'parte 2, cuestión 10, art. 3', miNota: '' })
   })
 

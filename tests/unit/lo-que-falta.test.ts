@@ -1,22 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { fuentesDe } from '../../src/datos/estado'
-import { guardarEdicionEn, guardarObraEn } from '../../src/datos/operaciones'
 import type { Definicion } from '../../src/dominio/tipos'
 import { faltantes } from '../../src/dominio/validacion'
 import { loQueFalta } from '../../src/ui/lo-que-falta'
-import { estadoConBasicos, obraFicticia } from './ayudas'
+import { conBasicos, obraFicticia } from './ayudas'
 
 describe('lo que le falta a un borrador, en una línea', () => {
-  const { e, b, reloj } = estadoConBasicos()
-  const f = fuentesDe(e)
+  const { a, b } = conBasicos()
+  const sinDatos = a.guardar('obras', null, obraFicticia(null, { tipoDocumento: '', fecha: null, url: '' }))
+  const sinEditorial = a.guardar('ediciones', null, {
+    obraId: sinDatos.id,
+    titulo: 'Edición de prueba',
+    traductor: '',
+    editorial: '',
+    lugar: '',
+    anio: '',
+    detalles: '',
+    url: '',
+  })
+  const f = fuentesDe(a.e)
   const falta = (cambios: Partial<Definicion>) => loQueFalta(faltantes({ ...b.definicion, ...cambios }, f))
-  const sinDatos = guardarObraEn(e, null, obraFicticia(null, { tipoDocumento: '', fecha: null, url: '' }), reloj)
-  const sinEditorial = guardarEdicionEn(
-    e,
-    null,
-    { obraId: sinDatos.id, titulo: 'Edición de prueba', traductor: '', editorial: '', lugar: '', anio: '', detalles: '', url: '' },
-    reloj,
-  )
 
   // Entre todos, los que puede dar faltantes(): si uno se quedara sin nombre corto, saldría aquí su mensaje entero.
   it.each<[que: string, cambios: Partial<Definicion>, dice: string]>([
@@ -31,7 +34,6 @@ describe('lo que le falta a un borrador, en una línea', () => {
       { obraId: sinDatos.id, edicionId: sinEditorial.id, fecha: { precision: 'desconocida' } },
       'el autor, el tipo de documento, la editorial y el año de la edición y la página',
     ],
-    ['el término', { terminoId: 'no-existe' }, 'el término'],
   ])('%s', (_que, cambios, dice) => {
     expect(falta(cambios)).toBe(dice)
   })
