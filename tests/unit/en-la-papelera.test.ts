@@ -1,8 +1,8 @@
-/** Lo que dice un formulario si lo que se quiere guardar está en la papelera, y qué ofrece restaurar. Todos los datos son ficticios. */
+/** Lo que se dice de lo que está en la papelera, en su ficha y en los formularios, y qué se ofrece restaurar. Todos los datos son ficticios. */
 import { describe, expect, it } from 'vitest'
 import { cambiarTerminosDe, mandarAPapelera, restaurar } from '../../src/datos/nucleo/gestos'
 import type { Id, Tabla } from '../../src/dominio/tipos'
-import { loQueLoTrae, queHaPasado } from '../../src/ui/componentes/en-la-papelera'
+import { loQueLoTrae, porQueSeVe, queHaPasado } from '../../src/ui/componentes/en-la-papelera'
 import { Aparato, crearBasicos } from './ayudas'
 import { borrada, crudoCon, definicion, enlace, marca, termino } from './nucleo/ayudas'
 
@@ -96,5 +96,36 @@ describe('su término se vació en otro aparato, que no llegó a verla', () => {
     expect(loQueLoTrae(a.calculo, 'definiciones', 'd')).toEqual([{ tabla: 'definiciones', id: 'd' }])
     a.hacer(restaurar('definiciones', 'd'))
     expect(a.terminosDe('d')).toEqual([{ id: 't', preferida: false }])
+  })
+})
+
+describe('está en la papelera, pero se sigue viendo porque otra cosa lo usa', () => {
+  const EN_USO = 'El término «lago» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.'
+
+  it('dice por qué se ve, que no se ha guardado y que lo escrito sigue ahí', () => {
+    const { a, b } = conTodo()
+    a.hacer(mandarAPapelera('terminos', b.termino.id))
+    a.avanzar()
+    a.hacer(restaurar('definiciones', b.definicion.id))
+    expect(porQueSeVe(a.calculo, 'terminos', b.termino.id)).toBe(EN_USO)
+    expect(dice(a, 'terminos', b.termino.id)).toEqual(Array(3).fill(`No se ha guardado. ${EN_USO} Lo que has escrito sigue aquí: después, vuelve a guardar.`))
+    expect(loQueLoTrae(a.calculo, 'terminos', b.termino.id)).toEqual([{ tabla: 'terminos', id: b.termino.id }])
+  })
+
+  it('de lo que no está en la papelera no se dice nada, ni de lo que está solo en ella', () => {
+    const { a, b, rio } = conTodo()
+    a.hacer(mandarAPapelera('terminos', rio.id))
+    expect([porQueSeVe(a.calculo, 'terminos', b.termino.id), porQueSeVe(a.calculo, 'terminos', rio.id)]).toEqual(['', ''])
+  })
+
+  it('un término del que no queda ni el nombre: lo dice la frase de su definición o, si son varias, una sola para todas', () => {
+    const conEstas = (...ids: string[]) =>
+      new Aparato(crudoCon({ definiciones: ids.map((id) => definicion(id, { cita: `Cita inventada ${id}.` })), enlaces: ids.map((id) => enlace(id, 't', { nombre: '' })) })).calculo
+    expect(porQueSeVe(conEstas('d1'), 'terminos', 't')).toBe(
+      'La definición «Cita inventada d1.» se ha quedado sin su palabra: se enseña en «Término sin nombre (recuperado)». Ponle la que le corresponda.',
+    )
+    expect(porQueSeVe(conEstas('d1', 'd2', 'd3'), 'terminos', 't')).toBe(
+      '3 definiciones se han quedado sin su palabra: se enseñan en «Término sin nombre (recuperado)». Ponles la que les corresponda.',
+    )
   })
 })

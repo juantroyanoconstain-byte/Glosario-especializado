@@ -5,13 +5,11 @@
 import { clave, limpiar } from '../../dominio/normalizar'
 import type { Id } from '../../dominio/tipos'
 import { ErrorOperacion, ErrorValidacion } from '../../datos/error-operacion'
-import { ErrorCambioAjeno } from '../../datos/errores'
 import { iguales } from '../../datos/nucleo/crudo'
 import { situacionDe } from '../../datos/nucleo/efecto'
 import { idParaCrear } from '../../datos/nucleo/formularios'
-import { EN_LA_PAPELERA } from '../../datos/nucleo/gestos'
 import { AJUSTE, type Repositorio } from '../../datos/repositorio'
-import { avisar, confirmar, enfocarAviso } from '../avisos'
+import { avisar, confirmar } from '../avisos'
 import {
   avisoRecuperado,
   borrarBorradorLocal,
@@ -19,7 +17,7 @@ import {
   llevarBorradorLocal,
   notaDeLoAnotado,
 } from '../componentes/borrador-local'
-import { queHaPasado, recadoEnLaPapelera, type Momento } from '../componentes/en-la-papelera'
+import { seFueALaPapelera, zonaPapelera } from '../componentes/en-la-papelera'
 import { indice, slugDe, terminosDeDefinicion } from '../consultas'
 import { seccionCita } from '../formulario/cita'
 import { crearFormulario } from '../formulario/comun'
@@ -42,7 +40,7 @@ import { parteObra } from '../formulario/obra'
 import { terminoEscrito } from '../formulario/su-termino'
 import { parteTermino } from '../formulario/termino'
 import { seccionVerificacion } from '../formulario/verificacion'
-import { h, vaciarYPoner } from '../h'
+import { h } from '../h'
 import { loNoPedido } from '../lo-no-pedido'
 import { terminarEn, volverO } from '../navegacion'
 import { enlace, type Ruta } from '../rutas'
@@ -142,29 +140,15 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
   const errores = parteErrores(f)
 
   const botonGuardar = h('button', { type: 'submit', class: 'boton primario' }, 'Guardar')
-  /** Si lo que se quiere guardar está en la papelera: con qué se fue, y cómo traerlo. */
-  const zonaPapelera = h('div', null)
-  const decirEnLaPapelera = (id: Id, momento: Momento) => {
-    // Si mientras se guardaba se fue a otra pantalla, ahí solo se ven los mensajes.
-    if (momento !== 'al abrir' && !form.isConnected) {
-      avisar(queHaPasado(repo.foto.calculo, 'definiciones', id, momento), 'error')
-      return
-    }
-    const recado = recadoEnLaPapelera(repo, 'definiciones', id, momento, () => {
-      vaciarYPoner(zonaPapelera)
-      // Lo siguiente que se quiere hacer.
-      botonGuardar.focus()
-    })
-    vaciarYPoner(zonaPapelera, recado)
-    if (momento !== 'al abrir') enfocarAviso(recado)
-  }
+  // Si lo que se quiere guardar está en la papelera: con qué se fue, y cómo traerlo. Una vez de vuelta, lo que se quiere es guardar.
+  const enLaPapelera = zonaPapelera(repo, 'definiciones', () => botonGuardar.focus())
 
   // Lo recuperado en «Añadir definición» que ya se había guardado antes (y no está igual): se cambia esa misma. Si se fue a la papelera con
   // su término, antes hay que restaurarlo; si la mandó alguien allí, no se toca, y se añade otra.
   const idGuardada = !existente && recuperado ? recuperado.s.ids.definicion : ''
   const laGuardada = repo.estado.definiciones.get(idGuardada)
   const seCambiaEsa = laGuardada !== undefined && idParaCrear(repo.foto.crudo, idGuardada, () => '') === idGuardada
-  if (laGuardada && laGuardada.borradoEn !== null && seCambiaEsa) decirEnLaPapelera(idGuardada, 'al abrir')
+  if (laGuardada && laGuardada.borradoEn !== null && seCambiaEsa) enLaPapelera.decir(idGuardada, 'al abrir')
   const aviso = recuperado
     ? avisoRecuperado(
         borrador,
@@ -199,7 +183,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     'form',
     { class: 'formulario', novalidate: true },
     f.datalists,
-    zonaPapelera,
+    enLaPapelera.el,
     errores.resumen,
     termino.seccion(),
     obra.seccion(),
@@ -219,7 +203,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
     botonGuardar.disabled = true
     botonBorrador.disabled = true
     borrador.anotarYa()
-    vaciarYPoner(zonaPapelera)
+    enLaPapelera.quitar()
     try {
       // En «Editar definición», junto con lo que haya guardado ahora (por si se cambió por otro lado: ver conLoGuardado).
       const hecho = await repo.modificar((e) =>
@@ -228,7 +212,7 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       const id = hecho.resultado
       if (situacionDe(hecho.despues.calculo, 'definiciones', id) === 'papelera') {
         // Ya estaba guardada, y entretanto su término se mandó a la papelera en otra pestaña: decir «guardada» sin más sería callarlo.
-        decirEnLaPapelera(id, 'ya guardada')
+        enLaPapelera.decir(id, 'ya guardada')
         return
       }
       borrador.borrar()
@@ -244,10 +228,8 @@ export function vistaFormulario(ctx: Contexto, idDefinicion: Id | null, terminoI
       if (form.isConnected) terminarEn(ruta, alEntrar, documentada ? id : undefined)
     } catch (err) {
       const id = idDefinicion ?? s.ids.definicion
-      // Se fue a la papelera mientras se escribía, o justo al guardar: no basta con decir que está allí.
-      const seFue = err instanceof ErrorCambioAjeno || (err instanceof ErrorOperacion && err.message === EN_LA_PAPELERA)
       if (err instanceof ErrorValidacion) errores.mostrar(err.problemas, err instanceof FaltanParaDocumentada)
-      else if (seFue && situacionDe(repo.foto.calculo, 'definiciones', id) === 'papelera') decirEnLaPapelera(id, 'sin guardar')
+      else if (seFueALaPapelera(err, repo.foto, 'definiciones', id)) enLaPapelera.decir(id, 'sin guardar')
       else if (err instanceof ErrorOperacion) avisar(err.message, 'error')
       else avisar(`No se pudo guardar: ${mensajeDe(err)}`, 'error')
     } finally {
