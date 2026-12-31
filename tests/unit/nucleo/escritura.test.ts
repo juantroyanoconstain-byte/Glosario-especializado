@@ -240,6 +240,30 @@ describe('Lo que arrastra cualquier gesto', () => {
       const quitada = hacer(tres, escribe({ ...acepcion, enlaces: { 'd1~t1': { existe: { borrado: true, nombre: '' } } } }))
       expect(quitada.cambios).not.toHaveProperty('enlaces:d3~t1')
     })
+
+    describe('también entre las marcadas que no se ven porque siguen con su término', () => {
+      // «t1» está en la papelera y se ve porque «d2» y «d4» lo usan. «d1» y «d3», marcadas cada una en su acepción, se fueron con él.
+      const enUso = crudoCon({
+        terminos: [borrada(termino('t1'), 50)],
+        definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 }), definicion('d3', { acepcion: 'otra' }), definicion('d4', { acepcion: 'otra', existeEn: 60 })],
+        enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d2', 't1'), enlace('d3', 't1', { preferida: true }), enlace('d4', 't1', { preferida: true })],
+      })
+
+      it('quien marca otra (un gesto o un formulario) les quita la marca a las de ese término y esa acepción, y a ninguna más', () => {
+        const { cambios } = hacer(enUso, escribe({ enlaces: { 'd2~t1': { preferida: true } } }))
+        expect(cambios).toEqual({ 'enlaces:d2~t1': PREFERIDA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      })
+
+      it('y también una marcada que pasa a esa acepción', () => {
+        const { cambios } = hacer(enUso, escribe({ contenido: { 'definiciones:d4': { acepcion: '' } } }))
+        expect(cambios).toEqual({ 'definiciones:d4': { acepcion: '', actualizadoEn: T, contenidoEn: 10 }, 'enlaces:d1~t1': SIN_PREFERIDA })
+      })
+
+      it('si el gesto dice otra cosa de una de ellas, vale lo que dice', () => {
+        const { cambios } = hacer(enUso, escribe({ enlaces: { 'd2~t1': { preferida: true }, 'd1~t1': { preferida: true } } }))
+        expect(cambios).toEqual({ 'enlaces:d2~t1': PREFERIDA, 'enlaces:d1~t1': { preferidaEn: T } })
+      })
+    })
   })
 
   describe('un enlace devuelto a la vista', () => {

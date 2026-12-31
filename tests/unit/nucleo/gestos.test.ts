@@ -11,12 +11,14 @@ import {
   quitarExpresion,
   quitarVersiculo,
   reabrirCapitulo,
+  restaurar,
   sacarDeFamilia,
   terminarCapitulo,
   unirFamilia,
   type PlanTerminos,
 } from '../../../src/datos/nucleo/gestos'
 import { crearConsultas } from '../../../src/datos/nucleo/consultas'
+import type { Crudo, DefinicionGuardada, Enlace, Termino } from '../../../src/datos/nucleo/tipos'
 import { borrada, capitulo, crudoCon, definicion, enlace, expresion, familia, termino, versiculo } from './ayudas'
 import { hacer, noHaceNada, PREFERIDA, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA } from './ayudas-gestos'
 import { seVeEn, situacion, ver } from './ayudas-vista'
@@ -182,6 +184,56 @@ describe('La preferida', () => {
 
   it('en un término que solo se ve porque ella lo usa, se puede', () => {
     expect(seVeEn(hacer(conLoDeLaPapelera, fijarPreferida('d9', 't2', true)).calculo, 'd9')).toEqual(['t2*'])
+  })
+
+  describe('en un término «en uso» que tiene otra marcada que no se ve, porque sigue con él', () => {
+    /** «t1» está en la papelera y se ve porque «d2» lo usa. «d1», marcada desde antes, no sale en él. */
+    const enUso = (cosas: { terminos?: Termino[]; definiciones?: DefinicionGuardada[]; enlaces: Enlace[] }) =>
+      crudoCon({
+        terminos: [borrada(termino('t1'), 50), ...(cosas.terminos ?? [])],
+        definiciones: [definicion('d2', { existeEn: 60 }), ...(cosas.definiciones ?? [definicion('d1')])],
+        enlaces: [enlace('d2', 't1'), ...cosas.enlaces],
+      })
+    const MARCADA = { 'definiciones:d2': SIGUE_VIVA, 'enlaces:d2~t1': { ...DE_AHORA, ...PREFERIDA } }
+    /** Dónde se ve cada una, y los avisos, después de marcar «d2» y restaurar «t1». */
+    const alRestaurarlo = (marcada: Crudo) => {
+      const { calculo } = hacer(marcada, restaurar('terminos', 't1'), T + 1)
+      return [seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2'), calculo.derivado.avisos]
+    }
+
+    it('a la que está en la papelera con él se le quita la marca, sin sacarla de allí: al restaurarlo no hay dos', () => {
+      const x = hacer(enUso({ enlaces: [enlace('d1', 't1', { preferida: true })] }), fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(situacion(x.calculo, 'definiciones', 'd1')).toBe('papelera')
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1'], ['t1*'], []])
+    })
+
+    it('y a la que él tiene sin enseñar, porque ya se ve en otro término: sigue puesta en él', () => {
+      const oculta = enUso({ terminos: [termino('t2')], enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d1', 't2')] })
+      expect(ver(oculta).derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+      const x = hacer(oculta, fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
+    })
+
+    it('si esa llega de un término unido a él, se escribe entera y puesta, que es como está: quitada, al restaurarlo ya no saldría en él', () => {
+      const unidos = enUso({
+        terminos: [borrada(termino('otro'), 30, 't1'), termino('t2')],
+        enlaces: [enlace('d1', 'otro', { preferida: true }), enlace('d1', 't2')],
+      })
+      expect(ver(unidos).derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+      const x = hacer(unidos, fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': enlace('d1', 't1', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }) })
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
+    })
+
+    it('solo a esas: ni a la de otra acepción, ni a la que el dueño mandó a la papelera a mano', () => {
+      const otras = enUso({
+        definiciones: [definicion('d1', { acepcion: 'otra' }), borrada(definicion('d3'), 40)],
+        enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d3', 't1', { preferida: true })],
+      })
+      expect(hacer(otras, fijarPreferida('d2', 't1', true)).cambios).toEqual(MARCADA)
+    })
   })
 
   it('en uno en el que no se ve, no; ni una definición de la papelera', () => {
