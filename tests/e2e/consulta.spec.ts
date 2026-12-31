@@ -176,7 +176,8 @@ test.describe('Criterio 3: elegir por autor', () => {
 
     await page.getByRole('link', { name: 'Ver la página de Papa Ficticio' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Papa Ficticio')
-    await expect(page.locator('.definiciones-autor .referencia')).toHaveText([EXHORTACION])
+    // La misma, sin su nombre: aquí ya es el título.
+    await expect(page.locator('.definiciones-autor .referencia')).toHaveText([EXHORTACION.replace('Papa Ficticio · ', '')])
     const promulgados = page.locator('.documentos-promulgados')
     await expect(promulgados.getByRole('heading')).toHaveText('Documentos que promulgó (1)')
     await expect(promulgados.locator('.documento-promulgado')).toHaveCount(1)
