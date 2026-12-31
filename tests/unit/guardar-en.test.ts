@@ -62,6 +62,12 @@ describe('Lo que se escribe, limpio', () => {
     const x = hacer(base, enUnFormulario((e) => guardarDefinicionEn(e, null, deDefinicion(en('t1'), { cita: ' uno ficticio\r\ndos ', fecha: { precision: 'anio', anio: 1999, mes: 3 } }))))
     expect(x.calculo.visto.definiciones.get('nuevo-1')).toMatchObject({ cita: 'uno ficticio\ndos', fecha: { precision: 'anio', anio: 1999 }, obraId: null })
   })
+
+  it('una clase o un estado que no existen (de un borrador local estropeado) pasan a ser los de siempre', () => {
+    const raros = { clase: 'otra', estado: 'otro' } as unknown as Partial<EntradaDefinicion>
+    const x = hacer(base, enUnFormulario((e) => guardarDefinicionEn(e, null, deDefinicion(en('t1'), raros))))
+    expect(x.calculo.visto.definiciones.get('nuevo-1')).toMatchObject({ clase: 'sin', estado: 'sin-verificar' })
+  })
 })
 
 describe('Guardar sin haber cambiado nada', () => {
@@ -116,6 +122,8 @@ describe('Lo que no se puede guardar', () => {
     const mudar = (id: string) => enUnFormulario((e) => guardarEdicionEn(e, id, { ...e.ediciones.get(id)!, obraId: 'o2' }))
     seNiega(base, mudar('e1'), 'Esta edición la usan definiciones de su obra: no se puede pasar a otra obra.')
     expect(hacer(base, mudar('e2')).cambios).toEqual({ 'ediciones:e2': { obraId: 'o2', actualizadoEn: T, ...SIGUE_VIVA } })
+    const soloEnLaPapelera = hacer(base, mandarAPapelera('definiciones', 'd1'), 50).crudo
+    expect(Object.keys(hacer(soloEnLaPapelera, mudar('e1')).cambios)).toEqual(['ediciones:e1'])
   })
 })
 
@@ -128,6 +136,13 @@ describe('Los términos de una definición', () => {
       'enlaces:d1~t2': { actualizadoEn: T, borradoEn: T },
       'enlaces:d1~t3': enlace('d1', 't3', { actualizadoEn: T, preferidaEn: 0 }),
     })
+  })
+
+  it('uno que se quitó se puede volver a poner, y no trae la marca de preferida que tenía', () => {
+    const quitado = hacer(base, corregir('d1', en('t2')), 50).crudo
+    const x = hacer(quitado, corregir('d1', en('t1', 't2')))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': { actualizadoEn: T, borradoEn: null, ...SIN_PREFERIDA } })
+    expect(x.calculo.visto.enlaces.get('d1~t1')).toMatchObject({ borradoEn: null, preferida: false })
   })
 
   it('marcar la preferida desmarca a la que lo era', () => {

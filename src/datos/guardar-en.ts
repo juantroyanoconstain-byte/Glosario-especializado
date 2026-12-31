@@ -255,19 +255,12 @@ export function guardarDefinicionEn(e: Clon, destino: Destino, entrada: EntradaD
 
 const estaPuesta = (e: Clon, definicionId: Id, terminoId: Id): boolean => e.enlaces.get(idEnlace(definicionId, terminoId))?.borradoEn === null
 
-/** Deja la definición en esos términos. De los que no se ven, el formulario no sabe nada: no se le quitan. */
+/** Deja la definición en esos términos, y en ninguno más. (Si está en alguno que no se ve, `escrituraDeFormulario` no se lo quita.) */
 function dejarEn(e: Clon, definicionId: Id, terminos: readonly EnTermino[]): void {
-  const quedan = new Set(terminos.map((t) => t.id))
-  for (const l of [...e.enlaces.values()]) {
-    if (l.definicionId === definicionId && l.borradoEn === null && !quedan.has(l.terminoId) && e.terminos.get(l.terminoId)?.borradoEn === null) e.enlaces.delete(l.id)
-  }
+  for (const l of [...e.enlaces.values()]) if (l.definicionId === definicionId) e.enlaces.delete(l.id)
   for (const { id: terminoId, preferida } of terminos) {
     const id = idEnlace(definicionId, terminoId)
-    const puesto = estaPuesta(e, definicionId, terminoId) ? e.enlaces.get(id) : undefined
-    // Uno que ya dice lo mismo se queda como está: así, guardar sin cambios no escribe nada.
-    if (puesto?.preferida === preferida) continue
-    const nuevo = { id, definicionId, terminoId, nombre: '', actualizadoEn: 0, borradoEn: null, preferidaEn: 0 }
-    e.enlaces.set(id, { ...(puesto ?? nuevo), preferida })
+    e.enlaces.set(id, { id, definicionId, terminoId, nombre: '', actualizadoEn: 0, borradoEn: null, preferida, preferidaEn: 0 })
   }
 }
 
