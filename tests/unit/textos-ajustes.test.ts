@@ -73,11 +73,11 @@ describe('informe de una importación: concuerda con los números', () => {
 })
 
 describe('«Unir»: lo que se puede restaurar concuerda con lo que se une', () => {
-  it('«el otro… a él», «los otros… a ellos»; con obras, «la otra… a ella», «las otras… a ellas»', () => {
+  it('«el otro… a él», «los otros… a ellos»; con documentos, igual', () => {
     expect(textoAyudaUnion('terminos', 1)).toBe('El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.')
     expect(textoAyudaUnion('autores', 2)).toBe('Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.')
-    expect(textoAyudaUnion('obras', 1)).toBe('La otra se puede restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ella.')
-    expect(textoAyudaUnion('obras', 3)).toBe('Las otras se pueden restaurar desde la papelera, pero lo que recibió la que se queda no vuelve a ellas.')
+    expect(textoAyudaUnion('obras', 1)).toBe('El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.')
+    expect(textoAyudaUnion('obras', 3)).toBe('Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.')
   })
 })
 
@@ -95,7 +95,7 @@ describe('«Unir» autores: los tipos que recibe el que se queda no se añaden e
     const informe = dosAutores(['Santo/a'], ['Papa', 'santo/a', 'Doctor/a de la Iglesia'])
     expect(textoTipos(informe.tipos, 'recibe')).toBe('También recibe los tipos: Papa y Doctor/a de la Iglesia.')
     expect(textoUnion('autores', 'Autora Ficticia', informe)).toBe(
-      'Unidos: «Autora Ficticia» recibió 1 obra; 1 autor fue a la papelera. También recibió los tipos: Papa y Doctor/a de la Iglesia.',
+      'Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera. También recibió los tipos: Papa y Doctor/a de la Iglesia.',
     )
   })
 
@@ -104,6 +104,6 @@ describe('«Unir» autores: los tipos que recibe el que se queda no se añaden e
     const sinNuevos = dosAutores(['Papa'], ['papa'])
     expect(sinNuevos.tipos).toEqual([])
     expect(textoTipos(sinNuevos.tipos, 'recibe')).toBe('')
-    expect(textoUnion('autores', 'Autora Ficticia', sinNuevos)).toBe('Unidos: «Autora Ficticia» recibió 1 obra; 1 autor fue a la papelera.')
+    expect(textoUnion('autores', 'Autora Ficticia', sinNuevos)).toBe('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera.')
   })
 })

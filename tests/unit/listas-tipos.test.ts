@@ -11,7 +11,7 @@ import { abrir, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 afterEach(limpiarTrasPrueba)
 
 describe('listas de tipos', () => {
-  it('con «modificar» (lo que usa «Editar obra»), el tipo de documento nuevo se añade sin perder el que añadió otra pestaña', async () => {
+  it('con «modificar» (lo que usa «Editar documento»), el tipo de documento nuevo se añade sin perder el que añadió otra pestaña', async () => {
     const nombre = nombreNuevo('listas-modificar')
     const a = await abrir(nombre)
     const b = await abrir(nombre)
