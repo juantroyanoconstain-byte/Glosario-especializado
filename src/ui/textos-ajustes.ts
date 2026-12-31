@@ -3,8 +3,9 @@
  * probar sin navegador. (Se llama así porque en la versión 1 todo eso estaba en Ajustes.)
  */
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
+import type { InformeUnion } from '../datos/nucleo/informe-union'
+import type { TablaUnible } from '../datos/nucleo/unir'
 import type { InformeImportacion } from '../datos/repositorio'
-import type { InformeUnion, TablaUnible } from '../datos/unir'
 import { fechaHora, mensajeDe, plural } from './texto'
 
 export type Accion = 'importar' | 'deshacer' | 'restaurar' | 'unir'
@@ -79,11 +80,14 @@ const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la pa
 /** Los números de un informe, sin los que son 0; si lo son todos, vacío. */
 const contados = (partes: [cuantos: number, texto: string][]): string => enumerar(partes.filter(([n]) => n).map(([, texto]) => texto))
 
+/** Lo que se cuenta de una importación, sin los datos de los que sale. */
+export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano'>
+
 /**
  * Las líneas del informe de una importación. La primera dice lo que ha pasado; con los avisos, los posibles duplicados y
  * PUEDES_DESHACER, que van aparte, se completa.
  */
-export function lineasImportacion(inf: InformeImportacion): string[] {
+export function lineasImportacion(inf: CuentasDeImportar): string[] {
   if (!inf.cambios)
     return [
       inf.modo === 'reemplazar'
@@ -129,10 +133,15 @@ export function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): 
 }
 
 /**
- * «El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.» (según cuántos). Es lo
- * mismo para los términos, los autores y los documentos: por ahora, no depende de la tabla.
+ * Qué pasa si después se restaura el otro. Al unir términos no se copia nada, y recupera lo suyo; lo de los autores y los
+ * documentos pasa de verdad al que se queda.
  */
-export function textoAyudaUnion(_tabla: TablaUnible, otros: number): string {
+export function textoAyudaUnion(tabla: TablaUnible, otros: number): string {
+  if (tabla === 'terminos') {
+    return otros === 1
+      ? 'El otro se puede restaurar desde la papelera, y entonces recupera lo suyo.'
+      : 'Los otros se pueden restaurar desde la papelera, y entonces cada uno recupera lo suyo.'
+  }
   return otros === 1
     ? 'El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.'
     : 'Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.'
@@ -160,8 +169,8 @@ export function textoDesdocumentadas(n: number): string {
   return `Ojo: ${plural(n, 'definición documentada pasa', 'definiciones documentadas pasan')} a «Borradores» (dejarían de salir en la ficha).`
 }
 
-/** Lo que se dice al terminar de unir. */
-export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion): string {
+/** Lo que se dice al terminar de unir. `desdocumentadas`: las que han dejado de estar documentadas. */
+export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, desdocumentadas: number): string {
   let texto: string
   switch (tabla) {
     case 'terminos':
@@ -179,7 +188,7 @@ export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion
     textoCompletados(inf.completados, 'recibió'),
     textoTipos(inf.tipos, 'recibió'),
     ...inf.avisos,
-    textoDesdocumentadas(inf.desdocumentadas),
+    textoDesdocumentadas(desdocumentadas),
   ]
     .filter(Boolean)
     .join(' ')
