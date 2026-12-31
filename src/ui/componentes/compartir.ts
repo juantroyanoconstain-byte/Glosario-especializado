@@ -70,7 +70,7 @@ export function abrirCompartir(d: Definicion, repo: Repositorio, accion: 'copiar
   const elegirFormato = grupoRadios<Formato>({
     leyenda: 'Formato',
     opciones: [
-      { valor: 'breve', etiqueta: 'Breve', ayuda: '«cita» — Autor, Obra, localización (fecha).' },
+      { valor: 'breve', etiqueta: 'Breve', ayuda: '«cita» — Autor, Documento, localización (fecha).' },
       { valor: 'completa', etiqueta: 'Completa', ayuda: 'Con edición, página, enlace y fecha de consulta.' },
     ],
     valor: formato,
