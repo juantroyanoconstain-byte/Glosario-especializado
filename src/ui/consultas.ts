@@ -11,7 +11,7 @@ import type { IdLibro } from '../dominio/biblia/libros'
 import { crearCitasRepetidas, type BuscarCita } from '../dominio/cita-repetida'
 import { datosDeTermino, type CuentaDefiniciones, type DatosTermino } from '../dominio/datos-termino'
 import { crearFamilias, type Familias } from '../dominio/familias'
-import { esFechaISO, hoyISO, valorOrden } from '../dominio/fechas'
+import { esFechaISO, fechaLarga, hoyISO, valorOrden } from '../dominio/fechas'
 import { comparar, slug } from '../dominio/normalizar'
 import { crearParecidos, type BuscarParecidos } from '../dominio/parecidos'
 import type { Definicion, Id, Listas, Tabla, Termino } from '../dominio/tipos'
@@ -340,11 +340,13 @@ export const parecidos = {
     crearParecidos(indice(repo).terminos.flatMap(({ id, nombre, variantes }) => [nombre, ...variantes].map((n) => ({ id, nombre: n })))),
   ),
   autores: porFoto(({ foto }) => crearParecidos(vivos(foto.calculo.visto, 'autores').map(({ id, nombre }) => ({ id, nombre })))),
-  /** Con su autor: el mismo título, de otro autor, es otro documento. */
+  /** Con su autor, su tipo y su fecha: con el mismo título, si cambia alguno, puede ser otro documento. */
   obras: porFoto(({ foto }) => {
     const { visto } = foto.calculo
     const autor = (id: Id | null) => siSeVe(visto.autores.get(id ?? ''))?.nombre ?? ''
-    return crearParecidos(vivos(visto, 'obras').map(({ id, titulo, autorId }) => ({ id, nombre: titulo, autor: autor(autorId) })))
+    return crearParecidos(
+      vivos(visto, 'obras').map(({ id, titulo, autorId, tipoDocumento, fecha }) => ({ id, nombre: titulo, autor: autor(autorId), tipo: tipoDocumento, fecha: fechaLarga(fecha) })),
+    )
   }),
   /** Los de la lista y los que ya llevan los documentos. No son fichas: su identificador es el propio texto. */
   tiposDocumento(repo: Pick<Repositorio, 'foto' | 'listas'>): BuscarParecidos {

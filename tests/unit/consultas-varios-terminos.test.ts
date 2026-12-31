@@ -406,6 +406,15 @@ describe('ayudas para no repetir', () => {
     expect(ayudas.autores('Autora Borrada')).toEqual([])
   })
 
+  it('un documento es el mismo si también lo son su tipo y su fecha; si falta algo, se pregunta, y siempre se dice de cuándo es', () => {
+    const el = { autor: 'Autor Ficticio', tipo: 'Carta de prueba', fecha: '1900' }
+    const frases = (nombre: string, ademas: object) => ayudas.obras(nombre, ademas).map((p) => [p.seguro, p.frase])
+    expect(frases('carta inventada', el)).toEqual([[true, 'Ya tienes «Carta Inventada», de Autor Ficticio (1900).']])
+    for (const distinto of [{ tipo: '' }, { tipo: 'Homilía' }, { fecha: '' }, { fecha: '1901' }])
+      expect(frases('carta inventada', { ...el, ...distinto })).toEqual([[false, 'Ya tienes «Carta Inventada», de Autor Ficticio (1900). ¿Es el mismo?']])
+    expect(frases('tratado inventado', el)).toEqual([[false, 'Ya tienes «Tratado Inventado», sin autor ni fecha. ¿Es el mismo?']])
+  })
+
   it('tipos de documento: los de la lista y los que ya se usan; si cambia la lista, se mira la nueva', () => {
     const buscar = parecidos.tiposDocumento(repo)
     expect(buscar('homilia').map((p) => p.id)).toEqual(['Homilía'])
