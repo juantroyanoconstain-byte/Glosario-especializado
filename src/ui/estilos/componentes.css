@@ -1499,7 +1499,13 @@ details[open] > summary > .gira {
   gap: var(--e3);
 }
 
+/* Si está en varios, uno debajo de otro: seguidos, con sus flechas, parecería el camino de uno a otro. Lo que se separan es
+   lo que le falta de alto a cada uno para tocarlo sin tocar también el de al lado. */
 .tarjeta-termino {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  row-gap: calc(var(--toque) - 1.35em);
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
   overflow-wrap: anywhere;
 }

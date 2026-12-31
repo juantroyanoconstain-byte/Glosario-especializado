@@ -95,7 +95,11 @@ test('en las listas sale una sola vez, con todos sus términos', async ({ page }
   await irA(page, { autor })
   await expect(page.getByRole('heading', { name: 'Sus definiciones (2)' })).toBeVisible()
   await expect(page.locator('.tarjeta')).toHaveCount(2)
-  await expect(tarjeta(page, compartida).locator('.tarjeta-termino').getByRole('link')).toHaveText(['lago inventado', 'monte ficticio'])
+  const susTerminos = tarjeta(page, compartida).locator('.tarjeta-termino').getByRole('link')
+  await expect(susTerminos).toHaveText(['lago inventado', 'monte ficticio'])
+  // Cada uno en su renglón, y se toca sin tocar el otro: seguidos, con sus flechas, parecería el camino de uno a otro.
+  const [lago, monte] = await susTerminos.evaluateAll((enlaces) => enlaces.map((a) => [a.getBoundingClientRect().top, a.getBoundingClientRect().bottom] as const))
+  expect(monte![0]).toBeGreaterThan(lago![1] - 1)
 
   // En el buscador: y se va a la ficha del término que se buscaba.
   await irA(page, 'glosario')
