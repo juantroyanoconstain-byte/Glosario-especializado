@@ -2,9 +2,9 @@
  * Lo que dejaría en sus datos un aparato (o varios que se pasan copias), hecho con el núcleo de la app y ya en una copia, para traerlo a la
  * pantalla sin hacerlo todo a mano. Todo es ficticio.
  */
-import { crearCopia, textoCopia } from '../../src/datos/formato2'
+import { crearCopia, leerCopia, textoCopia } from '../../src/datos/formato2'
 import { fusionarCrudo } from '../../src/datos/nucleo/fusion'
-import { mandarAPapelera, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { mandarAPapelera, ponerExpresion, ponerVersiculo, terminarCapitulo, unirFamilia, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import type { Listas } from '../../src/dominio/tipos'
 import { Aparato, crearBasicos, definicionVacia, obraFicticia } from '../unit/ayudas'
 
@@ -12,6 +12,26 @@ const DIA = 24 * 60 * 60 * 1000
 
 /** El archivo que daría «Hacer una copia» en ese aparato. */
 export const copiaDe = async (a: Aparato, listas: Listas | null = null): Promise<string> => textoCopia(await crearCopia(a.crudo, listas, new Date(a.hora), 'pruebas'))
+
+/** El aparato que tendría esos datos, para hacer algo más en él: vale una copia de las de sinteticos.ts. */
+export async function aparatoDe(texto: string): Promise<Aparato> {
+  const copia = await leerCopia(texto)
+  if (!copia.ok) throw new Error(copia.error)
+  return new Aparato(copia.crudo, Date.now() - DIA)
+}
+
+/** El identificador de un término, por su nombre. */
+export const terminoDe = (a: Aparato, nombre: string): string => [...a.e.terminos.values()].find((t) => t.nombre === nombre)!.id
+
+/** Un apunte de cada clase: en `uno`, dos versículos; con `otro`, una familia y una expresión; y, aparte, un capítulo terminado. */
+export function apuntar(a: Aparato, uno: string, otro: string): void {
+  const [suyo, delOtro] = [terminoDe(a, uno), terminoDe(a, otro)]
+  a.hacer(ponerVersiculo(suyo, { libro: 'lucas', capitulo: 1, versiculo: '2' }, false))
+  a.hacer(ponerVersiculo(suyo, { libro: 'lucas', capitulo: 1, versiculo: '5' }, true))
+  a.hacer(unirFamilia(suyo, delOtro))
+  a.hacer(ponerExpresion(delOtro, suyo))
+  a.hacer(terminarCapitulo('lucas', 3))
+}
 
 /** Lo de los dos: como si uno hubiera traído la copia del otro. */
 export const juntos = (a: Aparato, b: Aparato): Aparato => new Aparato(fusionarCrudo(a.crudo, b.crudo).crudo, Math.max(a.hora, b.hora) + 1000)
