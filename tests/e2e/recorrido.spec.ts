@@ -266,8 +266,14 @@ test('actualizar con la 1.0.0 abierta en otra pestaña: se abre sin esperar a na
   expect(await vieja.evaluate(() => (window as unknown as Vieja).avisada)).toBe(true)
   expect(await contenidoDe((await descargarCopia(page)).texto)).toEqual(await contenidoDe(textoCopiaV1()))
 
-  // En la vieja ya no se puede guardar, pero lo que se escriba en su formulario se sigue anotando donde lo anotaba.
+  // En la nueva se mira lo que se quedó a medias, sin tocarlo: desde entonces lo tiene anotado también ella.
   const { clave, definicion } = edicionDeDefinicion
+  await irA(page, { definicion })
+  await expect(page.getByText('Se recuperó lo que estabas escribiendo la última vez.')).toBeVisible()
+  await irA(page, 'glosario')
+  await expect(titulo(page)).toHaveText('Glosario')
+
+  // En la vieja ya no se puede guardar, pero lo que se escriba en su formulario se sigue anotando donde lo anotaba.
   await vieja.evaluate((clave) => {
     const escrito = JSON.parse(localStorage.getItem(clave)!) as Record<string, unknown>
     localStorage.setItem(clave, JSON.stringify({ ...escrito, miNota: 'Nota inventada, terminada en la pestaña vieja.' }))
