@@ -3,11 +3,11 @@
  * informe sigue ahí y «Recuperar» desde una línea devuelve lo que decía. Todos los datos son inventados.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Linea } from '../../src/datos/informe'
+import { informeDeRestaurar, type Linea } from '../../src/datos/informe'
 import { loQuePasariaABorradores } from '../../src/datos/informe-borradores'
 import { loQueSeQuitaria } from '../../src/datos/informe-quitar'
 import { loQueVolveria } from '../../src/datos/informe-recuperar'
-import { mandarAPapelera, ponerVersiculo, terminarCapitulo, vaciarPapelera } from '../../src/datos/nucleo/gestos'
+import { mandarAPapelera, ponerVersiculo, restaurar, terminarCapitulo, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { vista } from '../../src/datos/nucleo/vista'
 import { unirObras } from '../../src/datos/nucleo/unir'
 import { AJUSTE, type InformeRepetido, type Repositorio } from '../../src/datos/repositorio'
@@ -202,6 +202,24 @@ describe('al reemplazar, al deshacer y al restaurar', () => {
       'Para volver a tener lo que no lleva «Recuperar», ponlo otra vez a mano o, si prefieres dejarlo todo como estaba justo antes, restaura la instantánea más reciente.',
     )
     expect(await aqui.fotoDeInstantanea('no-hay')).toBeNull()
+  })
+
+  it('«Recuperar» sirve también en el de restaurar; hecho otra vez con lo de ahora, esa línea ya no sale y las demás siguen', async () => {
+    const { aqui, lago } = await dosAparatos()
+    await aqui.hacer(mandarAPapelera('terminos', lago.id))
+    await aqui.importar(await copiaDeOtro('valle'), 'fusionar')
+    await aqui.hacer(restaurar('terminos', lago.id))
+    const [conLagoBorrado] = await aqui.instantaneas()
+    const { informe, antes } = await aqui.restaurarInstantanea(conLagoBorrado!.id)
+    const suya = linea(informe, lago.id)
+    expect(suya.frase).toBe('El término «lago» y 2 definiciones suyas están en la papelera.')
+
+    const plan = aqui.preparar(suya.recuperar!)
+    expect(loQueVolveria(plan, suya, antes).frases).toEqual(['El término «lago» y 2 definiciones suyas volverán a verse.'])
+    await aqui.hacer(plan)
+    const lasDemas = informe!.lineas.filter((l) => l !== suya).map((l) => l.frase)
+    expect(lasDemas).toContain('El término «valle» y una definición suya ya no están entre tus datos.')
+    expect(informeDeRestaurar(antes, aqui.foto).lineas.map((l) => l.frase)).toEqual(lasDemas)
   })
 })
 
