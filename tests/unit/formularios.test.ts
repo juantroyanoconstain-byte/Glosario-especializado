@@ -220,6 +220,19 @@ describe('al abrir vale lo más reciente de los dos', () => {
     expect(Object.keys(await enLaBase(bd))).toEqual(['terminos:sigue-a-medias'])
     expect([...navegador.datos.keys()].sort()).toEqual([CUANDO + 'terminos:sigue-a-medias', PREFIJO + 'terminos:sigue-a-medias'])
   })
+
+  it('pero no mientras localStorage, que llega tarde al disco, pueda volver a como estaba', async () => {
+    const { f } = await pestana()
+    await f.anotar('nueva', VIEJO)
+    const enElDisco = new Map(navegador.datos)
+    await f.anotar('nueva', null)
+    // Dos días seguidos se va la luz nada más abrir.
+    for (const dia of [2, 3]) {
+      aLas(dia * DIA)
+      ponerNavegador(new Navegador(enElDisco))
+      expect((await pestana()).f.leer('nueva'), `el día ${dia}`).toBeNull()
+    }
+  })
 })
 
 describe('si se corta la luz', () => {
