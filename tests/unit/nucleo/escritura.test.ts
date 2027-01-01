@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { aplicar, comoSeVeria, ensayar, ensayarAhora, escrituraVacia, noEscribeNada, type Escritura, type Gesto } from '../../../src/datos/nucleo/escritura'
-import { mismoCrudo } from '../../../src/datos/nucleo/crudo'
-import type { Crudo } from '../../../src/datos/nucleo/tipos'
+import {
+  aplicar,
+  comoSeVeria,
+  ensayar,
+  ensayarAhora,
+  escrituraVacia,
+  MARGEN_DEL_RELOJ,
+  noEscribeNada,
+  type Escritura,
+  type Gesto,
+} from '../../../src/datos/nucleo/escritura'
+import { fechaMasAlta, mismoCrudo } from '../../../src/datos/nucleo/crudo'
+import { FECHA_INTERNA_MAXIMA } from '../../../src/datos/nucleo/limites'
+import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
+import type { Calculo, Crudo } from '../../../src/datos/nucleo/tipos'
 import { borrada, crudoCon, definicion, edicion, enlace, marca, obra, termino, versiculo } from './ayudas'
 import { A_LA_PAPELERA, cambiosEntre, contador, hacer, noHaceNada, PREFERIDA, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA } from './ayudas-gestos'
-import { seVeEn, ver } from './ayudas-vista'
+import { seVeEn, situacion, ver } from './ayudas-vista'
 
 type Cosas = { [K in keyof Escritura]?: Record<string, Escritura[K] extends Map<infer _, infer V> ? V : never> }
 
@@ -48,9 +60,13 @@ describe('Poner una escritura en lo guardado', () => {
     expect(aplicar(base, escritura({ existencia: { 'terminos:t3': { borrada: false, recreado } } }), T).terminos.get('t3')).toEqual({ ...recreado, existeEn: T })
   })
 
-  it('un enlace nuevo; en uno que ya está, solo lo que se dice', () => {
+  it('un enlace nuevo, sin fecha de preferida si no se dice si lo es; en uno que ya está, solo lo que se dice', () => {
+    // De la preferida no se ha dicho nada: un «no» con la fecha de hoy le ganaría a un «sí» anterior si los dos términos se unen.
     expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' } } } })).toEqual({
-      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: T }),
+      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: 0 }),
+    })
+    expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' }, preferida: false } } })).toEqual({
+      'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, ...SIN_PREFERIDA }),
     })
     expect(aplicada(base, { enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' }, preferida: true } } })).toEqual({
       'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, ...PREFERIDA }),
@@ -103,12 +119,43 @@ describe('Poner una escritura en lo guardado', () => {
     expect(() => aplicar(base, escritura(cosas), T)).toThrow(/^Escritura imposible: /)
   })
 
-  it('ni con una fecha que no sea posterior a todo lo guardado', () => {
-    const e = escritura({ contenido: { 'terminos:t1': { nombre: 'x' } } })
-    const c = crudoCon({ terminos: [termino('t1')], versiculos: [versiculo('t1', '2', { actualizadoEn: 70 })] })
-    expect(() => aplicar(c, e, 70)).toThrow('Escritura imposible: la fecha 70 no es posterior a todo lo guardado.')
-    expect(() => aplicar(c, e, NaN)).toThrow(/^Escritura imposible: /)
-    expect(aplicar(c, e, 71).terminos.get('t1')?.actualizadoEn).toBe(71)
+  describe('ni con una fecha que no vaya por delante de lo que sustituye', () => {
+    // Cada registro, con su fecha; y otro término con una mucho más alta, que nadie toca.
+    const c = crudoCon({
+      terminos: [termino('t1', { actualizadoEn: 70, existeEn: 60 }), borrada(termino('t2'), 20), termino('t3', { actualizadoEn: 500, existeEn: 500 })],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 80, preferidaEn: 90 }), enlace('d1', 't3')],
+      versiculos: [versiculo('t1', '2', { actualizadoEn: 75 })],
+      marcas: [marca('terminos', 't2', 65), marca('terminos', 't9', 85)],
+    })
+
+    it.each<[string, Cosas, number]>([
+      ['el contenido de una ficha', { contenido: { 'terminos:t1': { nombre: 'x' } } }, 70],
+      ['su existencia', { existencia: { 'terminos:t1': { borrada: true } } }, 60],
+      ['la marca que tapa la ficha a la que escribe la existencia', { existencia: { 'terminos:t2': { borrada: false } } }, 65],
+      ['la marca de un término del que no hay ficha', { existencia: { 'terminos:t9': { borrada: false, recreado: termino('t9') } } }, 85],
+      ['un enlace', { enlaces: { 'd1~t1': { existe: { borrado: true, nombre: '' } } } }, 80],
+      ['si un enlace es el preferido', { enlaces: { 'd1~t1': { preferida: true } } }, 90],
+      ['un apunte', { apuntes: { 'versiculos:t1~lucas.1.2': { ...LUCAS_1_2, quitado: true } } }, 75],
+    ])('%s', (_, cosas, laQueHabia) => {
+      const e = escritura(cosas)
+      expect(() => aplicar(c, e, laQueHabia)).toThrow(`Escritura imposible: la fecha ${laQueHabia} no es posterior a lo que sustituye.`)
+      expect(() => aplicar(c, e, NaN)).toThrow(/^Escritura imposible: /)
+      // Con una más, sí: no hace falta pasar de las que no toca. Y al juntarlo con lo de antes, se queda lo escrito.
+      const puesto = aplicar(c, e, laQueHabia + 1)
+      expect(mismoCrudo(fusionarCrudo(c, puesto).crudo, puesto)).toBe(true)
+    })
+
+    it('lo que nace nuevo no sustituye nada: le vale cualquier fecha que se pueda guardar', () => {
+      const nuevo = escritura({
+        contenido: { 'terminos:t4': { nombre: 'nueva ficticia', variantes: [] } },
+        existencia: { 'terminos:t4': { borrada: false } },
+        enlaces: { 'd1~t2': { existe: { borrado: false, nombre: 'palabra ficticia t2' } } },
+        apuntes: { 'versiculos:t3~lucas.1.2': { ...LUCAS_1_2, terminoId: 't3', quitado: false } },
+      })
+      expect(aplicar(c, nuevo, 1).terminos.get('t4')?.existeEn).toBe(1)
+      expect(() => aplicar(c, nuevo, 0)).toThrow(/^Escritura imposible: /)
+    })
   })
 })
 
@@ -168,6 +215,162 @@ describe('La fecha de un gesto', () => {
   it('o, si lo que cambia lleva una fecha posterior, justo por encima', () => {
     const ensayo = ensayarAhora(base, ver(base), otroNombre, 20, contador())
     expect([ensayo.T, ensayo.crudo.terminos.get('t1')?.actualizadoEn]).toEqual([51, 51])
+  })
+
+  it('y por encima de todo lo guardado, si hay algo con una fecha igual o posterior, aunque no lo toque', () => {
+    const conOtro = crudoCon({ terminos: [termino('t1'), termino('t2', { existeEn: 70 })] })
+    for (const hora of [20, 70]) expect(ensayarAhora(conOtro, ver(conOtro), otroNombre, hora, contador()).T).toBe(71)
+  })
+
+  it('si por encima no queda sitio, no se guarda; lo que no lleva esa fecha se puede seguir cambiando', () => {
+    const alFinal = crudoCon({ terminos: [termino('t1', { actualizadoEn: FECHA_INTERNA_MAXIMA }), termino('t2')] })
+    expect(() => ensayarAhora(alFinal, ver(alFinal), otroNombre, 1000, contador())).toThrow('año 9999')
+    const elOtro = escribe({ contenido: { 'terminos:t2': { nombre: 'otra ficticia' } } })
+    expect(ensayarAhora(alFinal, ver(alFinal), elOtro, 1000, contador()).T).toBe(1000)
+  })
+
+  describe('con fechas del futuro, que puso un aparato con la hora adelantada', () => {
+    /** La hora de este aparato. */
+    const AQUI = 10 * MARGEN_DEL_RELOJ
+    /** La primera fecha que ya es del futuro: pasa de la hora de aquí en más del margen. */
+    const FUTURO = AQUI + MARGEN_DEL_RELOJ + 1
+
+    const FECHAS = ['creadoEn', 'actualizadoEn', 'existeEn', 'contenidoEn', 'preferidaEn']
+    /** Lo que se ve, sin las fechas internas: de un borrado, solo si lo hay. */
+    const sinFechas = (c: Calculo): unknown =>
+      JSON.parse(
+        JSON.stringify(c, (k, v: unknown) => {
+          if (FECHAS.includes(k)) return undefined
+          if (k === 'borradoEn') return v !== null
+          if (v instanceof Map) return Object.fromEntries([...v].sort(([a], [b]) => (a < b ? -1 : 1)))
+          return v instanceof Set ? [...v].sort() : v
+        }),
+      )
+
+    /** Hace el gesto a esa hora, comprobando lo que tiene que cumplir SIEMPRE, salga la fecha que salga. */
+    function ahora(crudo: Crudo, gesto: Gesto) {
+      const { T, ...ensayo } = ensayarAhora(crudo, ver(crudo), gesto, AQUI, contador())
+      expect(ensayo, 'es lo ensayado con esa fecha').toEqual(ensayar(crudo, ver(crudo), gesto, T, contador()))
+      expect(mismoCrudo(fusionarCrudo(crudo, ensayo.crudo).crudo, ensayo.crudo), 'juntarlo con una copia de antes no lo deshace').toBe(true)
+      const porEncima = ensayar(crudo, ver(crudo), gesto, fechaMasAlta(crudo) + 1, contador())
+      expect(sinFechas(ensayo.calculo), 'se ve lo mismo que con la fecha por encima de todo').toEqual(sinFechas(porEncima.calculo))
+      return { T, ...ensayo, cambios: cambiosEntre(crudo, ensayo.crudo) }
+    }
+
+    /** Dos términos y una definición en los dos, de siempre; cada caso dice qué lleva una fecha del futuro. */
+    const con = (cosas: Parameters<typeof crudoCon>[0]) =>
+      crudoCon({
+        terminos: [termino('t0'), termino('t1')],
+        definiciones: [definicion('d1')],
+        enlaces: [enlace('d1', 't0'), enlace('d1', 't1')],
+        versiculos: [versiculo('t1', '2')],
+        ...cosas,
+      })
+    const otraFicha = con({ terminos: [termino('t0', { actualizadoEn: FUTURO + 500 }), termino('t1')] })
+
+    it('no sube por encima de ellas si no hace falta: lleva la hora de aquí', () => {
+      const { T, cambios } = ahora(otraFicha, otroNombre)
+      expect([T, cambios]).toEqual([AQUI, { 'terminos:t1': { nombre: 'otra ficticia', actualizadoEn: AQUI } }])
+    })
+
+    it('o, si aquí hay algo con una fecha igual o posterior que no es del futuro, justo por encima de eso', () => {
+      for (const [deAqui, sale] of [[AQUI, AQUI + 1], [AQUI + 7, AQUI + 8], [FUTURO - 1, FUTURO]]) {
+        const c = con({ terminos: [termino('t0', { actualizadoEn: FUTURO + 500 }), termino('t1'), termino('t3', { existeEn: deAqui })] })
+        expect(ahora(c, otroNombre).T).toBe(sale)
+      }
+    })
+
+    it('una fecha que pasa de la hora justo el margen todavía no es del futuro', () => {
+      const c = con({ terminos: [termino('t0', { actualizadoEn: FUTURO - 1 }), termino('t1')] })
+      expect(ahora(c, otroNombre).T).toBe(FUTURO)
+    })
+
+    it.each<[string, Parameters<typeof crudoCon>[0], Cosas]>([
+      ['el contenido de una ficha', { terminos: [termino('t0'), termino('t1', { actualizadoEn: FUTURO })] }, { contenido: { 'terminos:t1': { nombre: 'otra ficticia' } } }],
+      ['su existencia', { terminos: [termino('t0'), termino('t1', { existeEn: FUTURO })] }, { existencia: { 'terminos:t1': { borrada: true } } }],
+      [
+        'la marca que la tapa',
+        { terminos: [termino('t0'), borrada(termino('t1'), 20)], marcas: [marca('terminos', 't1', FUTURO)] },
+        { existencia: { 'terminos:t1': { borrada: false } } },
+      ],
+      [
+        'un enlace',
+        { enlaces: [enlace('d1', 't0'), enlace('d1', 't1', { actualizadoEn: FUTURO })] },
+        { enlaces: { 'd1~t1': { existe: { borrado: true, nombre: 'palabra ficticia t1' } } } },
+      ],
+      ['si un enlace es el preferido', { enlaces: [enlace('d1', 't0'), enlace('d1', 't1', { preferidaEn: FUTURO })] }, { enlaces: { 'd1~t1': { preferida: true } } }],
+      ['un apunte', { versiculos: [versiculo('t1', '2', { actualizadoEn: FUTURO })] }, { apuntes: { 'versiculos:t1~lucas.1.2': { ...LUCAS_1_2, quitado: true } } }],
+    ])('si lo que escribe no quedara por delante de lo que sustituye, la de siempre, por encima de todo: %s', (_, delFuturo, cosas) => {
+      expect(ahora(con(delFuturo), escribe(cosas)).T).toBe(FUTURO + 1)
+    })
+
+    it.each<[string, Parameters<typeof crudoCon>[0], Cosas]>([
+      [
+        'un versículo puesto en un término que se borró en el futuro',
+        { terminos: [termino('t0'), borrada(termino('t1'), FUTURO)], versiculos: [] },
+        { apuntes: { 'versiculos:t1~lucas.1.2': { ...LUCAS_1_2, quitado: false } } },
+      ],
+      [
+        'una definición restaurada cuando su único término se borró en el futuro',
+        { terminos: [termino('t0'), borrada(termino('t1'), FUTURO)], enlaces: [enlace('d1', 't1')] },
+        { existencia: { 'definiciones:d1': { borrada: false } } },
+      ],
+    ])('y también si con la hora de aquí no se viera lo mismo: %s', (_, delFuturo, cosas) => {
+      const antes = con(delFuturo)
+      expect(situacion(ver(antes), 'terminos', 't1')).toBe('papelera')
+      const { T, calculo } = ahora(antes, escribe(cosas))
+      expect([T, situacion(calculo, 'terminos', 't1')]).toEqual([FUTURO + 1, 'en uso'])
+    })
+
+    describe('lo que solo se sabe mirando cómo queda', () => {
+      // Dos aparatos eligieron cada uno su preferida: se ve la última, d2, y la de d1 está apagada.
+      const dos = (deD1: number, deD2: number) =>
+        con({
+          terminos: [termino('t0', { actualizadoEn: FUTURO + 500 }), termino('t1')],
+          definiciones: [definicion('d1'), definicion('d2')],
+          enlaces: [enlace('d1', 't1', { preferida: true, preferidaEn: deD1 }), enlace('d2', 't1', { preferida: true, preferidaEn: deD2 })],
+        })
+      const aLaPapelera = escribe({ existencia: { 'definiciones:d2': { borrada: true } } })
+
+      it('se escribe también con la hora de aquí', () => {
+        const { T, cambios } = ahora(dos(20, 30), aLaPapelera)
+        expect([T, cambios]).toEqual([
+          AQUI,
+          { 'definiciones:d2': { existeEn: AQUI, borradoEn: AQUI }, 'enlaces:d1~t1': { preferida: false, preferidaEn: AQUI } },
+        ])
+      })
+
+      it('y si eso no quedara por delante de lo que sustituye, con la de siempre', () => {
+        const { T, cambios } = ahora(dos(FUTURO, FUTURO + 1), aLaPapelera)
+        expect([T, cambios['enlaces:d1~t1']]).toEqual([FUTURO + 501, { preferida: false, preferidaEn: FUTURO + 501 }])
+      })
+    })
+
+    it('el gesto se hace una sola vez: los identificadores nuevos son los mismos con las dos fechas', () => {
+      const crear =
+        (ademas: Cosas): Gesto =>
+        (_crudo, _calculo, nuevoId) => {
+          const clave = `terminos:${nuevoId()}`
+          return escritura({
+            contenido: { [clave]: { nombre: 'nueva ficticia', variantes: [] }, ...ademas.contenido },
+            existencia: { [clave]: { borrada: false } },
+          })
+        }
+      // Sola, lleva la hora de aquí; si además cambia la ficha que lleva la fecha del futuro, la de siempre.
+      for (const [ademas, sale] of [[{}, AQUI], [{ contenido: { 'terminos:t0': { nombre: 'otra ficticia' } } }, FUTURO + 501]] as const) {
+        const nuevoId = contador()
+        const ensayo = ensayarAhora(otraFicha, ver(otraFicha), crear(ademas), AQUI, nuevoId)
+        expect([ensayo.T, ensayo.crudo.terminos.get('nuevo-1')?.existeEn, ensayo.crudo.terminos.size, nuevoId()]).toEqual([sale, sale, 3, 'nuevo-2'])
+      }
+    })
+
+    it('si el gesto no escribe nada, todo sigue siendo lo mismo', () => {
+      const calculo = ver(otraFicha)
+      const x = ensayarAhora(otraFicha, calculo, escrituraVacia, AQUI, contador())
+      expect(noEscribeNada(x.escritura)).toBe(true)
+      expect(x.crudo).toBe(otraFicha)
+      expect(x.calculo).toBe(calculo)
+    })
   })
 })
 
@@ -236,6 +439,30 @@ describe('Lo que arrastra cualquier gesto', () => {
       const quitada = hacer(tres, escribe({ ...acepcion, enlaces: { 'd1~t1': { existe: { borrado: true, nombre: '' } } } }))
       expect(quitada.cambios).not.toHaveProperty('enlaces:d3~t1')
     })
+
+    describe('también entre las marcadas que no se ven porque siguen con su término', () => {
+      // «t1» está en la papelera y se ve porque «d2» y «d4» lo usan. «d1» y «d3», marcadas cada una en su acepción, se fueron con él.
+      const enUso = crudoCon({
+        terminos: [borrada(termino('t1'), 50)],
+        definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 }), definicion('d3', { acepcion: 'otra' }), definicion('d4', { acepcion: 'otra', existeEn: 60 })],
+        enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d2', 't1'), enlace('d3', 't1', { preferida: true }), enlace('d4', 't1', { preferida: true })],
+      })
+
+      it('quien marca otra (un gesto o un formulario) les quita la marca a las de ese término y esa acepción, y a ninguna más', () => {
+        const { cambios } = hacer(enUso, escribe({ enlaces: { 'd2~t1': { preferida: true } } }))
+        expect(cambios).toEqual({ 'enlaces:d2~t1': PREFERIDA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      })
+
+      it('y también una marcada que pasa a esa acepción', () => {
+        const { cambios } = hacer(enUso, escribe({ contenido: { 'definiciones:d4': { acepcion: '' } } }))
+        expect(cambios).toEqual({ 'definiciones:d4': { acepcion: '', actualizadoEn: T, contenidoEn: 10 }, 'enlaces:d1~t1': SIN_PREFERIDA })
+      })
+
+      it('si el gesto dice otra cosa de una de ellas, vale lo que dice', () => {
+        const { cambios } = hacer(enUso, escribe({ enlaces: { 'd2~t1': { preferida: true }, 'd1~t1': { preferida: true } } }))
+        expect(cambios).toEqual({ 'enlaces:d2~t1': PREFERIDA, 'enlaces:d1~t1': { preferidaEn: T } })
+      })
+    })
   })
 
   describe('un enlace devuelto a la vista', () => {
@@ -249,14 +476,16 @@ describe('Lo que arrastra cualquier gesto', () => {
     it('queda puesto si el gesto cambia otro enlace de su definición: donde se veía, se sigue viendo', () => {
       expect(seVeEn(ver(base), 'd1')).toEqual(['t1'])
       const { cambios, calculo } = hacer(base, escribe(poner))
-      expect(cambios).toEqual({ 'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: T }), 'enlaces:d1~t1': { actualizadoEn: T, borradoEn: null } })
+      expect(cambios).toEqual({ 'enlaces:d1~t2': enlace('d1', 't2', { actualizadoEn: T, preferidaEn: 0 }), 'enlaces:d1~t1': { actualizadoEn: T, borradoEn: null } })
       expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
-    it('y si ahí se veía como la preferida, lo sigue siendo', () => {
+    it('y si se quitó siendo la preferida, vuelve sin la marca: ni se ve con ella, ni la trae al quedar puesto', () => {
       const marcada = { ...base, enlaces: new Map(base.enlaces).set('d1~t1', enlace('d1', 't1', { ...quitado, preferida: true })) }
-      expect(seVeEn(ver(marcada), 'd1')).toEqual(['t1*'])
-      expect(seVeEn(hacer(marcada, escribe(poner)).calculo, 'd1')).toEqual(['t1*', 't2'])
+      expect(seVeEn(ver(marcada), 'd1')).toEqual(['t1'])
+      const { cambios, calculo } = hacer(marcada, escribe(poner))
+      expect(cambios['enlaces:d1~t1']).toEqual({ actualizadoEn: T, borradoEn: null, ...SIN_PREFERIDA })
+      expect(seVeEn(calculo, 'd1')).toEqual(['t1', 't2'])
     })
 
     it('ni pasa a serlo por una marca que traía un término unido, y que ahí ya no contaba', () => {
@@ -357,6 +586,12 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t1*', 't2']])
     })
 
+    it('si es el término el que se va a la papelera, tampoco: no se ven en ningún sitio, y con él vuelven como estaban', () => {
+      const { cambios, calculo } = hacer(base, escribe({ existencia: { 'terminos:t1': { borrada: true } } }))
+      expect(cambios).toEqual({ 'terminos:t1': A_LA_PAPELERA })
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t2'], ['t2']])
+    })
+
     it('si el término sigue enseñando la misma, no se escribe nada de más', () => {
       expect(hacer(base, escribe({ existencia: { 'terminos:t2': { borrada: true } } })).cambios).toEqual({ 'terminos:t2': A_LA_PAPELERA })
       expect(hacer(base, escribe({ existencia: { 'definiciones:d1': { borrada: true } } })).cambios).toEqual({ 'definiciones:d1': A_LA_PAPELERA })
@@ -378,35 +613,36 @@ describe('Lo que arrastra cualquier gesto', () => {
       expect(cambios).toEqual({ 'terminos:t1': { ...A_LA_PAPELERA, unidoA: 't2' } })
     })
 
-    it('y solo se quita la marca: que el enlace esté puesto o quitado no es cosa del gesto', () => {
-      // d1 no tiene ningún término puesto, y se ve en t1 porque se le ha devuelto.
+    it('una que se ve porque se le ha devuelto el término no está apagada, aunque se quitara marcada: no sale, y de ella no se escribe nada', () => {
+      // d1 no tiene ningún término puesto, y se ve en t1 porque se le ha devuelto: sin la marca que tenía.
       const devuelto = crudoCon({
         terminos: [termino('t1')],
         definiciones: [definicion('d1'), definicion('d2')],
         enlaces: [enlace('d1', 't1', { ...quitado, preferida: true, preferidaEn: 20 }), enlace('d2', 't1', { preferida: true, preferidaEn: 30 })],
       })
-      expect(hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } })).cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(ver(devuelto).derivado.apagadas.size).toBe(0)
+      const { cambios, calculo } = hacer(devuelto, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA })
+      expect(seVeEn(calculo, 'd1')).toEqual(['t1'])
     })
 
     it.each([
-      ['sin más', [], { ...enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...quitado }), ...SIN_PREFERIDA }],
-      ['y el que queda también la tenía quitada', [enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 })], { nombre: 'palabra ficticia otro', ...quitado, preferidaEn: T }],
-    ])('ni aunque el que se ha devuelto llegue de un término unido: %s', (_, suyo, escrito) => {
+      ['sin más', []],
+      ['y el que queda también la tenía quitada', [enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30 })]],
+    ])('ni aunque el que se ha devuelto llegue de un término unido: %s', (_, suyo) => {
       const llega = crudoCon({
         terminos: [termino('queda'), borrada(termino('otro'), 60, 'queda')],
         definiciones: [definicion('d1'), definicion('d2')],
         enlaces: [enlace('d1', 'otro', { ...quitado, preferida: true, preferidaEn: 20 }), enlace('d2', 'queda', { preferida: true, preferidaEn: 30 }), ...suyo],
       })
+      expect([seVeEn(ver(llega), 'd1'), ver(llega).derivado.apagadas.size]).toEqual([['queda'], 0])
       const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
-      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~queda': escrito })
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA })
       expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
     })
 
     // d1 se había quitado de «queda» (el 30) y se ve ahí porque llega de «otro», que se unió después (el 50).
-    it.each([
-      ['posterior', 40, 40],
-      ['anterior', 20, 31], // con la suya, al juntarlo con otra copia volvería a mandar el borrado
-    ])('si llega de un término unido y el que queda la tenía quitada, se escribe entera: con la fecha con que se veía, %s', (_, llegaDel, fecha) => {
+    it.each([40, 20])('si llega de un término unido (puesta en él el %i), su «no» se escribe allí, donde está la marca, y no la deja puesta en el que queda', (llegaDel) => {
       const llega = crudoCon({
         terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')],
         definiciones: [definicion('d1'), definicion('d2')],
@@ -417,10 +653,7 @@ describe('Lo que arrastra cualquier gesto', () => {
         ],
       })
       const { cambios, calculo } = hacer(llega, escribe({ existencia: { 'definiciones:d2': { borrada: true } } }))
-      expect(cambios).toEqual({
-        'definiciones:d2': A_LA_PAPELERA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
-      })
+      expect(cambios).toEqual({ 'definiciones:d2': A_LA_PAPELERA, 'enlaces:d1~otro': SIN_PREFERIDA })
       expect(seVeEn(calculo, 'd1')).toEqual(['queda'])
     })
   })
@@ -456,16 +689,12 @@ describe('Lo que arrastra cualquier gesto', () => {
     })
 
     it.each([
-      ['sin más', [], enlace('d1', 't2', { nombre: 'palabra ficticia unido', ...SIN_PREFERIDA })],
-      [
-        'y el que queda la tenía quitada',
-        [enlace('d1', 't2', { actualizadoEn: 5, borradoEn: 5 })],
-        { nombre: 'palabra ficticia unido', actualizadoEn: 10, borradoEn: null, preferidaEn: T },
-      ],
-    ])('si llega de un término unido, se escribe entera en el que queda, como se verá: %s', (_, suyo, escrito) => {
+      ['sin más', []],
+      ['y el que queda la tenía quitada', [enlace('d1', 't2', { actualizadoEn: 5, borradoEn: 5 })]],
+    ])('si llega de un término unido, el «no» se escribe allí, donde está la marca, y no la deja puesta en el que queda: %s', (_, suyo) => {
       const base = en(enlace('d1', 'unido', { preferida: true, preferidaEn: 40 }), ...suyo)
       const { cambios, calculo } = hacer(base, escribe(laDeja))
-      expect(cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t2': escrito })
+      expect(cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~unido': SIN_PREFERIDA })
       expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['t1', 't2'], ['t2*']])
     })
 
@@ -485,7 +714,8 @@ describe('Lo que arrastra cualquier gesto', () => {
         enlace('d4', 't3', { preferida: true, preferidaEn: 30 }),
       )
       const enT3: Cosas = { ...laDeja, enlaces: { 'd1~t3': { existe: { borrado: false, nombre: 'palabra ficticia t3' }, preferida: true } } }
-      expect(seVeEn(hacer(base, escribe(enT3)).calculo, 'd1')).toEqual(['t2', 't3*'])
+      // Ya tiene un término vivo: en t2, que sigue «en uso» por d2, no vuelve a verse, porque estaba en él desde antes de borrarlo.
+      expect(seVeEn(hacer(base, escribe(enT3)).calculo, 'd1')).toEqual(['t3*'])
     })
   })
 
@@ -493,13 +723,13 @@ describe('Lo que arrastra cualquier gesto', () => {
     const unidos = (...enlaces: ReturnType<typeof enlace>[]) =>
       crudoCon({ terminos: [termino('queda'), borrada(termino('otro'), 50, 'queda')], definiciones: [definicion('d1'), definicion('d2')], enlaces: [enlace('d2', 'queda'), ...enlaces] })
 
-    it('se escribe entero en el que queda, tal como se ve, salvo lo que la versión 1 dijo del otro; el del otro no se toca', () => {
+    it('lo que el gesto dice de él se escribe entero en el que queda, con lo demás tal como se ve, salvo lo que la versión 1 dijo del otro; el del otro no se toca', () => {
       const base = unidos(enlace('d1', 'otro', { preferida: true, preferidaEn: 20, segunV1: 5 }))
-      const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
-      expect(cambios).toEqual({
-        'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }),
-      })
+      const desmarcarlo = hacer(base, escribe({ enlaces: { 'd1~queda': { preferida: false } } }))
+      expect(desmarcarlo.cambios).toEqual({ 'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'palabra ficticia otro', ...SIN_PREFERIDA }) })
+      const quitarlo = hacer(base, escribe({ enlaces: { 'd1~queda': { existe: { borrado: true, nombre: 'otra ficticia' } } } }))
+      const suMarca = { preferida: true, preferidaEn: 20 }
+      expect(quitarlo.cambios).toEqual({ 'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'otra ficticia', actualizadoEn: T, borradoEn: T, ...suMarca }) })
     })
 
     it.each([
@@ -511,11 +741,16 @@ describe('Lo que arrastra cualquier gesto', () => {
         enlace('d1', 'queda', { actualizadoEn: 30, borradoEn: 30, segunV1: 8 }), // lo que decía de él la versión 1 no cambia
       )
       expect(seVeEn(ver(base), 'd1')).toEqual(['queda*'])
-      const { cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
-      expect(cambios).toEqual({
-        'enlaces:d2~queda': PREFERIDA,
-        'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T },
-      })
+      const { cambios } = hacer(base, escribe({ enlaces: { 'd1~queda': { preferida: false } } }))
+      expect(cambios).toEqual({ 'enlaces:d1~queda': { nombre: 'palabra ficticia otro', actualizadoEn: fecha, borradoEn: null, preferidaEn: T } })
+    })
+
+    it('el «no» que trae marcar otra no dice nada de él: se escribe donde está la marca, y al deshacer la unión se va sin ella y no se queda', () => {
+      const base = unidos(enlace('d1', 'otro', { preferida: true, preferidaEn: 20, segunV1: 5 }))
+      const { crudo, cambios } = hacer(base, escribe({ enlaces: { 'd2~queda': { preferida: true } } }))
+      expect(cambios).toEqual({ 'enlaces:d2~queda': PREFERIDA, 'enlaces:d1~otro': SIN_PREFERIDA })
+      const { calculo } = hacer(crudo, escribe({ existencia: { 'terminos:otro': { borrada: false } } }), T + 1)
+      expect([seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2')]).toEqual([['otro'], ['queda*']])
     })
 
     it('al restaurar el otro, se va con él: no se deja nada escrito en el que queda', () => {

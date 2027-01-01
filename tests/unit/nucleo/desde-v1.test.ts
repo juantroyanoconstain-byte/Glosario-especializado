@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Estado as EstadoV1 } from '../../../src/datos/estado'
+import type { Estado as EstadoV1 } from '../../datos/v1/codigo/datos/estado'
 import { conExistencia, mismoCrudo } from '../../../src/datos/nucleo/crudo'
 import { desdeV1 } from '../../../src/datos/nucleo/desde-v1'
 import { fusionarCrudo } from '../../../src/datos/nucleo/fusion'
 import type { Registro } from '../../../src/datos/nucleo/tipos'
-import type * as V1 from '../../../src/dominio/tipos'
+import type * as V1 from '../../datos/v1/codigo/dominio/tipos'
 import * as v2 from './ayudas'
 import { seVeEn, situacion, ver } from './ayudas-vista'
 

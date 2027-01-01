@@ -6,25 +6,42 @@
 import { clave } from '../../../../src/dominio/normalizar'
 import { TABLAS, type Id, type Tabla } from '../../../../src/dominio/tipos'
 import type { Contenido } from '../../../../src/datos/nucleo/escritura'
-import type { Calculo, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { Calculo, Crudo, Edicion, Enlace, Registro } from '../../../../src/datos/nucleo/tipos'
+import type { TablaUnible } from '../../../../src/datos/nucleo/unir'
 import { vista } from '../../../../src/datos/nucleo/vista'
-import { cambiosDe, comoEsta, texto, type Cambio } from './guardado'
+import { cambiosDe, comoEsta, seVacioConLoSuyo, texto, type Cambio } from './guardado'
 import type { Paso } from './mundo'
-import type { Pedido } from './pedidos'
-import { comparados, definicionesDe, distintas, loVivo, retrato, situacion, terminosDe, type Retrato } from './retrato'
+import { LA_USAN, NO_ESTA, SOBRE_LO_QUE_NO_SE_VE, type Pedido } from './pedidos'
+import { comparados, definicionesDe, distintas, loVivo, retrato, seVe, situacion, terminosDe, type Retrato } from './retrato'
+import { grupoDe, loQueSeVaciaSolo, loQueSeVaConLoSuyo, marcadasGuardadas, seCuentaConElla, type Marcada } from './segun-las-reglas'
+import type { Momento } from './sorpresas'
+import { dondeAcaba, unionesSegunLasReglas } from './uniones-segun-las-reglas'
 
 type Gesto = Extract<Paso, { que: 'gesto' }>
 const partirEnlace = (id: string): [Id, Id] => [id.slice(0, id.lastIndexOf('~')), id.slice(id.lastIndexOf('~') + 1)]
 
+/** ¿Hay guardado algún enlace de esa definición, puesto o quitado? Si no hay ninguno, se le supone uno. */
+const tieneEnlaces = (crudo: Crudo, definicion: Id): boolean => [...crudo.enlaces.values()].some((l) => l.definicionId === definicion)
+
 /** Las fichas de una tabla que no estaban guardadas antes del gesto. */
 const nuevas = ({ antes, ensayo }: Gesto, tabla: Tabla): Id[] => [...ensayo.crudo[tabla].keys()].filter((id) => !antes.crudo[tabla].has(id))
+
+/**
+ * Si el identificador que propone un formulario nuevo ya está guardado, y vivo, es que ese mismo formulario ya se guardó: se guarda sobre
+ * lo que creó, y es corregirlo. Si está en la papelera, tapado o vaciado, se crea otra ficha, con otro identificador. «Vivo» es vivo en lo
+ * guardado y no vaciado con su término o su documento (apartado 3).
+ */
+const seGuardaSobreElla = (crudo: Crudo, tabla: Tabla, id: Id): boolean => comoEsta(crudo, tabla, id) === 'viva' && !seVacioConLoSuyo(crudo, tabla, id)
+const yaSeGuardo = ({ pedido: p, antes }: Gesto): boolean => p.op === 'crear' && seGuardaSobreElla(antes.crudo, p.tabla, p.id)
+const comoSeDice = (paso: Gesto): Gesto => (paso.pedido.op === 'crear' && yaSeGuardo(paso) ? { ...paso, pedido: { ...paso.pedido, op: 'corregir' } } : paso)
 
 // ---------------------------------------------------------------------------
 // P4. Solo se escribe lo declarado
 // ---------------------------------------------------------------------------
 
 /** Los registros que un gesto ha escrito sin que le toque, o con una fecha que no es la suya. */
-export function loQueNoLeToca(paso: Gesto): string[] {
+export function loQueNoLeToca(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   return cambiosDe(paso.antes.crudo, paso.ensayo.crudo).flatMap((x) => {
     const motivo = porQueNo(paso, x)
     return motivo === null ? [] : [`${x.tabla}:${x.id} (${x.parte}) ${motivo}: ${texto(x.antes)} → ${texto(x.despues)}`]
@@ -35,7 +52,8 @@ export function loQueNoLeToca(paso: Gesto): string[] {
  * Y lo declarado que falta: un gesto que cambia algo escribe lo suyo entero y con su fecha. Aquí se vería igual sin ello, pero al juntarlo
  * con otra copia mandaría lo que otro aparato hubiera hecho antes.
  */
-export function loQueLeFalta(paso: Gesto): string[] {
+export function loQueLeFalta(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   const { T, pedido: p, antes, ensayo } = paso
   if (ensayo.crudo === antes.crudo) return []
   const malos: string[] = []
@@ -54,6 +72,7 @@ export function loQueLeFalta(paso: Gesto): string[] {
       break
     case 'corregir':
     case 'restaurar':
+    case 'recuperar':
       ficha(p.tabla, p.id)
       break
     case 'mandar':
@@ -65,6 +84,8 @@ export function loQueLeFalta(paso: Gesto): string[] {
       for (const t of p.quitar) if (seVeia.has(`en:${p.id}~${t}`)) enlace(p.id, t, true)
       break
     case 'preferida':
+      // Si ya se veía así, lo que escribe es de otras: las que estaban marcadas a la vez, que dejan de estarlo.
+      if (seVeia.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí')) break
       ficha('definiciones', p.id)
       enlace(p.id, p.termino)
       if (ensayo.crudo.enlaces.get(`${p.id}~${p.termino}`)?.preferidaEn !== T) malos.push('la marca de preferida no lleva la fecha del gesto')
@@ -73,8 +94,37 @@ export function loQueLeFalta(paso: Gesto): string[] {
       ficha(p.tabla, p.queda)
       for (const otro of p.otros) ficha(p.tabla, otro, true, p.tabla === 'terminos' ? p.queda : undefined)
   }
-  return malos
+  return [...malos, ...lasQueSiguenMarcadas(paso)]
 }
+
+/**
+ * En lo guardado no queda otra marcada donde el gesto deja a la suya, se vea o no (apartado 3): la que marca, la que cambia de acepción o,
+ * al unir, la que vale. Al unir se quedan las que otro aparato había marcado a la vez que ella, en su mismo término: elige el dueño. Y donde
+ * ya había una, no queda marcada la que estaba vaciada: ni la que se recupera, ni la que vuelve con su término.
+ */
+function lasQueSiguenMarcadas(paso: Gesto): string[] {
+  const { pedido: p, antes, ensayo } = paso
+  const grupos = new Map<string, Marcada[]>()
+  for (const m of marcadasGuardadas(ensayo.crudo)) grupos.set(m.grupo, [...(grupos.get(m.grupo) ?? []), m])
+  return [...grupos].flatMap(([grupo, marcadas]) => {
+    const suyas = new Set(marcadas.map((m) => m.definicion))
+    if (suyas.size < 2) return []
+    const juntas = `en ${grupo} siguen marcadas a la vez ${[...suyas].sort().join(' y ')}`
+    if (p.op === 'unir') {
+      if (p.tabla !== 'terminos' || !grupo.startsWith(`${p.queda} `)) return []
+      const detrasDe = (vale: Id): boolean => [...suyas].every((x) => x === vale || [p.queda, ...p.otros].some((t) => antes.calculo.derivado.apagadas.get(`${x}~${t}`) === `${vale}~${t}`))
+      return [...suyas].some(detrasDe) ? [] : [juntas]
+    }
+    const suya = laDelGesto(paso)
+    if (suya !== undefined && suyas.has(suya) && (p.op === 'recuperar' || laDejaMarcada(paso, suya, grupo))) return [juntas]
+    const estabanVaciadas = marcadas.filter((m) => estabaVaciada(paso, m))
+    return estabanVaciadas.length > 0 && estabanVaciadas.length < marcadas.length ? [juntas] : []
+  })
+}
+
+/** ¿Estaba vaciada y no se contaba con ella ahí? Mientras no se cuenta con ella, nadie puede quitarle la marca al marcar otra (apartado 3). */
+const estabaVaciada = ({ antes: { crudo } }: Gesto, { definicion, termino }: Pick<Marcada, 'definicion' | 'termino'>): boolean =>
+  crudo.definiciones.has(definicion) && !seCuentaConElla(crudo, definicion, termino)
 
 function porQueNo(paso: Gesto, x: Cambio): string | null {
   const { T, pedido: p, antes } = paso
@@ -90,9 +140,9 @@ function porQueNo(paso: Gesto, x: Cambio): string | null {
 
   const ficha = `${x.tabla}:${x.id}`
   if (x.parte === 'existencia') return !existenciasDe(paso).has(ficha) ? 'no le toca la existencia' : d.existeEn === T ? null : 'no lleva la fecha del gesto'
-  // Un término sin ficha, al restaurarlo o al añadirlo, se guarda con lo que se recordaba de él.
+  // Un término sin ficha, al restaurarlo, al añadirlo o al mandarlo otra vez a la papelera, se guarda con lo que se recordaba de él.
   const recreado = x.tabla === 'terminos' && !antes.crudo.terminos.has(x.id) && antes.calculo.visto.terminos.has(x.id)
-  if (recreado && (p.op === 'restaurar' || p.op === 'crearTerminos')) return null
+  if (recreado && (p.op === 'restaurar' || p.op === 'crearTerminos' || p.op === 'mandar')) return null
   const campos = Object.keys(d).filter((k) => !['id', 'creadoEn', 'actualizadoEn', 'contenidoEn'].includes(k) && texto((x.antes as Record<string, unknown> | undefined)?.[k]) !== texto((d as Record<string, unknown>)[k]))
   const suyos = camposDe(paso, x.tabla as Tabla, x.id)
   if (!suyos) return 'no le toca el contenido'
@@ -110,6 +160,7 @@ function existenciasDe(paso: Gesto): Set<string> {
     case 'corregir':
     case 'mandar':
     case 'restaurar':
+    case 'recuperar':
       return new Set([`${p.tabla}:${p.id}`])
     case 'terminos':
     case 'preferida':
@@ -138,8 +189,22 @@ function camposDe(paso: Gesto, tabla: Tabla, id: Id): 'todos' | string[] | null 
   const usaba = (que: Id | null | undefined): boolean => typeof que === 'string' && p.otros.includes(que)
   if (tabla === p.tabla) return id === p.queda ? loQueRecibe(p.tabla, antes.calculo.visto[tabla].get(id)!) : null
   if (p.tabla === 'autores' && tabla === 'obras') return [...(usaba(guardada?.autorId) ? ['autorId'] : []), ...(usaba(guardada?.promulgadoPorId) ? ['promulgadoPorId'] : [])]
-  if (p.tabla !== 'obras' || !usaba(guardada?.obraId)) return null
-  return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+  if (p.tabla !== 'obras') return null
+  const laPierde = tabla === 'definiciones' && seQuedaSinEdicion(paso, id) ? ['edicionId'] : []
+  if (!usaba(guardada?.obraId)) return laPierde.length > 0 ? laPierde : null
+  return tabla === 'ediciones' ? ['obraId'] : ['obraId', ...laPierde, ...(guardada?.url ? [] : ['url']), ...(guardada?.fecha ? [] : ['fecha'])]
+}
+
+/**
+ * Al unir documentos, la definición que tenía guardada una edición de otro de ellos la vuelve a enseñar; salvo que esa edición se vaciara y
+ * no se vea: entonces se queda sin ella (apartado 3), o lo vaciado volvería.
+ */
+export function seQuedaSinEdicion({ pedido: p, antes }: Pick<Gesto, 'pedido' | 'antes'>, id: Id): boolean {
+  if (p.op !== 'unir' || p.tabla !== 'obras') return false
+  const { obraId, edicionId } = antes.crudo.definiciones.get(id) ?? {}
+  const edicion = antes.crudo.ediciones.get(edicionId ?? '')
+  if (!obraId || !edicion || edicion.obraId === obraId || ![obraId, edicion.obraId].every((o) => [p.queda, ...p.otros].includes(o))) return false
+  return comoEsta(antes.crudo, 'ediciones', edicion.id) === 'tapada' && situacion(retrato(antes.calculo), `ediciones:${edicion.id}`) === 'no se ve'
 }
 
 /** Lo que cambia en un formulario al cambiar otra cosa: la edición, con su obra; y las variantes, si una se llama como el nombre nuevo. */
@@ -192,79 +257,178 @@ function apuntesDe(paso: Gesto): Set<string> {
 const conEseNombre = ({ antes }: Gesto, nombre: string): Id[] =>
   [...antes.calculo.visto.terminos.values()].filter((t) => t.borradoEn === null && clave(t.nombre) === clave(nombre)).map((t) => t.id)
 
-function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>): string | null {
-  const { T, pedido: p, antes, ensayo } = paso
-  const { visto, derivado } = antes.calculo
-  const [definicion, termino] = partirEnlace(x.id)
-  const seVeia = visto.enlaces.get(x.id)
-  const guardado = antes.crudo.enlaces.get(x.id)
-  /** Lo que se veía ahí venía de un término unido: al escribirlo, se escribe entero, con las fechas con que se veía o más uno. */
-  const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
-  /** Y si lo que llega ahí cambia con el gesto (une términos, o separa uno), con las del que llega después. */
-  const losQueLlegan = [...antes.crudo.enlaces.values()].filter((l) => l.definicionId === definicion && ensayo.calculo.derivado.destino.get(l.terminoId) === termino)
-  if (llegaba) losQueLlegan.push(seVeia)
-  const suya = 'id' in p && (p.op === 'crear' ? nuevas(paso, 'definiciones').includes(definicion) : p.id === definicion && (!('tabla' in p) || p.tabla === 'definiciones'))
-
-  if (x.parte === 'existencia') {
-    if (d.actualizadoEn !== T) return losQueLlegan.some((l) => d.actualizadoEn === Math.max(l.actualizadoEn, guardado ? guardado.actualizadoEn + 1 : 0)) ? null : 'no lleva la fecha del gesto'
-    // Al cambiar un enlace de una definición, los que se le habían devuelto a la vista quedan puestos: también si solo pierde la marca.
-    const pierdeLaMarca = cambiosDe(antes.crudo, ensayo.crudo).some((y) => y.tabla === 'enlaces' && y.parte === 'preferida' && partirEnlace(y.id)[0] === definicion)
-    if (derivado.devueltos.has(x.id) && pierdeLaMarca) return null
-    if (!suya || p.op === 'mandar' || p.op === 'restaurar') return 'no le toca ese enlace'
-    if (derivado.devueltos.has(x.id)) return null
-    if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? null : 'no es de los términos que pone o quita'
-    if (p.op === 'preferida') return termino === p.termino ? null : 'no es el término en el que la marca'
-    if ((p.op === 'crear' || p.op === 'corregir') && p.en) {
-      const era = retrato(antes.calculo).get(`en:${x.id}`)
-      const queda = p.en[termino]
-      return (queda === undefined ? era !== undefined : era !== (queda ? 'preferida' : 'sí')) ? null : 'el formulario no cambiaba ese término'
-    }
-    return 'no le toca ese enlace'
-  }
-
-  if (d.preferidaEn !== T) {
-    const comoLlega = (l: Enlace): boolean => d.preferida === l.preferida && d.preferidaEn === Math.max(l.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== l.preferida) : 0)
-    return losQueLlegan.some(comoLlega) ? null : 'la marca no lleva la fecha del gesto'
-  }
-  const laPidio = (p.op === 'preferida' && suya && termino === p.termino && p.si) || ((p.op === 'crear' || p.op === 'corregir') && suya && p.en?.[termino] === true)
-  if (d.preferida) return laPidio || (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) ? null : 'la marca sin que nadie lo pida'
-  if (p.op === 'unir' && p.tabla === 'terminos' && [p.queda, ...p.otros].includes(termino)) return null
-  if (suya && (seVeia?.preferida || !(guardado || llegaba))) return null // la desmarca, o se le pone ahí por primera vez
-  if (suya || derivado.apagadas.has(x.id) || (llegaba && !seVeia.preferida)) return saldriaMarcada(paso, x.id, guardado ?? seVeia) ? null : 'le escribe que no es la preferida, y no hacía falta'
-  // Le quita la marca la del gesto, si la deja marcada en ese mismo término y acepción: porque lo pide, o porque ya lo estaba y cambia de acepción.
-  if (!('id' in p) || p.op === 'mandar') return 'le quita la marca sin que nadie lo pida'
-  const laDelGesto = p.op === 'crear' ? nuevas(paso, 'definiciones')[0]! : p.id
-  const { visto: queda } = ensayo.calculo
-  const acepcionDe = (id: Id): string => clave(queda.definiciones.get(id)?.acepcion ?? '')
-  return queda.enlaces.get(`${laDelGesto}~${termino}`)?.preferida && acepcionDe(laDelGesto) === acepcionDe(definicion) ? null : 'le quita la marca sin que nadie lo pida'
+/** La definición de la que habla el gesto. Un formulario nuevo la crea o, si ya se guardó, se guarda sobre ella. */
+function laDelGesto(paso: Gesto): Id | undefined {
+  const { pedido: p } = paso
+  if (!('id' in p) || ('tabla' in p && p.tabla !== 'definiciones')) return undefined
+  return p.op === 'crear' ? (nuevas(paso, 'definiciones')[0] ?? p.id) : p.id
 }
 
-/** Si el gesto no dijera nada de su marca, ¿la tendría al quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos. */
-function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, era: Enlace | undefined): boolean {
+/** Lo que el dueño dice a mano de una definición en un término: si la deja puesta y, si habla de eso, si es la preferida. Null, si no dice nada. */
+export function loQueDiceDe(paso: Gesto, definicion: Id, termino: Id): { puesta: boolean; marca?: boolean } | null {
+  const { pedido: p, antes } = paso
+  if (definicion !== laDelGesto(paso)) return null
+  if (p.op === 'terminos') return [...p.poner, ...p.quitar].includes(termino) ? { puesta: p.poner.includes(termino) } : null
+  if (p.op === 'preferida') return termino === p.termino ? { puesta: true, marca: p.si } : null
+  if ((p.op !== 'crear' && p.op !== 'corregir') || !p.en) return null
+  const [era, queda] = [retrato(antes.calculo).get(`en:${definicion}~${termino}`), p.en[termino]]
+  if (era === (queda === undefined ? undefined : queda ? 'preferida' : 'sí')) return null
+  return { puesta: queda !== undefined, ...((queda || (queda === false && era === 'preferida')) && { marca: queda }) }
+}
+
+const cambiaDeAcepcion = ({ antes, ensayo }: Gesto, definicion: Id): boolean => {
+  const [era, es] = [antes, ensayo].map((m) => m.calculo.visto.definiciones.get(definicion)?.acepcion)
+  return era !== undefined && es !== undefined && clave(era) !== clave(es)
+}
+/** ¿Deja el gesto marcada ahí a la suya? Porque la marca, porque ya lo estaba y cambia de acepción, o porque vuelve y es la única que vale. */
+const laDejaMarcada = (paso: Gesto, suya: Id, grupo: string): boolean =>
+  cambiaDeAcepcion(paso, suya) || vuelveConLaDeLaV1(paso, suya, grupo) || [...paso.ensayo.crudo.enlaces.values()].some((l) => l.definicionId === suya && grupoDe(paso.ensayo.crudo, suya, l.terminoId) === grupo && loQueDiceDe(paso, suya, l.terminoId)?.marca)
+
+/**
+ * ¿Vuelve sola, y se queda siendo ahí la preferida, donde no se veía ninguna y todas las marcas las traía la versión 1? La 1.0.0, al marcar
+ * otra, no se la quitaba a la que estaba en la papelera: al actualizarse puede haber dos, y no las ha puesto ningún otro aparato.
+ */
+function vuelveConLaDeLaV1({ pedido: p, antes, ensayo }: Gesto, suya: Id, grupo: string): boolean {
+  if (p.op !== 'restaurar') return false
+  const termino = grupo.slice(0, grupo.indexOf(' «'))
+  const habia = marcadasGuardadas(antes.crudo).filter((m) => m.grupo === grupo)
+  const preferida = (m: Momento, d: Id): boolean => retrato(m.calculo).get(`en:${d}~${termino}`) === 'preferida'
+  return habia.every((m) => m.soloEnLaV1 && !preferida(antes, m.definicion)) && preferida(ensayo, suya)
+}
+
+/**
+ * Un enlace son dos registros (apartado 3). Que esté puesto o quitado solo lo escribe lo que el dueño dice a mano de él, con la fecha del
+ * gesto; y si llega de un término unido se escribe entero, con lo que no ha dicho tal como se veía, o como uno nuevo si lo que hace es
+ * ponerlo: no trae la marca que llevara allí. La marca la quitan además, sin que él lo diga, los gestos que dejan a otra en su sitio: esos
+ * «no» son solo la mitad, y van en el enlace guardado que la llevaba.
+ */
+function porQueNoEseEnlace(paso: Gesto, x: Cambio, d: Partial<Registro & Enlace>): string | null {
+  const { T, pedido: p, antes, ensayo } = paso
+  const [definicion, termino] = partirEnlace(x.id)
+  const [guardado, seVeia] = [antes.crudo.enlaces.get(x.id), antes.calculo.visto.enlaces.get(x.id)]
+  const dice = loQueDiceDe(paso, definicion, termino)
+
+  if (x.parte === 'existencia') {
+    if (d.actualizadoEn !== T) return 'no lleva la fecha del gesto'
+    // Al cambiar a mano un enlace de una definición, los que se le habían devuelto a la vista quedan puestos.
+    const cambiaOtro = [...ensayo.crudo.enlaces.values()].some((l) => l.definicionId === definicion && l.actualizadoEn === T && loQueDiceDe(paso, definicion, l.terminoId))
+    return dice || (antes.calculo.derivado.devueltos.has(x.id) && cambiaOtro) ? null : 'lo pone o lo quita, y de él no se ha dicho nada'
+  }
+
+  // Mandar un término a la papelera no dice nada de ninguna preferida: sus grupos se van enteros y vuelven igual. El de otro, que se ve «en
+  // uso», puede quedarse sin la que mandaba, si se va con este: ahí vale lo mismo que con cualquier gesto.
+  if (p.op === 'mandar' && p.tabla === 'terminos' && dondeAcaba(antes.crudo, termino) === p.id) return 'mandar un término a la papelera no escribe ninguna marca suya de preferida'
+  const aMano = ensayo.crudo.enlaces.get(x.id)!.actualizadoEn === T
+  const llegaba = seVeia !== undefined && (!guardado || (guardado.borradoEn !== null && texto(seVeia) !== texto(guardado)))
+  if (d.preferidaEn !== T) {
+    const nace = !guardado && !d.preferida && d.preferidaEn === 0 && !saldriaMarcada(paso, x.id)
+    const comoSeVeia = llegaba && d.preferida === seVeia.preferida && d.preferidaEn === Math.max(seVeia.preferidaEn, guardado ? guardado.preferidaEn + Number(guardado.preferida !== seVeia.preferida) : 0)
+    return aMano && (nace || comoSeVeia) ? null : 'la marca no lleva la fecha del gesto'
+  }
+  if (d.preferida) {
+    // Al unir, la que ya se veía preferida en uno de ellos se vuelve a marcar, donde está, si al juntarse no fuera a serlo.
+    const sigueSiendolo = p.op === 'unir' && guardado?.preferida && retrato(antes.calculo).get(`en:${definicion}~${dondeAcaba(antes.crudo, termino)}`) === 'preferida'
+    return dice?.marca || sigueSiendolo ? null : 'la marca sin que nadie lo pida'
+  }
+  if (dice?.marca === false) return null
+  // El «no» con fecha solo lo escribe quien de verdad la quita: donde se pone, solo si al quedar como queda la tendría, o si lo guardado
+  // la llevaba de cuando estuvo ahí, aunque hoy la tape un «no» dicho en un término unido. Si la trae de uno unido y ahí ya hay otra, se
+  // escribe en los dos: ninguno de los dos «no» está de más porque esté el otro.
+  if (aMano) {
+    if ((guardado?.preferida && !retrato(antes.calculo).has(`en:${x.id}`)) || saldriaMarcada(paso, x.id, ...losQueLlegan(ensayo.crudo, x.id))) return null
+    return guardado || llegaba ? 'le escribe que no es la preferida, y no hacía falta' : 'nace con un «no» con fecha, y de su marca nadie ha dicho nada'
+  }
+  if (!guardado?.preferida || guardado.borradoEn !== null) return 'le escribe un «no» y no llevaba la marca'
+  return pierdeLaMarca(paso, definicion, termino) ? null : 'le quita la marca sin que nadie lo pida'
+}
+
+/**
+ * ¿Pierde esa definición la marca sin que el dueño lo diga? Sí, si ahí queda otra que deja el gesto; si es ella la que llega, vuelve o se
+ * recupera donde ya hay una, o la que estaba vaciada y vuelve con su término; si al unir ahí queda la que vale, o fuera a salir una que no
+ * se veía marcada; y si la tapaba otra que ya no es la preferida.
+ */
+function pierdeLaMarca(paso: Gesto, definicion: Id, termino: Id): boolean {
+  const { pedido: p, antes, ensayo } = paso
+  const grupo = grupoDe(ensayo.crudo, definicion, termino)
+  const lasOtras = marcadasGuardadas(ensayo.crudo).filter((m) => m.grupo === grupo && m.definicion !== definicion)
+  const otras = new Set(lasOtras.map((m) => m.definicion))
+  const [seVeiaEn, queda] = [dondeAcaba(antes.crudo, termino), dondeAcaba(ensayo.crudo, termino)]
+  if (p.op === 'unir' && p.tabla === 'terminos' && queda === p.queda) {
+    const { a, puesto } = unionesSegunLasReglas(antes.crudo).enlacesDe(antes.crudo.definiciones.get(definicion)!).find((l) => l.terminos[0] === seVeiaEn)!
+    return otras.size > 0 || (!(puesto && a.preferida) && saldriaMarcada(paso, `${definicion}~${termino}`))
+  }
+  const suya = laDelGesto(paso)
+  if (suya !== undefined && otras.has(suya) && laDejaMarcada(paso, suya, grupo)) return true
+  const [seVeia, seVe] = [antes, ensayo].map((m) => retrato(m.calculo)) as [Retrato, Retrato]
+  if (definicion === suya && otras.size > 0 && (cambiaDeAcepcion(paso, definicion) || !seVeia.has(`en:${definicion}~${seVeiaEn}`))) return true
+  if (estabaVaciada(paso, { definicion, termino }) && lasOtras.some((m) => !estabaVaciada(paso, m))) return true
+  const laTapaba = antes.calculo.derivado.apagadas.get(`${definicion}~${seVeiaEn}`)
+  return laTapaba !== undefined && (seVe.get(`en:${laTapaba}`) !== 'preferida' || cambiaDeAcepcion(paso, definicion) || cambiaDeAcepcion(paso, partirEnlace(laTapaba)[0]))
+}
+
+/** Los otros enlaces guardados de esa definición que se ven donde ese: los de los términos que se le han unido, o al que se ha unido el suyo. */
+function losQueLlegan(crudo: Crudo, id: string): string[] {
+  const [definicion, termino] = partirEnlace(id)
+  const alMismo = (otro: Id): boolean => otro !== termino && dondeAcaba(crudo, otro) === dondeAcaba(crudo, termino)
+  return [...crudo.enlaces.values()].filter((l) => l.definicionId === definicion && alMismo(l.terminoId)).map((l) => l.id)
+}
+
+/**
+ * Si el gesto no dijera nada de su marca (la de ese enlace y, si se dicen, la de otros de la misma definición), ¿la tendría donde acaba al
+ * quedar todo como queda? También cuenta si otra se la tapa: saldría el aviso de que hay dos.
+ */
+function saldriaMarcada({ antes, ensayo, T }: Gesto, id: string, ...otros: readonly string[]): boolean {
+  const [definicion, termino] = partirEnlace(id)
+  const donde = `${definicion}~${dondeAcaba(ensayo.crudo, termino)}`
   const enlaces = new Map(ensayo.crudo.enlaces)
-  const ahora = enlaces.get(id)!
-  if (ahora.actualizadoEn === T && era) enlaces.set(id, { ...ahora, preferida: era.preferida, preferidaEn: era.preferidaEn })
-  else if (antes.crudo.enlaces.has(id)) enlaces.set(id, antes.crudo.enlaces.get(id)!)
-  else enlaces.delete(id)
+  for (const uno of [id, ...otros]) {
+    const [era, ahora] = [antes.crudo.enlaces.get(uno), enlaces.get(uno)!]
+    if (ahora.actualizadoEn === T) enlaces.set(uno, { ...ahora, preferida: era?.preferida ?? false, preferidaEn: era?.preferidaEn ?? 0 })
+    else if (era) enlaces.set(uno, era)
+    else enlaces.delete(uno)
+  }
   const { visto, derivado } = vista({ ...ensayo.crudo, enlaces })
-  return Boolean(visto.enlaces.get(id)?.preferida) || derivado.apagadas.has(id)
+  return Boolean(visto.enlaces.get(donde)?.preferida) || derivado.apagadas.has(donde)
 }
 
 // ---------------------------------------------------------------------------
 // P5. Lo que tocas queda como lo dejaste
 // ---------------------------------------------------------------------------
 
+/** Lo que se lee en una ficha, sin sus referencias ni su existencia: al volver, pueden pasar a verse, o a verse vacías; lo demás, igual. */
+const sinReferencias = (x: unknown): string => texto({ ...(x as object), obraId: 0, edicionId: 0, autorId: 0, promulgadoPorId: 0, existeEn: 0, borradoEn: 0, unidoA: 0 })
+
+/** Lo que se vació con esa ficha y sigue siendo suyo: las definiciones puestas en un término, y las ediciones de un documento (apartado 4). */
+function loQueSeVacioConEsa(crudo: Crudo, tabla: Tabla, id: Id): string[] {
+  const m = crudo.marcas.get(id)
+  const suya = tabla === 'terminos' ? 'definiciones' : tabla === 'obras' ? 'ediciones' : null
+  if (!suya || m?.tabla !== tabla) return []
+  const esSuya = (x: Id): boolean => (suya === 'definiciones' ? crudo.enlaces.get(`${x}~${id}`)?.borradoEn === null : crudo.ediciones.get(x)?.obraId === id)
+  return Object.entries(m.con ?? {}).filter(([x, fecha]) => comoEsta(crudo, suya, x) === 'viva' && fecha >= crudo[suya].get(x)!.existeEn && esSuya(x)).map(([x]) => `${suya}:${x}`)
+}
+
 /** Lo que tendría que verse después del gesto y no se ve. */
-export function loQueNoQuedo(paso: Gesto): string[] {
+export function loQueNoQuedo(elPaso: Gesto): string[] {
+  const paso = comoSeDice(elPaso)
   const { pedido: p, antes, ensayo } = paso
   const [a, d] = [retrato(antes.calculo), retrato(ensayo.calculo)]
   const malos: string[] = []
   const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  if (p.op === 'corregir' && yaSeGuardo(elPaso)) {
+    exigir(nuevas(paso, p.tabla).length === 0, `${p.tabla}:${p.id} ya se había guardado con ese formulario y sigue viva, y crea otra: ${nuevas(paso, p.tabla).join(', ')}`)
+    // Si se ve en la papelera porque se fue con lo suyo, es la misma ficha: sin cambios no se escribe nada, y con cambios no se deja.
+    const enLaPapelera = situacion(a, `${p.tabla}:${p.id}`).startsWith('papelera')
+    exigir(!enLaPapelera || ensayo.crudo === antes.crudo, `${p.tabla}:${p.id} se ve en la papelera con lo suyo, y guardar otra vez su formulario escribe`)
+  }
   /**
    * En un término «en uso» se ven solo las definiciones con prueba, y tocarla puede dársela: ahí puede aparecer. Y si se veía por ella y
    * ahora tiene uno vivo, ese término ya no hace falta y vuelve a la papelera (apartado 2, c 1).
    */
-  const quedaEn = (id: Id, terminos: readonly Id[], pedidos: readonly Id[] = []): void => {
+  const quedaEn = (id: Id, losQueTenia: readonly Id[], pedidos: readonly Id[] = []): void => {
+    // El enlace supuesto nunca se guarda (apartado 2, a): con el primero de verdad deja de existir, aunque el dueño hubiera restaurado su
+    // término. Solo sigue en él si el gesto habla de ese mismo término: entonces el enlace de verdad es ese.
+    const yaNoSeSupone = !tieneEnlaces(antes.crudo, id) && tieneEnlaces(ensayo.crudo, id)
+    const terminos = losQueTenia.filter((t) => !(yaNoSeSupone && t === `p-${id}` && !pedidos.includes(t)))
     const fijos = (ts: readonly Id[]): Id[] => ts.filter((t) => pedidos.includes(t) || ![a, d].some((r) => situacion(r, `terminos:${t}`) === 'en uso')).sort()
     exigir(texto(fijos(terminosDe(d, id))) === texto(fijos(terminos)), `la definición ${id} tenía que quedar en ${terminos.join(', ')} y está en ${terminosDe(d, id).join(', ')}`)
   }
@@ -282,42 +446,60 @@ export function loQueNoQuedo(paso: Gesto): string[] {
       // Si cambia de documento, la edición se guarda como quedó en el formulario: la que hubiera debajo era del otro.
       const [era, suya] = [antes.calculo.visto.definiciones.get(id), ensayo.crudo.definiciones.get(id)]
       if (era && 'obraId' in p.campos && p.campos.obraId !== era.obraId && !('edicionId' in p.campos)) exigir(suya?.edicionId === era.edicionId, `guarda la edición ${suya?.edicionId}, y se veía ${era.edicionId}`)
-      const queSePonen = Object.keys(p.en ?? {}).filter((t) => !a.has(`en:${id}~${t}`))
-      quedaEn(id, p.en ? Object.keys(p.en) : terminosDe(a, id), queSePonen)
+      // Un formulario guardado otra vez más tarde puede traer un término que ya está en la papelera, y ella sigue con él sin verse ahí:
+      // eso no es ponérselo, y se queda como está. (En uno «en uso», lo que no se ve en él la vista lo da por quitado: ahí sí se pone.)
+      const siguenConEl = [...antes.calculo.visto.enlaces.values()].filter((l) => l.definicionId === id && l.borradoEn === null && !a.has(`en:${l.id}`)).map((l) => l.terminoId)
+      const dichos = Object.keys(p.en ?? {}).filter((t) => !siguenConEl.includes(t))
+      const queSePonen = dichos.filter((t) => !a.has(`en:${id}~${t}`))
+      quedaEn(id, p.en ? dichos : terminosDe(a, id), queSePonen)
       for (const [t, si] of Object.entries(p.en ?? {})) {
+        if (siguenConEl.includes(t)) continue
         const como = d.get(`en:${id}~${t}`)
         exigir(como === (si ? 'preferida' : 'sí') || (como === undefined && !queSePonen.includes(t)), `en ${t} tenía que quedar ${si ? 'preferida' : 'sin marca'}`)
       }
       break
     }
-    case 'mandar':
+    case 'mandar': {
       exigir(situacion(d, `${p.tabla}:${p.id}`) === 'papelera', `queda ${situacion(d, `${p.tabla}:${p.id}`)}`)
+      // Si era un término «en uso» que otro aparato había vaciado, cae su marca, y lo que se vació con él vuelve a verse en la papelera, con
+      // él: se puede vaciar otra vez (apartado 4, caso A5).
+      const marca = p.tabla === 'terminos' && comoEsta(antes.crudo, 'terminos', p.id) !== 'papelera' ? antes.crudo.marcas.get(p.id) : undefined
+      if (!marca) break
+      exigir(comoEsta(ensayo.crudo, 'terminos', p.id) === 'papelera', `su marca no cae: está ${comoEsta(ensayo.crudo, 'terminos', p.id)}`)
+      for (const [x, fecha] of Object.entries(marca.con ?? {})) {
+        const suya = ensayo.crudo.definiciones.get(x)
+        const seVacioConEl = suya !== undefined && comoEsta(ensayo.crudo, 'definiciones', x) === 'viva' && fecha >= suya.existeEn && ensayo.crudo.enlaces.get(`${x}~${p.id}`)?.borradoEn === null
+        if (seVacioConEl && !a.has(`definiciones:${x}`)) exigir(situacion(d, `definiciones:${x}`).startsWith('papelera'), `la definición ${x} se vació con él y no vuelve a verse en la papelera: ${situacion(d, `definiciones:${x}`)}`)
+      }
       break
+    }
     case 'restaurar': {
       const ficha = `${p.tabla}:${p.id}`
       exigir(situacion(d, ficha) === 'viva', `queda ${situacion(d, ficha)}`)
       if (p.tabla === 'definiciones') exigir(terminosDe(d, p.id).length > 0, 'queda sin términos')
-      // Las referencias pueden pasar a verse, o a verse vacías; lo demás, igual.
-      const sinReferencias = (x: unknown): string => texto({ ...(x as object), obraId: 0, edicionId: 0, autorId: 0, promulgadoPorId: 0, existeEn: 0, borradoEn: 0, unidoA: 0 })
       exigir(sinReferencias(antes.calculo.visto[p.tabla].get(p.id)) === sinReferencias(ensayo.calculo.visto[p.tabla].get(p.id)), 'no vuelve con lo que enseñaba la papelera')
+      break
+    }
+    case 'recuperar': {
+      const ficha = `${p.tabla}:${p.id}`
+      exigir(situacion(a, ficha) === 'no se ve', `se recupera algo que se veía: ${situacion(a, ficha)}`)
+      exigir(situacion(d, ficha) === 'viva', `queda ${situacion(d, ficha)}`)
+      if (p.tabla === 'definiciones') exigir(terminosDe(d, p.id).length > 0, 'queda sin términos')
+      exigir(sinReferencias(antes.crudo[p.tabla].get(p.id)) === sinReferencias(ensayo.calculo.visto[p.tabla].get(p.id)), 'no vuelve con lo que había guardado')
+      for (const k of loQueSeVacioConEsa(antes.crudo, p.tabla, p.id)) exigir(seVe(d, k), `${k} se vació con ${ficha} y no vuelve con ${p.tabla === 'terminos' ? 'él' : 'ella'}`)
       break
     }
     case 'vaciar':
       exigir([...d.values()].every((como) => !como.startsWith('papelera')), 'queda algo en la papelera')
-      // Cada marca es del vaciado de lo que se veía: lleva la fecha con que la ficha se fue a la papelera, y a quién se unió.
-      for (const tabla of TABLAS) {
-        for (const f of (antes.crudo[tabla] as ReadonlyMap<Id, Registro & { unidoA?: Id }>).values()) {
-          const m = ensayo.crudo.marcas.get(f.id)
-          if (comoEsta(antes.crudo, tabla, f.id) !== 'papelera') continue
-          exigir(m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.borradoEn === f.borradoEn && m.unidoA === f.unidoA, `la marca de ${tabla}:${f.id} es ${texto(m)}, y la ficha ${texto(f)}`)
-        }
-      }
+      malos.push(...loQueNoSeVacio(paso, a))
       break
     case 'terminos':
       quedaEn(p.id, [...new Set([...terminosDe(a, p.id).filter((t) => !p.quitar.includes(t)), ...p.poner])], [...p.poner, ...p.quitar])
       break
     case 'preferida':
       exigir(d.get(`en:${p.id}~${p.termino}`) === (p.si ? 'preferida' : 'sí'), `en ${p.termino} queda ${d.get(`en:${p.id}~${p.termino}`) ?? 'fuera'}`)
+      // Marcarla, también si ya era la que se veía, deja sin marca a las que lo estaban a la vez: así se quita el aviso de que hay dos.
+      for (const [otra, gana] of ensayo.calculo.derivado.apagadas) exigir(!p.si || gana !== `${p.id}~${p.termino}`, `${otra} sigue marcada a la vez que ella`)
       quedaEn(p.id, terminosDe(a, p.id), [p.termino])
       break
     case 'versiculo':
@@ -379,8 +561,11 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
     if (!k.startsWith('en:') || !d.has(k) || d.get(k) === como) continue
     const [definicion, t] = partirEnlace(k.slice('en:'.length))
     if (seMueve(t) || dicho(definicion, t) === (d.get(k) === 'preferida')) continue
-    // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción.
-    const otra = id !== undefined && acepcionDe(id) === acepcionDe(definicion) && d.get(`en:${id}~${t}`) === 'preferida'
+    // La que lo es ahora en su lugar es la del gesto: la acaba de marcar, o ya lo era y ha cambiado de acepción. Puede no verse ahí: si su
+    // formulario la pone además en otro término, el que está «en uso» ya no la enseña.
+    const suGrupo = grupoDe(ensayo.crudo, definicion, t)
+    const quedaMarcada = (x: Id): boolean => marcadasGuardadas(ensayo.crudo).some((m) => m.definicion === x && m.grupo === suGrupo)
+    const otra = id !== undefined && (dicho(id, t) === true || a.get(`en:${id}~${t}`) === 'preferida') && quedaMarcada(id)
     // O una que no se veía en él, y vuelve con la marca que tenía porque vuelve o se va otro término suyo: de eso solo se escribe el término.
     const vuelve = deUnTermino && definicionesDe(d, t).some((x) => !a.has(`en:${x}~${t}`) && d.get(`en:${x}~${t}`) === 'preferida' && acepcionDe(x) === acepcionDe(definicion))
     if (como !== 'preferida' || !(otra || vuelve)) malos.push(`${definicion} ${como === 'preferida' ? 'deja de ser' : 'pasa a ser'} la preferida de ${t}, y nadie lo ha dicho`)
@@ -393,10 +578,67 @@ function preferidasQueNadieCambia({ pedido: p, antes, ensayo }: Gesto, a: Retrat
   return malos
 }
 
+/**
+ * «Vaciar» quita lo que la papelera enseña, y nada más (apartado 4). Una marca, con la fecha de su existencia y a quién se unió, por cada
+ * ficha que está en la papelera en lo guardado y se ve en ella. Lo que no se ha borrado y la papelera enseñaba con ella, en la lista de esa
+ * marca; lo que enseñaba con algo «en uso», o con un documento que no existe, con su propia marca; y lo que enseñaba con el letrero (todo lo
+ * suyo ya vaciado), en las listas de las marcas que había, sin cambiarles la fecha. Lo que está «en uso» no se marca.
+ */
+function loQueNoSeVacio({ antes, ensayo }: Gesto, a: Retrato): string[] {
+  const [eran, son] = [antes.crudo.marcas, ensayo.crudo.marcas]
+  const [conLoSuyo, solas] = [loQueSeVaConLoSuyo(antes.crudo), loQueSeVaciaSolo(antes)]
+  const malos: string[] = []
+  const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  /** Las marcas nuevas que tocan, y lo que puede entrar en la lista de cada una. */
+  const [tocan, puedeEntrar] = [new Set<Id>(), new Set<string>()]
+  for (const tabla of TABLAS) {
+    for (const f of (antes.crudo[tabla] as ReadonlyMap<Id, Registro & { unidoA?: Id }>).values()) {
+      const k = `${tabla}:${f.id}`
+      const [como, m] = [comoEsta(antes.crudo, tabla, f.id), son.get(f.id)]
+      if (situacion(a, k) !== 'papelera') continue
+      if (como === 'papelera') {
+        tocan.add(f.id)
+        exigir(m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.borradoEn === f.borradoEn && m.unidoA === f.unidoA, `la marca de ${k} es ${texto(m)}, y la ficha ${texto(f)}`)
+      }
+      if (como !== 'viva') continue
+      const suyos = (conLoSuyo.get(k) ?? []).map(([suTabla, id]) => ({ id, como: comoEsta(antes.crudo, suTabla, id) }))
+      for (const x of suyos) if (x.como !== 'ausente') puedeEntrar.add(`${x.id} ${f.id}`)
+      if (solas.has(k)) {
+        tocan.add(f.id)
+        const propia = m?.tabla === tabla && m.actualizadoEn === f.existeEn && m.unidoA === undefined && m.con === undefined
+        exigir(propia, `${k} se veía en la papelera con algo «en uso», o sin su documento, y no recibe su propia marca: ${texto(m)}`)
+        continue
+      }
+      // Con algo en la papelera, basta la lista de su marca: quien la mire después, la encuentra en ella (apartado 2, c 4: «alguna»).
+      const conAlgoEnLaPapelera = suyos.some((x) => x.como === 'papelera')
+      for (const x of suyos) {
+        if (x.como === 'ausente' || (conAlgoEnLaPapelera && x.como !== 'papelera')) continue
+        exigir(son.get(x.id)?.con?.[f.id] === f.existeEn, `${k} se veía en la papelera con ${x.id} y no entra en la lista de su marca: ${texto(son.get(x.id))}`)
+      }
+    }
+  }
+  for (const [id, era] of eran) {
+    const es = son.get(id)
+    if (tocan.has(id)) continue
+    const lista = Object.entries(era.con ?? {}).every(([x, fecha]) => (es?.con?.[x] ?? -1) >= fecha)
+    exigir(es?.tabla === era.tabla && es.actualizadoEn === era.actualizadoEn && es.borradoEn === era.borradoEn && es.unidoA === era.unidoA && lista, `la marca de ${era.tabla}:${id}, que ya estaba, cambia: ${texto(era)} → ${texto(es)}`)
+  }
+  for (const [id, m] of son) {
+    const seVeia = situacion(a, `${m.tabla}:${id}`)
+    if (!eran.has(id)) exigir(tocan.has(id), seVeia === 'papelera' ? `marca ${m.tabla}:${id}, que se iba con lo suyo: va en su lista` : `marca ${m.tabla}:${id}, que la papelera no enseñaba (${seVeia})`)
+    for (const [x, fecha] of Object.entries(m.con ?? {})) {
+      exigir(eran.get(id)?.con?.[x] === fecha || puedeEntrar.has(`${id} ${x}`), `en la lista de ${m.tabla}:${id} entra ${x}, que la papelera no enseñaba con ello`)
+    }
+  }
+  return malos
+}
+
 /** Unir: el que queda, vivo y con lo de todos; los otros, en la papelera; y las preferidas del que queda, las que tenía. */
 function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir' }>, a: Retrato, d: Retrato): string[] {
   const malos: string[] = []
   const exigir = (bien: boolean, que: string): void => void (bien || malos.push(que))
+  // Lo que está en la papelera y se ve porque algo lo usa no se une: el error dice que se restaure antes (`loQueSeNiegaMal`).
+  for (const id of [p.queda, ...p.otros]) exigir(situacion(a, `${p.tabla}:${id}`) !== 'en uso', `une ${id}, que estaba «en uso», sin pedir que se restaure antes`)
   exigir(situacion(d, `${p.tabla}:${p.queda}`) === 'viva', `el que queda está ${situacion(d, `${p.tabla}:${p.queda}`)}`)
   for (const id of p.otros) exigir(situacion(d, `${p.tabla}:${id}`) === 'papelera', `${id} queda ${situacion(d, `${p.tabla}:${id}`)}`)
   const { visto } = ensayo.calculo
@@ -415,10 +657,12 @@ function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir'
         }
       }
     }
-    // Ninguna definición cambia la URL ni la fecha que muestra: ni las suyas, ni las que toma de su edición o de su obra.
+    // Ninguna definición cambia la URL ni la fecha que muestra: ni las suyas, ni las que toma de su edición o de su obra. Solo si vuelve a
+    // enseñar la edición que tenía guardada, que era de otra de las que se unen, muestra la de esa edición.
     for (const f of antes.calculo.visto.definiciones.values()) {
       const [era, es] = [loQueMuestra(antes.calculo, f.id), loQueMuestra(ensayo.calculo, f.id)]
-      exigir(era.url === es.url, `definiciones:${f.id} mostraba la URL «${era.url}» y ahora «${es.url}»`)
+      const vuelve = era.edicion ? undefined : es.edicion
+      exigir(es.url === (f.url || vuelve?.url || era.url), `definiciones:${f.id} mostraba la URL «${era.url}» y ahora «${es.url}»`)
       exigir(era.fecha === 'null' || era.fecha === es.fecha, `definiciones:${f.id} mostraba la fecha ${era.fecha} y ahora ${es.fecha}`)
     }
     return malos
@@ -454,12 +698,101 @@ function loQueNoSeUnio({ antes, ensayo }: Gesto, p: Extract<Pedido, { op: 'unir'
   return malos
 }
 
-/** La URL y la fecha con las que se ve una definición: las suyas o, si no tiene, las de su edición o las de su obra. */
-function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string } {
+/**
+ * La URL y la fecha con las que se ve una definición: las suyas o, si no tiene, las de su edición o las de su obra. Una de la papelera puede
+ * nombrar todavía una edición que ha pasado a otra obra: no cuenta, porque al restaurarla se vería sin ella.
+ */
+function loQueMuestra({ visto }: Calculo, id: Id): { url: string; fecha: string; edicion: Edicion | undefined } {
   const f = visto.definiciones.get(id)!
-  const [edicion, obra] = [visto.ediciones.get(f.edicionId ?? ''), visto.obras.get(f.obraId ?? '')]
-  return { url: f.url || edicion?.url || obra?.url || '', fecha: texto(f.fecha ?? obra?.fecha ?? null) }
+  const [suya, obra] = [visto.ediciones.get(f.edicionId ?? ''), visto.obras.get(f.obraId ?? '')]
+  const edicion = suya?.obraId === f.obraId ? suya : undefined
+  return { url: f.url || edicion?.url || obra?.url || '', fecha: texto(f.fecha ?? obra?.fecha ?? null), edicion }
 }
+
+// ---------------------------------------------------------------------------
+// P5. Lo que no se deja hacer
+// ---------------------------------------------------------------------------
+
+const AL_UNIR: Record<TablaUnible, readonly [el: string, o: 'o' | 'a']> = { terminos: ['El término', 'o'], autores: ['El autor', 'o'], obras: ['El documento', 'o'] }
+
+/**
+ * Una negativa que no toca, o que no dice qué hacer (apartado 3). Lo que se ve se puede mandar a la papelera: un término, también si está
+ * «en uso»; un autor, un documento o una edición, si no los usa nada visible, y si ya están en la papelera y se ven «en uso», se dice que se
+ * restauren. Y a quien une algo «en uso» se le dice que lo restaure antes.
+ */
+export function loQueSeNiegaMal(p: Pedido, motivo: string, { crudo, calculo }: { crudo: Crudo; calculo: Calculo }): string[] {
+  const r = retrato(calculo)
+  const { visto } = calculo
+  if (p.op === 'crear') return elFormularioQueSeNiegaMal(p, motivo, { crudo, calculo })
+  if (p.op === 'mandar') {
+    const se = situacion(r, `${p.tabla}:${p.id}`)
+    const definiciones = [...visto.definiciones.values()].filter((x) => x.borradoEn === null)
+    const laUsan =
+      p.tabla === 'autores' ? [...visto.obras.values()].some((o) => o.borradoEn === null && [o.autorId, o.promulgadoPorId].includes(p.id))
+      : p.tabla === 'obras' ? definiciones.some((x) => x.obraId === p.id)
+      : p.tabla === 'ediciones' && definiciones.some((x) => x.edicionId === p.id)
+    const sePuede = p.tabla === 'terminos' || p.tabla === 'definiciones' ? seVe(r, `${p.tabla}:${p.id}`) : se === 'viva' && !laUsan
+    if (sePuede) return [`${p.tabla}:${p.id} se ve ${se} y no deja mandarla a la papelera: «${motivo}»`]
+    // Un autor, un documento o una edición que ya está en la papelera y se ve «en uso» no se manda otra vez: se dice que se restaure.
+    const yaLoEsta = se === 'en uso' && comoEsta(crudo, p.tabla, p.id) === 'papelera'
+    return yaLoEsta && motivo !== EN_LA_PAPELERA ? [`${p.tabla}:${p.id} ya está en la papelera y se ve «en uso», y el error no dice que se restaure: «${motivo}»`] : []
+  }
+  if (p.op === 'recuperar') return loQueNoSeRecuperaMal(p, motivo, { crudo, calculo })
+  if (p.op !== 'unir') return []
+  const todos = [p.queda, ...p.otros]
+  const enUso = todos.filter((id) => situacion(r, `${p.tabla}:${id}`) === 'en uso')
+  // Si además falta alguno, o está repetido, el error puede ser de eso.
+  if (enUso.length === 0 || new Set(todos).size < todos.length || !todos.every((id) => seVe(r, `${p.tabla}:${id}`))) return []
+  const [el, o] = AL_UNIR[p.tabla]
+  const loDice = enUso.some((id) => {
+    const { nombre, titulo } = visto[p.tabla].get(id) as { nombre?: string; titulo?: string }
+    const [principio, final] = [`${el} «${nombre ?? titulo}» `, `Restáural${o} antes de unirl${o}.`]
+    // De lo que se vació, o no consta, el diseño no da otro texto: ahí vale lo que diga en medio.
+    if (comoEsta(crudo, p.tabla, id) !== 'papelera') return motivo.startsWith(principio) && motivo.endsWith(final)
+    return motivo === `${principio}está en la papelera, y se ve porque algo l${o} usa. ${final}`
+  })
+  return loDice ? [] : [`une ${enUso.join(' y ')}, que se ve «en uso», y el error no dice que se restaure antes: «${motivo}»`]
+}
+
+/**
+ * «Recuperar» vale para todo lo que no se ve y consta en lo guardado, salvo la edición de un documento que no existe (de ella se dice lo
+ * mismo que al restaurarla). Sobre lo que se ve, el error dice cómo se ve y, si no está vivo, que para eso está «Restaurar».
+ */
+function loQueNoSeRecuperaMal(p: Extract<Pedido, { op: 'recuperar' }>, motivo: string, { crudo, calculo }: Momento): string[] {
+  const se = situacion(retrato(calculo), `${p.tabla}:${p.id}`)
+  const sinDocumento = p.tabla === 'ediciones' && comoEsta(crudo, 'obras', crudo.ediciones.get(p.id)?.obraId ?? '') === 'ausente'
+  const esperado = {
+    viva: ['ya se ve'],
+    'en uso': ['se sigue viendo', 'Restáuralo'],
+    papelera: ['está en la papelera', 'Restáuralo'],
+    'no se ve': crudo[p.tabla].has(p.id) ? (sinDocumento ? ['su documento ya no existe'] : null) : ['no queda nada guardado'],
+  }[se as 'viva' | 'en uso' | 'papelera' | 'no se ve']
+  if (esperado === null) return [`${p.tabla}:${p.id} no se ve, sigue en lo guardado y no se deja recuperar: «${motivo}»`]
+  return esperado.every((x) => motivo.includes(x)) ? [] : [`${p.tabla}:${p.id} ${se === 'no se ve' ? 'no se ve' : `se ve ${se}`}, y el error de «Recuperar» no lo dice: «${motivo}»`]
+}
+
+/**
+ * Guardar otra vez un formulario nuevo (apartado 3, `idParaCrear`). Si lo que creó está en la papelera, tapado o vaciado, también con lo
+ * suyo, se crea otra ficha: no se niega por estar en la papelera. Si sigue vivo y se ve en la papelera porque se fue con lo suyo, es la
+ * misma ficha: sin cambios no se niega, y con cambios se dice que se restaure.
+ */
+function elFormularioQueSeNiegaMal(p: Extract<Pedido, { op: 'crear' | 'corregir' }>, motivo: string, { crudo, calculo }: Momento): string[] {
+  const ficha = `${p.tabla}:${p.id}`
+  if (motivo === SOBRE_LO_QUE_NO_SE_VE) return [`${ficha} ya no cuenta como viva (${comoEsta(crudo, p.tabla, p.id)}${seVacioConLoSuyo(crudo, p.tabla, p.id) ? ', vaciada con lo suyo' : ''}), y el formulario nuevo se guarda sobre ella`]
+  if (motivo === NO_ESTA || motivo === LA_USAN) return []
+  const se = situacion(retrato(calculo), ficha)
+  if (!seGuardaSobreElla(crudo, p.tabla, p.id)) return comoEsta(crudo, p.tabla, p.id) !== 'ausente' && motivo === EN_LA_PAPELERA ? [`${ficha} ya no cuenta como viva, y en vez de crear otra se niega: «${motivo}»`] : []
+  if (!se.startsWith('papelera')) return []
+  const vista = calculo.visto[p.tabla].get(p.id) as unknown as Record<string, unknown>
+  const suyos = [...calculo.visto.enlaces.values()].filter((l) => l.definicionId === p.id && l.borradoEn === null).map((l) => [l.terminoId, l.preferida] as const)
+  const cambiaCampos = Object.entries(p.campos).some(([k, v]) => texto(vista[k]) !== texto(v))
+  const cambiaTerminos = p.en !== undefined && texto([...suyos].sort()) !== texto(Object.entries(p.en).sort())
+  if (!cambiaCampos && !cambiaTerminos) return [`${ficha} se ve en la papelera con lo suyo, y guardar otra vez su formulario sin cambios se niega: «${motivo}»`]
+  // Si además pone un término que no se ve, o cambia ahí la marca, el error puede ser de eso.
+  const ponePerdido = Object.entries(p.en ?? {}).some((uno) => !suyos.some((suyo) => texto(suyo) === texto(uno)) && !seVe(retrato(calculo), `terminos:${uno[0]}`))
+  return motivo === EN_LA_PAPELERA || ponePerdido ? [] : [`${ficha} se ve en la papelera con lo suyo, y al cambiarla no dice que se restaure: «${motivo}»`]
+}
+const EN_LA_PAPELERA = 'Está en la papelera. Restáuralo para cambiarlo.'
 
 /** P14. Vaciar no cambia nada de lo que se ve vivo. */
 export function loQueCambiaAlVaciar({ pedido, antes, ensayo }: Gesto): string[] {

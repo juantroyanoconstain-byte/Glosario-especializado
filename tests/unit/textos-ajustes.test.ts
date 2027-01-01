@@ -3,12 +3,10 @@
  * al pedir confirmación para «Unir» y al terminar. Todos los datos son ficticios.
  */
 import { describe, expect, it } from 'vitest'
-import { estadoVacio } from '../../src/datos/estado'
-import { guardarAutorEn, guardarObraEn } from '../../src/datos/operaciones'
-import type { InformeImportacion } from '../../src/datos/repositorio'
-import { unir } from '../../src/datos/unir'
-import { lineasImportacion, textoAyudaUnion, textoCopiaElegida, textoTipos, textoUnion } from '../../src/ui/textos-ajustes'
-import { obraFicticia, relojDePrueba } from './ayudas'
+import { informeDeUnion } from '../../src/datos/nucleo/informe-union'
+import { unirAutores } from '../../src/datos/nucleo/unir'
+import { apuntados, lineasImportacion, textoAyudaUnion, textoCopiaElegida, textoTipos, textoUnion, type CuentasDeImportar } from '../../src/ui/textos-ajustes'
+import { Aparato, obraFicticia } from './ayudas'
 
 describe('copia elegida para importar: su fecha', () => {
   it('con una fecha válida, la fecha y la hora de este dispositivo y, si la hay, la versión de la app', () => {
@@ -39,7 +37,7 @@ describe('copia elegida para importar: su fecha', () => {
 })
 
 describe('informe de una importación: concuerda con los números', () => {
-  const informe = (cambios: Partial<InformeImportacion>): InformeImportacion => ({
+  const informe = (cambios: Partial<CuentasDeImportar>): CuentasDeImportar => ({
     anadidos: 0,
     actualizados: 0,
     borrados: 0,
@@ -70,11 +68,46 @@ describe('informe de una importación: concuerda con los números', () => {
     expect(varios).toBe('Fusión terminada: 2 nuevos, 3 restaurados y 4 borrados (porque el borrado era más reciente).')
     expect(conservados).toBe('5 elementos se quedaron como estaban porque tu versión era igual o más reciente.')
   })
+
+  it('con todos los números a cero, «lo que ves sigue igual» solo si se sabe que es así: un capítulo terminado no sale en ellos', () => {
+    const igual = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
+    expect(lineasImportacion(informe({}), true)).toEqual([`Fusión terminada. ${igual}`])
+    expect(lineasImportacion(informe({}), false)).toEqual(['Fusión terminada.'])
+    expect(lineasImportacion(informe({ modo: 'reemplazar' }), true)).toEqual(['Datos reemplazados por los de la copia.', igual])
+    expect(lineasImportacion(informe({ modo: 'reemplazar' }), false)).toEqual(['Datos reemplazados por los de la copia.'])
+    // Si no se ha podido hacer la lista de lo que cambió, no se sabe: no se dice.
+    expect(lineasImportacion(informe({}))).toEqual(['Fusión terminada.'])
+  })
+})
+
+describe('lo que hay apuntado en una copia o en una instantánea', () => {
+  it('cada cosa con su número; lo que no hay no se dice, y lo que no se sabe, tampoco', () => {
+    expect(apuntados({ versiculos: 1, familias: 2, expresiones: 1, capitulos: 3 })).toEqual([
+      '1 versículo',
+      '2 familias de palabras',
+      '1 expresión enlazada',
+      '3 capítulos terminados',
+    ])
+    expect(apuntados({ versiculos: 2, familias: 1, expresiones: 2, capitulos: 1 })).toEqual([
+      '2 versículos',
+      '1 familia de palabras',
+      '2 expresiones enlazadas',
+      '1 capítulo terminado',
+    ])
+    expect(apuntados({ versiculos: 0, familias: 0, expresiones: 0, capitulos: 1 })).toEqual(['1 capítulo terminado'])
+    // Las instantáneas que guardó la versión 1 no lo llevan contado.
+    expect(apuntados({})).toEqual([])
+  })
 })
 
 describe('«Unir»: lo que se puede restaurar concuerda con lo que se une', () => {
-  it('«el otro… a él», «los otros… a ellos»; con documentos, igual', () => {
-    expect(textoAyudaUnion('terminos', 1)).toBe('El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.')
+  it('un término recupera lo suyo al restaurarlo: al unirlos no se copia nada', () => {
+    expect(textoAyudaUnion('terminos', 1)).toBe('El otro se puede restaurar desde la papelera, y entonces recupera lo suyo.')
+    expect(textoAyudaUnion('terminos', 2)).toBe('Los otros se pueden restaurar desde la papelera, y entonces cada uno recupera lo suyo.')
+  })
+
+  it('con autores y documentos, no: «el otro… a él», «los otros… a ellos»', () => {
+    expect(textoAyudaUnion('autores', 1)).toBe('El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.')
     expect(textoAyudaUnion('autores', 2)).toBe('Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.')
     expect(textoAyudaUnion('obras', 1)).toBe('El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.')
     expect(textoAyudaUnion('obras', 3)).toBe('Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.')
@@ -83,18 +116,20 @@ describe('«Unir»: lo que se puede restaurar concuerda con lo que se une', () =
 
 describe('«Unir» autores: los tipos que recibe el que se queda no se añaden en silencio', () => {
   function dosAutores(tiposA: string[], tiposB: string[]) {
-    const { reloj } = relojDePrueba()
-    const e = estadoVacio()
-    const a = guardarAutorEn(e, null, { nombre: 'Autora Ficticia', clase: 'persona', tipos: tiposA, notaFechas: '' }, reloj)
-    const b = guardarAutorEn(e, null, { nombre: 'autora ficticia', clase: 'persona', tipos: tiposB, notaFechas: '' }, reloj)
-    guardarObraEn(e, null, obraFicticia(b.id, { titulo: 'Obra Inventada' }), reloj)
-    return unir(e, 'autores', a.id, [b.id], reloj).informe
+    const aparato = new Aparato()
+    const autora = (nombre: string, tipos: string[]) => aparato.guardar('autores', null, { nombre, clase: 'persona', tipos, notaFechas: '' }).id
+    const [a, b] = [autora('Autora Ficticia', tiposA), autora('autora ficticia', tiposB)]
+    aparato.guardar('obras', null, obraFicticia(b, { titulo: 'Obra Inventada' }))
+    const antes = aparato.foto
+    aparato.avanzar()
+    aparato.hacer(unirAutores(a, [b]))
+    return informeDeUnion('autores', a, [b], antes, aparato.foto)
   }
 
   it('el diálogo y el resultado dicen qué tipos recibe', () => {
     const informe = dosAutores(['Santo/a'], ['Papa', 'santo/a', 'Doctor/a de la Iglesia'])
     expect(textoTipos(informe.tipos, 'recibe')).toBe('También recibe los tipos: Papa y Doctor/a de la Iglesia.')
-    expect(textoUnion('autores', 'Autora Ficticia', informe)).toBe(
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 0)).toBe(
       'Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera. También recibió los tipos: Papa y Doctor/a de la Iglesia.',
     )
   })
@@ -104,6 +139,13 @@ describe('«Unir» autores: los tipos que recibe el que se queda no se añaden e
     const sinNuevos = dosAutores(['Papa'], ['papa'])
     expect(sinNuevos.tipos).toEqual([])
     expect(textoTipos(sinNuevos.tipos, 'recibe')).toBe('')
-    expect(textoUnion('autores', 'Autora Ficticia', sinNuevos)).toBe('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera.')
+    expect(textoUnion('autores', 'Autora Ficticia', sinNuevos, 0)).toBe('Unidos: «Autora Ficticia» recibió 1 documento; 1 autor fue a la papelera.')
+  })
+
+  it('al terminar, se dice cuántas definiciones han pasado a Borradores, si ha pasado alguna', () => {
+    const informe = dosAutores([], [])
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 1)).toMatch(/Ojo: 1 definición ha pasado a Borradores: ya no sale en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 2)).toMatch(/Ojo: 2 definiciones han pasado a Borradores: ya no salen en la ficha\.$/)
+    expect(textoUnion('autores', 'Autora Ficticia', informe, 0)).not.toContain('Borradores')
   })
 })

@@ -38,9 +38,9 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     // Mientras, se pulsa «Descargar copia» (lo mismo que hace descargarCopia()).
     const ahora = new Date()
     const marca = repo.ultimoCambio
-    const copia = repo.exportar(ahora)
+    const exportada = repo.exportar(ahora)
     const [, anotada] = await Promise.allSettled([pendiente, repo.anotarCopia(ahora.getTime(), marca)])
-    expect(copia.datos.terminos.map((t) => t.nombre)).toEqual(['término ficticio'])
+    expect((await exportada).datos.terminos).toEqual([expect.objectContaining({ nombre: 'término ficticio' })])
     expect(anotada.status).toBe('rejected')
     expect((anotada as PromiseRejectedResult).reason).toBeInstanceOf(ErrorCopiaIncompleta)
     expect(repo.ajuste(AJUSTE.ultimaCopia)).toBeUndefined()
@@ -56,10 +56,10 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     const relectura = b.recargar('otra-pestana')
     const ahora = new Date()
     const marca = b.ultimoCambio
-    const copia = b.exportar(ahora)
+    const exportada = b.exportar(ahora)
     await expect(b.anotarCopia(ahora.getTime(), marca)).rejects.toBeInstanceOf(ErrorCopiaIncompleta)
     await relectura
-    expect(copia.datos.terminos).toEqual([])
+    expect((await exportada).datos.terminos).toEqual([])
     expect(b.ajuste(AJUSTE.ultimaCopia)).toBeUndefined()
     expect(recordar(b, ahora.getTime() + SIETE_DIAS + 1)).toBe(true)
   })
@@ -69,7 +69,7 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     await conDatos(repo)
     const ahora = Date.now()
     const marca = repo.ultimoCambio
-    repo.exportar(new Date(ahora))
+    await repo.exportar(new Date(ahora))
     await repo.anotarCopia(ahora, marca)
     expect(repo.ajuste(AJUSTE.ultimaCopia)).toBe(ahora)
     expect(repo.ajuste(AJUSTE.ultimoCambioCopiado)).toBe(repo.ajuste(AJUSTE.ultimoCambio))
@@ -89,7 +89,7 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     const anotarSegunda = repo.anotarCopia(t + 1, segunda.marca)
     await anotarPrimera
     await anotarSegunda
-    expect(segunda.copia.datos).toEqual(primera.copia.datos)
+    expect((await segunda.copia).datos).toEqual((await primera.copia).datos)
     expect(repo.ajuste(AJUSTE.ultimaCopia)).toBe(t + 1)
     expect(recordar(repo, t + 30 * DIA)).toBe(false)
   })
@@ -101,7 +101,7 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     const b = await abrir(nombre)
     const t = Date.now()
     const marca = a.ultimoCambio
-    a.exportar(new Date(t))
+    await a.exportar(new Date(t))
     await b.anotarCopia(t + 1, b.ultimoCambio)
     await a.anotarCopia(t + 2, marca)
     expect(a.ajuste(AJUSTE.ultimaCopia)).toBe(t + 2)
@@ -114,7 +114,7 @@ describe('la «última copia» solo se anota si el archivo lleva todos los cambi
     await conDatos(a)
     const b = await abrir(nombre)
     const marca = a.ultimoCambio
-    const copia = a.exportar()
+    const copia = await a.exportar()
     await b.guardar('terminos', null, { nombre: 'término de la otra pestaña', variantes: [] })
     await expect(a.anotarCopia(Date.now(), marca)).rejects.toBeInstanceOf(ErrorCopiaIncompleta)
     expect(a.ajuste(AJUSTE.ultimaCopia)).toBeUndefined()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TABLAS, type Tabla } from '../../../src/dominio/tipos'
 import { claveDeAviso } from '../../../src/datos/nucleo/avisos'
-import { APUNTES, type Aviso, type Crudo } from '../../../src/datos/nucleo/tipos'
+import { APUNTES, type Aviso, type Calculo, type Crudo } from '../../../src/datos/nucleo/tipos'
 import { vista } from '../../../src/datos/nucleo/vista'
 import { autor, borrada, capitulo, crudoCon, definicion, edicion, enlace, expresion, familia, marca, obra, termino, versiculo } from './ayudas'
 import { situacion, ver } from './ayudas-vista'
@@ -78,6 +78,73 @@ describe('Lo que no se enseña («visto.marcas»)', () => {
   })
 })
 
+describe('Los enlaces de una definición que no se ve', () => {
+  /** Los enlaces que entrega la vista, y cómo: puesto («sí» o «preferida») o «quitado». */
+  const enlaces = ({ visto }: Calculo) =>
+    Object.fromEntries([...visto.enlaces.values()].map((l) => [l.id, l.borradoEn !== null ? 'quitado' : l.preferida ? 'preferida' : 'sí']))
+  const SUYA = marca('definiciones', 'd1', 50)
+
+  it('no se entregan: quien los lee no tiene que mirar si su definición está', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1'), definicion('d2')],
+      enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d2', 't1')],
+      marcas: [SUYA],
+    }))
+    expect(situacion(c, 'definiciones', 'd1')).toBe('no se ve')
+    expect(enlaces(c)).toEqual({ 'd2~t1': 'sí' })
+  })
+
+  it('tampoco los que le quitaron, ni los que le llegan de un término unido a otro', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1'), termino('t2'), borrada(termino('x'), 40, 't1')],
+      definiciones: [definicion('d1')],
+      enlaces: [enlace('d1', 'x'), enlace('d1', 't2', { actualizadoEn: 30, borradoEn: 30 })],
+      marcas: [SUYA],
+    }))
+    expect(enlaces(c)).toEqual({})
+  })
+
+  it('ni los de la que se vació con su término, aunque él se siga viendo porque otra lo usa', () => {
+    const c = ver(crudoCon({
+      terminos: [borrada(termino('t1'), 50)],
+      definiciones: [definicion('d1'), definicion('d2', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1'), enlace('d2', 't1')],
+      marcas: [marca('terminos', 't1', 50, { con: { d1: 10 } })],
+    }))
+    expect([situacion(c, 'terminos', 't1'), situacion(c, 'definiciones', 'd1')]).toEqual(['en uso', 'no se ve'])
+    expect(enlaces(c)).toEqual({ 'd2~t1': 'sí' })
+  })
+
+  it('ni los de una de la que solo queda la marca, o que no consta (una copia dañada)', () => {
+    const c = ver(crudoCon({ terminos: [termino('t1')], enlaces: [enlace('d1', 't1'), enlace('d-que-no-consta', 't1')], marcas: [SUYA] }))
+    expect(enlaces(c)).toEqual({})
+  })
+
+  it('los de una que está en la papelera sí, aunque su término no se vea: dicen de qué palabras era', () => {
+    const c = ver(crudoCon({
+      terminos: [termino('t1'), borrada(termino('t2'), 50)],
+      definiciones: [borrada(definicion('d1'), 40), definicion('d2'), definicion('d3')],
+      enlaces: [enlace('d1', 't1'), enlace('d2', 't2'), enlace('d3', 'vaciado')],
+      marcas: [marca('terminos', 'vaciado', 50)],
+    }))
+    expect(['d1', 'd2', 'd3'].map((d) => situacion(c, 'definiciones', d))).toEqual(['papelera', 'papelera', 'papelera'])
+    expect(enlaces(c)).toEqual({ 'd1~t1': 'sí', 'd2~t2': 'sí', 'd3~vaciado': 'sí' })
+  })
+
+  it('si vuelve a verse, los trae como están guardados: no se ha quitado nada', () => {
+    const guardado = crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1', { existeEn: 60 })],
+      enlaces: [enlace('d1', 't1', { preferida: true })],
+      marcas: [SUYA],
+    })
+    const c = ver(guardado)
+    expect(situacion(c, 'definiciones', 'd1')).toBe('viva')
+    expect(c.visto.enlaces).toBe(guardado.enlaces)
+  })
+})
+
 describe('Avisos de lo que se ve por necesidad', () => {
   const unaDefinicion = { terminos: [termino('t1')], enlaces: [enlace('d1', 't1')] }
   const frase = (cosas: Parameters<typeof crudoCon>[0], tabla: Tabla) => {
@@ -88,7 +155,7 @@ describe('Avisos de lo que se ve por necesidad', () => {
 
   it('dicen dónde está, qué la usa y qué hacer, con su género', () => {
     expect(frase({ ...unaDefinicion, definiciones: [definicion('d1', { obraId: 'o1' })], obras: [borrada(obra('o1'), 50)] }, 'obras')).toBe(
-      'La obra «Obra Ficticia o1» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Obra Ficticia o1» está en la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     )
     const puestaDespues = { terminos: [borrada(termino('t1'), 50)], enlaces: [enlace('d1', 't1', { actualizadoEn: 60 })] }
     expect(frase({ ...puestaDespues, definiciones: [definicion('d1')] }, 'terminos')).toBe(
@@ -100,14 +167,14 @@ describe('Avisos de lo que se ve por necesidad', () => {
       'La edición «Editorial Ficticia» está en la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
     )
     expect(frase({ obras: [obra('o1', { autorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe(
-      'El autor «Autor Ficticio a1» está en la papelera, pero se sigue viendo porque es el autor de una obra. Restáuralo si quieres conservarlo.',
+      'El autor «Autor Ficticio a1» está en la papelera, pero se sigue viendo porque es el autor de un documento. Restáuralo si quieres conservarlo.',
     )
   })
 
   it('si se vació, lo dicen', () => {
     const vaciada = { obras: [borrada(obra('o1'), 50)], marcas: [marca('obras', 'o1', 50)] }
     expect(frase({ ...unaDefinicion, ...vaciada, definiciones: [definicion('d1', { obraId: 'o1' })] }, 'obras')).toBe(
-      'La obra «Obra Ficticia o1» se vació de la papelera, pero se sigue viendo porque la usa una definición. Restáurala si quieres conservarla.',
+      'El documento «Obra Ficticia o1» se vació de la papelera, pero se sigue viendo porque lo usa una definición. Restáuralo si quieres conservarlo.',
     )
   })
 
@@ -124,7 +191,7 @@ describe('Avisos de lo que se ve por necesidad', () => {
     const enUnaExpresion = { terminos: [t1, termino('t2')], expresiones: [expresion('t2', 't1', { actualizadoEn: 60 })] }
     expect(porque(enUnaExpresion, 'terminos')).toBe('se usó después en una expresión')
     expect(porque({ obras: [borrada(obra('o1'), 50)], ediciones: [edicion('e1', 'o1', { existeEn: 60 })] }, 'obras')).toBe('se guardó o se restauró después una edición suya')
-    expect(porque({ obras: [obra('o1', { promulgadoPorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe('promulgó una obra')
+    expect(porque({ obras: [obra('o1', { promulgadoPorId: 'a1' })], autores: [borrada(autor('a1'), 50)] }, 'autores')).toBe('promulgó un documento')
   })
 
   it('llevan también los datos: de qué ficha se habla y quién la necesita', () => {
@@ -207,5 +274,19 @@ describe('Con datos al azar, también dañados', () => {
     }
     // Que los datos al azar pasan de verdad por todo eso, y no se han quedado en casos vacíos.
     expect(Math.min(...Object.values(vistas))).toBeGreaterThan(50)
+  })
+
+  it('al término que queda de un círculo no lo pide nada más: cuenta como vivo, y su aviso es siempre el del círculo', () => {
+    let circulos = 0
+    for (let s = 1; s <= 400; s++) {
+      const { derivado } = ver(alAzar(s))
+      for (const [clave, { por }] of derivado.porNecesidad) {
+        if (por.circulo.length === 0) continue
+        circulos++
+        expect({ ...por, circulo: [] }).toEqual({ definiciones: [], obras: [], ediciones: [], apuntes: [], circulo: [] })
+        expect(derivado.avisos.filter((a) => `${a.tabla}:${a.id}` === clave).map((a) => a.clase)).toEqual(['circulo'])
+      }
+    }
+    expect(circulos).toBeGreaterThan(50)
   })
 })

@@ -4,7 +4,7 @@
  */
 import type { Id } from '../../../../src/dominio/tipos'
 import type { Apunte, Crudo, Definicion, Enlace, EnlaceExpresion, EnlaceFamilia, VersiculoDeTermino } from '../../../../src/datos/nucleo/tipos'
-import { comoEsta } from './guardado'
+import { comoEsta, unaVez } from './guardado'
 
 /** Un apunte en el término en el que acaba: el más reciente de los puestos (o de los quitados, si no queda ninguno puesto). */
 export interface EnSuSitio<A> {
@@ -31,7 +31,9 @@ export function elMayor<T>(lista: readonly T[], valores: (x: T) => readonly (num
 }
 
 /** Con quién se unió cada término que no está vivo, si su cadena acaba en uno que tenga ficha o marca. */
-function conQuienSeUnieron(c: Crudo): { siguiente: ReadonlyMap<Id, Id>; cabezas: ReadonlySet<Id> } {
+const conQuienSeUnieron = unaVez(seguirLasUniones)
+
+function seguirLasUniones(c: Crudo): { siguiente: ReadonlyMap<Id, Id>; cabezas: ReadonlySet<Id> } {
   const suya = (t: Id) => (c.marcas.get(t)?.tabla === 'terminos' ? c.marcas.get(t) : undefined)
   const seUnio = (t: Id): Id | undefined => (comoEsta(c, 'terminos', t) === 'viva' ? undefined : (c.terminos.get(t) ?? suya(t))?.unidoA)
   const todos = new Set([...c.terminos.keys(), ...[...c.marcas.values()].filter((m) => m.tabla === 'terminos').map((m) => m.id)])
@@ -52,6 +54,21 @@ function conQuienSeUnieron(c: Crudo): { siguiente: ReadonlyMap<Id, Id>; cabezas:
 function alFinal(t: Id, siguiente: ReadonlyMap<Id, Id>): Id {
   while (siguiente.has(t)) t = siguiente.get(t)!
   return t
+}
+
+/** El término en el que se ve lo de ese: el que queda, si se unió a otro; si no, él mismo. */
+export const dondeAcaba = (c: Crudo, t: Id): Id => alFinal(t, conQuienSeUnieron(c).siguiente)
+
+/** La versión 1 solo sabía de un término por definición: el enlace que sale de lo último que dijo de ella, se haya quitado después o no. */
+function loUltimoEnLaV1(c: Crudo, definicion: Id): Enlace | undefined {
+  const suyos = [...c.enlaces.values()].filter((l) => l.definicionId === definicion && l.segunV1 !== undefined)
+  return suyos.length > 0 ? elMayor(suyos, (l) => [l.segunV1!, l.terminoId]) : undefined
+}
+
+/** ¿Lleva ese enlace una marca de preferida que cuente? La que puso la versión 1, si nadie la ha tocado en la 2, solo en lo último que dijo ella. */
+export function llevaLaMarca(c: Crudo, l: Enlace): boolean {
+  const laPusoLaV1 = l.preferidaEn === 0 && l.segunV1 !== undefined
+  return l.preferida && (!laPusoLaV1 || loUltimoEnLaV1(c, l.definicionId)?.id === l.id)
 }
 
 export function unionesSegunLasReglas(c: Crudo): Uniones {
@@ -90,8 +107,7 @@ export function unionesSegunLasReglas(c: Crudo): Uniones {
     const supuesto = { id: `${d.id}~p-${d.id}`, definicionId: d.id, terminoId: `p-${d.id}`, actualizadoEn: 0, borradoEn: null, nombre: '', preferida: false, preferidaEn: 0 }
     const suyos: Enlace[] = guardados.length > 0 ? guardados : [supuesto]
     const quitados = suyos.filter((l) => l.borradoEn !== null)
-    const deLaV1 = suyos.filter((l) => l.segunV1 !== undefined)
-    const vale = deLaV1.length > 0 ? elMayor(deLaV1, (l) => [l.segunV1!, l.terminoId]) : undefined
+    const vale = loUltimoEnLaV1(c, d.id)
     const yaNoCuenta = (l: Enlace): boolean => l.segunV1 !== undefined && l.actualizadoEn === d.creadoEn && l !== vale
     const juntos = (t: Id): { puestos: Enlace[]; fuera: Enlace[] } => {
       const deLosUnidos = [...siguiente].filter(([, s]) => s === t).map(([x]) => x).sort().map(juntos)
@@ -107,8 +123,12 @@ export function unionesSegunLasReglas(c: Crudo): Uniones {
       const { puestos, fuera } = juntos(t)
       if (puestos.length === 0) return { a: elMayor(fuera, (l) => [l.actualizadoEn]), terminos: [t], puesto: false }
       const existe = elMayor(puestos, (l) => [l.actualizadoEn, JSON.stringify(l.nombre)])
-      const { preferida, preferidaEn } = elMayor(puestos, (l) => [l.preferidaEn, l.preferidaEn === 0 ? (l.segunV1 ?? -1) : 0, Number(l.preferida)])
-      return { a: { ...existe, preferida, preferidaEn, segunV1: Math.max(...puestos.map((l) => l.segunV1 ?? -1)) }, terminos: [t], puesto: true }
+      const loDice = elMayor(puestos, (l) => [l.preferidaEn, l.preferidaEn === 0 ? (l.segunV1 ?? -1) : 0, Number(llevaLaMarca(c, l))])
+      return {
+        a: { ...existe, preferida: llevaLaMarca(c, loDice), preferidaEn: loDice.preferidaEn, segunV1: Math.max(...puestos.map((l) => l.segunV1 ?? -1)) },
+        terminos: [t],
+        puesto: true,
+      }
     })
   }
 

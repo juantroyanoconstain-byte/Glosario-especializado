@@ -1,18 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1 } from '../datos/v1/cargar'
-import { campo, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
+import { basesV1, copiaV1, formulariosBV1, formulariosV1, huellasV1, ponerLoDeLaV1, textoCopiaV1 } from '../datos/v1/cargar'
+import { campo, contenidoDe, descargarCopia, enElMenuDe, guardar, irA, nombresEnLaLista, type Destino } from './ayudas'
 
 /**
  * Un navegador en el que estuvo la versión 1.0.0 (sus datos congelados: tests/datos/v1, con su LEEME.md), abierto con
  * la app de ahora: sus datos siguen enteros y lo que se dejó escrito a medias se recupera. Son dos fotos: la primera y
  * otra con las formas que le faltaban. Todo es ficticio.
  */
-
-/** El contenido de una copia, sin lo que cambia en cada exportación. */
-function contenidoDe(copia: object): object {
-  const { exportedAt: _fecha, appVersion: _version, ...resto } = copia as Record<string, unknown>
-  return resto
-}
 
 test.describe('Lo de la versión 1 sigue tras actualizar', () => {
   test.beforeEach(async ({ page }) => {
@@ -38,7 +32,7 @@ test.describe('Lo de la versión 1 sigue tras actualizar', () => {
     await expect(nombresEnLaLista(page)).toHaveText(terminos)
 
     const { texto } = await descargarCopia(page)
-    expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1()))
+    expect(await contenidoDe(texto)).toEqual(await contenidoDe(textoCopiaV1()))
   })
 
   test('los registros «ejemplo-…» que hubiera se quedan hasta que los borre yo: siguen en su ficha, lo que cambie en ellos se conserva y el que borre no vuelve', async ({
@@ -202,12 +196,12 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.getByText('Se recuperó lo que estabas escribiendo la última vez.')).toBeVisible()
     await expect(page.getByText('Ojo: después de que empezaras a escribir')).toHaveCount(0)
   }
-  /** Al salir sin tocar nada, sigue anotado lo mismo (los identificadores internos cambian al abrir). */
+  /** Al salir sin tocar nada, sigue anotado lo mismo (los identificadores internos cambian al abrir; y ahora se anota también el del término). */
   async function salirSinPerderNada(page: Page, clave: string): Promise<void> {
     await irA(page, 'inicio')
     await expect(formulario(page)).toHaveCount(0)
     const ahora = await page.evaluate((k) => localStorage.getItem(k), clave)
-    const sinIds = (texto: string) => JSON.parse(texto, (nombre, valor: unknown) => (nombre === 'ids' ? undefined : valor)) as unknown
+    const sinIds = (texto: string) => JSON.parse(texto, (nombre, valor: unknown) => (nombre === 'ids' || nombre === 'suTermino' ? undefined : valor)) as unknown
     expect(sinIds(ahora ?? '{}')).toEqual(sinIds(anotado[clave]!))
   }
 
@@ -302,6 +296,6 @@ test.describe('Lo de la versión 1 sigue tras actualizar: la segunda foto', () =
     await expect(page.locator('main')).toContainText('No hay cambios desde entonces.')
     await expect(page.locator('.zona-instantaneas li')).toHaveCount(3)
     const { texto } = await descargarCopia(page)
-    expect(contenidoDe(JSON.parse(texto) as object)).toEqual(contenidoDe(copiaV1('b')))
+    expect(await contenidoDe(texto)).toEqual(await contenidoDe(textoCopiaV1('b')))
   })
 })

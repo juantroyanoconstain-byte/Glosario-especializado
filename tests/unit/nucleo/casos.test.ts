@@ -138,15 +138,15 @@ describe('Uno borra, y otro sigue usando lo mismo sin saberlo', () => {
       expect(comoEsta(enOtro(50, ponerEn('t1', '2')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'papelera')
     })
 
-    it('se ve si otro dice después que es parte de una expresión, y no si lo junta en una familia', () => {
-      expect(comoEsta(enOtro(150, ponerExpresion('t3', 't1')), 'terminos', 't1')).toBe('en uso')
+    it('se ve si otro dice después que es parte de una expresión, pero solo si no está vaciado, y nunca si lo junta en una familia', () => {
+      expect(comoEsta(enOtro(150, ponerExpresion('t3', 't1')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'en uso')
       expect(comoEsta(enOtro(150, unirFamilia('t3', 't1')), 'terminos', 't1')).toBe(y.length ? 'no se ve' : 'papelera')
     })
   })
 })
 
 describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () => {
-  it('da igual vaciar antes o después de juntar, y el término que hace falta conserva su nombre y sus variantes', () => {
+  it('se ve lo mismo vaciando antes o después de juntar, y el término que hace falta conserva su nombre y sus variantes', () => {
     const borrado = tras(BASE, [100, mandarAPapelera('terminos', 't1')])
     const otro = tras(BASE, [150, apuntar('d3', 't1')])
     const vaciarAntes = juntar(tras(borrado, [200, vaciarPapelera()]), otro)
@@ -155,7 +155,11 @@ describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () 
       expect([comoEsta(c, 'terminos', 't1'), donde(c, 'd3'), donde(c)]).toEqual(['en uso', 't1', 'no se ve'])
       expect(ver(c).visto.terminos.get('t1')).toMatchObject({ nombre: 'palabra ficticia t1', variantes: ['variante ficticia'] })
     }
-    expect(mismoCrudo(vaciarAntes, vaciarDespues)).toBe(true)
+    expect(ver(vaciarDespues).visto).toEqual(ver(vaciarAntes).visto)
+    // Lo guardado no es igual. Quien vació antes de juntar vació el término, con lo suyo. Quien vació después lo veía en uso: vació
+    // solo lo que la papelera enseñaba con él, y por eso a él no le vuelve al restaurar el término.
+    expect([[...vaciarAntes.marcas.keys()], [...vaciarDespues.marcas.keys()]]).toEqual([['t1'], ['d1']])
+    expect([donde(tras(vaciarAntes, [300, restaurar('terminos', 't1')])), donde(tras(vaciarDespues, [300, restaurar('terminos', 't1')]))]).toEqual(['t1', 'no se ve'])
   })
 
   it('también si otro le había puesto a una definición un término que sigue vivo: se ve en él', () => {
@@ -163,6 +167,15 @@ describe('Uno vacía la papelera, y otro sigue usando lo mismo sin saberlo', () 
     const otro = tras(BASE, [100, poner('d1', 't2')])
     expect(donde(juntar(tras(borrado, [210, vaciarPapelera()]), otro))).toBe('t2')
     expect(donde(tras(juntar(borrado, otro), [210, vaciarPapelera()]))).toBe('t2')
+  })
+
+  it('la palabra vaciada que otro puso después en una expresión deja de verse también en el otro, y al importar se dice cuál', () => {
+    const otro = tras(BASE, [150, ponerExpresion('t3', 't1')])
+    const c = juntar(tras(BASE, [100, mandarAPapelera('terminos', 't1')], [110, vaciarPapelera()]), otro)
+    const { fichas, expresiones } = efectoDe(ver(otro), ver(c))
+    expect(fichas.map((f) => `${f.nombre}: ${f.antes} → ${f.despues}`)).toEqual(['palabra ficticia t1: viva → no se ve', 'Cita ficticia d1.: viva → no se ve'])
+    expect(expresiones).toEqual([{ expresionId: 't3', palabraId: 't1', aparece: false }])
+    expect([comoEsta(c, 'terminos', 't3'), ver(c).derivado.avisos]).toEqual(['viva', []])
   })
 
   it('lo que quien vació no llegó a ver no se da por vaciado: está en la papelera, dice que su término ya no existe, y se puede restaurar', () => {
@@ -251,6 +264,15 @@ describe('Uno une dos términos, y otro sigue usando los dos sin saberlo', () =>
     expect(donde(juntar(unidos, tras(base, [50, fijarPreferida('d1', 't1', true)])))).toBe('t3*')
   })
 
+  it('la preferida del que queda lo sigue siendo aunque el otro la ponga después, sin marcar, en el que se fue: nadie dijo que no', () => {
+    const marcada = tras(base, [40, poner('d1', 't3')], [50, fijarPreferida('d1', 't3', true)])
+    const c = juntar(tras(marcada, [100, unirTerminos('t3', ['t2'])]), tras(marcada, [150, poner('d1', 't2')]))
+    expect([donde(c), comoEsta(c, 'terminos', 't2')]).toEqual(['t1 y t3*', 'papelera'])
+    // Y si quien la pone es el mismo que después los une, tampoco hace falta escribir nada de la preferida.
+    const x = hacer(tras(marcada, [150, poner('d1', 't2')]), unirTerminos('t3', ['t2']), 200)
+    expect([Object.keys(x.cambios).filter((k) => k.startsWith('enlaces:')), seVeEn(x.calculo, 'd1')]).toEqual([[], ['t1', 't3*']])
+  })
+
   it('un versículo que se quita del que queda no vuelve con las copias de los demás ni al unirlo a otro más; al restaurar el que se fue, a él sí', () => {
     const quitado = tras(juntar(unidos, tras(base, [120, ponerEn('t1', '2')])), [150, quitarVersiculo('t3', lucas('1'))], [160, quitarVersiculo('t3', lucas('2'))])
     expect(versiculosDe(quitado, 't3')).toEqual([])
@@ -280,6 +302,22 @@ describe('Cada uno marca una preferida distinta', () => {
     const borrada = tras(c, [200, mandarAPapelera('definiciones', 'd1')])
     expect(donde(borrada, 'd2')).toBe('t1 y t2')
     expect(donde(tras(borrada, [300, restaurar('definiciones', 'd1')]))).toBe('t1*')
+  })
+
+  it('si se borra el término y se restaura, se ve la misma y sigue el aviso: borrarlo no decide entre las dos', () => {
+    const c = juntar(tras(BASE, [100, fijarPreferida('d2', 't1', true)]), tras(BASE, [150, fijarPreferida('d1', 't1', true)]))
+    const deVuelta = tras(c, [200, mandarAPapelera('terminos', 't1')], [300, restaurar('terminos', 't1')])
+    expect([donde(deVuelta), donde(deVuelta, 'd2')]).toEqual(['t1*', 't1 y t2'])
+    expect(ver(deVuelta).derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+    expect(ver(deVuelta).derivado.avisos).toEqual(ver(c).derivado.avisos)
+  })
+
+  it('si uno borra el término y otro, sin saberlo, marca después otra preferida en él, al restaurarlo se ve la del otro', () => {
+    const marcada = tras(BASE, [50, fijarPreferida('d1', 't1', true)])
+    const c = juntar(tras(marcada, [100, mandarAPapelera('terminos', 't1')]), tras(marcada, [150, fijarPreferida('d2', 't1', true)]))
+    expect([comoEsta(c, 'terminos', 't1'), donde(c, 'd2')]).toEqual(['papelera', 't2'])
+    const deVuelta = tras(c, [200, restaurar('terminos', 't1')])
+    expect([donde(deVuelta), donde(deVuelta, 'd2'), ver(deVuelta).derivado.avisos]).toEqual(['t1', 't1* y t2', []])
   })
 
   it('una que se borró siendo la preferida no le quita el sitio a la otra al restaurarla, aunque su marca sea posterior', () => {
@@ -316,14 +354,20 @@ describe('Documentos y ediciones', () => {
     expect([donde(c), ver(c).visto.definiciones.get('d1')?.obraId, comoEsta(c, 'obras', 'o2')]).toEqual(['t1', 'o1', 'papelera'])
   })
 
-  it('una edición apuntada después de que otro borrara el documento lo pone en uso, y entonces se ven también las demás', () => {
-    // La historia 224: con una sola pasada, la vieja se quedaba en la papelera si se miraba antes que la nueva.
+  it('una edición apuntada después de que otro borrara el documento lo pone en uso, y no saca de la papelera a las demás', () => {
     const sinUsar = juntar(CON_OBRAS, crudoCon({ obras: [obra('o3')], ediciones: [edicion('e3', 'o3')] }))
-    const c = juntar(
-      tras(sinUsar, [100, mandarAPapelera('obras', 'o3')]),
-      tras(sinUsar, [150, gestoDe(crear('ediciones', 'e4', { obraId: 'o3', titulo: 'Edición Ficticia nueva' }))]),
-    )
-    expect([comoEsta(c, 'obras', 'o3'), comoEsta(c, 'ediciones', 'e3'), comoEsta(c, 'ediciones', 'e4')]).toEqual(['en uso', 'viva', 'viva'])
+    const borrada = tras(sinUsar, [100, mandarAPapelera('obras', 'o3')])
+    const otro = tras(sinUsar, [150, gestoDe(crear('ediciones', 'e4', { obraId: 'o3', titulo: 'Edición Ficticia nueva' }))])
+    const como = (c: Crudo) => [comoEsta(c, 'obras', 'o3'), comoEsta(c, 'ediciones', 'e3'), comoEsta(c, 'ediciones', 'e4')]
+    expect(como(juntar(borrada, otro))).toEqual(['en uso', 'papelera', 'viva'])
+    expect(como(juntar(tras(borrada, [110, vaciarPapelera()]), otro))).toEqual(['en uso', 'no se ve', 'viva'])
+  })
+
+  it('las ediciones de un documento que se vació no vuelven porque otro lo cite después', () => {
+    // La situación 40 de un revisor: la edición vaciada volvía viva, y nadie la usaba.
+    const vaciada = tras(CON_OBRAS, [100, mandarAPapelera('definiciones', 'd2')], [110, mandarAPapelera('obras', 'o1')], [120, vaciarPapelera()])
+    const c = juntar(vaciada, tras(CON_OBRAS, [150, gestoDe(crear('definiciones', 'd9', { cita: 'Cita ficticia nueve.', obraId: 'o1' }, { t1: false }))]))
+    expect([comoEsta(c, 'obras', 'o1'), comoEsta(c, 'ediciones', 'e1'), donde(c, 'd2'), donde(c, 'd9')]).toEqual(['en uso', 'no se ve', 'no se ve', 't1'])
   })
 
   it('una definición que se restaura cuando su edición ya es de otro documento se ve sin ella, y la conserva guardada', () => {
@@ -425,6 +469,26 @@ describe('Con un aparato que sigue en la versión 1', () => {
     expect(donde(c)).toBe('no se ve')
     const cambio = efectoDe(ver(aqui), ver(c)).fichas.find((f) => f.id === 'd1')
     expect(cambio).toMatchObject({ tabla: 'definiciones', antes: 'viva', despues: 'no se ve' })
+  })
+})
+
+describe('Con un solo aparato, un gesto no cambia lo que no se dijo', () => {
+  // Se borra t1, y al restaurar solo d1 se sigue viendo, «en uso». d2, que también estaba en él, se ve en t2.
+  const enUso = tras(BASE, [100, mandarAPapelera('terminos', 't1')], [110, restaurar('definiciones', 'd1')])
+
+  it('corregir una definición que se ve en un término vivo no la hace aparecer en otro que está «en uso»', () => {
+    expect([comoEsta(enUso, 'terminos', 't1'), donde(enUso), donde(enUso, 'd2')]).toEqual(['en uso', 't1', 't2'])
+    const corregida = tras(enUso, [120, corregirCita('d2')])
+    expect(donde(corregida, 'd2')).toBe('t2')
+    expect(donde(tras(corregida, [130, restaurar('terminos', 't1')]), 'd2')).toBe('t1 y t2')
+  })
+
+  it('y la que se le pone a uno «en uso» sigue en él aunque después se borre otro de sus términos', () => {
+    const puesta = tras(enUso, [120, poner('d2', 't3')], [130, poner('d2', 't1')])
+    expect(donde(puesta, 'd2')).toBe('t1 y t2 y t3')
+    const sinT2 = hacer(puesta, mandarAPapelera('terminos', 't2'), 140)
+    expect(donde(sinT2.crudo, 'd2')).toBe('t1 y t3')
+    expect(sinT2.efecto.enlaces.map((l) => `${l.definicionId} en ${l.terminoId}`)).toEqual(['d2 en t2'])
   })
 })
 

@@ -6,18 +6,19 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos, MENSAJE_DATOS_MAS_NUEVOS, versionAbierta } from '../../src/datos/apertura'
 import { VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
+import { ErrorOperacion } from '../../src/datos/error-operacion'
 import { ErrorConexion, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
 import { AlmacenInstantaneas, ErrorInstantanea, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
-import { ErrorOperacion } from '../../src/datos/operaciones'
 import { textoErrorApertura } from '../../src/ui/error-inicio'
 import { abrir, anotarAbierto, corte, limpiarTrasPrueba, nombreNuevo, sinEspacio } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
 
-const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 const PRIVADA = /ventana privada/
+const ABRIR = Dexie.prototype.open
 
-/** Una base con un término, guardada por la versión actual (la 1). */
+/** Una base con un término, guardada por la versión actual. */
 async function baseConUnTermino(nombre: string): Promise<void> {
   const repo = await abrir(nombre)
   await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
@@ -34,7 +35,7 @@ describe('si el glosario no se puede abrir al arrancar, se dice el motivo y qué
       return (original as (...a: unknown[]) => unknown).apply(this, args)
     } as never)
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
-    const error = await abrirBaseDatos(almacen, nombre, CON_V2).catch((e: unknown) => e)
+    const error = await abrirBaseDatos(almacen, nombre, CON_V3).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ErrorInstantanea)
     const texto = textoErrorApertura(error)
     expect(texto.explicacion).toMatch(/Libera espacio y pulsa «Recargar»/)
@@ -81,7 +82,7 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     vi.spyOn(console, 'warn').mockImplementation(() => undefined) // Dexie también lo dice en la consola
     // La pestaña suspendida (versión anterior de la app): tiene la base abierta y no atiende el aviso de cerrarla.
     const suspendida = await new Promise<IDBDatabase>((ok, mal) => {
-      const r = indexedDB.open(nombre, 10)
+      const r = indexedDB.open(nombre)
       r.onsuccess = () => ok(r.result)
       r.onerror = () => mal(r.error)
     })
@@ -89,7 +90,7 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     let avisar!: () => void
     const avisada = new Promise<void>((ok) => (avisar = ok))
     let abierta = false
-    const apertura = abrirBaseDatos(almacen, nombre, CON_V2, { alBloquear: () => avisar() }).then((bd) => {
+    const apertura = abrirBaseDatos(almacen, nombre, CON_V3, { alBloquear: () => avisar() }).then((bd) => {
       abierta = true
       anotarAbierto({ cerrar: () => bd.close() })
       return bd
@@ -98,8 +99,55 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     expect(abierta).toBe(false)
     suspendida.close()
     const bd = await apertura
-    expect(versionAbierta(bd)).toBe(2)
+    expect(versionAbierta(bd)).toBe(3)
     expect(await bd.table('terminos').count()).toBe(1)
+  })
+
+  /** Lo que se pida de esa base se queda esperando hasta que se suelte, como al recargar sin haber cerrado la otra pestaña. */
+  function sinRespuesta(nombre: string): () => void {
+    let soltar!: () => void
+    const cogida = new Promise<void>((ok) => (soltar = ok))
+    vi.spyOn(Dexie.prototype, 'open').mockImplementation(function (this: Dexie) {
+      return Dexie.Promise.resolve(this.name === nombre ? cogida : undefined).then(() => ABRIR.call(this))
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    return () => {
+      vi.useRealTimers()
+      soltar()
+    }
+  }
+
+  it('si el navegador ni siquiera deja mirar la base (se recargó sin haber cerrado la otra pestaña), se avisa al poco, y termina en cuanto deja', async () => {
+    const nombre = nombreNuevo('sin-respuesta')
+    await baseConUnTermino(nombre)
+    const soltar = sinRespuesta(nombre)
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    const alBloquear = vi.fn()
+    const apertura = abrirBaseDatos(almacen, nombre, CON_V3, { alBloquear })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(alBloquear).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.waitFor(() => expect(alBloquear).toHaveBeenCalledTimes(1))
+    soltar()
+    const bd = await apertura
+    anotarAbierto({ cerrar: () => bd.close() })
+    expect(await bd.table('terminos').count()).toBe(1)
+  })
+
+  it('si tarda, pero la base ya es la de ahora (un aparato lento), no se dice que falte nada por actualizar; ni si aún no hay ninguna', async () => {
+    const nombre = nombreNuevo('lento')
+    await baseConUnTermino(nombre)
+    for (const cual of [nombre, nombreNuevo('lento-y-vacio')]) {
+      const soltar = sinRespuesta(cual)
+      const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(cual)))
+      const alBloquear = vi.fn()
+      const apertura = abrirBaseDatos(almacen, cual, VERSIONES_BD, { alBloquear })
+      await vi.advanceTimersByTimeAsync(20_000)
+      soltar()
+      const bd = await apertura
+      anotarAbierto({ cerrar: () => bd.close() })
+      expect(alBloquear).not.toHaveBeenCalled()
+    }
   })
 
   it('si la otra pestaña cierra la base al recibir el aviso (lo normal), no se avisa de nada', async () => {
@@ -108,7 +156,7 @@ describe('si para actualizar la estructura hay que esperar a otra pestaña o ven
     const otra = await abrir(nombre) // la otra pestaña: cierra la base al saber que hay una versión nueva
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
     const alBloquear = vi.fn()
-    const bd = await abrirBaseDatos(almacen, nombre, CON_V2, { alBloquear })
+    const bd = await abrirBaseDatos(almacen, nombre, CON_V3, { alBloquear })
     anotarAbierto({ cerrar: () => bd.close() })
     expect(alBloquear).not.toHaveBeenCalled()
     expect(otra.incidencia).toBe('version-nueva')

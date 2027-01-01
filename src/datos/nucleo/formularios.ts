@@ -10,8 +10,8 @@
  * Y al marcar una preferida, a la que lo era no hay que quitarle la marca en el clon: lo hace `ensayar`, sin tocar nada más de ella.
  */
 import { TABLAS, type Id, type Tabla } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
-import { claveDeFicha, existenciaDe, idEnlace, iguales, partirEnlace } from './crudo'
+import { ErrorOperacion } from '../error-operacion'
+import { claveDeFicha, estadoGuardado, existenciaDe, idEnlace, iguales, partirEnlace, vaciadaConOtra } from './crudo'
 import { camposDistintos, estaALaVista } from './efecto'
 import { escrituraVacia, type Contenido, type Escritura } from './escritura'
 import { dejarViva, exigirElegido, exigirSuya, SIN_TERMINO } from './gestos'
@@ -36,13 +36,19 @@ export function clonarVisto(visto: Estado): Modificable<Estado> {
 }
 
 /**
- * El identificador de una ficha nueva. Vale el propuesto (el del borrador de un formulario) si no lo ha usado nadie: puede
- * que ya se guardara desde otra pestaña y que esté en la papelera o vaciada, donde quien escribe no la ve.
+ * El identificador de una ficha nueva, mirando lo guardado. Vale el propuesto (el del borrador de un formulario) si no lo ha usado
+ * nadie. Y también si ya hay una ficha viva con él: son al azar, así que es ese mismo formulario, que ya se guardó sin enterarse
+ * (o se ha pulsado «Guardar» otra vez), y se guarda sobre ella en vez de crear otra igual. Si está en la papelera, tapada o
+ * vaciada, quien escribe quizá no la ve, y desde un formulario no se resucita: se crea con uno nuevo.
  */
 export function idParaCrear(crudo: Crudo, propuesto: Id | null, nuevoId: () => Id): Id {
-  return propuesto === null || estaUsado(crudo, propuesto) ? nuevoId() : propuesto
+  if (propuesto === null) return nuevoId()
+  return !estaUsado(crudo, propuesto) || hayUnaViva(crudo, propuesto) ? propuesto : nuevoId()
 }
 const estaUsado = (crudo: Crudo, id: Id): boolean => crudo.marcas.has(id) || TABLAS.some((t) => crudo[t].has(id))
+
+/** La que se vació con su término o su documento tampoco está viva, aunque la marca no sea suya: no se ve, como las tapadas. */
+const hayUnaViva = (crudo: Crudo, id: Id): boolean => TABLAS.some((t) => estadoGuardado(crudo, t, id) === 'viva') && !vaciadaConOtra(crudo, id)
 
 export function escrituraDeFormulario(crudo: Crudo, c: Calculo, clon: Estado): Escritura {
   const e = escrituraVacia()
@@ -111,6 +117,8 @@ function verEnlaces(e: Escritura, crudo: Crudo, c: Calculo, clon: Estado): void 
       const existe = { borrado: false, nombre: exigirElegido(clon.terminos.get(terminoId)).nombre }
       e.enlaces.set(id, ahora.preferida ? { existe, preferida: true } : { existe })
     } else if (ahora && antes && esta && estaba && ahora.preferida !== antes.preferida) {
+      // La marca se escribe con el enlace puesto. En un término que ya no se ve, porque se vació, sería ponerlo otra vez en él, y volvería a verse.
+      if (!clon.terminos.has(terminoId)) exigirElegido(undefined)
       e.enlaces.set(id, { existe: { borrado: false, nombre: antes.nombre }, preferida: ahora.preferida })
     } else continue
     tocadas.add(definicionId)

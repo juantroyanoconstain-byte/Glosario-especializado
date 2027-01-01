@@ -21,7 +21,7 @@ export interface TerminoEnVersiculo {
 export interface Consultas {
   /**
    * Los enlaces de una definición. Si se ve viva, los de los términos en los que se ve, que es al menos uno; si está en la
-   * papelera, todos los que tiene puestos: dicen de qué palabras era.
+   * papelera, todos los que tiene puestos: dicen de qué palabras era. Si no se ve, ninguno: la vista no los entrega.
    */
   enlacesDeDefinicion(definicionId: Id): readonly Enlace[]
   /** Los de las definiciones que se ven en un término. Cada uno dice si es la preferida. */

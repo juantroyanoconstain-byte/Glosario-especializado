@@ -2,9 +2,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBuscador, dondeEstan, procesarPalabra, type DocumentoBusqueda } from '../../src/busqueda/buscador'
-import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { guardarDefinicionEn, guardarTerminoEn } from '../../src/datos/guardar-en'
 import { Repositorio } from '../../src/datos/repositorio'
 import { buscar } from '../../src/ui/busqueda'
+import { datosDe } from '../../src/ui/consultas'
 import { ID_FUENTES } from '../e2e/sinteticos'
 import { definicionVacia } from './ayudas'
 import { cargarCuatroFuentes } from './ayudas-repositorio'
@@ -148,19 +149,19 @@ describe('Buscar en los datos de la app', () => {
     expect(buscar(repo, 'PALABRA').terminos.elementos.map((t) => t.nombre)).toEqual(['palabra ficticia'])
   })
 
-  it('los borradores salen aparte, también el término sin definiciones documentadas', async () => {
+  it('los borradores salen aparte, y su término, con los demás: su dato dice que solo tiene borradores', async () => {
     const repo = await abrir()
     await cargarCuatroFuentes(repo)
-    await repo.modificar((e, reloj) => {
-      const t = guardarTerminoEn(e, null, { nombre: 'relleno', variantes: [] }, reloj)
-      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Texto ficticio apuntado en borrador.' }, reloj)
+    await repo.modificar((e) => {
+      const t = guardarTerminoEn(e, null, { nombre: 'relleno', variantes: [] })
+      guardarDefinicionEn(e, null, { ...definicionVacia(t), cita: 'Texto ficticio apuntado en borrador.' })
     })
     const r = buscar(repo, 'relleno')
-    expect(r.terminos.total).toBe(0)
+    expect(r.terminos.elementos.map((t) => [t.nombre, datosDe(t.id, repo).definiciones])).toEqual([['relleno', 'solo borradores']])
     // La cita de la regla contiene «relleno»: también se busca en las citas.
     expect(r.definiciones.elementos.map((d) => d.id)).toEqual([ID_FUENTES.defRegla])
-    // El término solo tiene un borrador: sale una sola vez, a través de ese borrador.
-    expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
+    // El borrador se encuentra por el nombre de su término, y sale una sola vez.
+    expect(r.borradores.elementos.map((d) => d.cita)).toEqual(['Texto ficticio apuntado en borrador.'])
     // Y de cada uno, qué palabras suyas coinciden.
     expect([...(r.palabras.get(ID_FUENTES.defRegla) ?? [])]).toEqual(['relleno'])
     // Las documentadas no se mezclan con los borradores.
@@ -168,15 +169,16 @@ describe('Buscar en los datos de la app', () => {
     expect(buscar(repo, 'apuntado').definiciones.total).toBe(0)
   })
 
-  it('un término sin ninguna definición sale en «Borradores»; con un borrador, solo sale el borrador', async () => {
+  it('un término sin ninguna definición se encuentra entre los términos, no en «Borradores»; con un borrador, salen los dos', async () => {
     const repo = await abrir()
-    const t = await repo.modificar((e, reloj) => guardarTerminoEn(e, null, { nombre: 'humildad', variantes: ['humilitas'] }, reloj))
-    expect(buscar(repo, 'humildad').borradores.elementos).toEqual([{ tipo: 'termino', termino: expect.objectContaining({ id: t.id }) }])
-    await repo.modificar((e, reloj) => {
-      guardarDefinicionEn(e, null, { ...definicionVacia(t.id), cita: 'Cita inventada en borrador.' }, reloj)
-    })
-    const r = buscar(repo, 'humilitas')
-    expect(r.borradores.elementos.map((b) => b.tipo)).toEqual(['definicion'])
+    const t = await repo.guardar('terminos', null, { nombre: 'humildad', variantes: ['humilitas'] })
+    const encontrado = () => {
+      const r = buscar(repo, 'humilitas')
+      return [r.terminos.elementos.map((x) => `${x.nombre}: ${datosDe(x.id, repo).definiciones}`), r.borradores.elementos.map((d) => d.cita), r.total]
+    }
+    expect(encontrado()).toEqual([['humildad: sin definir'], [], 1])
+    await repo.guardar('definiciones', null, { ...definicionVacia(t.id), cita: 'Cita inventada en borrador.' })
+    expect(encontrado()).toEqual([['humildad: solo borradores'], ['Cita inventada en borrador.'], 2])
   })
 
   it('el índice se actualiza al cambiar los datos', async () => {
@@ -199,9 +201,7 @@ describe('Buscar en los datos de la app', () => {
     buscar(repo, 'medieval')
     expect(inicios()).toEqual(primera)
     // Al cambiar los datos se construye otra vez: la medida nueva sustituye a la anterior, no se le suma.
-    await repo.modificar((e, reloj) => {
-      guardarTerminoEn(e, null, { nombre: 'humildad', variantes: [] }, reloj)
-    })
+    await repo.guardar('terminos', null, { nombre: 'humildad', variantes: [] })
     buscar(repo, 'humildad')
     const segunda = inicios()
     expect(segunda).toHaveLength(1)

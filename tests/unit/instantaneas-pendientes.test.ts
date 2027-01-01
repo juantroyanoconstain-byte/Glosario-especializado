@@ -8,8 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos } from '../../src/datos/apertura'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
-import { AlmacenInstantaneas, nombreBaseInstantaneas, PLAZO_PENDIENTE } from '../../src/datos/instantaneas'
+import { AlmacenInstantaneas, nombreBaseInstantaneas, PLAZO_PENDIENTE, resumenDe, type Instantanea } from '../../src/datos/instantaneas'
 import { Repositorio } from '../../src/datos/repositorio'
+import { Aparato } from './ayudas'
 import {
   abrir,
   anotarAbierto,
@@ -20,6 +21,7 @@ import {
   cortarTrasGuardar,
   DIA,
   escriturasFallan,
+  esperar,
   limpiarTrasPrueba,
   nombreNuevo,
   nombres,
@@ -30,6 +32,9 @@ import {
 afterEach(limpiarTrasPrueba)
 
 const HORA = 60 * 60 * 1000
+
+/** El resumen de una copia vacía: aquí da igual lo que diga. */
+const SIN_NADA = resumenDe(new Aparato().calculo)
 
 /** Anota el identificador de cada instantánea que se guarda (también las pendientes). */
 function anotarInstantaneas(): string[] {
@@ -111,13 +116,13 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     anotarAbierto(almacen)
     const T = 100 * PLAZO_PENDIENTE
     const [c1, c2, c3] = [
-      await almacen.guardar('importar', 'confirmada 1', { n: 1 }, T),
-      await almacen.guardar('importar', 'confirmada 2', { n: 2 }, T + 1),
-      await almacen.guardar('importar', 'confirmada 3', { n: 3 }, T + 2),
+      await almacen.guardar('importar', 'confirmada 1', { n: 1 }, SIN_NADA, T),
+      await almacen.guardar('importar', 'confirmada 2', { n: 2 }, SIN_NADA, T + 1),
+      await almacen.guardar('importar', 'confirmada 3', { n: 3 }, SIN_NADA, T + 2),
     ]
-    const vieja = await almacen.guardar('importar', 'pendiente que no se hizo', { n: 4 }, T + 3, { pendiente: true })
-    const hecha = await almacen.guardar('restaurar', 'pendiente que sí se hizo', { n: 5 }, T + 4, { pendiente: true })
-    const reciente = await almacen.guardar('importar', 'pendiente en curso en otra pestaña', { n: 6 }, T + PLAZO_PENDIENTE, { pendiente: true })
+    const vieja = await almacen.guardar('importar', 'pendiente que no se hizo', { n: 4 }, SIN_NADA, T + 3, { pendiente: true })
+    const hecha = await almacen.guardar('restaurar', 'pendiente que sí se hizo', { n: 5 }, SIN_NADA, T + 4, { pendiente: true })
+    const reciente = await almacen.guardar('importar', 'pendiente en curso en otra pestaña', { n: 6 }, SIN_NADA, T + PLAZO_PENDIENTE, { pendiente: true })
     // Las pendientes no salen (salvo la que consta como hecha) ni cuentan para el máximo.
     expect((await almacen.listar()).map((i) => i.detalle)).toEqual(['confirmada 3', 'confirmada 2', 'confirmada 1'])
     expect((await almacen.listar([hecha.id])).map((i) => i.detalle)).toEqual(['pendiente que sí se hizo', 'confirmada 3', 'confirmada 2', 'confirmada 1'])
@@ -134,7 +139,7 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
   })
 
   it('dos pestañas que arrancan a la vez la versión nueva: una sola instantánea «migrar», y no desplazan las de antes', async () => {
-    const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+    const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
     const nombre = nombreNuevo('dos-arrancan')
     const repo = await Repositorio.abrir(nombre)
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
@@ -145,21 +150,21 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     anotarAbierto(almacenA)
     anotarAbierto(almacenB)
     // P. ej., el navegador restaura dos pestañas de la app al arrancar, justo después de una actualización.
-    const [a, b] = await Promise.all([abrirBaseDatos(almacenA, nombre, CON_V2), abrirBaseDatos(almacenB, nombre, CON_V2)])
+    const [a, b] = await Promise.all([abrirBaseDatos(almacenA, nombre, CON_V3), abrirBaseDatos(almacenB, nombre, CON_V3)])
     anotarAbierto({ cerrar: () => a.close() })
     anotarAbierto({ cerrar: () => b.close() })
     await almacenA.podar()
     const lista = await almacenA.listar()
     expect(lista.filter((i) => i.motivo === 'migrar')).toHaveLength(1)
     expect(lista.map((i) => i.detalle)).toEqual([
-      'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)',
+      'Antes de actualizar la estructura de los datos (de la versión 2 a la 3)',
       'Antes de importar «dos.json» (Fusionar)',
       'Antes de importar «uno.json» (Fusionar)',
     ])
   })
 
   it('si otra pestaña actualiza la app mientras se guarda la instantánea de importar, no se importa y la instantánea no se queda', async () => {
-    const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+    const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
     const nombre = nombreNuevo('actualiza-mientras')
     const repo = await abrir(nombre)
     await conDatos(repo)
@@ -170,7 +175,7 @@ describe('instantáneas pendientes: una operación a medias no se lleva por dela
     vi.spyOn(AlmacenInstantaneas.prototype, 'guardar').mockImplementation(async function (this: AlmacenInstantaneas, ...args) {
       const r = await guardarOriginal.apply(this, args)
       guardada = r.id
-      nueva = crearBaseDatos(nombre, CON_V2)
+      nueva = crearBaseDatos(nombre, CON_V3)
       await nueva.open() // la otra pestaña (versión nueva de la app) migra justo ahora
       return r
     })
@@ -190,10 +195,10 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('por-revision')))
     const T = 100 * PLAZO_PENDIENTE
     // La base principal va por la revisión 5.
-    const enCurso = await almacen.guardar('importar', 'su operación leyó la 5', { n: 1 }, T, { pendiente: true, revisionBase: 5 })
-    const imposible = await almacen.guardar('importar', 'su operación leyó la 3', { n: 2 }, T + 1, { pendiente: true, revisionBase: 3 })
-    const hecha = await almacen.guardar('restaurar', 'consta como hecha', { n: 3 }, T + 2, { pendiente: true, revisionBase: 4 })
-    const antigua = await almacen.guardar('importar', 'sin revisión (versión anterior)', { n: 4 }, T + 3, { pendiente: true })
+    const enCurso = await almacen.guardar('importar', 'su operación leyó la 5', { n: 1 }, SIN_NADA, T, { pendiente: true, revisionBase: 5 })
+    const imposible = await almacen.guardar('importar', 'su operación leyó la 3', { n: 2 }, SIN_NADA, T + 1, { pendiente: true, revisionBase: 3 })
+    const hecha = await almacen.guardar('restaurar', 'consta como hecha', { n: 3 }, SIN_NADA, T + 2, { pendiente: true, revisionBase: 4 })
+    const antigua = await almacen.guardar('importar', 'sin revisión (versión anterior)', { n: 4 }, SIN_NADA, T + 3, { pendiente: true })
 
     // Un mes después (la pestaña que importaba se quedó suspendida), con la base aún en la revisión 5.
     await almacen.podar([hecha.id], { revisionActual: 5, ahora: T + 30 * DIA })
@@ -204,8 +209,8 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
 
     // Una reciente: si la base ya pasó de la revisión que leyó, se borra aunque sea de hace un instante.
     const T2 = T + 30 * DIA
-    const desdeCero = await almacen.guardar('importar', 'su operación leyó la base vacía', { n: 5 }, T2, { pendiente: true, revisionBase: 0 })
-    const antiguaReciente = await almacen.guardar('importar', 'sin revisión, reciente', { n: 6 }, T2 + 1, { pendiente: true })
+    const desdeCero = await almacen.guardar('importar', 'su operación leyó la base vacía', { n: 5 }, SIN_NADA, T2, { pendiente: true, revisionBase: 0 })
+    const antiguaReciente = await almacen.guardar('importar', 'sin revisión, reciente', { n: 6 }, SIN_NADA, T2 + 1, { pendiente: true })
     await almacen.podar([], { revisionActual: 0, ahora: T2 + 2 })
     expect(await almacen.existe(desdeCero.id)).toBe(true)
     await almacen.podar([], { revisionActual: 6, ahora: T2 + 3 })
@@ -215,16 +220,33 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
     expect(await almacen.existe(hecha.id)).toBe(true)
   })
 
+  it('la que esperaba y se va a usar ahora se renueva: aguanta como si se acabara de guardar y, al contar, es la última; la que ya cuenta no se toca', async () => {
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('renovar')))
+    const T = 100 * PLAZO_PENDIENTE
+    const { id } = await almacen.guardar('vaciar', 'la que esperaba', { n: 0 }, SIN_NADA, T, { pendiente: true, revisionBase: 5 })
+    for (const n of [1, 2, 3]) await almacen.guardar('importar', `después ${n}`, { n }, SIN_NADA, T + n)
+    expect(await almacen.renovar(id, 9)).toMatchObject({ id, pendiente: true, revisionBase: 9 })
+    await almacen.podar([], { revisionActual: 9 })
+    expect(await almacen.contenido(id)).toEqual({ n: 0 })
+    await almacen.podar([id], { revisionActual: 10 })
+    const lista = await almacen.listar()
+    expect(lista.map((i) => i.detalle)).toEqual(['la que esperaba', 'después 3', 'después 2'])
+
+    expect(await almacen.renovar(id, 11)).toBeNull()
+    expect(await almacen.renovar('una que no está', 11)).toBeNull()
+    expect(await almacen.listar()).toEqual(lista)
+  })
+
   it('«migrar»: con los mismos datos y el mismo detalle se reutiliza la que ya hay; si cambia algo, se guarda otra', async () => {
     const almacen = anotarAbierto(new AlmacenInstantaneas(nombreNuevo('migrar-repetida')))
     const copia = (termino: string, listas: unknown = null) => ({ schemaVersion: 1, listas, datos: { terminos: [{ id: 't1', nombre: termino }] } })
     const detalle = 'Antes de actualizar la estructura de los datos (de la versión 1 a la 2)'
-    const otroMotivo = await almacen.guardar('importar', detalle, copia('término ficticio'))
-    const a = await almacen.guardar('migrar', detalle, copia('término ficticio'))
-    expect((await almacen.guardar('migrar', detalle, copia('término ficticio'))).id).toBe(a.id)
-    const otrosDatos = await almacen.guardar('migrar', detalle, copia('otro término ficticio'))
-    const otrasListas = await almacen.guardar('migrar', detalle, copia('término ficticio', { tiposAutor: ['tipo ficticio'] }))
-    const otroDetalle = await almacen.guardar('migrar', 'Antes de actualizar la estructura de los datos (de la versión 2 a la 3)', copia('término ficticio'))
+    const otroMotivo = await almacen.guardar('importar', detalle, copia('término ficticio'), SIN_NADA)
+    const a = await almacen.guardar('migrar', detalle, copia('término ficticio'), SIN_NADA)
+    expect((await almacen.guardar('migrar', detalle, copia('término ficticio'), SIN_NADA)).id).toBe(a.id)
+    const otrosDatos = await almacen.guardar('migrar', detalle, copia('otro término ficticio'), SIN_NADA)
+    const otrasListas = await almacen.guardar('migrar', detalle, copia('término ficticio', { tiposAutor: ['tipo ficticio'] }), SIN_NADA)
+    const otroDetalle = await almacen.guardar('migrar', 'Antes de actualizar la estructura de los datos (de la versión 2 a la 3)', copia('término ficticio'), SIN_NADA)
     const ids = [a.id, otrosDatos.id, otrasListas.id, otroDetalle.id, otroMotivo.id]
     expect(new Set(ids).size).toBe(5)
     expect(await almacen.contenido(otrosDatos.id)).toEqual(copia('otro término ficticio'))
@@ -346,5 +368,42 @@ describe('una pendiente se queda mientras su operación pueda hacerse, pase el t
     expect((await almacen.listar()).map((i) => i.detalle)).toEqual(esperadas) // ya cuentan del todo
     await otra.deshacerUltimaImportacion()
     expect(nombres(otra)).toEqual(['término uno'])
+  })
+})
+
+describe('lo que se enseña de las instantáneas al terminar una operación, aquí y en otra pestaña', () => {
+  it.each<[string, (repo: Repositorio, masAntigua: Instantanea) => Promise<unknown>]>([
+    ['importar', async (repo) => repo.importar(await copiaDeOtro('término cuatro ficticio'), 'reemplazar', 'cuatro.json')],
+    ['deshacer la última importación', (repo) => repo.deshacerUltimaImportacion()],
+    ['restaurar una instantánea', (repo, masAntigua) => repo.restaurarInstantanea(masAntigua.id)],
+  ])('al %s, quien se entera ve tres, y las tres se pueden restaurar', async (_que, hacer) => {
+    const nombre = nombreNuevo('tres-y-no-cuatro')
+    const { repo, masAntigua } = await tresImportaciones(nombre)
+    const otra = await abrir(nombre)
+    // Quitar la que sobra tarda un poco, como en un teléfono con muchos datos.
+    const podar = AlmacenInstantaneas.prototype.podar
+    vi.spyOn(AlmacenInstantaneas.prototype, 'podar').mockImplementation(async function (this: AlmacenInstantaneas, ...args) {
+      await esperar(40)
+      return podar.apply(this, args)
+    })
+    // Lo que pinta cada pestaña en cuanto se le avisa de que algo ha cambiado.
+    const pintadas: Promise<Instantanea[]>[] = []
+    const enterada = new Promise<void>((resolver) => {
+      repo.suscribir(() => void pintadas.push(repo.instantaneas()))
+      otra.suscribir(() => {
+        pintadas.push(otra.instantaneas())
+        resolver()
+      })
+    })
+    await hacer(repo, masAntigua)
+    await enterada
+
+    expect(pintadas.length).toBeGreaterThanOrEqual(2)
+    const guardadas = (await repo.instantaneas()).map((i) => i.id)
+    for (const lista of await Promise.all(pintadas)) expect(lista.map((i) => i.id)).toEqual(guardadas)
+    expect(guardadas).toHaveLength(3)
+    expect(guardadas).not.toContain(masAntigua.id)
+    const almacen = anotarAbierto(new AlmacenInstantaneas(nombreBaseInstantaneas(nombre)))
+    for (const id of guardadas) expect(await almacen.contenido(id), 'su contenido sigue ahí').toBeDefined()
   })
 })

@@ -4,13 +4,14 @@ import { claveDeFicha, idEnlace, marcaDe, partirClave, porTexto } from './crudo'
 import type { Aviso, ClaseDeAviso, Crudo, Derivado, Estado, Necesidad } from './tipos'
 import { agrupar, NOMBRE_RECUPERADO } from './vista-comun'
 
-const FRASE = {
-  sinPalabra: `Una definición se ha quedado sin su palabra: se enseña en «${NOMBRE_RECUPERADO}». Ponle la que le corresponda.`,
-  preferidas: 'Había dos definiciones preferidas para el mismo término y acepción: queda solo la marcada más recientemente.',
-}
 const SIN_NOMBRE = 'sin nombre'
 /** «a», «b» y «c». */
 const LISTA = new Intl.ListFormat('es')
+/** Hasta tres nombres, y cuántos más hay: una lista larga no se lee. */
+function hastaTres(nombres: readonly string[]): string {
+  const resto = nombres.length - 3
+  return LISTA.format([...nombres.slice(0, 3).map((n) => `«${n}»`), ...(resto > 0 ? [`${resto} más`] : [])])
+}
 
 /** Los avisos, en un orden que no depende del de los datos. */
 export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'>): Aviso[] {
@@ -20,7 +21,16 @@ export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'
 
   for (const [clave, necesidad] of d.porNecesidad) {
     const { tabla, id } = partirClave(clave)
-    const { clase, frase } = porNecesidad(crudo, visto, tabla, id, necesidad)
+    const nombre = nombreDe(visto, tabla, id)
+    if (sinSuPalabra(necesidad, nombre)) {
+      // El aviso es de cada definición, y nombra el término que le falta: él no lleva otro por ellas.
+      for (const x of necesidad.por.definiciones) {
+        const frase = `${cual('definiciones', x)} se ha quedado sin su palabra: se enseña en «${nombre}». Ponle la que le corresponda.`
+        avisar('sin-palabra', 'definiciones', x, [claveDeFicha(tabla, id)], frase)
+      }
+      continue
+    }
+    const { clase, frase } = porNecesidad(crudo, visto, tabla, id, nombre, necesidad)
     avisar(clase, tabla, id, quienLaNecesita(id, necesidad), frase)
   }
 
@@ -37,25 +47,25 @@ export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'
     const nombres = terminos.map((t) => `«${crudo.terminos.get(t)?.nombre || visto.enlaces.get(idEnlace(id, t))?.nombre || SIN_NOMBRE}»`)
     const todos = LISTA.format(nombres)
     const sinEllas = nombres.length === 1 ? `sin su palabra, ${todos}, que se vació` : `sin sus palabras, ${todos}, que se vaciaron`
-    const frase = `${cual('definiciones', id)} se ha quedado ${sinEllas} en otro aparato: está en la papelera.`
+    const frase = `${cual('definiciones', id)} se ha quedado ${sinEllas} de la papelera: está en la papelera.`
     avisar('termino-vaciado', 'definiciones', id, terminos.map((t) => claveDeFicha('terminos', t)), frase)
   }
   for (const [id, obraId] of d.conDocumentoVaciado) {
     const porque = marcaDe(crudo, 'obras', obraId)
-      ? `se ha quedado sin su obra, «${nombreDe(crudo, 'obras', obraId)}», que se vació de la papelera`
-      : 'es de una obra que ya no existe'
+      ? `se ha quedado sin su documento, «${nombreDe(crudo, 'obras', obraId)}», que se vació de la papelera`
+      : 'es de un documento que ya no existe'
     avisar('documento-vaciado', 'ediciones', id, [claveDeFicha('obras', obraId)], `${cual('ediciones', id)} ${porque}: está en la papelera.`)
   }
 
   for (const [clave, { obraId, edicionId, autorId, promulgadoPorId }] of d.referenciasVacias) {
     const { tabla, id } = partirClave(clave)
     if (obraId !== undefined) {
-      const frase = `${cual(tabla, id)} apunta a una obra que ya no existe: queda en Borradores, sin obra.`
+      const frase = `${cual(tabla, id)} apunta a un documento que ya no existe: queda en Borradores, sin documento.`
       avisar('sin-obra', tabla, id, [claveDeFicha('obras', obraId)], frase)
     } else if (edicionId !== undefined) {
       const con = [claveDeFicha('ediciones', edicionId)]
       const deOtra = crudo.ediciones.has(edicionId)
-      const frase = `${cual(tabla, id)} apunta a una edición ${deOtra ? 'de otra obra' : 'que ya no existe'}: se ve sin edición.`
+      const frase = `${cual(tabla, id)} apunta a una edición ${deOtra ? 'de otro documento' : 'que ya no existe'}: se ve sin edición.`
       avisar(deOtra ? 'edicion-de-otra-obra' : 'sin-edicion', tabla, id, con, frase)
     }
     if (autorId !== undefined) {
@@ -68,10 +78,15 @@ export function avisosDe(crudo: Crudo, visto: Estado, d: Omit<Derivado, 'avisos'
     }
   }
 
+  // No se dice cuántas hay ni que se enseña la más reciente: con dos relojes, a veces no es verdad.
   for (const [queda, apagadas] of agrupar(d.apagadas, ([, queda]) => queda)) {
     const definiciones = [queda, ...apagadas.map(([id]) => id).sort()].flatMap((id) => visto.enlaces.get(id)?.definicionId ?? [])
     const terminoId = visto.enlaces.get(queda)?.terminoId ?? ''
-    avisar('preferidas', 'terminos', terminoId, definiciones.map((x) => claveDeFicha('definiciones', x)), FRASE.preferidas)
+    const [laQueSeEnsena = '', ...otras] = definiciones.map((x) => nombreDe(visto, 'definiciones', x))
+    const acepcion = visto.definiciones.get(definiciones[0] ?? '')?.acepcion.trim()
+    const donde = `«${nombreDe(visto, 'terminos', terminoId)}»${acepcion ? ` (acepción «${acepcion}»)` : ''}`
+    const frase = `En ${donde} hay más de una definición marcada como preferida: se enseña «${laQueSeEnsena}». También: ${hastaTres(otras)}.`
+    avisar('preferidas', 'terminos', terminoId, definiciones.map((x) => claveDeFicha('definiciones', x)), frase)
   }
   return avisos.sort((a, b) => porTexto(claveDeAviso(a), claveDeAviso(b)))
 }
@@ -91,12 +106,17 @@ const quienLaNecesita = (id: Id, { por }: Necesidad): Aviso['con'] => [
   ...por.apuntes,
 ]
 
-function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, { desde, por }: Necesidad): Pick<Aviso, 'clase' | 'frase'> {
-  const nombre = nombreDe(visto, tabla, id)
+/**
+ * Un término del que no queda ni el nombre, hecho para las definiciones que se enseñan en él. El que queda de un círculo no es de
+ * esos: cuenta como vivo, y ninguna definición lo pide.
+ */
+const sinSuPalabra = ({ desde, por }: Necesidad, nombre: string): boolean =>
+  desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0
+
+function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, nombre: string, { desde, por }: Necesidad): Pick<Aviso, 'clase' | 'frase'> {
   if (por.circulo.length > 0) {
     return { clase: 'circulo', frase: `Varios términos se unieron unos con otros, en círculo: se ve «${nombre}», con lo de todos.` }
   }
-  if (desde === 'recreada' && nombre === NOMBRE_RECUPERADO && por.definiciones.length > 0) return { clase: 'sin-palabra', frase: FRASE.sinPalabra }
 
   // Sin ficha y sin marca, nadie la vació: falta en los datos (una copia dañada).
   const vaciada = marcaDe(crudo, tabla, id) ? 'se vació de la papelera' : 'no consta entre tus datos'
@@ -106,10 +126,11 @@ function porNecesidad(crudo: Crudo, visto: Estado, tabla: Tabla, id: Id, { desde
   return { clase: 'por-necesidad', frase }
 }
 
-const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
+/** Cómo se dice cada clase de ficha, y su género. */
+export const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
   terminos: { que: 'El término', o: 'o' },
   autores: { que: 'El autor', o: 'o' },
-  obras: { que: 'La obra', o: 'a' },
+  obras: { que: 'El documento', o: 'o' },
   ediciones: { que: 'La edición', o: 'a' },
   definiciones: { que: 'La definición', o: 'a' },
 }
@@ -117,7 +138,7 @@ const QUE: Record<Tabla, { que: string; o: 'o' | 'a' }> = {
 function motivo(visto: Estado, tabla: Tabla, id: Id, por: Necesidad['por']): string {
   if (por.definiciones.length > 0) return `l${QUE[tabla].o} usa una definición`
   if (tabla === 'obras') return 'se guardó o se restauró después una edición suya'
-  if (tabla === 'autores') return por.obras.some((o) => visto.obras.get(o)?.autorId === id) ? 'es el autor de una obra' : 'promulgó una obra'
+  if (tabla === 'autores') return por.obras.some((o) => visto.obras.get(o)?.autorId === id) ? 'es el autor de un documento' : 'promulgó un documento'
   return por.apuntes.some((a) => a.startsWith('versiculos:')) ? 'se le puso un versículo después' : 'se usó después en una expresión'
 }
 

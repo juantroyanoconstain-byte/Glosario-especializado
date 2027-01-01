@@ -5,7 +5,7 @@
  * siguió trabajando con una de ellas después de borrarlo («hay prueba»), es el término el que se sigue viendo.
  */
 import type { Id } from '../../dominio/tipos'
-import { borradaDesde, claveDeApunte, marcaDe, porTexto } from './crudo'
+import { borradaDesde, claveDeApunte, estadoGuardado, marcaDe, porTexto } from './crudo'
 import type { Apunte, ClaveDeApunte, Definicion, Enlace, TablaDeApuntes, Termino } from './tipos'
 import {
   agrupar,
@@ -81,7 +81,8 @@ function verDefiniciones(v: EnCurso, pedidos: Pedidos): void {
 
 /**
  * Los enlaces puestos de una definición. Si se le quitaron todos (cada aparato, uno distinto), se le devuelve uno: mejor el
- * de un término vivo; si no, el que se quitó más tarde.
+ * de un término vivo; si no, el que se quitó más tarde. Vuelve sin la marca de preferida, como cuando el dueño vuelve a poner
+ * un término: se había quitado, y con ella podría quitarle el sitio a la que se marcó después.
  */
 function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
   const puestos = v.enlaces.puestosDe(d.id)
@@ -90,7 +91,7 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
   const quitado = (l: Enlace) => l.borradoEn ?? 0
   const ultimo = elMayor(v.enlaces.de(d.id), (l, m) => vivo(l) - vivo(m) || quitado(l) - quitado(m) || porTexto(l.terminoId, m.terminoId))
   if (!ultimo) return [] // no pasa: todas tienen alguno, aunque sea supuesto
-  const devuelto: Enlace = { ...ultimo, borradoEn: null }
+  const devuelto: Enlace = { ...ultimo, borradoEn: null, preferida: false }
   v.enlaces.poner(devuelto)
   v.derivado.devueltos.add(devuelto.id)
   return [devuelto]
@@ -100,35 +101,52 @@ function enlacesPuestos(v: EnCurso, d: Definicion): readonly Enlace[] {
  * Hay prueba de que el dueño quería seguir viendo la definición si la restauró, o le puso ese término, después de borrar
  * el ÚLTIMO de sus términos que no están vivos. Compararla con cada uno por separado sacaría de la papelera un término
  * por algo que se hizo antes de borrar otro.
+ *
+ * En un término vaciado no hay prueba que valga si ella tiene otro en la papelera: se ve en ese, y el vaciado no hace falta. Si no,
+ * restaurarla sola, o quitarla del único vivo, devolvería a la vista, también con un solo aparato, una palabra que el dueño ya vació.
  */
 function enlacesConPrueba(v: EnCurso, d: Definicion, puestos: readonly Enlace[]): Enlace[] {
   const noVivos = puestos.filter((l) => !v.vivos.has(l.terminoId))
   const ultimo = ultimoBorrado(v, noVivos)
-  return noVivos.filter((l) => Math.max(l.actualizadoEn, d.existeEn) > ultimo)
+  return noVivos.filter((l) => !sobraElVaciado(v, l, noVivos) && Math.max(l.actualizadoEn, d.existeEn) > ultimo)
 }
+
+/** ¿Es de un término vaciado, y la definición tiene otro en la papelera? */
+const sobraElVaciado = (v: EnCurso, l: Enlace, puestos: readonly Enlace[]): boolean =>
+  estaVaciado(v, l.terminoId) && puestos.some((x) => estadoGuardado(v.crudo, 'terminos', x.terminoId) === 'papelera')
 
 const ultimoBorrado = (v: EnCurso, enlaces: readonly Enlace[]): number =>
   enlaces.reduce((ultimo, l) => Math.max(ultimo, borradaDesde(v.crudo, 'terminos', l.terminoId)), -Infinity)
 
 const terminosDe = (enlaces: readonly Enlace[]): Id[] => enlaces.map((l) => l.terminoId).sort()
 
+/** ¿Está vaciado en lo guardado? Con su ficha, tapada por la marca, o sin ella. Que se vea porque algo lo usa es otra cosa. */
+const estaVaciado = (v: EnCurso, termino: Id): boolean => ['tapada', 'vaciada'].includes(estadoGuardado(v.crudo, 'terminos', termino))
+
 // ---------------------------------------------------------------------------
 // Los términos
 // ---------------------------------------------------------------------------
 
 /**
- * Un versículo puesto en un término después de borrarlo también lo hace necesario. Una expresión, solo si la otra palabra
- * está viva o le pasa lo mismo: si no, tampoco se vería. Los lazos de familia no cuentan.
+ * Un versículo puesto en un término después de borrarlo también lo hace necesario. Una expresión, solo si la otra palabra se ve también
+ * (está viva o le pasa lo mismo): si no, tampoco se vería ella. Los lazos de familia no cuentan.
+ *
+ * A un término vaciado no lo hace necesario ninguna expresión: mientras la otra palabra no se ve, tampoco se ven ni ella ni él, y el dueño
+ * lo vacía; si contara, al volver la otra traería, también con un solo aparato, una palabra que ya vació. Si la pide otra cosa, se ve.
  */
 function mirarApuntes(v: EnCurso, pedidos: Pedidos): void {
-  const cuenta = (a: Apunte, termino: Id) => v.vivos.has(termino) || esPosterior(v, a, termino)
   for (const a of v.versiculos.filas.values()) {
     if (a.borradoEn !== null || v.vivos.has(a.terminoId) || !esPosterior(v, a, a.terminoId)) continue
     pedir(pedidos, a.terminoId).apuntes.push(claveDeApunte('versiculos', a.id))
   }
+  // Los vaciados que haya que enseñar ya están todos pedidos: ninguna expresión añade otro.
+  const seVera = (a: Apunte, termino: Id) =>
+    v.vivos.has(termino) || (esPosterior(v, a, termino) && (!estaVaciado(v, termino) || pedidos.has(termino)))
   for (const a of v.expresiones.filas.values()) {
-    if (a.borradoEn !== null || !cuenta(a, a.expresionId) || !cuenta(a, a.palabraId)) continue
-    for (const t of [a.expresionId, a.palabraId]) if (!v.vivos.has(t)) pedir(pedidos, t).apuntes.push(claveDeApunte('expresiones', a.id))
+    if (a.borradoEn !== null || !seVera(a, a.expresionId) || !seVera(a, a.palabraId)) continue
+    for (const t of [a.expresionId, a.palabraId]) {
+      if (!v.vivos.has(t) && !estaVaciado(v, t)) pedir(pedidos, t).apuntes.push(claveDeApunte('expresiones', a.id))
+    }
   }
 }
 
@@ -148,6 +166,10 @@ function ensenarTermino(v: EnCurso, id: Id, nombre: string | undefined, por: Par
 /**
  * En un término que se ve por necesidad se ve solo lo que lo hace necesario: las definiciones con prueba, y los versículos
  * y expresiones posteriores a su borrado. Lo demás se fue con él y sigue con él: aquí se ve quitado, y vuelve al restaurarlo.
+ *
+ * Una definición que ya se ve en un término vivo no pide ninguno, y la que tiene otro en la papelera no pide el vaciado. Donde no lo pide se
+ * ve como un versículo: solo si se la pusieron después de borrarlo. Su propia fecha no cuenta: corregirla, o restaurarla, la haría aparecer
+ * donde el dueño no la puso.
  */
 function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   if (pedidos.size === 0) return
@@ -158,12 +180,17 @@ function ocultarLoDemas(v: EnCurso, pedidos: Pedidos): void {
   }
   /** ¿Se ve ese término en parte, y el apunte es de antes de borrarlo? */
   const esDeAntes = (a: Apunte, termino: Id) => pedidos.has(termino) && !esPosterior(v, a, termino)
+  const seVeAhi = (d: Definicion, l: Enlace): boolean => {
+    const puestos = v.enlaces.puestosDe(d.id)
+    const noLoPide = puestos.some((x) => v.vivos.has(x.terminoId)) || sobraElVaciado(v, l, puestos)
+    return noLoPide ? esPosterior(v, l, l.terminoId) : enlacesConPrueba(v, d, puestos).includes(l)
+  }
 
   // Primero se decide y después se quita: que haya prueba en un enlace depende de los demás de su definición.
   const sobran = [...v.enlaces.filas.values()].filter((l) => {
     if (l.borradoEn !== null || !pedidos.has(l.terminoId)) return false
     const d = v.definiciones.filas.get(l.definicionId)
-    return d?.borradoEn === null && !enlacesConPrueba(v, d, v.enlaces.puestosDe(d.id)).includes(l)
+    return d?.borradoEn === null && !seVeAhi(d, l)
   })
   for (const l of sobran) ocultar('enlaces', v.enlaces, l, [l.terminoId])
   for (const a of v.versiculos.filas.values()) {

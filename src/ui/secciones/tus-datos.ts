@@ -16,11 +16,10 @@ export function seccionTusDatos({ repo }: Contexto): Seccion {
   const pintarDatos = () => {
     const r = recuentos(repo.estado)
     const ind = indice(repo)
-    const nDocumentadas = [...ind.documentadasPor.values()].reduce((n, l) => n + l.length, 0)
     vaciarYPoner(
       lista,
       h('li', null, cuantos(r.terminos, 'término', 'términos')),
-      h('li', null, cuantos(nDocumentadas, 'definición documentada', 'definiciones documentadas'), ' y ', h('b', null, ind.borradores.length), ' en borrador'),
+      h('li', null, cuantos(ind.documentadas.size, 'definición documentada', 'definiciones documentadas'), ' y ', h('b', null, ind.borradores.length), ' en borrador'),
       h('li', null, cuantos(r.autores, 'autor u organización', 'autores y organizaciones')),
       h('li', null, cuantos(r.obras, 'documento', 'documentos'), ' y ', cuantos(r.ediciones, 'edición', 'ediciones')),
     )

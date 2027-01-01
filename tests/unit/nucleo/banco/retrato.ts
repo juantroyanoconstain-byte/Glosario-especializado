@@ -60,7 +60,7 @@ function hacerRetrato({ visto, derivado }: Calculo): Retrato {
 }
 
 /** Los grupos que salen de ir de lazo en lazo. */
-function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
+export function gruposDe(lazos: readonly { a: Id; b: Id }[]): Id[][] {
   const grupoDe = new Map<Id, Id[]>()
   for (const { a, b } of lazos) {
     const [uno, otro] = [grupoDe.get(a) ?? [a], grupoDe.get(b) ?? [b]]
@@ -106,6 +106,7 @@ export function invariantes(c: Calculo): string[] {
   const preferidas = new Map<string, Id>()
   const conTermino = new Set<Id>()
   for (const l of visto.enlaces.values()) {
+    if (!visto.definiciones.has(l.definicionId)) malos.push(`el enlace ${l.id} es de una definición que no se ve`)
     if (l.borradoEn !== null || !vivo('definiciones', l.definicionId) || !vivo('terminos', l.terminoId)) continue
     conTermino.add(l.definicionId)
     if (!l.preferida) continue
@@ -134,13 +135,36 @@ export function invariantes(c: Calculo): string[] {
   return malos
 }
 
+/**
+ * P6. La vista no trae los enlaces de una definición que no se ve (apartado 2, c): la tapada por su propia marca, la que se vació con su
+ * término, la que solo tiene marca y la que no consta. Así nadie tiene que cruzarlos con las definiciones que se ven. Los de una que se ve
+ * en la papelera siguen viniendo, cada uno en su término o en el que quedó al unirlo: dicen de qué palabras era.
+ */
+export function enlacesDeLasQueNoSeVen(crudo: Crudo, { visto, derivado }: Calculo): string[] {
+  const porque = { tapada: 'tapada por su marca', vaciada: 'de la que solo queda la marca', ausente: 'que no consta', viva: 'que se vació con su término', papelera: 'que se vació con su término' }
+  const sobran = [...visto.enlaces.values()]
+    .filter((l) => !visto.definiciones.has(l.definicionId))
+    .map((l) => `la vista trae el enlace ${l.id}, de una definición ${porque[comoEsta(crudo, 'definiciones', l.definicionId)]}`)
+  const faltan = [...crudo.enlaces.values()]
+    .filter((l) => (visto.definiciones.get(l.definicionId)?.borradoEn ?? null) !== null)
+    .filter((l) => ![l.terminoId, derivado.destino.get(l.terminoId) ?? l.terminoId].some((t) => visto.enlaces.has(`${l.definicionId}~${t}`)))
+    .map((l) => `la vista no trae el enlace ${l.id}, de una definición que se ve en la papelera`)
+  return [...sobran, ...faltan]
+}
+
+/** El círculo de términos unidos unos con otros en el que está ese, empezando por él; o nada, si no está en ninguno. */
+export function circuloDe(crudo: Crudo, t: Id): Id[] | null {
+  const seUnio = (x: Id): Id | undefined => (comoEsta(crudo, 'terminos', x) === 'viva' ? undefined : (crudo.terminos.get(x) ?? crudo.marcas.get(x))?.unidoA)
+  const camino = [t]
+  for (let s = seUnio(t); s !== undefined && !camino.includes(s); s = seUnio(s)) camino.push(s)
+  return seUnio(camino[camino.length - 1]!) === t ? camino : null
+}
+
 /** P6. De los términos que se unieron unos con otros, en círculo, se ve el de menor identificador, y ninguno más. */
 export function circulosMalCortados(crudo: Crudo, c: Calculo): string[] {
-  const seUnio = (t: Id): Id | undefined => (comoEsta(crudo, 'terminos', t) === 'viva' ? undefined : (crudo.terminos.get(t) ?? crudo.marcas.get(t))?.unidoA)
   return [...crudo.terminos.keys()].flatMap((t) => {
-    const camino = [t]
-    for (let s = seUnio(t); s !== undefined && !camino.includes(s); s = seUnio(s)) camino.push(s)
-    if (seUnio(camino[camino.length - 1]!) !== t) return []
+    const camino = circuloDe(crudo, t)
+    if (!camino) return []
     const [seVeEste, tocaba] = [c.visto.terminos.get(t)?.borradoEn === null, [...camino].sort()[0] === t]
     return seVeEste === tocaba ? [] : [`del círculo ${camino.join(' → ')} ${tocaba ? 'no se ve' : 'se ve'} ${t}`]
   })

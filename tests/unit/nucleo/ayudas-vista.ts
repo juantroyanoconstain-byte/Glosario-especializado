@@ -52,6 +52,7 @@ function loQueNoCasa({ visto }: Calculo): string[] {
   }
   const seVen = <R extends Registro>(tabla: ReadonlyMap<Id, R>) => [...tabla.values()].filter((r) => r.borradoEn === null)
 
+  for (const l of visto.enlaces.values()) if (!visto.definiciones.has(l.definicionId)) malos.push(`el enlace ${l.id} es de una definición que no se ve`)
   const enlaces = [...visto.enlaces.values()].filter(
     (l) => l.borradoEn === null && seVe(visto, 'definiciones', l.definicionId) && seVe(visto, 'terminos', l.terminoId),
   )

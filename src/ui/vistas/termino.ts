@@ -17,19 +17,25 @@ import {
   type Termino,
 } from '../../dominio/tipos'
 import { autorDe, fechaEfectiva, obraDe } from '../../dominio/validacion'
+import { fijarPreferida } from '../../datos/nucleo/gestos'
+import { partirClave } from '../../datos/nucleo/crudo'
+import type { Aviso, ClaveDeFicha } from '../../datos/nucleo/tipos'
 import type { Repositorio } from '../../datos/repositorio'
-import { cuentaDe, indice, ordenarDefiniciones, slugDe } from '../consultas'
+import { avisar } from '../avisos'
+import { avisosDe, cuentaDe, indice, ordenarDefiniciones, paraEditar, preferidasDe, slugDe } from '../consultas'
 import { barra } from '../componentes/barra'
+import { letreroEnUso } from '../componentes/en-la-papelera'
 import { estadoVacio } from '../componentes/estados'
 import { figuraDefiniciones } from '../componentes/lista-terminos'
 import { pintadosDe, porTramos, type ListaPorTramos } from '../componentes/por-tramos'
 import { tarjetaDefinicion } from '../componentes/tarjeta'
 import { asomarElegida, enFila, plegarTira, type TiraPlegada } from '../componentes/tira'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
+import { loNoPedido } from '../lo-no-pedido'
 import { loQueFalta } from '../lo-que-falta'
 import { enlace, type Ruta } from '../rutas'
 import { figura, icono } from '../svg'
-import { plural } from '../texto'
+import { mensajeDe, plural } from '../texto'
 
 export interface Filtros {
   tipoAutor: string
@@ -74,7 +80,7 @@ function conocida(f: Fecha | null): f is Fecha {
  * («San Benito de Nursia · s. VI»); con varias, el intervalo y el número («Autor · 1992–1996 (2)»).
  * Las fechas se muestran tal como se introdujeron: nunca se inventa un año.
  */
-export function etiquetaAutor(autor: Autor, defs: Definicion[], repo: Repositorio): string {
+export function etiquetaAutor(autor: Autor, defs: readonly Definicion[], repo: Repositorio): string {
   const f = repo.fuentes
   const fechas = defs
     .map((d) => fechaEfectiva(d, f))
@@ -104,7 +110,7 @@ export function cumpleFiltros(d: Definicion, fl: Filtros, repo: Repositorio): bo
 type Opciones = Record<keyof Filtros, [valor: string, texto: string][]>
 
 /** Opciones de cada filtro: solo los valores que tienen las definiciones de este término. */
-function opcionesDe(defs: Definicion[], repo: Repositorio): Opciones {
+function opcionesDe(defs: readonly Definicion[], repo: Repositorio): Opciones {
   const f = repo.fuentes
   const tiposAutor = new Set<string>()
   const tiposDocumento = new Set<string>()
@@ -128,6 +134,26 @@ function opcionesDe(defs: Definicion[], repo: Repositorio): Opciones {
 
 /** El primer renglón de la cita, y dos más: lo que tiene que quedar a la vista al elegir una etiqueta (en puntos). */
 const TRES_RENGLONES = 100
+
+/** Dos preferidas en la misma acepción, cada una marcada en un aparato: solo se enseña una. Se queda la que se marque, también la que ya se ve. */
+function dosPreferidas(repo: Repositorio, { id: terminoId, con: [laQueSeVe], frase }: Aviso): HTMLElement {
+  const definicionId = partirClave(laQueSeVe as ClaveDeFicha).id
+  const dejar = async () => {
+    try {
+      const hecho = await repo.hacer(fijarPreferida(definicionId, terminoId, true))
+      avisar(['Queda solo esa como preferida.', ...loNoPedido(hecho, { definicionId, terminos: [terminoId] })].join(' '), 'exito')
+    } catch (err) {
+      avisar(mensajeDe(err), 'error')
+    }
+  }
+  return h(
+    'div',
+    { class: 'recado' },
+    icono('estrella'),
+    h('p', null, frase, ' Si prefieres otra, márcala en su menú «···».'),
+    h('button', { type: 'button', class: 'boton', onclick: () => void dejar() }, 'Dejar solo la que se ve'),
+  )
+}
 
 export interface OpcionesFicha {
   /** De quién se ven las definiciones. */
@@ -154,7 +180,8 @@ export interface Ficha {
 export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): Ficha {
   const f = repo.fuentes
   const documentadas = indice(repo).documentadasPor.get(t.id) ?? []
-  const borradores = indice(repo).borradores.filter(({ definicion }) => definicion.terminoId === t.id)
+  const borradores = indice(repo).borradoresPor.get(t.id) ?? []
+  const preferidas = preferidasDe(t.id, repo)
   const cuenta = cuentaDe(t, repo)
   const datos = datosDeTermino(cuenta)
   const slug = slugDe(t, repo)
@@ -211,6 +238,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
   const visibles = () =>
     ordenarDefiniciones(
       (seleccion()?.defs ?? documentadas).filter((d) => cumpleFiltros(d, filtros, repo)),
+      t.id,
       repo,
       inverso,
     )
@@ -268,7 +296,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
           // Una tarjeta pesa como varios renglones de una lista.
           tramo: 30,
           ...(hasta === undefined ? {} : { hasta }),
-          pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { abierta: elegido !== undefined, elegida: d.id === definicionElegida })),
+          pintar: (d) => h('li', null, tarjetaDefinicion(d, repo, { terminoId: t.id, abierta: elegido !== undefined, elegida: d.id === definicionElegida })),
         })
       : null
     vaciarYPoner(
@@ -352,7 +380,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
       selector('Clase', 'clase', 'Todas'),
       selector('Estado', 'estado', 'Todos'),
     ),
-    documentadas.some((d) => d.preferida) ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
+    documentadas.some((d) => preferidas.has(d.id)) ? h('p', { class: 'ayuda' }, 'La definición preferida va siempre primero.') : '',
   )
 
   const etiquetas = new Map<Id | undefined, HTMLElement>()
@@ -403,7 +431,7 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
         : `Tiene ${borradores.length} definiciones a medias. Cada una saldrá aquí cuando la completes.`,
       acciones: [
         unoSolo
-          ? h('a', { class: 'boton primario', href: enlace({ vista: 'definicion', id: primero.definicion.id }) }, icono('lapiz', true), 'Completar el borrador')
+          ? h('a', { class: 'boton primario', href: enlace(paraEditar(primero.definicion.id, t.id, repo)) }, icono('lapiz', true), 'Completar el borrador')
           : h('a', { class: 'boton primario', href: enlace({ vista: 'borradores' }) }, 'Ver los borradores'),
         h('a', { class: 'boton llano', href: enlace(nueva) }, icono('suma', true), 'Añadir otra definición'),
       ],
@@ -442,6 +470,8 @@ export function fichaTermino(repo: Repositorio, t: Termino, op: OpcionesFicha): 
     }),
     h('h1', { tabindex: '-1' }, t.nombre),
     t.variantes.length ? h('p', { class: 'variantes' }, 'También: ', t.variantes.join(', ')) : '',
+    letreroEnUso(repo, 'terminos', t.id),
+    avisosDe('terminos', t.id, repo).filter((a) => a.clase === 'preferidas').map((a) => dosPreferidas(repo, a)),
     h(
       'ul',
       { class: 'lista dos-datos' },

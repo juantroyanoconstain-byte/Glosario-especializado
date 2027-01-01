@@ -1,16 +1,24 @@
+import { enumerar } from '../../dominio/enumerar'
 import { fechaCorta } from '../../dominio/fechas'
 import type { Definicion, Id } from '../../dominio/tipos'
 import { posiblesDuplicados, type GrupoDuplicados } from '../../datos/duplicados'
 import { enPapelera as enPapeleraDe, vivos } from '../../datos/estado'
-import { crearReloj } from '../../datos/reloj'
-import { propuestaConservar, unir, type InformeUnion, type TablaUnible } from '../../datos/unir'
+import { dejanDeEstarDocumentadas, loQuePasariaABorradores } from '../../datos/informe-borradores'
+import { nombreDe } from '../../datos/nucleo/avisos'
+import type { Gesto } from '../../datos/nucleo/escritura'
+import { informeDeUnion, propuestaConservar, type Foto } from '../../datos/nucleo/informe-union'
+import { unirAutores, unirObras, unirTerminos, type TablaUnible } from '../../datos/nucleo/unir'
+import type { Plan } from '../../datos/repositorio'
+import { anunciarYHacer } from '../anunciar'
 import { avisar, confirmar } from '../avisos'
 import { apartado } from '../componentes/apartado'
 import { pintarSinPerderFoco } from '../componentes/avisos-fijos'
+import { parrafos } from '../componentes/parrafos'
 import { sinPartir } from '../componentes/sin-partir'
+import { consultas, indice, terminosDeDefinicion } from '../consultas'
 import { h, idUnico, vaciarYPoner } from '../h'
 import { fechaHora, plural } from '../texto'
-import { textoAyudaUnion, textoCompletados, textoDesdocumentadas, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
+import { textoAyudaUnion, textoCompletados, textoRecibe, textoSiFalla, textoTipos, textoUnion } from '../textos-ajustes'
 import type { Contexto } from '../vistas/tipos'
 import type { Seccion } from './tipos'
 
@@ -30,6 +38,7 @@ function recortarLista(lineas: string[], maximo = 3): string[] {
 
 const QUE: Record<TablaUnible, string> = { terminos: 'Término', autores: 'Autor', obras: 'Documento' }
 const TIPO: Record<TablaUnible, string> = { terminos: 'términos', autores: 'autores', obras: 'documentos' }
+const UNIR: Record<TablaUnible, (queda: Id, otros: readonly Id[]) => Gesto> = { terminos: unirTerminos, autores: unirAutores, obras: unirObras }
 
 /** Posibles duplicados, con «Unir». */
 export function seccionDuplicados({ repo }: Contexto): Seccion {
@@ -40,14 +49,12 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
   const elegidos = new Map<string, Id>()
   let firmaDuplicados = ''
 
-  const nombreDe = (tabla: TablaUnible, id: Id) => {
-    if (tabla === 'obras') return repo.estado.obras.get(id)?.titulo ?? ''
-    return repo.estado[tabla].get(id)?.nombre ?? ''
-  }
+  /** Las que se ven en un término: también las que están a la vez en otro. */
+  const definicionesDeTermino = (id: Id): Definicion[] => consultas(repo).enlacesDeTermino(id).flatMap((l) => repo.estado.definiciones.get(l.definicionId) ?? [])
 
   /** Cómo se llama cada candidato al elegir. Las obras de un grupo se llaman igual: se dice si tienen enlace (de eso depende cuál se puede conservar). */
   const etiquetaCandidato = (tabla: TablaUnible, id: Id): string => {
-    const nombre = `«${nombreDe(tabla, id)}»`
+    const nombre = `«${nombreDe(repo.estado, tabla, id)}»`
     if (tabla !== 'obras') return nombre
     return `${nombre} (${repo.estado.obras.get(id)?.url ? 'con enlace' : 'sin enlace'})`
   }
@@ -59,7 +66,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
       case 'terminos': {
         const t = e.terminos.get(id)
         if (!t) return ''
-        const n = vivos(e, 'definiciones').filter((d) => d.terminoId === id).length
+        const n = definicionesDeTermino(id).length
         return [plural(n, 'definición', 'definiciones'), t.variantes.length ? `variantes: ${t.variantes.join(', ')}` : '', `añadido el ${fechaHora(t.creadoEn)}`]
           .filter(Boolean)
           .join(' · ')
@@ -95,8 +102,8 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     const e = repo.estado
     const obra = d.obraId ? e.obras.get(d.obraId) : undefined
     const autor = obra?.autorId ? e.autores.get(obra.autorId) : undefined
-    const termino = conTermino ? e.terminos.get(d.terminoId)?.nombre : undefined
-    const origen = conTermino ? (termino ? `«${termino}»` : '') : [autor?.nombre, obra ? `«${obra.titulo}»` : ''].filter(Boolean).join(', ')
+    const suyos = conTermino ? terminosDeDefinicion(d.id, repo).map((t) => t.nombre) : []
+    const origen = conTermino ? enumerar(suyos) : [autor?.nombre, obra ? `«${obra.titulo}»` : ''].filter(Boolean).join(', ')
     const cita = d.cita.trim() ? `«${extracto(d.cita)}»` : 'sin cita'
     return origen ? `${origen}: ${cita}` : cita
   }
@@ -107,7 +114,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     const porFecha = <T extends { creadoEn: number }>(lista: T[]) => [...lista].sort((x, y) => x.creadoEn - y.creadoEn)
     switch (tabla) {
       case 'terminos':
-        return recortarLista(porFecha(vivos(e, 'definiciones').filter((d) => d.terminoId === id)).map((d) => resumenDefinicion(d, false)))
+        return recortarLista(porFecha(definicionesDeTermino(id)).map((d) => resumenDefinicion(d, false)))
       case 'autores':
         return recortarLista(
           porFecha(vivos(e, 'obras').filter((o) => o.autorId === id || o.promulgadoPorId === id)).map((o) =>
@@ -123,51 +130,58 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
     const elegido = grupo.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value
     if (!elegido || !g.ids.includes(elegido)) return
     const otros = g.ids.filter((id) => id !== elegido)
-    const nombre = nombreDe(g.tabla, elegido)
     vaciarYPoner(rechazo)
-    // Ensayo (sin guardar nada) para decir antes qué datos recibe y avisar si algo dejara de estar documentado.
-    // Si así no se puede unir (p. ej., una obra con URL recibiría definiciones sin URL), se explica sin preguntar,
-    // dentro del grupo y sin que se cierre solo (dice a cuál cambiar).
-    let ensayo: InformeUnion
-    try {
-      ensayo = unir(repo.estado, g.tabla, elegido, otros, crearReloj()).informe
-    } catch (err) {
-      vaciarYPoner(rechazo, h('p', { class: 'error', role: 'alert' }, textoSiFalla('unir', err)))
-      return
+    // Todo lo que se pregunta y lo que se dice al terminar sale de lo mismo: cómo estaba y cómo queda (antes, en el ensayo).
+    const nombreEn = ({ calculo }: Foto) => nombreDe(calculo.visto, g.tabla, elegido)
+    const informe = ({ antes, despues }: Pick<Plan, 'antes' | 'despues'>) => informeDeUnion(g.tabla, elegido, otros, antes, despues)
+    let preguntado = false
+    const preguntar = (plan: Plan, haCambiado: boolean): Promise<boolean> => {
+      preguntado = true
+      const nombre = nombreEn(plan.antes)
+      const { completados, tipos, avisos } = informe(plan)
+      const aBorradores = recortarLista(loQuePasariaABorradores(plan).map((l) => l.frase))
+      return confirmar({
+        titulo: '¿Unir estos duplicados?',
+        texto: parrafos(
+          [
+            h('p', null, sinPartir(`Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`)),
+            textoRecibe(g.tabla, nombre, otros.length),
+            textoCompletados(completados, 'recibe'),
+            textoTipos(tipos, 'recibe'),
+            ...avisos,
+            ...aBorradores.map((frase) => h('p', null, h('strong', null, sinPartir(`Ojo: ${frase}`)))),
+            h('p', { class: 'ayuda' }, textoAyudaUnion(g.tabla, otros.length)),
+          ],
+          haCambiado,
+        ),
+        aceptar: 'Unir',
+      })
     }
-    const completados = textoCompletados(ensayo.completados, 'recibe')
-    const tipos = textoTipos(ensayo.tipos, 'recibe')
-    const desdocumentadas = textoDesdocumentadas(ensayo.desdocumentadas)
-    const ok = await confirmar({
-      titulo: '¿Unir estos duplicados?',
-      texto: h(
-        'div',
-        null,
-        h('p', null, sinPartir(`Se queda «${nombre}» (${detalleCandidato(g.tabla, elegido)}).`)),
-        h('p', null, textoRecibe(g.tabla, nombre, otros.length)),
-        completados ? h('p', null, completados) : '',
-        tipos ? h('p', null, tipos) : '',
-        ensayo.avisos.map((a) => h('p', null, a)),
-        desdocumentadas ? h('p', null, h('strong', null, desdocumentadas)) : '',
-        h('p', { class: 'ayuda' }, textoAyudaUnion(g.tabla, otros.length)),
-      ),
-      aceptar: 'Unir',
-    })
-    if (!ok) return
     try {
-      const inf = await repo.unir(g.tabla, elegido, otros)
+      const hecho = await anunciarYHacer(repo, UNIR[g.tabla](elegido, otros), preguntar)
+      if (!hecho) return
       elegidos.delete(claveGrupo)
-      avisar(textoUnion(g.tabla, nombre, inf), 'exito')
+      const aBorradores = dejanDeEstarDocumentadas(hecho.antes.calculo, hecho.despues.calculo).length
+      avisar(textoUnion(g.tabla, nombreEn(hecho.despues), informe(hecho), aBorradores), 'exito')
       duplicados.enfocar()
     } catch (err) {
-      avisar(textoSiFalla('unir', err), 'error')
+      const mensaje = textoSiFalla('unir', err)
+      // Si así no se puede unir (un documento con enlace recibiría definiciones que no tienen ninguno), se explica sin preguntar,
+      // dentro del grupo y sin que se cierre solo: dice a cuál cambiar.
+      if (preguntado) avisar(mensaje, 'error')
+      else vaciarYPoner(rechazo, h('p', { class: 'error', role: 'alert' }, mensaje))
     }
+  }
+
+  const propuesta = ({ tabla, ids }: GrupoDuplicados): Id => {
+    const { documentadas } = indice(repo)
+    return propuestaConservar(repo.foto.crudo, repo.foto.calculo, tabla, ids, (d) => documentadas.has(d.id))
   }
 
   const grupoDuplicados = (g: GrupoDuplicados): HTMLElement => {
     const claveGrupo = `${g.tabla}:${g.ids.join(',')}`
     const previo = elegidos.get(claveGrupo)
-    const conservar = previo && g.ids.includes(previo) ? previo : propuestaConservar(repo.estado, g)
+    const conservar = previo && g.ids.includes(previo) ? previo : propuesta(g)
     const nombreRadios = idUnico('duplicado')
     // Aquí sale por qué no se puede unir así (se quita al elegir otro).
     const rechazo = h('div', { class: 'rechazo-union' })
@@ -222,7 +236,7 @@ export function seccionDuplicados({ repo }: Contexto): Seccion {
   }
 
   const pintarDuplicados = () => {
-    const grupos = posiblesDuplicados(repo.estado)
+    const grupos = posiblesDuplicados(repo.foto.calculo)
     const firma = JSON.stringify(
       grupos.map((g) => [g.tabla, g.nombre, g.ids.map((id) => [id, etiquetaCandidato(g.tabla, id), detalleCandidato(g.tabla, id), contenidoCandidato(g.tabla, id)])]),
     )

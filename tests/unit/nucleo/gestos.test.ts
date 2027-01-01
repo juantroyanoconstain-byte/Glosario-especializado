@@ -11,12 +11,14 @@ import {
   quitarExpresion,
   quitarVersiculo,
   reabrirCapitulo,
+  restaurar,
   sacarDeFamilia,
   terminarCapitulo,
   unirFamilia,
   type PlanTerminos,
 } from '../../../src/datos/nucleo/gestos'
 import { crearConsultas } from '../../../src/datos/nucleo/consultas'
+import type { Crudo, DefinicionGuardada, Enlace, Termino } from '../../../src/datos/nucleo/tipos'
 import { borrada, capitulo, crudoCon, definicion, enlace, expresion, familia, termino, versiculo } from './ayudas'
 import { hacer, noHaceNada, PREFERIDA, seNiega, SIGUE_VIVA, SIN_PREFERIDA, T, VIVA } from './ayudas-gestos'
 import { seVeEn, situacion, ver } from './ayudas-vista'
@@ -48,7 +50,7 @@ describe('Los términos de una definición', () => {
 
   it('poner uno: su enlace, y la definición queda viva', () => {
     const x = hacer(base, cambiarTerminosDe('d1', { poner: ['t3'], quitar: [] }))
-    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': enlace('d1', 't3', { actualizadoEn: T, preferidaEn: T }) })
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t3': enlace('d1', 't3', { actualizadoEn: T, preferidaEn: 0 }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1*', 't3'])
   })
 
@@ -129,7 +131,7 @@ describe('Los términos de una definición', () => {
     expect(x.cambios).toEqual({
       'definiciones:d1': SIGUE_VIVA,
       'enlaces:d1~queda': enlace('d1', 'queda', { nombre: 'nombre de entonces', ...QUITADO_AHORA }),
-      'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: T }),
+      'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }),
     })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
   })
@@ -138,8 +140,32 @@ describe('Los términos de una definición', () => {
     const sinNinguno = crudoCon({ terminos: [termino('t1')], definiciones: [definicion('d1')] })
     expect(seVeEn(ver(sinNinguno), 'd1')).toEqual(['p-d1'])
     const x = hacer(sinNinguno, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }))
-    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: T }) })
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }) })
     expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
+  })
+
+  it('y lo mismo si el dueño había restaurado ese término: lo supuesto no se guarda, y el efecto dice que deja de verse en él', () => {
+    const restaurado = crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' }), termino('t1')], definiciones: [definicion('d1')] })
+    expect(seVeEn(ver(restaurado), 'd1')).toEqual(['p-d1'])
+    const x = hacer(restaurado, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': enlace('d1', 't1', { actualizadoEn: T, preferidaEn: 0 }) })
+    expect(seVeEn(x.calculo, 'd1')).toEqual(['t1'])
+    expect(situacion(x.calculo, 'terminos', 'p-d1')).toBe('viva')
+    expect(x.efecto.enlaces).toEqual([
+      { definicionId: 'd1', terminoId: 'p-d1', aparece: false },
+      { definicionId: 'd1', terminoId: 't1', aparece: true },
+    ])
+  })
+
+  it('marcarla como preferida en el término que se le había supuesto guarda ese enlace, y ya es suyo de verdad', () => {
+    const restaurado = crudoCon({ terminos: [termino('p-d1', { nombre: 'ficticio con nombre' }), termino('t1')], definiciones: [definicion('d1')] })
+    const marcada = hacer(restaurado, fijarPreferida('d1', 'p-d1', true))
+    expect(marcada.cambios).toEqual({
+      'definiciones:d1': SIGUE_VIVA,
+      'enlaces:d1~p-d1': enlace('d1', 'p-d1', { nombre: 'Término sin nombre (recuperado)', actualizadoEn: T, preferida: true, preferidaEn: T }),
+    })
+    const x = hacer(marcada.crudo, cambiarTerminosDe('d1', { poner: ['t1'], quitar: [] }), T + 1)
+    expect(seVeEn(x.calculo, 'd1')).toEqual(['p-d1*', 't1'])
   })
 })
 
@@ -167,8 +193,71 @@ describe('La preferida', () => {
     noHaceNada(base, fijarPreferida('d2', 't1', false))
   })
 
+  it('marcar la que ya se ve, si hay otras marcadas en su sitio, les quita la marca a esas: así se quita el aviso', () => {
+    const dos = crudoCon({
+      terminos: [termino('t1')],
+      definiciones: [definicion('d1'), definicion('d2'), definicion('d3')],
+      enlaces: [enlace('d1', 't1', { preferida: true, preferidaEn: 30 }), enlace('d2', 't1', { preferida: true, preferidaEn: 20 }), enlace('d3', 't1')],
+    })
+    expect(ver(dos).derivado.avisos.map((a) => a.clase)).toEqual(['preferidas'])
+    const x = hacer(dos, fijarPreferida('d1', 't1', true))
+    expect(x.cambios).toEqual({ 'definiciones:d1': SIGUE_VIVA, 'enlaces:d1~t1': { ...DE_AHORA, preferidaEn: T }, 'enlaces:d2~t1': SIN_PREFERIDA })
+    expect([seVeEn(x.calculo, 'd1'), x.calculo.derivado.avisos, x.efecto.preferidas]).toEqual([['t1*'], [], []])
+    noHaceNada(x.crudo, fijarPreferida('d1', 't1', true))
+  })
+
   it('en un término que solo se ve porque ella lo usa, se puede', () => {
     expect(seVeEn(hacer(conLoDeLaPapelera, fijarPreferida('d9', 't2', true)).calculo, 'd9')).toEqual(['t2*'])
+  })
+
+  describe('en un término «en uso» que tiene otra marcada que no se ve, porque sigue con él', () => {
+    /** «t1» está en la papelera y se ve porque «d2» lo usa. «d1», marcada desde antes, no sale en él. */
+    const enUso = (cosas: { terminos?: Termino[]; definiciones?: DefinicionGuardada[]; enlaces: Enlace[] }) =>
+      crudoCon({
+        terminos: [borrada(termino('t1'), 50), ...(cosas.terminos ?? [])],
+        definiciones: [definicion('d2', { existeEn: 60 }), ...(cosas.definiciones ?? [definicion('d1')])],
+        enlaces: [enlace('d2', 't1'), ...cosas.enlaces],
+      })
+    const MARCADA = { 'definiciones:d2': SIGUE_VIVA, 'enlaces:d2~t1': { ...DE_AHORA, ...PREFERIDA } }
+    /** Dónde se ve cada una, y los avisos, después de marcar «d2» y restaurar «t1». */
+    const alRestaurarlo = (marcada: Crudo) => {
+      const { calculo } = hacer(marcada, restaurar('terminos', 't1'), T + 1)
+      return [seVeEn(calculo, 'd1'), seVeEn(calculo, 'd2'), calculo.derivado.avisos]
+    }
+
+    it('a la que está en la papelera con él se le quita la marca, sin sacarla de allí: al restaurarlo no hay dos', () => {
+      const x = hacer(enUso({ enlaces: [enlace('d1', 't1', { preferida: true })] }), fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(situacion(x.calculo, 'definiciones', 'd1')).toBe('papelera')
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1'], ['t1*'], []])
+    })
+
+    it('y a la que él tiene sin enseñar, porque ya se ve en otro término: sigue puesta en él', () => {
+      const oculta = enUso({ terminos: [termino('t2')], enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d1', 't2')] })
+      expect(ver(oculta).derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+      const x = hacer(oculta, fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~t1': SIN_PREFERIDA })
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
+    })
+
+    it('si esa llega de un término unido a él, el «no» se escribe allí, donde está la marca, y sigue puesta: al restaurarlo sale en él', () => {
+      const unidos = enUso({
+        terminos: [borrada(termino('otro'), 30, 't1'), termino('t2')],
+        enlaces: [enlace('d1', 'otro', { preferida: true }), enlace('d1', 't2')],
+      })
+      expect(ver(unidos).derivado.ocultos.get('t1')).toEqual(['enlaces:d1~t1'])
+      const x = hacer(unidos, fijarPreferida('d2', 't1', true))
+      expect(x.cambios).toEqual({ ...MARCADA, 'enlaces:d1~otro': SIN_PREFERIDA })
+      expect(alRestaurarlo(x.crudo)).toEqual([['t1', 't2'], ['t1*'], []])
+    })
+
+    it('y a la que el dueño mandó a la papelera a mano, que ya no lo es cuando vuelva; a la de otra acepción, no', () => {
+      const otras = enUso({
+        definiciones: [definicion('d1', { acepcion: 'otra' }), borrada(definicion('d3'), 40)],
+        enlaces: [enlace('d1', 't1', { preferida: true }), enlace('d3', 't1', { preferida: true })],
+      })
+      expect(hacer(otras, fijarPreferida('d2', 't1', true)).cambios).toEqual({ ...MARCADA, 'enlaces:d3~t1': SIN_PREFERIDA })
+    })
   })
 
   it('en uno en el que no se ve, no; ni una definición de la papelera', () => {

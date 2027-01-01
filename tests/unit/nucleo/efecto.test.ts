@@ -118,11 +118,11 @@ describe('Enlaces y preferidas', () => {
   })
 
   it('en un término que solo se veía porque otra lo usaba, cuando ya nada lo usa', () => {
-    // d2 lo sacaba de la papelera; d1 se ve también en t2, y por eso no.
+    // d2 lo sacaba de la papelera; d1 se ve también en t2, y por eso no: se veía en él porque se la pusieron después de borrarlo.
     const cosas = {
       terminos: [borrada(termino('t1'), 50), termino('t2')],
       definiciones: [definicion('d1', { existeEn: 60 }), definicion('d2', { existeEn: 60 })],
-      enlaces: [enlace('d1', 't1'), enlace('d1', 't2'), enlace('d2', 't1')],
+      enlaces: [enlace('d1', 't1', { actualizadoEn: 60 }), enlace('d1', 't2'), enlace('d2', 't1')],
     }
     const e = pasarDe(cosas, { definiciones: [definicion('d1', { existeEn: 60 }), borrada(definicion('d2'), 70)] })
     expect(resumen(e)).toEqual(['terminos:t1 en uso → papelera', 'definiciones:d2 viva → papelera'])

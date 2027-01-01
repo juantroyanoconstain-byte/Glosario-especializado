@@ -5,8 +5,8 @@
  * Todas las fechas salen de los datos, ninguna de la hora: dos aparatos que se actualizan en días distintos, o una copia
  * antigua que llega tarde, dan los mismos registros, y al juntarlos no se duplica ni se pierde nada.
  */
-import type { Id, Registro as RegistroV1 } from '../../dominio/tipos'
-import type { Estado as EstadoV1 } from '../estado'
+import type { Id } from '../../dominio/tipos'
+import type { EstadoV1, RegistroV1 } from '../v1/tipos'
 import { idEnlace, sinMarcasViejas } from './crudo'
 import type { Crudo, DefinicionGuardada, Edicion, Enlace } from './tipos'
 

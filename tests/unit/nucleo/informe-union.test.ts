@@ -49,7 +49,7 @@ describe('Lo que recibe la que queda', () => {
       ...NADA,
       definiciones: 1,
       ediciones: 2,
-      completados: ['tipo de documento', 'fecha', 'idioma original', 'URL', 'promulgado por'],
+      completados: ['tipo de documento', 'fecha', 'idioma original', 'enlace', 'promulgado por'],
     })
   })
 
@@ -76,7 +76,7 @@ describe('Lo que se avisa al unir obras', () => {
 
   it('por qué no recibe la URL', () => {
     expect(avisos({ url: '' }, { url: '' }, 1, 0, {}, ['o2', 'o3'])).toEqual([
-      'No recibe la URL de las otras obras: 1 definición no tiene URL y parecería que se consultó en ella. Las definiciones que usaban esa URL la conservan.',
+      'No recibe el enlace de los otros documentos: 1 definición no tiene enlace y parecería que se consultó en él. Las definiciones que usaban ese enlace lo conservan.',
     ])
     expect(avisos({ url: '' }, { url: '' }), 'ninguna tiene: no hay nada que explicar').toEqual([])
     const base = crudoCon({
@@ -86,14 +86,14 @@ describe('Lo que se avisa al unir obras', () => {
       enlaces: ['d1', 'd2', 'd3'].map((d) => enlace(d, 't1')),
     })
     expect(informe(base, 'obras', 'o1', ['o2']).avisos).toEqual([
-      'No recibe la URL de la otra obra: 3 definiciones no tienen URL (2 están en la papelera) y parecería que se consultaron en ella. Las definiciones que usaban esa URL la conservan.',
+      'No recibe el enlace del otro documento: 3 definiciones no tienen enlace (2 están en la papelera) y parecería que se consultaron en él. Las definiciones que usaban ese enlace lo conservan.',
     ])
   })
 
   it('una fecha que pasa a verse como propia de la cita, y sin su nota', () => {
     const suya = { fecha: { precision: 'intervalo', anio: 1800, anioFin: 1810, aprox: true } as const, notaFecha: 'datación ficticia' }
-    expect(avisos({ fecha: anio(1900) }, suya)).toEqual(['1 definición de la otra obra pasa a mostrar su fecha (c. 1800–1810) como propia de la cita, sin la nota «datación ficticia».'])
-    expect(avisos({ fecha: anio(1900) }, { fecha: anio(1901) }, 2)).toEqual(['2 definiciones de la otra obra pasan a mostrar su fecha (1901) como propia de la cita.'])
+    expect(avisos({ fecha: anio(1900) }, suya)).toEqual(['1 definición del otro documento pasa a mostrar su fecha (c. 1800–1810) como propia de la cita, sin la nota «datación ficticia».'])
+    expect(avisos({ fecha: anio(1900) }, { fecha: anio(1901) }, 2)).toEqual(['2 definiciones del otro documento pasan a mostrar su fecha (1901) como propia de la cita.'])
     expect(avisos({ fecha: anio(1900) }, suya, 1, 0, { fecha: anio(1850) }), 'ya era propia').toEqual([])
   })
 
@@ -101,10 +101,10 @@ describe('Lo que se avisa al unir obras', () => {
     const queda = { tipoDocumento: 'Carta', idiomaOriginal: 'latín', fecha: anio(1900), notaFecha: 'nota de la que queda', promulgadoPorId: 'a1' }
     const otra = { tipoDocumento: 'Decreto', idiomaOriginal: 'griego', fecha: anio(1900), notaFecha: 'nota de la otra', promulgadoPorId: 'a2' }
     expect(avisos(queda, otra, 3, 1)).toEqual([
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».',
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar como «Promulgado por» a «Autor Ficticio a1» en vez de «Autor Ficticio a2».',
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar la nota de la fecha «nota de la que queda» en vez de «nota de la otra».',
-      '3 definiciones de la otra obra (1 está en la papelera) pasan a mostrar el idioma original «latín» en vez de «griego».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar el tipo de documento «Carta» en vez de «Decreto».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar como «Promulgado por» a «Autor Ficticio a1» en vez de «Autor Ficticio a2».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar la nota de la fecha «nota de la que queda» en vez de «nota de la otra».',
+      '3 definiciones del otro documento (1 está en la papelera) pasan a mostrar el idioma original «latín» en vez de «griego».',
     ])
   })
 
@@ -116,8 +116,8 @@ describe('Lo que se avisa al unir obras', () => {
       enlaces: [enlace('d1', 't1'), enlace('d2', 't1')],
     })
     expect(informe(base, 'obras', 'o1', ['o2', 'o3']).avisos).toEqual([
-      '1 definición de las otras obras pasa a mostrar el tipo de documento «Carta» en vez de «Decreto».',
-      '1 definición de las otras obras pasa a mostrar el idioma original «latín» en vez de «griego».',
+      '1 definición de los otros documentos pasa a mostrar el tipo de documento «Carta» en vez de «Decreto».',
+      '1 definición de los otros documentos pasa a mostrar el idioma original «latín» en vez de «griego».',
     ])
   })
 
@@ -129,7 +129,7 @@ describe('Lo que se avisa al unir obras', () => {
       definiciones: [definicion('d1', { obraId: 'o3' })],
       enlaces: [enlace('d1', 't1')],
     })
-    expect(informe(base, 'obras', 'o1', ['o2', 'o3']).avisos).toEqual(['1 definición de las otras obras deja de mostrar la nota de la fecha «nota sin fecha».'])
+    expect(informe(base, 'obras', 'o1', ['o2', 'o3']).avisos).toEqual(['1 definición de los otros documentos deja de mostrar la nota de la fecha «nota sin fecha».'])
   })
 
   it('nada, si se ve lo mismo o solo se añade lo que faltaba; ni por las definiciones de otras obras', () => {

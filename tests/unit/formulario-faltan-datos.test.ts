@@ -5,7 +5,7 @@
  * documentada» y aconseja «Guardar como borrador»; con lo segundo, no. Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { ErrorValidacion } from '../../src/datos/operaciones'
+import { ErrorValidacion } from '../../src/datos/error-operacion'
 import type { Repositorio } from '../../src/datos/repositorio'
 import { estadoFechaVacio } from '../../src/ui/componentes/campos'
 import { aplicarFormulario, FaltanParaDocumentada, formularioVacio, type EstadoFormulario } from '../../src/ui/vistas/formulario'
@@ -32,7 +32,7 @@ function escrito(cambios: Partial<EstadoFormulario> = {}): EstadoFormulario {
 /** Guarda lo escrito como el formulario. Devuelve el error con el que se rechaza, o null si se guardó. */
 async function rechazo(repo: Repositorio, s: EstadoFormulario, modo: 'documentada' | 'borrador'): Promise<unknown> {
   try {
-    await repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, null, modo))
+    await repo.modificar((e) => aplicarFormulario(e, s, null, modo))
     return null
   } catch (err) {
     return err

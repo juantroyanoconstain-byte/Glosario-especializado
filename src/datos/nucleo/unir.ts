@@ -15,34 +15,37 @@
  */
 import { clave } from '../../dominio/normalizar'
 import type { Id } from '../../dominio/tipos'
-import { ErrorOperacion } from '../operaciones'
-import { claveDeFicha, iguales } from './crudo'
-import { acepcionDe, grupoDe, preferidasDe, situacionDe } from './efecto'
-import { comoSeVeria, escribirEnlace, escrituraVacia, type Campos, type Escritura, type Gesto } from './escritura'
-import type { Calculo, Crudo, Definicion, Enlace, Obra, Registro } from './tipos'
+import { ErrorOperacion } from '../error-operacion'
+import { nombreDe, QUE } from './avisos'
+import { claveDeFicha, idEnlace, iguales, porTexto } from './crudo'
+import { grupoDe, grupoDePreferida, preferidasDe, situacionDe } from './efecto'
+import { comoSeVeria, escribirLaMarca, escrituraVacia, estaMarcada, marcadasDe, type Campos, type Escritura, type Gesto, type Marcada } from './escritura'
+import type { Calculo, Crudo, Definicion, Obra, Registro } from './tipos'
+import { agrupar } from './vista-comun'
 
 export type TablaUnible = 'terminos' | 'autores' | 'obras'
 
-const UNO: Record<TablaUnible, { uno: string; restauralo: string }> = {
-  terminos: { uno: 'Un término', restauralo: 'restáuralo' },
-  autores: { uno: 'Un autor', restauralo: 'restáuralo' },
-  obras: { uno: 'Una obra', restauralo: 'restáurala' },
-}
+const UNO: Record<TablaUnible, string> = { terminos: 'Un término', autores: 'Un autor', obras: 'Un documento' }
 
 interface Grupo<F> {
   queda: F
   otros: F[]
 }
 
-/** El que queda y los demás, una vez cada uno. Todos tienen que estar vivos, y no solo a la vista porque algo los necesita. */
+/**
+ * El que queda y los demás, una vez cada uno. Todos tienen que estar vivos, y no solo a la vista porque algo los necesita: de ese
+ * se dice cuál es, porque el dueño lo ve en su glosario como a los demás y no sabría por qué no se deja unir.
+ */
 function exigirGrupo<F extends Registro>(c: Calculo, tabla: TablaUnible, fichas: ReadonlyMap<Id, F>, queda: Id, otros: readonly Id[]): Grupo<F> {
-  const { uno, restauralo } = UNO[tabla]
+  const [uno, { que, o }] = [UNO[tabla], QUE[tabla]]
   const [suya, ...demas] = [...new Set([queda, ...otros])].map((id) => {
     const ficha = fichas.get(id)
     if (!ficha) throw new ErrorOperacion(`${uno} de este grupo ya no existe: quizá se borró en otra pestaña.`)
-    if (situacionDe(c, tabla, id) !== 'viva') {
-      throw new ErrorOperacion(`${uno} de este grupo está en la papelera: ${restauralo} o vuelve a mirar los duplicados.`)
+    const situacion = situacionDe(c, tabla, id)
+    if (situacion === 'en uso') {
+      throw new ErrorOperacion(`${que} «${nombreDe(c.visto, tabla, id)}» está en la papelera, y se ve porque algo l${o} usa. Restáural${o} antes de unirl${o}.`)
     }
+    if (situacion !== 'viva') throw new ErrorOperacion(`${uno} de este grupo está en la papelera: restáural${o} o vuelve a mirar los duplicados.`)
     return ficha
   })
   if (!suya || demas.length === 0) throw new ErrorOperacion('Para unir hacen falta al menos dos.')
@@ -85,43 +88,42 @@ export const unirTerminos = (queda: Id, otros: readonly Id[]): Gesto => (crudo, 
 }
 
 /**
- * Unir no cambia ninguna preferida del que queda (el primero), y donde no tenía trae la de los otros, por orden.
+ * Unir no cambia ninguna preferida del que queda (el primero), y donde no tenía trae la de los otros, por orden. Si no se ve ninguna,
+ * vale la que esté marcada en la papelera: al restaurarla seguirá siéndolo.
  *
- * Las demás pierden la marca: si no, se vería la más reciente, y no la suya. Y como una misma definición podía estar en dos de
- * los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira cómo quedaría: si falta alguna de las que
- * tienen que verse, se vuelve a marcar; y si vuelve a contar la marca de una que no se veía con ella, se le quita. Si no, saldría
- * una preferida donde no había ninguna, o el aviso de que hay dos.
+ * Las demás pierden la marca, se vean o no: en lo guardado no hay dos marcadas en un término y una acepción. Menos las que la vista ya
+ * tenía apagadas detrás de la que vale: las marcó otro aparato, y elige el dueño, que sigue viendo el aviso.
+ *
+ * Y como una misma definición podía estar en dos de los términos, y al juntarse vale lo último que se decidió en cualquiera, se mira
+ * cómo quedaría: si no se viera la que tiene que verse, se vuelve a marcar; y si se viera una que no se veía marcada, se le quita la
+ * marca, o saldría una preferida donde no había ninguna.
  */
 function conservarPreferidas(e: Escritura, crudo: Crudo, c: Calculo, terminos: readonly Id[]): void {
   const queda = terminos[0] ?? ''
-  const seUne = (l: Enlace) => terminos.includes(l.terminoId)
-  const preferidas = [...preferidasDe(c).values()].filter(seUne)
-  const tienenQueVerse = new Map<string, Enlace>()
-  for (const l of preferidas.sort((x, y) => terminos.indexOf(x.terminoId) - terminos.indexOf(y.terminoId))) {
-    const acepcion = clave(acepcionDe(c, l))
-    if (!tienenQueVerse.has(acepcion)) tienenQueVerse.set(acepcion, l)
-  }
+  const { apagadas } = c.derivado
+  const id = (m: Marcada) => idEnlace(m.definicionId, m.terminoId)
+  const seVe = (m: Marcada) => grupoDePreferida(c, id(m)) !== null
+  const suOrden = (m: Marcada) => terminos.indexOf(m.terminoId)
 
-  // También las que la vista ya tenía apagadas en su término: allí ganaba otra, pero en el que queda podrían ganar ellas.
-  const marcadas = [...preferidas, ...apagadasDe(c).filter(seUne)]
-  for (const l of marcadas) {
-    const suya = tienenQueVerse.get(clave(acepcionDe(c, l)))
-    if (suya && suya.terminoId !== l.terminoId && suya.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: false })
-  }
+  const marcadas = marcadasDe(crudo, c).filter((m) => terminos.includes(m.terminoId))
+  const antesLasQue = (cumplen: (m: Marcada) => boolean) => (x: Marcada, y: Marcada) => Number(cumplen(y)) - Number(cumplen(x))
+  const [seVen, constan] = [antesLasQue(seVe), antesLasQue((m) => estaMarcada(c, m))]
+  marcadas.sort((x, y) => seVen(x, y) || constan(x, y) || suOrden(x) - suOrden(y) || porTexto(x.definicionId, y.definicionId))
+  const lasQueValen = [...agrupar(marcadas, (m) => m.acepcion).values()].flatMap(([vale, ...demas]) => {
+    if (!vale) return []
+    for (const m of demas) {
+      if (m.definicionId !== vale.definicionId && apagadas.get(id(m)) !== id(vale)) escribirLaMarca(e, m.enlaces, false)
+    }
+    return vale
+  })
 
-  const despues = comoSeVeria(crudo, e)
-  const unidas = preferidasDe(despues)
-  for (const [acepcion, l] of tienenQueVerse) {
-    if (unidas.get(grupoDe(queda, acepcion))?.definicionId !== l.definicionId) escribirEnlace(e, crudo, c, l.id, { preferida: true })
-  }
-  const laTenian = new Set(marcadas.map((l) => l.definicionId))
-  for (const l of [...unidas.values(), ...apagadasDe(despues)]) {
-    if (l.terminoId === queda && !laTenian.has(l.definicionId)) escribirEnlace(e, crudo, despues, l.id, { preferida: false })
+  const unidas = preferidasDe(comoSeVeria(crudo, e))
+  for (const m of lasQueValen) {
+    const seVera = unidas.get(grupoDe(queda, m.acepcion))?.definicionId === m.definicionId
+    if (seVe(m) && !seVera) escribirLaMarca(e, m.enlaces, true)
+    if (seVera && !estaMarcada(c, m)) escribirLaMarca(e, m.enlaces, false)
   }
 }
-
-/** Las que tienen la marca, pero la vista las apaga porque en su término y acepción gana otra. */
-const apagadasDe = ({ visto, derivado }: Calculo): Enlace[] => [...derivado.apagadas.keys()].flatMap((id) => visto.enlaces.get(id) ?? [])
 
 // ---------------------------------------------------------------------------
 // Autores
@@ -165,12 +167,13 @@ export const unirObras = (queda: Id, otras: readonly Id[]): Gesto => (crudo, c) 
 
   for (const d of crudo.definiciones.values()) {
     const suya = absorbidas.get(d.obraId)
-    if (!suya) continue
-    const url = !d.url && !urlDeSuEdicion(crudo, d, ids) && suya.url !== obra.url ? suya.url : ''
-    const fecha = !d.fecha && !iguales(suya.fecha, obra.fecha) ? suya.fecha : null
+    const sinEdicion = pierdeSuEdicion(crudo, c, d, ids) && { edicionId: null }
+    if (!suya && !sinEdicion) continue
+    const url = suya && !d.url && !urlDeSuEdicion(crudo, c, d, ids) && suya.url !== obra.url ? suya.url : ''
+    const fecha = suya && !d.fecha && !iguales(suya.fecha, obra.fecha) ? suya.fecha : null
     // La fuente es la misma, con otro identificador: nada de esto la cambia después de haberla cotejado.
     const cotejada = { contenidoEn: d.contenidoEn ?? d.actualizadoEn }
-    e.contenido.set(claveDeFicha('definiciones', d.id), { obraId: queda, ...(url && { url }), ...(fecha && { fecha }), ...cotejada })
+    e.contenido.set(claveDeFicha('definiciones', d.id), { obraId: queda, ...sinEdicion, ...(url && { url }), ...(fecha && { fecha }), ...cotejada })
   }
   for (const x of crudo.ediciones.values()) if (absorbidas.has(x.obraId)) e.contenido.set(claveDeFicha('ediciones', x.id), { obraId: queda })
   dejarUno(e, 'obras', grupo)
@@ -215,10 +218,10 @@ export function motivoParaNoConservarObra(crudo: Crudo, c: Calculo, queda: Id, o
   const cuantasSinUrl = todas.length - cuantasConUrl
   const una = sinUrl.total === 1
   return (
-    `No se puede conservar ${cuantasConUrl === 1 ? 'la que tiene URL' : 'una obra con URL'}: ` +
-    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(todas.length - 1)} ${una ? 'no tiene' : 'no tienen'} URL${enLaPapelera(sinUrl)} ` +
-    `y, al pasar a esta, parecería que ${una ? 'se consultó' : 'se consultaron'} en su URL. ` +
-    `Elige conservar ${cuantasSinUrl === 1 ? 'la que no tiene URL' : 'una de las que no tienen URL'}: las definiciones que usan una URL la conservarán.`
+    `No se puede conservar ${cuantasConUrl === 1 ? 'el que tiene enlace' : 'un documento con enlace'}: ` +
+    `${plural(sinUrl.total, 'definición', 'definiciones')} ${deLaOtra(todas.length - 1)} ${una ? 'no tiene' : 'no tienen'} enlace${enLaPapelera(sinUrl)} ` +
+    `y, al pasar a este, parecería que ${una ? 'se consultó' : 'se consultaron'} en su enlace. ` +
+    `Elige conservar ${cuantasSinUrl === 1 ? 'el que no tiene enlace' : 'uno de los que no tienen enlace'}: las definiciones que usan un enlace lo conservarán.`
   )
 }
 
@@ -228,12 +231,12 @@ export interface Recuento {
 }
 
 /** Cuántas definiciones de esas obras no tienen ninguna URL en su fuente, y cuántas están en la papelera. Las vaciadas no cuentan: el dueño no las puede encontrar. */
-export function definicionesSinUrl(crudo: Crudo, { visto }: Calculo, obras: readonly Id[]): Recuento {
+export function definicionesSinUrl(crudo: Crudo, c: Calculo, obras: readonly Id[]): Recuento {
   const n = { total: 0, enPapelera: 0 }
-  for (const { id, borradoEn } of visto.definiciones.values()) {
+  for (const { id, borradoEn } of c.visto.definiciones.values()) {
     const d = crudo.definiciones.get(id)
     if (!d || d.obraId === null || !obras.includes(d.obraId)) continue
-    if (d.url || urlDeSuEdicion(crudo, d, obras) || visto.obras.get(d.obraId)?.url) continue
+    if (d.url || urlDeSuEdicion(crudo, c, d, obras) || c.visto.obras.get(d.obraId)?.url) continue
     n.total++
     if (borradoEn !== null) n.enPapelera++
   }
@@ -244,17 +247,27 @@ export function definicionesSinUrl(crudo: Crudo, { visto }: Calculo, obras: read
  * La URL de la edición de una definición, esté donde esté: al restaurar la definición, vuelve con ella. Tiene que ser de su
  * obra, o de una de las que se unen con ella: entonces pasan las dos a la misma.
  */
-function urlDeSuEdicion(crudo: Crudo, d: Definicion, seUnen: readonly Id[]): string {
+function urlDeSuEdicion(crudo: Crudo, c: Calculo, d: Definicion, seUnen: readonly Id[]): string {
   const edicion = d.edicionId === null ? undefined : crudo.ediciones.get(d.edicionId)
-  if (!edicion || d.obraId === null) return ''
+  if (!edicion || d.obraId === null || pierdeSuEdicion(crudo, c, d, seUnen)) return ''
   const esSuya = edicion.obraId === d.obraId || (seUnen.includes(edicion.obraId) && seUnen.includes(d.obraId))
   return esSuya ? edicion.url : ''
 }
 
+/**
+ * ¿Se queda sin edición al unir esas obras? Sí, si la que tiene guardada se vació y es de otra de ellas. No la enseñaba, porque era de otra
+ * obra; y al quedar las dos en la misma, lo vaciado volvería a verse «en uso», también con un solo aparato.
+ */
+function pierdeSuEdicion(crudo: Crudo, c: Calculo, d: Definicion, seUnen: readonly Id[]): boolean {
+  const edicion = crudo.ediciones.get(d.edicionId ?? '')
+  if (!edicion || edicion.obraId === d.obraId || c.visto.ediciones.has(edicion.id)) return false
+  return [edicion.obraId, d.obraId].every((id) => seUnen.includes(id ?? ''))
+}
+
 export const plural = (n: number, uno: string, varios: string): string => `${n} ${n === 1 ? uno : varios}`
 
-/** Las obras repetidas se llaman igual: «de la otra obra» o «de las otras obras». */
-export const deLaOtra = (otras: number): string => (otras === 1 ? 'de la otra obra' : 'de las otras obras')
+/** Los documentos repetidos se llaman igual: «del otro documento» o «de los otros documentos». */
+export const deLaOtra = (otras: number): string => (otras === 1 ? 'del otro documento' : 'de los otros documentos')
 
 /** « (1 está en la papelera)» o nada: así se entiende un recuento que no se ve en la lista. */
 export const enLaPapelera = ({ enPapelera }: Recuento): string =>

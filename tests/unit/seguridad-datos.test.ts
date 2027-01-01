@@ -8,14 +8,16 @@ import Dexie, { type Table } from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { abrirBaseDatos, versionInstalada } from '../../src/datos/apertura'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
-import { leerCopiaObjeto, textoCopia, type Copia } from '../../src/datos/copias'
 import { MENSAJE_CAMBIO_AJENO, MENSAJE_CONEXION_PERDIDA, MENSAJE_VERSION_NUEVA } from '../../src/datos/errores'
+import { leerCopiaObjeto, textoCopia, type Copia } from '../../src/datos/formato2'
+import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/guardar-en'
+import type { CopiaLeida } from '../../src/datos/importacion'
 import { AlmacenInstantaneas, nombreBaseInstantaneas } from '../../src/datos/instantaneas'
-import { guardarAutorEn, guardarDefinicionEn, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { mandarAPapelera, vaciarPapelera } from '../../src/datos/nucleo/gestos'
 import { AJUSTE, Repositorio, type Incidencia } from '../../src/datos/repositorio'
 import { ID_FUENTES } from '../e2e/sinteticos'
 import { definicionVacia, obraFicticia } from './ayudas'
-import { cargarCuatroFuentes } from './ayudas-repositorio'
+import { cargarCuatroFuentes, leida } from './ayudas-repositorio'
 
 const conexion = (nombre: string) => (Dexie as unknown as { connections: Dexie[] }).connections.find((d) => d.name === nombre)!
 
@@ -44,40 +46,40 @@ async function abrir(nombre = nombreNuevo('repo')): Promise<Repositorio> {
 
 /** Un término con una definición documentada, todo ficticio. */
 async function conDatos(repo: Repositorio, nombre = 'término de prueba') {
-  return repo.modificar((e, reloj) => {
-    const termino = guardarTerminoEn(e, null, { nombre, variantes: [] }, reloj)
-    const autor = guardarAutorEn(e, null, { nombre: `Autor Ficticio de ${nombre}`, clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-    const obra = guardarObraEn(e, null, obraFicticia(autor.id, { titulo: `Tratado Inventado de ${nombre}` }), reloj)
-    const def = { ...definicionVacia(termino.id), obraId: obra.id, cita: `Cita inventada sobre ${nombre}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
-    const definicion = guardarDefinicionEn(e, null, def, reloj)
-    return { termino, definicion }
+  const { resultado } = await repo.modificar((e) => {
+    const terminoId = guardarTerminoEn(e, null, { nombre, variantes: [] })
+    const autorId = guardarAutorEn(e, null, { nombre: `Autor Ficticio de ${nombre}`, clase: 'persona', tipos: [], notaFechas: '' })
+    const obraId = guardarObraEn(e, null, obraFicticia(autorId, { titulo: `Tratado Inventado de ${nombre}` }))
+    const def = { ...definicionVacia(terminoId), obraId, cita: `Cita inventada sobre ${nombre}.`, localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
+    return { terminoId, definicionId: guardarDefinicionEn(e, null, def) }
   })
+  return resultado
 }
 
 /** La copia completa sin la fecha de exportación, para comparar datos. */
-function sinFecha(repo: Repositorio): unknown {
-  const c = JSON.parse(textoCopia(repo.exportar())) as Partial<Copia>
+async function sinFecha(repo: Repositorio): Promise<unknown> {
+  const c = JSON.parse(textoCopia(await repo.exportar())) as Partial<Copia>
   delete c.exportedAt
   return c
 }
 
 /** Una copia hecha en otro «dispositivo» (otra base de datos). */
-async function copiaDeOtro(nombreTermino: string): Promise<Copia> {
+async function copiaDeOtro(nombreTermino: string): Promise<CopiaLeida> {
   const otro = await abrir()
   await conDatos(otro, nombreTermino)
-  return otro.exportar()
+  return leida(await otro.exportar())
 }
 
 const sinEspacio = () => new DOMException('Sin espacio', 'QuotaExceededError')
 /** Error como el de Safari en iPhone y iPad al volver del segundo plano. */
 const corte = () => Object.assign(new Error('Connection to Indexed Database server lost. Refresh the page to try again'), { name: 'UnknownError' })
 
-/** Una versión 2 ficticia de la estructura (solo para las pruebas): añade un índice y marca cada término. */
-const CON_V2: VersionBD[] = [
+/** Una versión 3 ficticia de la estructura (solo para las pruebas): añade un índice y marca cada término. */
+const CON_V3: VersionBD[] = [
   ...VERSIONES_BD,
   {
-    numero: 2,
-    tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' },
+    numero: 3,
+    tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' },
     migrar: (tx) =>
       tx
         .table('terminos')
@@ -93,9 +95,9 @@ describe('sin espacio para la instantánea de seguridad', () => {
     const nombre = nombreNuevo('deshacer-lleno')
     const repo = await abrir(nombre)
     await conDatos(repo, 'mis datos de verdad')
-    const misDatos = sinFecha(repo)
+    const misDatos = await sinFecha(repo)
     await repo.importar(await copiaDeOtro('archivo equivocado'), 'reemplazar', 'equivocado.json')
-    const importados = sinFecha(repo)
+    const importados = await sinFecha(repo)
     expect(importados).not.toEqual(misDatos)
     const lista = await repo.instantaneas()
 
@@ -104,12 +106,12 @@ describe('sin espacio para la instantánea de seguridad', () => {
     await expect(repo.deshacerUltimaImportacion()).rejects.toThrow(/No queda espacio.*no se cambió nada.*Libera espacio/)
     espia.mockRestore()
 
-    expect(sinFecha(repo)).toEqual(importados)
+    expect(await sinFecha(repo)).toEqual(importados)
     expect(await repo.instantaneas()).toEqual(lista)
     expect((await repo.ultimaImportacion())?.archivo).toBe('equivocado.json')
     // La persona libera espacio y lo intenta otra vez, como dice el mensaje: ahora sí.
     await repo.deshacerUltimaImportacion()
-    expect(sinFecha(repo)).toEqual(misDatos)
+    expect(await sinFecha(repo)).toEqual(misDatos)
   })
 
   it('importar no cambia nada y conserva las instantáneas (y el «Deshacer») de antes', async () => {
@@ -117,13 +119,13 @@ describe('sin espacio para la instantánea de seguridad', () => {
     const repo = await abrir(nombre)
     await conDatos(repo)
     await repo.importar(await copiaDeOtro('uno'), 'reemplazar', 'uno.json')
-    const datos = sinFecha(repo)
+    const datos = await sinFecha(repo)
     const lista = await repo.instantaneas()
     const copia = await copiaDeOtro('dos')
     vi.spyOn(tablaContenidos(nombreBaseInstantaneas(nombre)), 'add').mockImplementation(() => Promise.reject(sinEspacio()) as never)
     await expect(repo.importar(copia, 'reemplazar', 'dos.json')).rejects.toThrow(/No queda espacio/)
     vi.restoreAllMocks()
-    expect(sinFecha(repo)).toEqual(datos)
+    expect(await sinFecha(repo)).toEqual(datos)
     expect(await repo.instantaneas()).toEqual(lista)
     expect((await repo.ultimaImportacion())?.archivo).toBe('uno.json')
   })
@@ -134,31 +136,31 @@ describe('si la escritura falla después de guardar la instantánea', () => {
     const nombre = nombreNuevo('restaurar-falla')
     const repo = await abrir(nombre)
     await conDatos(repo)
-    const inicial = sinFecha(repo)
+    const inicial = await sinFecha(repo)
     for (const n of ['uno', 'dos', 'tres']) await repo.importar(await copiaDeOtro(n), 'fusionar', `${n}.json`)
     const lista = await repo.instantaneas()
     expect(lista).toHaveLength(3)
     const masAntigua = lista[2]!
     expect(masAntigua.detalle).toContain('uno.json')
-    const datos = sinFecha(repo)
+    const datos = await sinFecha(repo)
 
     // Falla la escritura en la base principal (p. ej., sin espacio al reescribir todos los registros).
     vi.spyOn(conexion(nombre), 'transaction').mockImplementation((() => Promise.reject(sinEspacio())) as never)
     await expect(repo.restaurarInstantanea(masAntigua.id)).rejects.toThrow(/No queda espacio/)
     vi.restoreAllMocks()
 
-    expect(sinFecha(repo)).toEqual(datos)
+    expect(await sinFecha(repo)).toEqual(datos)
     expect(await repo.instantaneas()).toEqual(lista)
     const informe = await repo.restaurarInstantanea(masAntigua.id)
     expect(informe.cambios).toBe(true)
-    expect(sinFecha(repo)).toEqual(inicial)
+    expect(await sinFecha(repo)).toEqual(inicial)
   })
 
   it('importaciones que fallan no dejan instantáneas: el «Deshacer» de la que sí se hizo sigue', async () => {
     const nombre = nombreNuevo('fallidas')
     const repo = await abrir(nombre)
     await conDatos(repo, 'mis datos')
-    const misDatos = sinFecha(repo)
+    const misDatos = await sinFecha(repo)
     await repo.importar(await copiaDeOtro('archivo A'), 'reemplazar', 'a.json')
     const lista = await repo.instantaneas()
     const copias = [await copiaDeOtro('B1'), await copiaDeOtro('B2'), await copiaDeOtro('B3')]
@@ -168,13 +170,13 @@ describe('si la escritura falla después de guardar la instantánea', () => {
     expect(await repo.instantaneas()).toEqual(lista)
     expect((await repo.ultimaImportacion())?.archivo).toBe('a.json')
     await repo.deshacerUltimaImportacion()
-    expect(sinFecha(repo)).toEqual(misDatos)
+    expect(await sinFecha(repo)).toEqual(misDatos)
   })
 })
 
 describe('otra pestaña o ventana con una versión más nueva de la estructura', () => {
   it('corte de conexión y, mientras, otra pestaña la actualiza: el reintento no escribe en la estructura nueva', async () => {
-    const nombre = nombreNuevo('reintento-v2')
+    const nombre = nombreNuevo('reintento-v3')
     const repo = await abrir(nombre)
     const incidencias: (Incidencia | null)[] = []
     repo.suscribirIncidencias((i) => incidencias.push(i))
@@ -186,7 +188,7 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
     vi.spyOn(bd, 'transaction').mockImplementation(((...args: unknown[]) => {
       if (fallos-- > 0) {
         setTimeout(() => {
-          nueva = crearBaseDatos(nombre, CON_V2)
+          nueva = crearBaseDatos(nombre, CON_V3)
           abierta = nueva.open()
         }, 10)
         return Promise.reject(corte())
@@ -206,11 +208,11 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
   })
 
   it('el navegador cierra la conexión y otra pestaña la actualiza: la siguiente escritura no va a la estructura nueva', async () => {
-    const nombre = nombreNuevo('close-v2')
+    const nombre = nombreNuevo('close-v3')
     const repo = await abrir(nombre)
     const bd = conexion(nombre)
     ;(bd.backendDB() as unknown as { onclose: (ev: Event) => void }).onclose(new Event('close'))
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     await nueva.open()
     abiertos.push({ cerrar: () => nueva.close() })
     await expect(repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_VERSION_NUEVA)
@@ -224,14 +226,14 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
     await repo.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
     // Lo que hacen Dexie y los reintentos cuando se pierde la conexión: cerrar con reapertura automática.
     conexion(nombre).close({ disableAutoOpen: false })
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     await nueva.open()
     nueva.close()
-    expect(await versionInstalada(nombre)).toBe(2)
+    expect(await versionInstalada(nombre)).toBe(3)
 
     await expect(repo.guardar('terminos', null, { nombre: 'otro término ficticio', variantes: [] })).rejects.toThrow(MENSAJE_VERSION_NUEVA)
     expect(repo.incidencia).toBe('version-nueva')
-    const comprobar = crearBaseDatos(nombre, CON_V2)
+    const comprobar = crearBaseDatos(nombre, CON_V3)
     await comprobar.open()
     const terminos = (await comprobar.table('terminos').toArray()) as Record<string, unknown>[]
     comprobar.close()
@@ -248,7 +250,7 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
       original(...args).then(async (r) => {
         // Ya guardado, y antes de que se entere quien lo pidió, otra pestaña abre una versión más nueva.
         const avisada = new Promise<void>((ok) => bd.on('versionchange', () => ok()))
-        nueva = crearBaseDatos(nombre, CON_V2)
+        nueva = crearBaseDatos(nombre, CON_V3)
         void nueva.open()
         await avisada
         return r
@@ -266,7 +268,7 @@ describe('otra pestaña o ventana con una versión más nueva de la estructura',
     for (const t of ['uno', 'dos', 'tres']) await repo.importar(await copiaDeOtro(`término ${t}`), 'fusionar', `${t}.json`)
     const lista = await repo.instantaneas()
     const copia = await copiaDeOtro('término cuatro')
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     await nueva.open()
     abiertos.push({ cerrar: () => nueva.close() })
     expect(repo.incidencia).toBe('version-nueva')
@@ -382,11 +384,11 @@ describe('si la conexión se corta justo después de guardar', () => {
 
 describe('migraciones', () => {
   it('una migración que falla no deja instantáneas «migrar» ni desplaza la de antes de importar', async () => {
-    const V2_ROTA: VersionBD[] = [
+    const V3_ROTA: VersionBD[] = [
       ...VERSIONES_BD,
       {
-        numero: 2,
-        tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' },
+        numero: 3,
+        tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' },
         migrar: () => Promise.reject(new Error('Fallo ficticio de la migración')),
       },
     ]
@@ -399,8 +401,8 @@ describe('migraciones', () => {
 
     const almacen = new AlmacenInstantaneas(nombreBaseInstantaneas(nombre))
     abiertos.push(almacen)
-    for (let i = 0; i < 3; i++) await expect(abrirBaseDatos(almacen, nombre, V2_ROTA)).rejects.toThrow()
-    expect(await versionInstalada(nombre)).toBe(1)
+    for (let i = 0; i < 3; i++) await expect(abrirBaseDatos(almacen, nombre, V3_ROTA)).rejects.toThrow()
+    expect(await versionInstalada(nombre)).toBe(2)
     expect((await almacen.listar()).map((x) => x.motivo)).toEqual(['importar'])
     expect(await almacen.existe(deImportar)).toBe(true)
   })
@@ -439,21 +441,21 @@ describe('migraciones', () => {
       return req as unknown as IDBOpenDBRequest
     }) as never)
 
-    const pB = abrirBaseDatos(almacen, nombre, CON_V2) // B ve la versión 1 y se retrasa al leer los datos
+    const pB = abrirBaseDatos(almacen, nombre, CON_V3) // B ve la versión 2 y se retrasa al leer los datos
     await bLlego
-    const bdA = await abrirBaseDatos(almacen, nombre, CON_V2) // A guarda su instantánea y migra
+    const bdA = await abrirBaseDatos(almacen, nombre, CON_V3) // A guarda su instantánea y migra
     abiertos.push({ cerrar: () => bdA.close() })
     liberar()
     const bdB = await pB
     abiertos.push({ cerrar: () => bdB.close() })
 
-    expect(await versionInstalada(nombre)).toBe(2)
+    expect(await versionInstalada(nombre)).toBe(3)
     const lista = await almacen.listar()
     expect(lista.map((i) => i.motivo)).toEqual(['migrar'])
     const contenido = (await almacen.contenido(lista[0]!.id)) as { schemaVersion: number; datos: { terminos: Record<string, unknown>[] } }
-    expect(contenido.schemaVersion).toBe(1)
+    expect(contenido.schemaVersion).toBe(2)
     expect(contenido.datos.terminos[0]!['migradoEnPrueba']).toBeUndefined()
-    expect(leerCopiaObjeto(contenido).ok).toBe(true)
+    expect((await leerCopiaObjeto(contenido)).ok).toBe(true)
   })
 })
 
@@ -482,7 +484,8 @@ describe('dos pestañas guardando a la vez', () => {
     const nombre = nombreNuevo('dos-pestanas')
     const a = await abrir(nombre)
     const b = await abrir(nombre)
-    const t = await a.modificar((e, reloj) => guardarTerminoEn(e, null, { nombre: 'término', variantes: ['versión 1'] }, reloj))
+    const { resultado } = await a.modificar((e) => guardarTerminoEn(e, null, { nombre: 'término', variantes: ['versión 1'] }))
+    const t = { id: resultado }
     await vi.waitFor(() => expect(b.estado.terminos.get(t.id)?.variantes).toEqual(['versión 1'])) // el aviso de A llega a B
     const copia = await copiaDeOtro('copia')
 
@@ -521,7 +524,7 @@ describe('recordatorio de copia y deshacer', () => {
     await esperar(5)
     const listas = { tiposAutor: ['Tipo Ficticio'], tiposDocumento: ['Documento Ficticio'] }
     await repo.guardarListas(listas)
-    expect(repo.exportar().listas).toEqual(listas)
+    expect((await repo.exportar()).listas).toEqual(listas)
     const ultimoCambio = repo.ajuste<number>(AJUSTE.ultimoCambio)!
     expect(ultimoCambio).toBeGreaterThan(cambioAntes)
     expect(ultimoCambio).toBeGreaterThan(repo.ajuste<number>(AJUSTE.ultimaCopia)!)
@@ -532,19 +535,20 @@ describe('recordatorio de copia y deshacer', () => {
 
   it('deshacer una importación después de seguir trabajando cuenta también lo que cambia', async () => {
     const repo = await abrir()
-    const { definicion } = await conDatos(repo)
+    const { terminoId, definicionId } = await conDatos(repo)
     await repo.importar(await copiaDeOtro('término de otra copia'), 'fusionar', 'otra.json')
 
     // Días después: la persona corrige la cita y añade «Mi nota».
-    const d = repo.estado.definiciones.get(definicion.id)!
-    const { id: _id, creadoEn: _c, actualizadoEn: _a, borradoEn: _b, ...campos } = d
-    await repo.guardar('definiciones', definicion.id, { ...campos, cita: 'Cita inventada, corregida.', miNota: 'Nota ficticia.' })
+    const d = repo.estado.definiciones.get(definicionId)!
+    const { id: _id, creadoEn: _c, actualizadoEn: _a, existeEn: _e, borradoEn: _b, ...campos } = d
+    const terminos = [{ id: terminoId, preferida: false }]
+    await repo.guardar('definiciones', definicionId, { ...campos, terminos, cita: 'Cita inventada, corregida.', miNota: 'Nota ficticia.' })
 
     const ultima = (await repo.ultimaImportacion())!
     expect(repo.cambiosDespuesDe(ultima)).toBe(true)
     const informe = await repo.deshacerUltimaImportacion()
-    expect(repo.estado.definiciones.get(definicion.id)!.cita).toBe(d.cita)
-    expect(repo.estado.definiciones.get(definicion.id)!.miNota).toBe('')
+    expect(repo.estado.definiciones.get(definicionId)!.cita).toBe(d.cita)
+    expect(repo.estado.definiciones.get(definicionId)!.miNota).toBe('')
     // Desaparece lo importado (término, autor, obra y definición) y cambia la definición corregida.
     expect(informe).toMatchObject({ anadidos: 0, borrados: 4, modificados: 1, avisos: [], cambios: true })
   })
@@ -571,19 +575,19 @@ describe('recordatorio de copia y deshacer', () => {
     const nombre = nombreNuevo('exacto')
     const repo = await abrir(nombre)
     await cargarCuatroFuentes(repo)
-    await repo.mandarAPapelera('definiciones', ID_FUENTES.defExhortacion)
-    await repo.vaciarPapelera()
-    await repo.mandarAPapelera('definiciones', ID_FUENTES.defTratado)
+    await repo.hacer(mandarAPapelera('definiciones', ID_FUENTES.defExhortacion))
+    await repo.hacer(vaciarPapelera())
+    await repo.hacer(mandarAPapelera('definiciones', ID_FUENTES.defTratado))
     await repo.guardarAjuste(AJUSTE.ultimaCopia, 123)
-    const antes = sinFecha(repo)
+    const antes = await sinFecha(repo)
     const otro = await abrir()
     await otro.guardar('terminos', null, { nombre: 'término ficticio', variantes: [] })
-    await repo.importar(otro.exportar(), 'reemplazar', 'x.json')
-    expect(sinFecha(repo)).not.toEqual(antes)
+    await repo.importar(await leida(await otro.exportar()), 'reemplazar', 'x.json')
+    expect(await sinFecha(repo)).not.toEqual(antes)
     await repo.deshacerUltimaImportacion()
-    expect(sinFecha(repo)).toEqual(antes)
+    expect(await sinFecha(repo)).toEqual(antes)
     repo.cerrar()
     const re = await abrir(nombre)
-    expect(sinFecha(re)).toEqual(antes)
+    expect(await sinFecha(re)).toEqual(antes)
   })
 })

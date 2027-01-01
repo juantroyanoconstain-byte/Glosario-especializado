@@ -3,9 +3,12 @@
  * probar sin navegador. (Se llama así porque en la versión 1 todo eso estaba en Ajustes.)
  */
 import { ErrorConexion, esCambioAjeno, LO_ESCRITO_SE_CONSERVA, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../datos/errores'
+import type { RecuentosDeApuntes } from '../datos/estado'
+import { momentoDeCopia } from '../datos/formato2'
+import type { InformeUnion } from '../datos/nucleo/informe-union'
+import type { TablaUnible } from '../datos/nucleo/unir'
 import type { InformeImportacion } from '../datos/repositorio'
-import type { InformeUnion, TablaUnible } from '../datos/unir'
-import { fechaHora, mensajeDe, plural } from './texto'
+import { fechaDia, fechaHora, horaDelDia, mensajeDe, plural } from './texto'
 
 export type Accion = 'importar' | 'deshacer' | 'restaurar' | 'unir'
 
@@ -48,42 +51,61 @@ export function textoSiFalla(accion: Accion, err: unknown): string {
 }
 
 /**
- * El momento que marca `texto` si es una fecha y hora en ISO 8601 que existe, como la que escribe `toISOString()`
- * («2026-12-19T10:00:00.000Z»); si no, NaN. `Date.parse` sola no basta: lee «1» como el 01-01-2001, pasa el 30-02 al
- * 02-03 y a un día sin hora le pone una.
- */
-function momentoISO(texto: string): number {
-  const dia = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.exec(texto)?.[1]
-  const msDia = dia === undefined ? NaN : Date.parse(dia)
-  if (Number.isNaN(msDia) || new Date(msDia).toISOString().slice(0, 10) !== dia) return NaN
-  return Date.parse(texto)
-}
-
-/**
  * La primera línea de lo que se enseña al elegir una copia para importar, con su fecha y su hora en la hora de este
  * dispositivo: «Copia del 19-12-2026 a las 11:00 (versión 1.0.0 de la app).». Si `exportedAt` falta o no es una fecha y
  * hora que exista (un archivo editado a mano), «Copia de fecha desconocida…»: la copia no se rechaza por eso.
  */
 export function textoCopiaElegida(exportedAt: string, appVersion: string): string {
-  const ms = momentoISO(exportedAt)
-  const cuando = Number.isNaN(ms) ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
+  const ms = momentoDeCopia(exportedAt)
+  const cuando = ms === null ? 'de fecha desconocida' : `del ${fechaHora(ms)}`
   return `Copia ${cuando}${appVersion ? ` (versión ${appVersion} de la app)` : ''}.`
+}
+
+/**
+ * Lo que hay apuntado en los términos de una copia o de una instantánea, sin lo que no hay. De lo que no se sabe (una instantánea que guardó
+ * la versión 1) no se dice nada, que no es lo mismo que decir que no hay.
+ */
+export const apuntados = ({ versiculos = 0, familias = 0, expresiones = 0, capitulos = 0 }: Partial<RecuentosDeApuntes>): string[] => [
+  ...(versiculos ? [plural(versiculos, 'versículo', 'versículos')] : []),
+  ...(familias ? [plural(familias, 'familia de palabras', 'familias de palabras')] : []),
+  ...(expresiones ? [plural(expresiones, 'expresión enlazada', 'expresiones enlazadas')] : []),
+  ...(capitulos ? [plural(capitulos, 'capítulo terminado', 'capítulos terminados')] : []),
+]
+
+/** Si lo que trae el archivo no es lo que la app escribió en él. No se rechaza (puede ser la única copia que quede): se dice y se pregunta. */
+export const ARCHIVO_CAMBIADO =
+  'Este archivo se ha dañado, o alguien lo ha cambiado a mano: lo que trae no es lo que la app escribió en él. Si tienes otra copia, trae mejor esa.'
+
+/**
+ * Antes de juntar una copia que dice que se hizo, o que trae cambios, en un momento que aquí aún no ha llegado (`copiaDelFuturo`): al
+ * juntar vale lo último que se hizo, y con la hora mal puesta no se sabe qué es lo último.
+ */
+export function textoHoraMalPuesta({ que, cuando }: { que: 'hecha' | 'cambios'; cuando: number }, ahora: number): string {
+  const dice = que === 'hecha' ? 'dice que se hizo' : 'trae cambios hechos'
+  const aqui = `${horaDelDia(ahora).startsWith('01:') ? 'es la' : 'son las'} ${horaDelDia(ahora)} del ${fechaDia(ahora)}`
+  return (
+    `La hora de uno de tus aparatos no es buena: esta copia ${dice} el ${fechaHora(cuando)}, y aquí ${aqui}. ` +
+    'Ponla bien en el aparato que esté mal antes de seguir: si no, al juntar los datos podría quedar algo que no es lo último que hiciste.'
+  )
 }
 
 /** Lo último de un informe: el botón está justo debajo. */
 export const PUEDES_DESHACER = 'Si algo no te convence, puedes volver atrás con «Deshacer la última importación», aquí debajo.'
 
-/** Si cambió algo pero nada de lo que cuentan los números: lo borrado, o los tipos de autor y de documento de las listas. */
-const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
+/** Solo si de verdad es así: que los números sean 0 no basta, porque no cuentan los versículos, las familias ni los capítulos terminados. */
+export const NADA_A_LA_VISTA = 'Lo que ves sigue igual: solo cambia lo que hay en la papelera o en las listas de tipos.'
 
 /** Los números de un informe, sin los que son 0; si lo son todos, vacío. */
 const contados = (partes: [cuantos: number, texto: string][]): string => enumerar(partes.filter(([n]) => n).map(([, texto]) => texto))
 
+/** Lo que se cuenta de una importación, sin los datos de los que sale ni lo que se dice por su nombre (secciones/informe.ts). */
+export type CuentasDeImportar = Omit<InformeImportacion, 'antes' | 'despues' | 'gano' | 'informe'>
+
 /**
- * Las líneas del informe de una importación. La primera dice lo que ha pasado; con los avisos, los posibles duplicados y
- * PUEDES_DESHACER, que van aparte, se completa.
+ * Lo primero del informe de una importación: qué ha pasado, en números. Detrás van, aparte, lo que ha cambiado por su nombre, los posibles
+ * duplicados y PUEDES_DESHACER. `seVeIgual`: se sabe que nada de lo que se ve ha cambiado. Si no se sabe, no se dice.
  */
-export function lineasImportacion(inf: InformeImportacion): string[] {
+export function lineasImportacion(inf: CuentasDeImportar, seVeIgual = false): string[] {
   if (!inf.cambios)
     return [
       inf.modo === 'reemplazar'
@@ -96,7 +118,7 @@ export function lineasImportacion(inf: InformeImportacion): string[] {
       [inf.actualizados, `${inf.actualizados} con otro contenido`],
       [inf.borrados, plural(inf.borrados, 'que ya no está', 'que ya no están')],
     ])
-    return ['Datos reemplazados por los de la copia.', cambios ? `${cambios}.` : NADA_A_LA_VISTA]
+    return ['Datos reemplazados por los de la copia.', ...(cambios ? [`${cambios}.`] : seVeIgual ? [NADA_A_LA_VISTA] : [])]
   }
   const cambios = contados([
     [inf.anadidos, plural(inf.anadidos, 'nuevo', 'nuevos')],
@@ -105,7 +127,7 @@ export function lineasImportacion(inf: InformeImportacion): string[] {
     [inf.borrados, `${plural(inf.borrados, 'borrado', 'borrados')} (porque el borrado era más reciente)`],
   ])
   return [
-    cambios ? `Fusión terminada: ${cambios}.` : `Fusión terminada. ${NADA_A_LA_VISTA}`,
+    cambios ? `Fusión terminada: ${cambios}.` : `Fusión terminada.${seVeIgual ? ` ${NADA_A_LA_VISTA}` : ''}`,
     ...(inf.conservados
       ? [`${plural(inf.conservados, 'elemento se quedó como estaba', 'elementos se quedaron como estaban')} porque tu versión era igual o más reciente.`]
       : []),
@@ -129,10 +151,15 @@ export function textoRecibe(tabla: TablaUnible, nombre: string, otros: number): 
 }
 
 /**
- * «El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.» (según cuántos). Es lo
- * mismo para los términos, los autores y los documentos: por ahora, no depende de la tabla.
+ * Qué pasa si después se restaura el otro. Al unir términos no se copia nada, y recupera lo suyo; lo de los autores y los
+ * documentos pasa de verdad al que se queda.
  */
-export function textoAyudaUnion(_tabla: TablaUnible, otros: number): string {
+export function textoAyudaUnion(tabla: TablaUnible, otros: number): string {
+  if (tabla === 'terminos') {
+    return otros === 1
+      ? 'El otro se puede restaurar desde la papelera, y entonces recupera lo suyo.'
+      : 'Los otros se pueden restaurar desde la papelera, y entonces cada uno recupera lo suyo.'
+  }
   return otros === 1
     ? 'El otro se puede restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a él.'
     : 'Los otros se pueden restaurar desde la papelera, pero lo que recibió el que se queda no vuelve a ellos.'
@@ -140,7 +167,7 @@ export function textoAyudaUnion(_tabla: TablaUnible, otros: number): string {
 
 export type Tiempo = 'recibe' | 'recibió'
 
-/** «También recibe los datos que le faltan: fecha y URL.» (vacío si no recibe ninguno). */
+/** «También recibe los datos que le faltan: fecha y enlace.» (vacío si no recibe ninguno). */
 export function textoCompletados(completados: string[], tiempo: Tiempo): string {
   if (!completados.length) return ''
   return tiempo === 'recibe'
@@ -154,14 +181,8 @@ export function textoTipos(tipos: string[], tiempo: Tiempo): string {
   return `También ${tiempo} ${tipos.length === 1 ? 'el tipo' : 'los tipos'}: ${enumerar(tipos)}.`
 }
 
-/** Aviso (no debería hacer falta nunca) si alguna definición documentada dejara de estarlo al unir. */
-export function textoDesdocumentadas(n: number): string {
-  if (!n) return ''
-  return `Ojo: ${plural(n, 'definición documentada pasa', 'definiciones documentadas pasan')} a «Borradores» (dejarían de salir en la ficha).`
-}
-
-/** Lo que se dice al terminar de unir. */
-export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion): string {
+/** Lo que se dice al terminar de unir. `aBorradores`: cuántas definiciones han dejado de estar documentadas (casi nunca hay ninguna). */
+export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion, aBorradores: number): string {
   let texto: string
   switch (tabla) {
     case 'terminos':
@@ -179,7 +200,7 @@ export function textoUnion(tabla: TablaUnible, nombre: string, inf: InformeUnion
     textoCompletados(inf.completados, 'recibió'),
     textoTipos(inf.tipos, 'recibió'),
     ...inf.avisos,
-    textoDesdocumentadas(inf.desdocumentadas),
+    aBorradores ? `Ojo: ${plural(aBorradores, 'definición ha pasado', 'definiciones han pasado')} a Borradores: ya no ${aBorradores === 1 ? 'sale' : 'salen'} en la ficha.` : '',
   ]
     .filter(Boolean)
     .join(' ')

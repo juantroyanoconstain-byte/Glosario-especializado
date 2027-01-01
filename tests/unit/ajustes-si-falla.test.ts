@@ -6,8 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crearBaseDatos, VERSIONES_BD, type VersionBD } from '../../src/datos/bd'
 import { ErrorCambioAjeno, ErrorConexion, MENSAJE_CAMBIO_AJENO, MENSAJE_VERSION_NUEVA, MENSAJE_YA_GUARDADO } from '../../src/datos/errores'
+import { guardarTerminoEn } from '../../src/datos/guardar-en'
 import { AlmacenInstantaneas } from '../../src/datos/instantaneas'
-import { guardarTerminoEn } from '../../src/datos/operaciones'
+import { unirTerminos } from '../../src/datos/nucleo/unir'
 import type { Repositorio } from '../../src/datos/repositorio'
 import { textoSiFalla } from '../../src/ui/textos-ajustes'
 import {
@@ -30,7 +31,7 @@ import {
 afterEach(limpiarTrasPrueba)
 
 /** Una versión más nueva (ficticia, solo para las pruebas) de la estructura de los datos. */
-const CON_V2: VersionBD[] = [...VERSIONES_BD, { numero: 2, tablas: { ...VERSIONES_BD[0]!.tablas, terminos: 'id, nombre' } }]
+const CON_V3: VersionBD[] = [...VERSIONES_BD, { numero: 3, tablas: { ...VERSIONES_BD.at(-1)!.tablas, terminos: 'id, nombre' } }]
 
 /** Como al pulsar «Recargar»: la conexión vuelve y se abre otra vez la misma base. */
 async function recargar(repo: Repositorio, nombre: string): Promise<Repositorio> {
@@ -98,17 +99,18 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
   it('unir: sí se unieron; se pide mirar los datos antes de volver a intentarlo', async () => {
     const nombre = nombreNuevo('si-falla-unir')
     const repo = await abrir(nombre)
-    const { a, b } = await repo.modificar((e, reloj) => ({
-      a: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
-      b: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }, reloj),
+    const dosIguales = await repo.modificar((e) => ({
+      a: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }),
+      b: guardarTerminoEn(e, null, { nombre: 'término ficticio', variantes: [] }),
     }))
+    const { a, b } = dosIguales.resultado
     guardarYQuedarseSinConexion(conexion(nombre))
-    const error = await errorDe(repo.unir('terminos', a.id, [b.id]))
+    const error = await errorDe(repo.hacer(unirTerminos(a, [b])))
     expect(textoSiFalla('unir', error)).toBe(
       'No se sabe si se llegaron a unir: la app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar» y mira tus datos antes de volver a intentarlo.',
     )
     const tras = await recargar(repo, nombre)
-    expect(tras.estado.terminos.get(b.id)?.borradoEn).not.toBeNull()
+    expect(tras.estado.terminos.get(b)?.borradoEn).toBeGreaterThan(0)
   })
 
   it('importar, si además mientras tanto otra pestaña abrió una versión nueva de la app: sí se importó; se dice que no se sabe', async () => {
@@ -117,7 +119,7 @@ describe('si se corta la conexión justo después de guardar, no se sabe si se g
     await conDatos(repo, 'término original ficticio')
     const copia = await copiaDeOtro('término de la copia ficticio')
     // La otra pestaña abre la versión nueva justo después de que se guarde lo importado y antes de reintentar.
-    const nueva = crearBaseDatos(nombre, CON_V2)
+    const nueva = crearBaseDatos(nombre, CON_V3)
     anotarAbierto({ cerrar: () => nueva.close() })
     cortarTrasGuardarYMientras(conexion(nombre), () => nueva.open())
     const error = await errorDe(repo.importar(copia, 'fusionar', 'copia.json'))
@@ -163,10 +165,10 @@ describe('«No se… nada» solo cuando es seguro, y sin hablar de «lo escrito�
     const { repo, masAntigua } = await tresImportaciones(nombre)
     vi.spyOn(AlmacenInstantaneas.prototype, 'contenido').mockRejectedValue(new ErrorConexion())
     expect(textoSiFalla('deshacer', await errorDe(repo.deshacerUltimaImportacion()))).toBe(
-      'No se deshizo nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+      'No se deshizo nada. No se pudo leer la instantánea. La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar».',
     )
     expect(textoSiFalla('restaurar', await errorDe(repo.restaurarInstantanea(masAntigua.id)))).toBe(
-      'No se restauró nada. No se pudo leer la instantánea. Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar».',
+      'No se restauró nada. No se pudo leer la instantánea. La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar».',
     )
     expect(nombres(await recargar(repo, nombre))).toEqual(['término tres ficticio'])
   })

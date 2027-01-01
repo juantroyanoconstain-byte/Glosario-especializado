@@ -1208,6 +1208,12 @@ input:is([type='checkbox'], [type='radio']):disabled:checked::before {
   margin-top: 0.1875rem;
 }
 
+/* Lo que está en la papelera, pero se usa: «Restaurar», en su renglón. Dentro de la frase, con lo que mide para el dedo, la abría. */
+.nota-linea.en-uso > span {
+  display: grid;
+  justify-items: start;
+}
+
 /* Lo que pasó al hacer algo largo (importar una copia), o lo que lleva dentro un archivo */
 .informe,
 .resumen-copia {
@@ -1493,7 +1499,13 @@ details[open] > summary > .gira {
   gap: var(--e3);
 }
 
+/* Si está en varios, uno debajo de otro: seguidos, con sus flechas, parecería el camino de uno a otro. Lo que se separan es
+   lo que le falta de alto a cada uno para tocarlo sin tocar también el de al lado. */
 .tarjeta-termino {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  row-gap: calc(var(--toque) - 1.35em);
   font: 600 var(--t-lugar) / 1.35 var(--lectura);
   overflow-wrap: anywhere;
 }
@@ -1579,6 +1591,18 @@ details[open] > summary > .gira {
 .tarjeta > .mi-nota {
   margin-inline: var(--dentro);
   padding-inline: var(--e3);
+}
+
+/* En qué otros términos está: un dato más */
+.tarjeta > .tambien-en {
+  margin-top: var(--e2);
+  color: var(--tinta-2);
+  font-size: var(--t-menor);
+  overflow-wrap: anywhere;
+}
+
+.tarjeta > .nota {
+  margin-inline: var(--dentro);
 }
 
 /*

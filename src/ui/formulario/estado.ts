@@ -3,12 +3,15 @@
  * este dispositivo mientras se edita): cómo empieza, cómo se recupera lo anotado y cómo se junta con lo guardado.
  */
 import { hoyISO } from '../../dominio/fechas'
+import { clave } from '../../dominio/normalizar'
 import type { ClaseAutor, ClaseDefinicion, Definicion, EstadoVerificacion, Id, Tabla } from '../../dominio/tipos'
-import { idValido } from '../../datos/copias'
 import type { Estado } from '../../datos/estado'
-import { igual, nuevoId, registroEditable } from '../../datos/operaciones'
+import { nuevoId, registroEditable } from '../../datos/guardar-en'
+import { iguales } from '../../datos/nucleo/crudo'
+import { idValido } from '../../datos/nucleo/limites'
 import { combinar } from '../componentes/borrador-local'
 import { estadoFechaDe, estadoFechaVacio, type EstadoFecha } from '../componentes/campos'
+import { elDelCampo, NINGUNO, terminoEscrito, terminosDe, type Puesta, type SuTermino } from './su-termino'
 
 export interface EdicionNueva {
   titulo: string
@@ -50,6 +53,8 @@ export interface EstadoFormulario {
    */
   ids: IdsNuevos
   termino: string
+  /** De qué término es ese nombre (ver su-termino.ts). No se escribe: se apunta al abrir el formulario. */
+  suTermino: SuTermino
   acepcion: string
   obra: string
   /**
@@ -91,6 +96,7 @@ export function formularioVacio(): EstadoFormulario {
     v: 1,
     ids: { definicion: nuevoId(), obra: nuevoId(), edicion: nuevoId(), autor: nuevoId(), promulgador: nuevoId() },
     termino: '',
+    suTermino: NINGUNO,
     acepcion: '',
     obra: '',
     obraElegida: '',
@@ -123,12 +129,19 @@ export function formularioVacio(): EstadoFormulario {
   }
 }
 
-export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
+/**
+ * El formulario de una definición guardada. Puede estar en varios términos y el formulario enseña uno: `desde` (el de la ficha de la que se
+ * viene) o, si ya no está en él, el primero.
+ */
+export function formularioDe(d: Definicion, e: Estado, desde: Id | '' = ''): EstadoFormulario {
   const s = formularioVacio()
   const obra = d.obraId ? e.obras.get(d.obraId) : undefined
+  const suyos = terminosDe(e, d.id)
+  const suyo = elDelCampo(e, suyos, { id: desde, nombre: '' }) ?? suyos[0]
   return {
     ...s,
-    termino: e.terminos.get(d.terminoId)?.nombre ?? '',
+    termino: suyo?.termino.nombre ?? '',
+    suTermino: suyo ? { id: suyo.termino.id, nombre: suyo.termino.nombre } : NINGUNO,
     acepcion: d.acepcion,
     obra: obra?.titulo ?? '',
     obraElegida: obra?.id ?? '',
@@ -147,7 +160,7 @@ export function formularioDe(d: Definicion, e: Estado): EstadoFormulario {
     notaVerificacion: d.notaVerificacion,
     textoOriginal: d.textoOriginal,
     miNota: d.miNota,
-    preferida: d.preferida,
+    preferida: suyo?.preferida ?? false,
   }
 }
 
@@ -180,8 +193,12 @@ export function formularioRecuperado(leido: unknown, e: Estado): EstadoFormulari
     if (idValido(id) && (e[TABLA_DE[k]].has(id) || e.marcas.has(id))) ids[k] = id
   }
   s.ids = ids
+  if (!esSuTermino(s.suTermino)) s.suTermino = NINGUNO
   return s
 }
+
+const esSuTermino = (x: unknown): x is SuTermino =>
+  typeof x === 'object' && x !== null && typeof (x as SuTermino).id === 'string' && typeof (x as SuTermino).nombre === 'string'
 
 /** Lo que se ve en el formulario, sin sus identificadores (no se escriben: ver EstadoFormulario.ids). */
 export function visible(s: EstadoFormulario): Omit<EstadoFormulario, 'ids'> {
@@ -203,13 +220,25 @@ function juntar(base: EstadoFormulario, s: EstadoFormulario, ahora: EstadoFormul
  * papelera, ErrorOperacion.
  */
 export function conLoGuardado(e: Estado, idDefinicion: Id, base: EstadoFormulario, s: EstadoFormulario): EstadoFormulario {
-  return juntar(base, s, formularioDe(registroEditable(e, 'definiciones', idDefinicion), e))
+  const ahora = formularioDe(registroEditable(e, 'definiciones', idDefinicion), e, base.suTermino.id)
+  const junto = juntar(base, s, ahora)
+  const suyos = terminosDe(e, idDefinicion)
+  const elDeAntes = elDelCampo(e, suyos, s.suTermino)
+  // Si entretanto se quitó de ese término, el campo enseña ya otro de los suyos: la casilla «preferida» se tocó pensando en aquel.
+  if (s.termino === base.termino) return elDeAntes ? junto : { ...junto, preferida: ahora.preferida }
+  // Se ha escrito otro término: sustituye al que enseñaba el campo, y no a otro de los suyos si entretanto se quitó de aquel. Es la preferida
+  // en él si lo era en el que deja; pero si ya estaba en el escrito, allí se queda como estuviera, salvo que se haya tocado la casilla.
+  const yaEsta = suyos.find((x) => x.termino.id === terminoEscrito(e, s, suyos)?.id)
+  const { preferida } = s.preferida === base.preferida ? (yaEsta ?? elDeAntes ?? s) : s
+  return { ...junto, suTermino: s.suTermino, preferida }
 }
 
 /** Lo recuperado al abrir el formulario (ver recuperarFormulario). */
 export interface Recuperado {
   /** Lo que muestra el formulario. */
   s: EstadoFormulario
+  /** En «Editar definición», cómo está guardada ahora: lo que difiera de esto es lo que se cambia aquí (ver conLoGuardado). */
+  base: EstadoFormulario | null
   /** En «Editar definición»: si lo guardado cambió después de empezar a escribir lo recuperado. */
   cambiadoDespues: boolean
 }
@@ -223,8 +252,25 @@ export interface Recuperado {
 export function recuperarFormulario(leido: unknown, e: Estado, idDefinicion: Id | null): Recuperado | null {
   const escrito = formularioRecuperado(leido, e)
   if (!escrito) return null
-  const base = idDefinicion ? formularioRecuperado((leido as Partial<Anotado>).base, e) : null
-  if (!base || !idDefinicion) return { s: escrito, cambiadoDespues: false }
-  const ahora = formularioDe(registroEditable(e, 'definiciones', idDefinicion), e)
-  return { s: juntar(base, escrito, ahora), cambiadoDespues: !igual(visible(base), visible(ahora)) }
+  if (!idDefinicion) return { s: escrito, base: null, cambiadoDespues: false }
+  const d = registroEditable(e, 'definiciones', idDefinicion)
+  const deEntonces = formularioRecuperado((leido as Partial<Anotado>).base, e)
+  const suTermino = escrito.suTermino.id ? escrito.suTermino : elQueSeria(terminosDe(e, idDefinicion), (deEntonces ?? escrito).termino, deEntonces !== null)
+  const ahora = formularioDe(d, e, suTermino.id)
+  if (!deEntonces) return { s: { ...escrito, suTermino }, base: ahora, cambiadoDespues: false }
+  const base = { ...deEntonces, suTermino }
+  return { s: conLoGuardado(e, idDefinicion, base, { ...escrito, suTermino }), base: ahora, cambiadoDespues: !iguales(visible(base), visible(ahora)) }
+}
+
+/**
+ * La 1.0.0 anotaba el término solo por su nombre. En ella cada definición tenía uno, así que casi siempre es el único que tiene; si después
+ * se ha puesto en más, el que se llame así. `eraElSuyo`: ese nombre es el que tenía al empezar a escribir, y no uno escrito después.
+ */
+function elQueSeria(suyos: readonly Puesta[], nombre: string, eraElSuyo: boolean): SuTermino {
+  const suyo =
+    suyos.find((x) => x.termino.nombre === nombre) ??
+    suyos.find((x) => clave(x.termino.nombre) === clave(nombre)) ??
+    (suyos.length === 1 ? suyos[0] : undefined)
+  if (!suyo) return NINGUNO
+  return { id: suyo.termino.id, nombre: eraElSuyo ? nombre : suyo.termino.nombre }
 }

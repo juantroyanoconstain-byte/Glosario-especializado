@@ -40,7 +40,7 @@ function crearVista(ruta: Ruta, ctx: Contexto): Vista {
     case 'nueva':
       return vistaFormulario(ctx, null, ruta.terminoId, ruta.nombre)
     case 'definicion':
-      return vistaFormulario(ctx, ruta.id)
+      return vistaFormulario(ctx, ruta.id, ruta.terminoId)
     case 'borradores':
       return vistaBorradores(ctx)
     case 'copias':
@@ -97,9 +97,13 @@ export function montarApp(raiz: HTMLElement, repo: Repositorio): App {
     },
   })
   montarAtajos(navegacion)
+  // Para no decir que cambiaron los datos cuando en la otra pestaña solo se tocó un ajuste (se hizo una copia, se ocultó un aviso…).
+  let { calculo } = repo.foto
   repo.suscribir((origen) => {
+    const otrosDatos = repo.foto.calculo !== calculo
+    calculo = repo.foto.calculo
     nav.refrescar()
-    if (!navegacion.alCambiarDatos() && origen === 'otra-pestana') {
+    if (!navegacion.alCambiarDatos() && origen === 'otra-pestana' && otrosDatos) {
       avisar('Los datos cambiaron en otra pestaña o ventana. Al guardar se tendrán en cuenta.', 'info')
     }
   })

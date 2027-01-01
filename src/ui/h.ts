@@ -53,6 +53,11 @@ export function vaciarYPoner(el: Element, ...hijos: Hijo[]): void {
   agregarHijos(el, hijos)
 }
 
+/** Con la pantalla ya pintada: después del siguiente dibujo del navegador (con la página oculta, cuando se vea). */
+export function despuesDePintar(fn: () => void): void {
+  window.requestAnimationFrame(() => window.setTimeout(fn, 0))
+}
+
 let contadorIds = 0
 /** Identificador único para enlazar etiquetas, ayudas y errores con sus campos. */
 export function idUnico(prefijo = 'c'): string {

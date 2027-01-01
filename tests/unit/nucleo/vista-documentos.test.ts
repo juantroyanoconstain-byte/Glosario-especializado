@@ -92,7 +92,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['obras:o1'],
-        frase: 'La definición «Cita ficticia d1.» apunta a una obra que ya no existe: queda en Borradores, sin obra.',
+        frase: 'La definición «Cita ficticia d1.» apunta a un documento que ya no existe: queda en Borradores, sin documento.',
       },
     ])
   })
@@ -128,7 +128,7 @@ describe('d) Referencias a algo que no existe', () => {
         tabla: 'definiciones',
         id: 'd1',
         con: ['ediciones:e2'],
-        frase: 'La definición «Cita ficticia d1.» apunta a una edición de otra obra: se ve sin edición.',
+        frase: 'La definición «Cita ficticia d1.» apunta a una edición de otro documento: se ve sin edición.',
       },
     ])
   })
@@ -151,10 +151,10 @@ describe('d) Referencias a algo que no existe', () => {
         'sin-autor',
         'o1',
         ['autores:a1'],
-        'La obra «Obra Ficticia o1» apunta a un autor que ya no existe: se ve sin autor (sus definiciones quedan en Borradores).',
+        'El documento «Obra Ficticia o1» apunta a un autor que ya no existe: se ve sin autor (sus definiciones quedan en Borradores).',
       ],
-      ['sin-promulgador', 'o1', ['autores:a2'], 'La obra «Obra Ficticia o1» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
-      ['sin-promulgador', 'o2', ['autores:a2'], 'La obra «Obra Ficticia o2» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
+      ['sin-promulgador', 'o1', ['autores:a2'], 'El documento «Obra Ficticia o1» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
+      ['sin-promulgador', 'o2', ['autores:a2'], 'El documento «Obra Ficticia o2» apunta a un «promulgado por» que ya no existe: se ve sin ese dato.'],
     ])
   })
 })
@@ -176,18 +176,45 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
     expect(c.derivado.porNecesidad.get('obras:o1')?.por).toEqual({ ...nadie, ediciones: ['e1'] })
   })
 
-  it('primero se miran todas las que piden el documento, y después las demás: el orden no cuenta', () => {
-    // La historia 224 del modelo: con una sola pasada, e1 se quedaba en la papelera si se miraba antes que e2.
+  it('y entonces se ve solo con esa: las demás siguen en la papelera con él, estén en el orden que estén', () => {
     const c = ver(crudoCon({
       obras: [borrada(obra('o1'), 50)],
       ediciones: [edicion('e1', 'o1'), edicion('e2', 'o1', { existeEn: 60 }), edicion('e3', 'o1')],
     }))
-    expect(['e1', 'e2', 'e3'].map((e) => situacion(c, 'ediciones', e))).toEqual(['viva', 'viva', 'viva'])
+    expect(['e1', 'e2', 'e3'].map((e) => situacion(c, 'ediciones', e))).toEqual(['papelera', 'viva', 'papelera'])
+    expect(c.visto.ediciones.get('e1')?.borradoEn).toBe(50)
+    expect(Object.fromEntries(c.derivado.conSuDocumento)).toEqual({ e1: 'o1', e3: 'o1' })
+    expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['por-necesidad']) // el del documento: de ellas no hay nada que decir
   })
 
-  it('si el documento lo pide una definición, sus ediciones se ven con él', () => {
-    const c = ver(citada({ obras: [borrada(obra('o1'), 50)], ediciones: [edicion('e1', 'o1')] }))
-    expect(situacion(c, 'ediciones', 'e1')).toBe('viva')
+  describe('si el documento lo pide una definición, se ve solo con la edición que ella usa', () => {
+    const ediciones = [edicion('e1', 'o1'), edicion('e2', 'o1')]
+    const como = (c: ReturnType<typeof ver>) => ['e1', 'e2'].map((e) => situacion(c, 'ediciones', e))
+
+    it('la otra sigue en la papelera con él, y vuelve al restaurarlo', () => {
+      expect(como(ver(citada({ obras: [borrada(obra('o1'), 50)], ediciones }, { edicionId: 'e2' })))).toEqual(['papelera', 'viva'])
+      expect(como(ver(citada({ obras: [obra('o1', { existeEn: 60 })], ediciones }, { edicionId: 'e2' })))).toEqual(['viva', 'viva'])
+    })
+
+    it('la que se vació con él no vuelve porque otra cosa use el documento', () => {
+      const vaciada = { obras: [borrada(obra('o1'), 50)], marcas: [marca('obras', 'o1', 50, { con: { e1: 10, e2: 10 } })], ediciones }
+      const c = ver(citada(vaciada, { edicionId: 'e2' }))
+      expect(situacion(c, 'obras', 'o1')).toBe('en uso')
+      expect(como(c)).toEqual(['no se ve', 'viva'])
+      expect(Object.fromEntries(c.derivado.vaciadasConSuDocumento)).toEqual({ e1: 'o1' })
+    })
+
+    it('si no se llegó a ver al vaciarlo, en la papelera con su letrero', () => {
+      const c = ver(citada({ obras: [borrada(obra('o1'), 50)], marcas: [marca('obras', 'o1', 50)], ediciones }, { edicionId: 'e2' }))
+      expect(como(c)).toEqual(['papelera', 'viva'])
+      expect(c.derivado.avisos.map((a) => a.clase)).toEqual(['documento-vaciado', 'por-necesidad'])
+    })
+
+    it('la que usa una definición de la papelera no cuenta', () => {
+      const enLaPapelera = borrada(definicion('d2', { obraId: 'o1', edicionId: 'e1' }), 40)
+      const c = ver(citada({ obras: [borrada(obra('o1'), 50)], ediciones, definiciones: [definicion('d1', { obraId: 'o1' }), enLaPapelera] }))
+      expect(como(c)).toEqual(['papelera', 'papelera'])
+    })
   })
 
   it('si se vació con él a sabiendas, no se ve; si se vació en otro aparato, está en la papelera con su letrero', () => {
@@ -212,7 +239,7 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
           tabla: 'ediciones',
           id: 'e1',
           con: ['obras:o1'],
-          frase: 'La edición «Edición Ficticia e1» se ha quedado sin su obra, «Obra Ficticia o1», que se vació de la papelera: está en la papelera.',
+          frase: 'La edición «Edición Ficticia e1» se ha quedado sin su documento, «Obra Ficticia o1», que se vació de la papelera: está en la papelera.',
         },
       ])
     }
@@ -232,7 +259,7 @@ describe('d) Las ediciones de un documento que no está vivo', () => {
     expect(situacion(c, 'ediciones', 'e1')).toBe('papelera')
     expect(c.visto.ediciones.get('e1')?.borradoEn).toBe(30)
     expect(c.derivado.avisos.map((a) => [a.clase, a.frase])).toEqual([
-      ['documento-vaciado', 'La edición «Edición Ficticia e1» es de una obra que ya no existe: está en la papelera.'],
+      ['documento-vaciado', 'La edición «Edición Ficticia e1» es de un documento que ya no existe: está en la papelera.'],
     ])
   })
 

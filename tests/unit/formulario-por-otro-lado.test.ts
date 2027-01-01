@@ -4,7 +4,9 @@
  * guardar. Todos los datos son ficticios.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { ErrorOperacion, guardarObraEn, guardarTerminoEn } from '../../src/datos/operaciones'
+import { ErrorOperacion } from '../../src/datos/error-operacion'
+import { guardarObraEn, guardarTerminoEn } from '../../src/datos/guardar-en'
+import { mandarAPapelera } from '../../src/datos/nucleo/gestos'
 import type { Repositorio } from '../../src/datos/repositorio'
 import { estadoFechaVacio } from '../../src/ui/componentes/campos'
 import {
@@ -16,6 +18,7 @@ import {
   resolverObra,
   type EstadoFormulario,
 } from '../../src/ui/vistas/formulario'
+import { guardarEditando, guardarFormulario } from './ayudas-formulario'
 import { abrir, limpiarTrasPrueba, nombreNuevo } from './ayudas-repositorio'
 
 afterEach(limpiarTrasPrueba)
@@ -38,12 +41,9 @@ function escrito(cambios: Partial<EstadoFormulario> = {}): EstadoFormulario {
   }
 }
 
-const guardarFormulario = (repo: Repositorio, s: EstadoFormulario, id: string | null = null, modo: 'documentada' | 'borrador' = 'documentada') =>
-  repo.modificar((e, reloj) => aplicarFormulario(e, reloj, s, id, modo))
-
 /** Corrige el título de una obra (como «Editar documento», en otra pestaña o en otra pantalla). */
 const corregirTitulo = (repo: Repositorio, id: string, titulo: string) =>
-  repo.modificar((e, reloj) => guardarObraEn(e, id, { ...e.obras.get(id)!, titulo }, reloj))
+  repo.modificar((e) => guardarObraEn(e, id, { ...e.obras.get(id)!, titulo }))
 
 const obrasVivas = (repo: Repositorio) => [...repo.estado.obras.values()].filter((o) => o.borradoEn === null)
 const terminosVivos = (repo: Repositorio) => [...repo.estado.terminos.values()].filter((t) => t.borradoEn === null).map((t) => t.nombre)
@@ -54,17 +54,13 @@ function editar(repo: Repositorio, id: string, cambios: Partial<EstadoFormulario
   return { base, s: { ...base, ...cambios } }
 }
 
-/** Guarda lo escrito en «Editar definición» como el formulario: junto con lo que haya guardado ahora. */
-const guardarEditando = (repo: Repositorio, id: string, base: EstadoFormulario, s: EstadoFormulario) =>
-  repo.modificar((e, reloj) => aplicarFormulario(e, reloj, conLoGuardado(e, id, base, s), id, 'documentada'))
-
 /** Otra pestaña guarda esos cambios en «Editar definición» (sobre lo que hay guardado ahora). */
 const guardarEnOtra = (repo: Repositorio, id: string, cambios: Partial<EstadoFormulario>) =>
-  repo.modificar((e, reloj) => aplicarFormulario(e, reloj, { ...formularioDe(e.definiciones.get(id)!, e), ...cambios }, id, 'documentada'))
+  repo.modificar((e) => aplicarFormulario(e, { ...formularioDe(e.definiciones.get(id)!, e), ...cambios }, id, 'documentada'))
 
 /** Cambia el nombre de un término (como «Editar término», en otra pestaña o en otra pantalla). */
 const renombrar = (repo: Repositorio, id: string, nombre: string) =>
-  repo.modificar((e, reloj) => guardarTerminoEn(e, id, { nombre, variantes: [] }, reloj))
+  repo.modificar((e) => guardarTerminoEn(e, id, { nombre, variantes: [] }))
 
 /** Lo que queda anotado en el dispositivo (pasa por JSON, como en el almacenamiento del navegador). */
 const anotado = (x: unknown): unknown => JSON.parse(JSON.stringify(x))
@@ -86,8 +82,8 @@ describe('resolverObra: la obra elegida se sigue reconociendo aunque se le corri
     const repo = await abrir(nombreNuevo('obra-elegida-en-papelera'))
     const { obraId } = await guardarFormulario(repo, escrito())
     const otra = await guardarFormulario(repo, escrito({ obra: 'Otro Tratado Inventado', cita: 'Otra cita inventada.' }))
-    await repo.mandarAPapelera('definiciones', otra.id)
-    await repo.mandarAPapelera('obras', otra.obraId!)
+    await repo.hacer(mandarAPapelera('definiciones', otra.id))
+    await repo.hacer(mandarAPapelera('obras', otra.obraId!))
     expect(resolverObra(repo.estado, escrito({ obraElegida: otra.obraId! }))).toMatchObject({ tipo: 'existente', obra: { id: obraId } })
     expect(resolverObra(repo.estado, escrito({ obra: 'Tratado Inexistente Ficticio', obraElegida: 'id-que-no-existe' }))).toEqual({ tipo: 'nueva', hayParecidas: false })
   })
@@ -154,7 +150,7 @@ describe('«Editar definición»: al guardar se junta lo escrito con lo guardado
     const repo = await abrir(nombreNuevo('editar-en-papelera'))
     const def = await guardarFormulario(repo, escrito())
     const { base, s } = editar(repo, def.id, { localizacion: 'cap. 2' })
-    await repo.mandarAPapelera('definiciones', def.id)
+    await repo.hacer(mandarAPapelera('definiciones', def.id))
     await expect(guardarEditando(repo, def.id, base, s)).rejects.toThrow(ErrorOperacion)
     expect(repo.estado.definiciones.get(def.id)).toMatchObject({ localizacion: 'cap. 1' })
   })

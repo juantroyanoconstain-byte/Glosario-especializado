@@ -2,6 +2,8 @@
 
 Este documento describe el archivo que crean «Descargar copia» y «Enviar o guardar en Archivos». Todo lo que dice sale del código (sobre todo de `src/datos/copias.ts`): si el código cambia, hay que actualizarlo. Su ejemplo lo comprueba una prueba automática (ver el apartado 10).
 
+> **En obras (versión 2, fase 1).** Desde la versión 2 la app escribe el formato **2** y sigue leyendo el **1**. Todo lo que sigue, menos el primer ejemplo del apartado 10, describe todavía el formato 1, el de la versión 1.0.0; el documento se reescribe entero al cerrar la fase. Mientras tanto, lo que dice de verdad qué lleva el formato 2 es su código (`src/datos/formato2.ts`) y ese ejemplo. Lo que más cambia para el dueño: lo que se vacía de la papelera deja de verse, pero **sigue dentro del archivo, con su texto**.
+
 ## En pocas palabras
 
 La copia es un archivo con **todo lo que la app guarda en este dispositivo**: los términos, los autores y organizaciones, las obras, las ediciones y las definiciones (también las que están en «Borradores»). Lleva además **lo que está en la papelera** y unas *marcas de borrado*: cuando vacías la papelera, de cada cosa borrada queda solo una señal mínima (un código y dos fechas, sin su texto), para que al juntar una copia antigua lo borrado no vuelva. Si cambiaste las listas de tipos de autor o de documento, también van. La hacen los botones «Descargar copia» y «Enviar o guardar en Archivos» de Ajustes (en «Copias de seguridad»), y se llama `glosario-AAAA-MM-DD.json` (o `.txt`), con la fecha del día.
@@ -270,7 +272,66 @@ Lo mismo pasa con «Fusionar con mis datos»: si la copia cambia algo, antes se 
 
 ## 10. Ejemplo
 
-Una copia pequeña y válida, con **datos claramente ficticios** (no es contenido real: no la importes en tu glosario). Lleva un registro de cada tabla, un término en la papelera y una marca de borrado; sus identificadores empiezan por `ficticio-` para no chocar con los de los ejemplos reales, y sus enlaces son del dominio reservado `.invalid`. La definición está documentada: usa la fecha de su obra (se muestra `c. 1900–1901`) y su propio enlace, con fecha de consulta.
+Dos copias pequeñas y válidas, con **datos claramente ficticios** (no es contenido real: no las importes en tu glosario). Sus identificadores empiezan por `ficticio-` para no chocar con los de los ejemplos reales, y sus enlaces son del dominio reservado `.invalid`. La definición de cada una está documentada: usa la fecha de su obra (se muestra `c. 1900–1901`) y su propio enlace, con fecha de consulta.
+
+### El formato 2, el que escribe la app
+
+Lleva algo de cada lista: una definición puesta en dos términos (en el primero es la preferida), un versículo, una familia, una expresión, un capítulo terminado, un término en la papelera y una definición que se vació de ella (su ficha sigue ahí, y su marca hace que no se vea). Va una cosa por línea, sin los campos vacíos.
+
+```json
+{"formato":"glosario-espiritual",
+"schemaVersion":2,
+"exportedAt":"2026-12-19T10:00:00.000Z",
+"appVersion":"2.0.0",
+"recuentos":{"terminos":4,"autores":1,"obras":1,"ediciones":1,"definiciones":2,"enlaces":3,"versiculos":1,"familias":1,"expresiones":1,"capitulos":1,"marcas":1},
+"listas":null,
+"huella":"f945e416d94ed445bf1e200f86a787ded22d6df7a3e73f8a6ddf6eb02eb9912d",
+"datos":{
+"terminos":[
+{"id":"ficticio-termino-1","creadoEn":1796119200000,"actualizadoEn":1796119200000,"existeEn":1796119200000,"nombre":"Término de prueba","variantes":["Variante de prueba"]},
+{"id":"ficticio-termino-2","creadoEn":1796119260000,"actualizadoEn":1796119260000,"existeEn":1796119260000,"nombre":"Otro término de prueba"},
+{"id":"ficticio-termino-3","creadoEn":1796119320000,"actualizadoEn":1796119320000,"existeEn":1796119320000,"nombre":"Expresión de prueba"},
+{"id":"ficticio-termino-4","creadoEn":1796119380000,"actualizadoEn":1796119380000,"existeEn":1796120100000,"borradoEn":1796120100000,"nombre":"Término de prueba en la papelera"}
+],
+"autores":[
+{"id":"ficticio-autor-1","creadoEn":1796119440000,"actualizadoEn":1796119440000,"existeEn":1796119440000,"nombre":"Autor ficticio","clase":"persona","tipos":["Teólogo/a"]}
+],
+"obras":[
+{"id":"ficticio-obra-1","creadoEn":1796119500000,"actualizadoEn":1796119500000,"existeEn":1796119500000,"titulo":"Obra ficticia de prueba","autorId":"ficticio-autor-1","tipoDocumento":"Tratado","fecha":{"precision":"intervalo","anio":1900,"anioFin":1901,"aprox":true},"notaFecha":"Fecha inventada para el ejemplo.","url":"https://ejemplo.invalid/obra-ficticia"}
+],
+"ediciones":[
+{"id":"ficticio-edicion-1","creadoEn":1796119560000,"actualizadoEn":1796119560000,"existeEn":1796119560000,"obraId":"ficticio-obra-1","editorial":"Editorial ficticia","lugar":"Ciudad ficticia","anio":"2000"}
+],
+"definiciones":[
+{"id":"ficticio-definicion-1","creadoEn":1796119620000,"actualizadoEn":1796119620000,"existeEn":1796119620000,"obraId":"ficticio-obra-1","edicionId":"ficticio-edicion-1","cita":"Texto de prueba, no es una cita real.","localizacion":"cap. 1","pagina":"10","url":"https://ejemplo.invalid/obra-ficticia/cap-1","fechaConsulta":"2026-12-01","miNota":"Nota personal de prueba."},
+{"id":"ficticio-definicion-vaciada","creadoEn":1796119680000,"actualizadoEn":1796119680000,"existeEn":1796119980000,"borradoEn":1796119980000,"cita":"Texto de prueba que se vació de la papelera."}
+],
+"enlaces":[
+{"definicionId":"ficticio-definicion-1","terminoId":"ficticio-termino-1","nombre":"Término de prueba","preferida":true,"preferidaEn":1796119620000,"actualizadoEn":1796119620000},
+{"definicionId":"ficticio-definicion-1","terminoId":"ficticio-termino-3","nombre":"Expresión de prueba","preferidaEn":0,"actualizadoEn":1796119620000},
+{"definicionId":"ficticio-definicion-vaciada","terminoId":"ficticio-termino-2","nombre":"Otro término de prueba","preferidaEn":0,"actualizadoEn":1796119680000}
+],
+"versiculos":[
+{"terminoId":"ficticio-termino-1","libro":"lucas","capitulo":1,"versiculo":"1","actualizadoEn":1796119740000}
+],
+"familias":[
+{"a":"ficticio-termino-1","b":"ficticio-termino-2","actualizadoEn":1796119800000}
+],
+"expresiones":[
+{"expresionId":"ficticio-termino-3","palabraId":"ficticio-termino-1","actualizadoEn":1796119860000}
+],
+"capitulos":[
+{"libro":"lucas","capitulo":1,"actualizadoEn":1796119920000}
+],
+"marcas":[
+{"id":"ficticio-definicion-vaciada","tabla":"definiciones","borradoEn":1796119980000,"actualizadoEn":1796119980000}
+]
+}}
+```
+
+### El formato 1, el de la versión 1.0.0, que se sigue leyendo
+
+Lleva un registro de cada tabla, un término en la papelera y una marca de borrado.
 
 ```json
 {
@@ -398,13 +459,13 @@ Una copia pequeña y válida, con **datos claramente ficticios** (no es contenid
 }
 ```
 
-**Lo comprueba una prueba:** `tests/unit/formato-exportacion.test.ts` lee este documento, saca el único bloque marcado como `json` y comprueba que `leerCopia` lo acepta sin convertirlo, que los recuentos coinciden con las listas, que es exactamente lo que la app escribe al exportar esos datos (mismos campos, en el mismo orden, y cada lista ordenada como la ordena la app), que lleva papelera y marca de borrado, que su definición está documentada y que no usa los identificadores de los ejemplos reales ni enlaces fuera de `.invalid`. Se ejecuta con `npm run test` (y con `npm run verificar`), o sola:
+**Lo comprueba una prueba:** `tests/unit/formato-exportacion.test.ts` lee este documento, saca los dos bloques marcados como `json` y comprueba que `leerCopia` los acepta (el del formato 2, sin convertirlo; el del 1, convertido), que los recuentos coinciden con las listas, que cada uno es exactamente lo que se escribe al exportar esos datos (el del formato 2, con la app de hoy; el del 1, con el código congelado de la 1.0.0: mismos campos, en el mismo orden, y cada lista ordenada igual), que llevan papelera y marca de borrado, que su definición está documentada y que no usan los identificadores de los ejemplos reales ni enlaces fuera de `.invalid`. Se ejecuta con `npm run test` (y con `npm run verificar`), o sola:
 
 ```
 npx vitest run tests/unit/formato-exportacion.test.ts
 ```
 
-Si cambia el formato y el ejemplo se queda atrás, esa prueba falla: hay que poner al día el ejemplo y este documento.
+Si cambia el formato y el primer ejemplo se queda atrás, esa prueba falla: hay que poner al día el ejemplo y este documento.
 
 ## 11. Si algún día cambia el formato
 

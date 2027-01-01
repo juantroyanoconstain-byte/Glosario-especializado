@@ -7,7 +7,7 @@ import { loQueNoSeDice, textosALaVista, textosDe } from './ayudas-textos-a-la-vi
 
 it('nada de lo que se lee en la app dice «obra», «URL», «JSON» ni «almacenamiento»', () => {
   const textos = textosALaVista()
-  const mirados = ['index.html', 'src/pwa/estado.ts', 'src/ui/texto.ts', 'src/ui/formulario/obra.ts', 'src/ui/vistas/inicio.ts']
+  const mirados = ['index.html', 'src/pwa/estado.ts', 'src/ui/texto.ts', 'src/ui/formulario/obra.ts', 'src/ui/vistas/inicio.ts', 'src/datos/nucleo/avisos.ts', 'src/dominio/validacion.ts']
   expect(textos.map((t) => t.archivo)).toEqual(expect.arrayContaining(mirados))
   expect(
     loQueNoSeDice(textos),

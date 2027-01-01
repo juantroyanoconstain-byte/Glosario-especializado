@@ -96,7 +96,7 @@ test.describe('El resumen de los errores', () => {
     await campo(page, 'urlObra').getByRole('textbox').fill('sin principio')
     await guardar(page)
     await expect(resumen(page)).toBeFocused()
-    for (const [mensaje, nombre] of [['La URL debe empezar por http:// o https://.', 'urlObra'], ['Escribe el título de la obra.', 'titulo']] as const) {
+    for (const [mensaje, nombre] of [['El enlace debe empezar por http:// o https://.', 'urlObra'], ['Escribe el título del documento.', 'titulo']] as const) {
       await resumen(page).getByRole('link', { name: mensaje }).click()
       await expect(campo(page, nombre).getByRole('textbox')).toBeFocused()
       expect(await seVeEntero(campo(page, nombre)), nombre).toBe(true)

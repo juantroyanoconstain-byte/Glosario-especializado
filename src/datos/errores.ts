@@ -3,7 +3,7 @@
  * la conexión con la base de datos.
  */
 import type Dexie from 'dexie'
-import { ErrorOperacion } from './operaciones'
+import { ErrorOperacion } from './error-operacion'
 
 /** Nombres y mensajes del error y de los que envuelve (Dexie guarda el original en `inner`). */
 function cadena(err: unknown): { nombres: string[]; textos: string[] } {
@@ -50,7 +50,7 @@ export function esConexionPerdida(err: unknown): boolean {
  */
 export const LO_ESCRITO_SE_CONSERVA = 'lo que estés escribiendo en «Añadir definición» o en una pantalla «Editar…» se conserva'
 
-export const MENSAJE_CONEXION_PERDIDA = `Se perdió la conexión con el almacenamiento del navegador. Pulsa «Recargar»: ${LO_ESCRITO_SE_CONSERVA}.`
+export const MENSAJE_CONEXION_PERDIDA = `La app perdió el acceso a los datos guardados en este navegador. Pulsa «Recargar»: ${LO_ESCRITO_SE_CONSERVA}.`
 
 export const MENSAJE_VERSION_NUEVA = `La app se actualizó en otra pestaña o ventana. Recarga esta para seguir: ${LO_ESCRITO_SE_CONSERVA}.`
 
@@ -62,7 +62,7 @@ export const MENSAJE_CAMBIO_AJENO =
 
 /** Lo que se dice si la base cambió porque sí se guardó algo de esta pestaña que parecía perdido. */
 export const MENSAJE_YA_GUARDADO =
-  'Esto no se guardó, pero lo que intentaste guardar antes sí se había guardado (se perdió la conexión justo después). Ya ves los datos al día: comprueba si falta algo antes de volver a intentarlo.'
+  'Esto no se guardó, pero lo que intentaste guardar antes sí se había guardado (la app perdió el acceso a los datos guardados justo después). Ya ves los datos al día: comprueba si falta algo antes de volver a intentarlo.'
 
 /** La conexión no se pudo recuperar ni reintentando: hay que recargar la app. */
 export class ErrorConexion extends ErrorOperacion {

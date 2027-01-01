@@ -139,8 +139,9 @@ Lo que lleva cada archivo es lo mismo que en la primera, con estas diferencias:
 
 ## Quién los usa
 
-- `tests/unit/datos-v1.test.ts`: con las dos fotos, abre la base, importa la copia y recupera los formularios con el
-  código de ahora; y abre la base recién estrenada. Los formularios llenos los compara con lo anotado campo a campo,
-  recorriendo todos los que hay en los archivos congelados.
+- `tests/unit/datos-v1.test.ts`: con las dos fotos, abre la base e importa la copia con el código de ahora; y abre la
+  base recién estrenada.
+- `tests/unit/formularios-v1.test.ts`: con las dos fotos, recupera los formularios a medias con el código de ahora. Los
+  llenos los compara con lo anotado campo a campo, recorriendo todos los que hay en los archivos congelados.
 - `tests/e2e/datos-v1.spec.ts`: lo mismo en un navegador de verdad, con la app construida, leyendo cada campo en
   pantalla.

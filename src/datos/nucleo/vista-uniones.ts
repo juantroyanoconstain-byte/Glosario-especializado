@@ -6,7 +6,7 @@
  * salto, empezando por el más lejano. Al restaurar el absorbido deja de tener `unidoA`, y recupera lo suyo.
  */
 import type { Id } from '../../dominio/tipos'
-import { borradaDesde, claveDeApunte, estadoGuardado, idEnlace, idExpresion, idFamilia, idVersiculo, marcaDe, porTexto } from './crudo'
+import { borradaDesde, claveDeApunte, estadoGuardado, idEnlace, idExpresion, idFamilia, idVersiculo, marcaDe, porTexto, sinLaMarcaDeLaV1 } from './crudo'
 import { mezclarEnlaces } from './fusion'
 import type { Apunte, ClaveDeApunte, Crudo, Enlace, EnlaceExpresion, EnlaceFamilia, TablaDeApuntes, VersiculoDeTermino } from './tipos'
 import { agrupar, type EnCurso, type TablaVista } from './vista-comun'
@@ -19,9 +19,13 @@ export function juntarLosUnidos(v: EnCurso, deAntes: Set<string>): void {
   if (unidos.length === 0) return
   for (const [x, { fin }] of unidos) if (fin !== null) v.derivado.destino.set(x, fin)
 
-  /** El enlace que ya tiene el que queda se mira como está guardado, no como lo dejó a): lo que llega dice que sigue puesto. */
+  /**
+   * El enlace que ya tiene el que queda, si es de los que quitó a), se mira como está guardado: lo que llega dice que sigue puesto. La marca
+   * que trajera de la versión 1 sigue sin valer.
+   */
   const llegaEnlace = (propio: Enlace, llega: Enlace): Enlace => {
-    const suyo = llega.borradoEn === null && deAntes.delete(propio.id) ? (v.crudo.enlaces.get(propio.id) ?? propio) : propio
+    const guardado = llega.borradoEn === null && deAntes.delete(propio.id) ? v.crudo.enlaces.get(propio.id) : undefined
+    const suyo = guardado ? sinLaMarcaDeLaV1(guardado) : propio
     return suyo.borradoEn === null && llega.borradoEn === null ? mezclarEnlaces(suyo, llega) : llegaApunte(suyo, llega)
   }
   /** Desde cuándo se ve en `n` lo de `x`: la más reciente de las uniones que llevan de uno a otro. Si no llevan, nunca. */

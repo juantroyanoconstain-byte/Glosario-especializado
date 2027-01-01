@@ -9,8 +9,8 @@ import { plegar } from '../../dominio/normalizar'
 import type { Autor, Definicion, Id, Termino } from '../../dominio/tipos'
 import type { Repositorio } from '../../datos/repositorio'
 import { atajoBuscar } from '../atajos'
-import { buscar, prepararBuscador, type Grupo, type ResultadoBorrador, type ResultadosBusqueda } from '../busqueda'
-import { cuentaDe, indice, slugDe } from '../consultas'
+import { buscar, prepararBuscador, type Grupo, type ResultadosBusqueda } from '../busqueda'
+import { cuentaDe, indice, paraEditar, slugDe, terminosDeDefinicion } from '../consultas'
 import { h, idUnico, vaciarYPoner, type Hijo } from '../h'
 import { enlace } from '../rutas'
 import { icono } from '../svg'
@@ -59,15 +59,32 @@ function consultaGuardada(guardado: unknown): string | null {
   return typeof guardado.consulta === 'string' ? guardado.consulta : null
 }
 
-/** Las definiciones de un mismo término, juntas y en su orden: van donde iba la primera. */
-export function porTermino(definiciones: readonly Definicion[]): Definicion[][] {
-  const grupos = new Map<Id, Definicion[]>()
-  for (const d of definiciones) {
-    const suyas = grupos.get(d.terminoId)
-    if (suyas) suyas.push(d)
-    else grupos.set(d.terminoId, [d])
+export interface DeUnTermino {
+  /** Casi siempre, uno. */
+  terminos: readonly Termino[]
+  definiciones: Definicion[]
+}
+
+/**
+ * Las definiciones de un mismo término, juntas y en su orden: van donde iba la primera. La que está en varios sale una sola vez, con las
+ * que estén en los mismos.
+ */
+export function porTermino(halladas: readonly Definicion[], terminosDe: (definicionId: Id) => readonly Termino[]): DeUnTermino[] {
+  const grupos = new Map<string, DeUnTermino>()
+  for (const d of halladas) {
+    const terminos = terminosDe(d.id)
+    const cuales = terminos.map((t) => t.id).join(' ')
+    const suyas = grupos.get(cuales)
+    if (suyas) suyas.definiciones.push(d)
+    else grupos.set(cuales, { terminos, definiciones: [d] })
   }
   return [...grupos.values()]
+}
+
+/** De los términos de una definición, a la ficha de cuál se va: la del que se buscaba, si es por su nombre o por otra grafía suya. */
+export function elQueSeBuscaba(terminos: readonly Termino[], palabras: ReadonlySet<string>): Termino | undefined {
+  const esta = (texto: string) => dondeEstan(texto, palabras).length > 0
+  return terminos.find((t) => esta(t.nombre)) ?? terminos.find((t) => t.variantes.some(esta)) ?? terminos[0]
 }
 
 /**
@@ -110,7 +127,7 @@ function terminoHallado(repo: Repositorio, t: Termino, palabras: ReadonlySet<str
 function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
   const f = repo.fuentes
   const ind = indice(repo)
-  const e = repo.estado
+  const nombres = (terminos: readonly Termino[]) => terminos.map((t) => t.nombre).join(', ')
   const palabrasDe = (id: Id): ReadonlySet<string> => r.palabras.get(id) ?? new Set()
   const nombre = (texto: string, palabras: ReadonlySet<string>) => h('span', { class: 'resultado-termino' }, conLoHallado(texto, palabras))
 
@@ -127,13 +144,13 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
     )
 
   /** Las de un término, con su nombre encima de la primera. */
-  const definicionesHalladas = (suyas: Definicion[]) => {
-    const t = e.terminos.get(suyas[0]!.terminoId)
-    const suNombre = t?.nombre ?? ''
+  const definicionesHalladas = ({ terminos, definiciones: suyas }: DeUnTermino) => {
+    const suNombre = nombres(terminos)
     const todas = new Set(suyas.flatMap((d) => [...palabrasDe(d.id)]))
     const enElNombre = lasQueFaltan(todas, ...suyas.flatMap((d) => [d.cita, referenciaBreve(d, f)]))
-    return suyas.map((d, n) =>
-      h(
+    return suyas.map((d, n) => {
+      const t = elQueSeBuscaba(terminos, palabrasDe(d.id))
+      return h(
         'li',
         { class: 'resultado-definicion' },
         h(
@@ -145,25 +162,26 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
           h('span', { class: 'resultado-cita' }, citaVisible(d.cita, palabrasDe(d.id))),
           h('span', { class: 'resultado-referencia' }, '— ', conLoHallado(referenciaBreve(d, f), lasQueFaltan(palabrasDe(d.id), d.cita))),
         ),
-      ),
-    )
+      )
+    })
   }
 
-  const borradorHallado = (b: ResultadoBorrador) => {
-    const t = b.tipo === 'termino' ? b.termino : e.terminos.get(b.definicion.terminoId)
-    const d = b.tipo === 'definicion' ? b.definicion : null
-    const palabras = palabrasDe(d?.id ?? t?.id ?? '')
+  const borradorHallado = (d: Definicion) => {
+    const terminos = terminosDeDefinicion(d.id, repo)
+    const palabras = palabrasDe(d.id)
+    // De uno solo se dice también cómo va, si no tiene ninguna documentada.
+    const [t] = terminos.length === 1 ? terminos : []
     return h(
       'li',
       { class: 'resultado-borrador' },
       h(
         'a',
-        { href: enlace(d ? { vista: 'definicion', id: d.id } : t ? { vista: 'termino', slug: slugDe(t, repo) } : { vista: 'inicio' }) },
+        { href: enlace(paraEditar(d.id, elQueSeBuscaba(terminos, palabras)?.id, repo)) },
         h('span', { class: 'etiqueta pendiente' }, 'Borrador'),
         ' ',
-        nombre(t?.nombre ?? '', lasQueFaltan(palabras, d?.cita ?? '')),
+        nombre(nombres(terminos), lasQueFaltan(palabras, d.cita)),
         t && !ind.documentadasPor.has(t.id) ? [' ', h('span', { class: 'etiqueta sin-documentar' }, textoDefiniciones(cuentaDe(t, repo)))] : '',
-        d ? h('span', { class: 'resultado-cita' }, d.cita ? citaVisible(d.cita, palabras) : '(sin cita)') : '',
+        h('span', { class: 'resultado-cita' }, d.cita ? citaVisible(d.cita, palabras) : '(sin cita)'),
       ),
     )
   }
@@ -171,7 +189,7 @@ function resultados(repo: Repositorio, r: ResultadosBusqueda): Hijo[] {
   return [
     grupoResultados('terminos', 'Términos', r.terminos, r.terminos.elementos.map((t) => terminoHallado(repo, t, palabrasDe(t.id)))),
     grupoResultados('autores', 'Autores y organizaciones', r.autores, r.autores.elementos.map(autorHallado)),
-    grupoResultados('definiciones', 'Definiciones', r.definiciones, porTermino(r.definiciones.elementos).flatMap(definicionesHalladas)),
+    grupoResultados('definiciones', 'Definiciones', r.definiciones, porTermino(r.definiciones.elementos, (id) => terminosDeDefinicion(id, repo)).flatMap(definicionesHalladas)),
     grupoResultados('borradores', 'Borradores', r.borradores, r.borradores.elementos.map(borradorHallado)),
   ]
 }

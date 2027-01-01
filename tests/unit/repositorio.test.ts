@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { leerCopia, textoCopia } from '../../src/datos/copias'
-import { guardarAutorEn, guardarObraEn, guardarTerminoEn, guardarDefinicionEn } from '../../src/datos/operaciones'
+import { textoCopia } from '../../src/datos/formato2'
+import { guardarAutorEn, guardarObraEn, guardarTerminoEn, guardarDefinicionEn } from '../../src/datos/guardar-en'
 import { AJUSTE, Repositorio } from '../../src/datos/repositorio'
 import { definicionVacia, obraFicticia } from './ayudas'
+import { leida } from './ayudas-repositorio'
 
 let abiertos: Repositorio[] = []
 let contador = 0
@@ -19,18 +20,14 @@ afterEach(() => {
 })
 
 async function conDatos(repo: Repositorio) {
-  return repo.modificar((e, reloj) => {
-    const termino = guardarTerminoEn(e, null, { nombre: 'término de prueba', variantes: [] }, reloj)
-    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' }, reloj)
-    const obra = guardarObraEn(e, null, obraFicticia(autor.id), reloj)
-    const definicion = guardarDefinicionEn(
-      e,
-      null,
-      { ...definicionVacia(termino.id), obraId: obra.id, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' },
-      reloj,
-    )
-    return { termino, autor, obra, definicion }
+  const { resultado } = await repo.modificar((e) => {
+    const termino = guardarTerminoEn(e, null, { nombre: 'término de prueba', variantes: [] })
+    const autor = guardarAutorEn(e, null, { nombre: 'Autor Ficticio', clase: 'persona', tipos: [], notaFechas: '' })
+    const obra = guardarObraEn(e, null, obraFicticia(autor))
+    const def = { ...definicionVacia(termino), obraId: obra, cita: 'Cita inventada.', localizacion: 'cap. 1', fechaConsulta: '2026-01-01' }
+    return { termino, autor, obra, definicion: guardarDefinicionEn(e, null, def) }
   })
+  return resultado
 }
 
 describe('repositorio', () => {
@@ -41,15 +38,15 @@ describe('repositorio', () => {
     expect(repo.ajuste<number>(AJUSTE.ultimoCambio)).toBeTypeOf('number')
     repo.cerrar()
     const otra = await abrir(nombre)
-    expect(otra.estado.terminos.get(termino.id)?.nombre).toBe('término de prueba')
+    expect(otra.estado.terminos.get(termino)?.nombre).toBe('término de prueba')
     expect(otra.estado.definiciones.size).toBe(1)
   })
 
   it('si una operación falla, no se guarda nada', async () => {
     const repo = await abrir()
     await expect(
-      repo.modificar((e, reloj) => {
-        guardarTerminoEn(e, null, { nombre: 'no debe quedar', variantes: [] }, reloj)
+      repo.modificar((e) => {
+        guardarTerminoEn(e, null, { nombre: 'no debe quedar', variantes: [] })
         throw new Error('fallo a propósito')
       }),
     ).rejects.toThrow('fallo a propósito')
@@ -68,28 +65,25 @@ describe('repositorio', () => {
     const a = await abrir()
     await conDatos(a)
     await a.guardarListas({ tiposAutor: ['Tipo Ficticio'], tiposDocumento: ['Documento Ficticio'] })
-    const textoA = textoCopia(a.exportar(new Date('2026-12-17T00:00:00Z')))
-    const leida = leerCopia(textoA)
-    if (!leida.ok) throw new Error(leida.error)
+    const textoA = textoCopia(await a.exportar(new Date('2026-12-17T00:00:00Z')))
 
     const b = await abrir()
-    const informe = await b.importar(leida.copia, 'fusionar')
+    const informe = await b.importar(await leida(textoA), 'fusionar')
     expect(informe.anadidos).toBe(4)
-    expect(textoCopia(b.exportar(new Date('2026-12-17T00:00:00Z')))).toBe(textoA)
+    expect(textoCopia(await b.exportar(new Date('2026-12-17T00:00:00Z')))).toBe(textoA)
   })
 
   it('«Reemplazar» deja exactamente los datos de la copia', async () => {
     const a = await abrir()
     await conDatos(a)
-    const leida = leerCopia(textoCopia(a.exportar()))
-    if (!leida.ok) throw new Error(leida.error)
+    const copia = await a.exportar()
 
     const b = await abrir()
     await b.guardar('terminos', null, { nombre: 'solo en b', variantes: [] })
-    const informe = await b.importar(leida.copia, 'reemplazar')
+    const informe = await b.importar(await leida(textoCopia(copia)), 'reemplazar')
     expect(informe.borrados).toBe(1)
     expect([...b.estado.terminos.values()].map((t) => t.nombre)).toEqual(['término de prueba'])
-    expect(b.exportar().datos).toEqual(a.exportar().datos)
+    expect((await b.exportar()).datos).toEqual(copia.datos)
   })
 
   it('avisa a los demás al cambiar y otra pestaña ve los cambios', async () => {

@@ -86,6 +86,9 @@ export function avisoDeRef(ref: Ref, libros: readonly Libro[] = LIBROS): string 
 /** Cómo se escribe un versículo: un número sin ceros delante y, si la lleva, una letra minúscula. */
 const VERSICULO = /^(?:0|[1-9]\d*)[a-z]?$/
 
+/** ¿Está escrito como un versículo, exista o no en ese capítulo? Lo pregunta el lector de copias. */
+export const versiculoBienEscrito = (versiculo: string): boolean => VERSICULO.test(versiculo)
+
 /** El número de un versículo, sin su letra: «17a» → 17. Si no empieza por un número (un dato estropeado), infinito. */
 const numeroDe = (versiculo: string): number => Number(/^\d+/.exec(versiculo)?.[0] ?? Infinity)
 

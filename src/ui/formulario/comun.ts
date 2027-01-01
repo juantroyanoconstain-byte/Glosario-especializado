@@ -5,7 +5,7 @@
  * sección más tarde, `seccion`, que se llama una sola vez).
  */
 import { comparar } from '../../dominio/normalizar'
-import type { Listas } from '../../dominio/tipos'
+import type { Id, Listas } from '../../dominio/tipos'
 import { vivos } from '../../datos/estado'
 import type { Repositorio } from '../../datos/repositorio'
 import { campoTexto, type Campo } from '../componentes/campos'
@@ -16,6 +16,8 @@ export interface Formulario {
   repo: Repositorio
   /** Lo escrito: cada campo lo cambia aquí en cuanto se escribe en él. */
   s: EstadoFormulario
+  /** La definición que se edita; null, si es nueva. */
+  idDefinicion: Id | null
   /** Se llama después de cambiar `s`: lo anota en este dispositivo (ver borrador-local.ts). */
   cambio: () => void
   /** Los campos por su nombre, para poner a cada uno su error. */
@@ -44,7 +46,7 @@ export const tramo = (clave: string, titulo: string, ...dentro: Hijo[]): HTMLEle
 /** Un tramo sin título: lo principal de una pantalla que ya se llama como él («Editar término»). */
 export const tramoSinTitulo = (...dentro: Hijo[]): HTMLElement => h('div', { class: 'seccion' }, h('div', { class: 'dentro' }, dentro))
 
-export function crearFormulario(repo: Repositorio, s: EstadoFormulario, cambio: () => void): Formulario {
+export function crearFormulario(repo: Repositorio, s: EstadoFormulario, idDefinicion: Id | null, cambio: () => void): Formulario {
   const campos = new Map<string, Campo>()
 
   const listas = repo.listas
@@ -80,5 +82,5 @@ export function crearFormulario(repo: Repositorio, s: EstadoFormulario, cambio: 
       }),
     )
 
-  return { repo, s, cambio, campos, registrar, texto, listas, datalists, idListaTerminos, idListaObras, idListaAutores, idListaTipos }
+  return { repo, s, idDefinicion, cambio, campos, registrar, texto, listas, datalists, idListaTerminos, idListaObras, idListaAutores, idListaTipos }
 }

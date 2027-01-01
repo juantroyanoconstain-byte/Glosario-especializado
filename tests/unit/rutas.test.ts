@@ -23,6 +23,7 @@ const PANTALLAS: [ruta: Ruta, direccion: string, destino: Destino][] = [
   [{ vista: 'nueva', terminoId: 'termino-1' }, '#/nueva?termino=termino-1', 'glosario'],
   [{ vista: 'nueva', nombre: 'palabra' }, '#/nueva?nombre=palabra', 'glosario'],
   [{ vista: 'definicion', id: 'definicion-1' }, '#/definicion/definicion-1', 'glosario'],
+  [{ vista: 'definicion', id: 'definicion-1', terminoId: 'termino-1' }, '#/definicion/definicion-1?termino=termino-1', 'glosario'],
   [{ vista: 'editar', tabla: 'terminos', id: 'termino-1' }, '#/editar/terminos/termino-1', 'glosario'],
   [{ vista: 'editar', tabla: 'autores', id: 'autor-1' }, '#/editar/autores/autor-1', 'glosario'],
   [{ vista: 'editar', tabla: 'obras', id: 'obra-1' }, '#/editar/obras/obra-1', 'glosario'],
@@ -52,6 +53,7 @@ describe('las direcciones de las pantallas', () => {
         { vista: 'nueva', terminoId: raro },
         { vista: 'nueva', nombre: raro },
         { vista: 'definicion', id: raro },
+        { vista: 'definicion', id: raro, terminoId: raro },
         { vista: 'autor', id: raro },
         { vista: 'editar', tabla: 'terminos', id: raro },
       ]
@@ -70,6 +72,7 @@ describe('las direcciones de las pantallas', () => {
     expect(leerRuta('#/termino/palabra?autor=')).toEqual({ vista: 'termino', slug: 'palabra' })
     expect(leerRuta('#/termino/palabra?otro=1&autor=a')).toEqual({ vista: 'termino', slug: 'palabra', autor: 'a' })
     expect(leerRuta('#/termino/palabra?definicion=')).toEqual({ vista: 'termino', slug: 'palabra' })
+    expect(leerRuta('#/definicion/d?termino=')).toEqual({ vista: 'definicion', id: 'd' })
     expect(leerRuta('#/nueva?termino=')).toEqual({ vista: 'nueva' })
     expect(leerRuta('#/nueva?nombre=')).toEqual({ vista: 'nueva' })
     // Con un término que ya existe, el nombre sobra.
@@ -117,6 +120,8 @@ describe('mismaPantalla: si dos direcciones abren lo mismo, aunque se vea con ot
     // Ir a una de sus definiciones es ir a la misma ficha; el Glosario con los que faltan es el mismo Glosario.
     expect(mismaPantalla(ficha, { ...ficha, definicion: 'd' })).toBe(true)
     expect(mismaPantalla({ vista: 'glosario' }, { vista: 'glosario', faltan: true })).toBe(true)
+    // Una definición de varios términos es una, y su formulario también, se venga de la ficha que se venga.
+    expect(mismaPantalla({ vista: 'definicion', id: 'd', terminoId: 'a' }, { vista: 'definicion', id: 'd', terminoId: 'b' })).toBe(true)
   })
 
   it('no lo es la ficha de otro término, ni otra pantalla del mismo destino', () => {

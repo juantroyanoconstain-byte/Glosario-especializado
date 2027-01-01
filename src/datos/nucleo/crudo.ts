@@ -109,6 +109,24 @@ export const porTexto = (a: string, b: string): number => (a === b ? 0 : a > b ?
 /** Cuándo dijo la versión 1 que esa definición era de ese término. Si no lo dijo, antes que cualquier fecha. */
 export const segunV1 = (l: Enlace): number => l.segunV1 ?? -1
 
+/**
+ * De qué enlaces ya no vale lo que dijo la versión 1. Ella solo sabía de un término por definición: al pasarla a otro, dejaba de estar en
+ * el de antes y de ser su preferida, aunque no lo apuntara. Vale lo último que dijo de cada una (en empate, el mayor identificador de
+ * término), aunque ese enlace se haya quitado después.
+ */
+export function yaNoValeLaV1(enlaces: Iterable<Enlace>): (l: Enlace) => boolean {
+  const ultimos = new Map<Id, Enlace>()
+  for (const l of enlaces) {
+    if (l.segunV1 === undefined) continue
+    const otro = ultimos.get(l.definicionId)
+    if (!otro || (segunV1(l) - segunV1(otro) || porTexto(l.terminoId, otro.terminoId)) > 0) ultimos.set(l.definicionId, l)
+  }
+  return (l) => l.segunV1 !== undefined && ultimos.get(l.definicionId)?.id !== l.id
+}
+
+/** Ese enlace sin la marca de preferida que trajera de la versión 1. La que se haya puesto en la 2 se queda. */
+export const sinLaMarcaDeLaV1 = (l: Enlace): Enlace => (l.preferida && l.preferidaEn === 0 ? { ...l, preferida: false } : l)
+
 /** ¿Dicen lo mismo? Un campo sin definir es como si no estuviera. No importa el orden de los campos. */
 export function iguales(a: unknown, b: unknown): boolean {
   if (a === b) return true
@@ -181,6 +199,19 @@ export function marcaDe(c: Crudo, tabla: Tabla, id: Id): Marca | undefined {
   return marca?.tabla === tabla ? marca : undefined
 }
 
+/**
+ * ¿Se vació con otra ficha (una definición con su término, una edición con su documento) y nadie la ha usado después? No tiene
+ * marca propia: va en la lista de la de la otra, con la fecha de existencia que tenía.
+ */
+export function vaciadaConOtra(c: Crudo, id: Id): boolean {
+  for (const m of c.marcas.values()) {
+    const vaciada = m.con?.[id]
+    const ficha: Registro | undefined = c[m.tabla === 'obras' ? 'ediciones' : 'definiciones'].get(id)
+    if (vaciada !== undefined && ficha && vaciada >= ficha.existeEn) return true
+  }
+  return false
+}
+
 /** Desde cuándo no está viva una ficha: la fecha de su marca o, en la papelera, la de su existencia. Si es ausente, desde siempre. */
 export function borradaDesde(c: Crudo, tabla: Tabla, id: Id): number {
   const ficha: Registro | undefined = c[tabla].get(id)
@@ -203,13 +234,18 @@ export function sinMarcasViejas(c: Crudo): Crudo {
 }
 
 /**
- * La fecha más alta de todo lo guardado. Es el suelo del reloj: lo que escribe un gesto del dueño lleva una fecha mayor
- * que esta, y así manda sobre todo lo que ese aparato conoce aunque su hora vaya atrasada.
+ * La fecha más alta de todo lo guardado. Es el suelo del reloj: lo normal es que lo que escribe un gesto del dueño lleve una
+ * fecha mayor que esta, y así manda sobre todo lo que ese aparato conoce aunque su hora vaya atrasada (`ensayarAhora`).
  */
 export function fechaMasAlta(c: Crudo): number {
+  return fechaMasAltaHasta(c, Infinity)
+}
+
+/** Lo mismo, sin contar las que pasan de `tope`: las que puso un aparato con la hora adelantada. */
+export function fechaMasAltaHasta(c: Crudo, tope: number): number {
   let alta = 0
   const mirar = (...fechas: (number | null | undefined)[]) => {
-    for (const f of fechas) if (typeof f === 'number' && f > alta) alta = f
+    for (const f of fechas) if (typeof f === 'number' && f > alta && f <= tope) alta = f
   }
   const fichas: ReadonlyMap<Id, Registro>[] = [c.terminos, c.autores, c.obras, c.ediciones, c.definiciones]
   for (const tabla of fichas) for (const r of tabla.values()) mirar(r.creadoEn, r.actualizadoEn, r.existeEn, r.borradoEn)
