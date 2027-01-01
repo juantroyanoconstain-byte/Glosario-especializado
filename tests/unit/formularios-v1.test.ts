@@ -75,7 +75,8 @@ describe('Los formularios que la 1.0.0 dejó a medias', () => {
       expect(leerBorradorLocal(corta), clave).toEqual(JSON.parse(congelado.localStorage[clave]!))
       vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout }))
       vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
-      const borrador = llevarBorradorLocal(corta, () => ({ nuevo: 'texto ficticio' }))
+      // Como lo abre la app: lo que había, recuperado.
+      const borrador = llevarBorradorLocal(corta, () => ({ nuevo: 'texto ficticio' }), true)
       borrador.anotarYa()
       expect(almacen.get(clave)).toBe('{"nuevo":"texto ficticio"}')
       borrador.borrar()

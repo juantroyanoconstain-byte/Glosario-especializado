@@ -83,6 +83,21 @@ describe('la copia está lista antes del toque', () => {
     await expect(repo.anotarCopia(suelta.cuando, suelta.marca!)).rejects.toThrow('no van en ella')
   })
 
+  it('si mientras se prepara cambian solo las listas de tipos, la copia es de cuando se pidió: no es que haya salido mal', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    const marca = repo.ultimoCambio
+    const deVerdad = repo.exportar.bind(repo)
+    vi.spyOn(repo, 'exportar').mockImplementationOnce(async (ahora) => {
+      const copia = await deVerdad(ahora)
+      await repo.guardarListas({ tiposAutor: ['Tipo inventado'], tiposDocumento: [] })
+      return copia
+    })
+    const suelta = await prepararCopia(repo)
+    expect(suelta).toMatchObject({ problema: null, marca })
+    await expect(repo.anotarCopia(suelta.cuando, suelta.marca!)).rejects.toThrow('no van en ella')
+  })
+
   it('la de ayer ya no vale: su nombre diría que es de ayer', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-30T23:58:00'))

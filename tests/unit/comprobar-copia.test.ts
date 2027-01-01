@@ -182,6 +182,67 @@ describe('si no es lo que hay ahora, dice por qué', () => {
     })
   })
 
+  it('un cambio en el mismo milisegundo en que se hizo es de después: si no, iría en ella', async () => {
+    const repo = await abrir()
+    await conDatos(repo)
+    pasaUnMinuto()
+    const texto = await copiar(repo)
+    const nuevo = await termino(repo, 'palabra de después')
+    expect(nuevo.actualizadoEn).toBe(Date.now())
+    expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de después»') })
+  })
+
+  describe('la última que se hizo aquí es de antes, y no de otro aparato', () => {
+    /** Un aparato con una palabra, y la copia que hizo de ella. */
+    async function conSuCopia() {
+      const repo = await abrir()
+      await conDatos(repo, 'palabra de aquí')
+      const cuando = aLas('2027-01-10T10:00:00')
+      const texto = await copiar(repo)
+      await repo.anotarCopia(cuando, repo.ultimoCambio)
+      return { repo, texto }
+    }
+
+    it('aunque lo que le falta sea más viejo que ella: se trajo después lo de otro aparato', async () => {
+      const otro = await abrir()
+      await conDatos(otro, 'palabra de allí')
+      const suya = await leida(await copiar(otro))
+      pasaUnMinuto()
+      const { repo, texto } = await conSuCopia()
+      pasaUnMinuto()
+      await repo.importar(suya, 'fusionar', 'de-otro.json')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de allí»'), anotada: true })
+    })
+
+    it('ni si se hizo con la hora adelantada, y después se puso bien', async () => {
+      const { repo, texto } = await conSuCopia()
+      aLas('2027-01-05T10:00:00')
+      await termino(repo, 'palabra de después')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', frase: esDeAntes('el término «palabra de después»'), anotada: true })
+    })
+
+    it('ni si después se volvió a algo más antiguo; y entonces no se pide otra: lo que lleva esta puede hacer falta', async () => {
+      const vacia = await leida(await copiar(await abrir()))
+      const { repo, texto } = await conSuCopia()
+      await repo.importar(vacia, 'reemplazar', 'de-antes.json')
+      await termino(repo, 'palabra de después')
+      expect(await repo.comprobarCopia(texto)).toMatchObject({
+        porque: 'de-antes',
+        frase: 'Esta copia se lee bien, pero es de antes de tus últimos cambios: lleva cosas que aquí no están o son distintas, como el término «palabra de aquí».',
+        anotada: true,
+      })
+    })
+
+    it('y la de otro sigue siendo de otro, aunque aquí se haya hecho alguna', async () => {
+      const otro = await abrir()
+      await conDatos(otro, 'palabra de allí')
+      const suya = await copiar(otro)
+      pasaUnMinuto()
+      const { repo } = await conSuCopia()
+      expect(await repo.comprobarCopia(suya)).toMatchObject({ porque: 'distinta', anotada: false })
+    })
+  })
+
   it('está vacía, o es aquí donde no hay nada', async () => {
     const repo = await abrir()
     const vacia = await copiar(repo)
@@ -209,7 +270,28 @@ describe('si no es lo que hay ahora, dice por qué', () => {
       porque: 'tipos',
       frase: 'Esta copia se lee bien, pero las listas de tipos (de autor y de documento) no son las de ahora. Lo demás es igual. Haz otra.',
     })
-    expect(await repo.comprobarCopia(await copiar(repo))).toMatchObject({ igual: true })
+    const conEsas = await copiar(repo)
+    expect(await repo.comprobarCopia(conEsas)).toMatchObject({ igual: true })
+    // Basta con uno más, en cualquiera de las dos.
+    for (const listas of [{ tiposAutor: ['Tipo inventado', 'Otro'], tiposDocumento: [] }, { tiposAutor: ['Tipo inventado'], tiposDocumento: ['Otro'] }]) {
+      await repo.guardarListas(listas)
+      expect(await repo.comprobarCopia(conEsas)).toMatchObject({ igual: false, porque: 'tipos' })
+    }
+  })
+
+  it('en dos aparatos que se han juntado, los mismos tipos quedan en distinto orden: eso no cuenta', async () => {
+    const [movil, tableta] = [await abrir(), await abrir()]
+    await conDatos(movil)
+    const juntar = async (en: Repositorio, de: Repositorio) => en.importar(await leida(await copiar(de)), 'fusionar', 'del-otro.json')
+    await juntar(tableta, movil)
+    await movil.guardarListas({ tiposAutor: ['Tipo de los dos', 'Tipo del móvil'], tiposDocumento: ['Uno inventado'] })
+    await tableta.guardarListas({ tiposAutor: ['Tipo de los dos', 'Tipo de la tableta'], tiposDocumento: ['Otro inventado'] })
+    await juntar(tableta, movil)
+    expect(await tableta.comprobarCopia(await copiar(movil))).toMatchObject({ porque: 'tipos' })
+    await juntar(movil, tableta)
+    expect(movil.listasPersonalizadas).not.toEqual(tableta.listasPersonalizadas)
+    expect(await tableta.comprobarCopia(await copiar(movil))).toMatchObject({ igual: true, frase: ESTA_BIEN })
+    expect(await movil.comprobarCopia(await copiar(tableta))).toMatchObject({ igual: true, frase: ESTA_BIEN })
   })
 
   it('no es una copia, está vacío, cortado o cambiado, o es de una versión más nueva', async () => {
@@ -400,6 +482,21 @@ describe('de cuándo son las copias', () => {
     expect(repo.situacionDeLasCopias()).toEqual({ ultima: copia, comprobada: copia, ultimaComprobada: true })
     // Y sigue contando los días desde ahí.
     expect(repo.situacionDeLasCopias(ahora + 3 * DIA).comprobada?.dias).toBe(3)
+  })
+
+  it('si la hora iba adelantada al comprobar una, y ya va bien, la que se hace después no cuenta como comprobada hasta que se comprueba', async () => {
+    const repo = await abrir()
+    aLas('2027-03-01T10:00:00')
+    await conDatos(repo)
+    await repo.comprobarCopia(await copiar(repo))
+    const cuando = aLas('2026-12-31T10:00:00')
+    await termino(repo, 'segundo término')
+    const texto = await copiar(repo)
+    await repo.anotarCopia(cuando, repo.ultimoCambio)
+    expect(repo.situacionDeLasCopias()).toMatchObject({ ultima: { cuando, dias: 0, alDia: true }, ultimaComprobada: false })
+    await termino(repo, 'tercer término')
+    expect(await repo.comprobarCopia(texto)).toMatchObject({ porque: 'de-antes', anotada: true })
+    expect(repo.situacionDeLasCopias()).toMatchObject({ comprobada: { cuando, dias: 0, alDia: false }, ultimaComprobada: true })
   })
 
   it('una copia que no dice cuándo se hizo también vale: se hizo, como muy tarde, ahora', async () => {

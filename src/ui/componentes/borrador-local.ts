@@ -46,22 +46,32 @@ export interface BorradorLocal {
 
 /**
  * Lleva el borrador local del formulario con esa clave: `contenido()` da lo que hay que anotar en cada momento.
- * `modificado`: si al empezar ya hay algo sin guardar (p. ej., lo recuperado).
+ * `modificado`: si al empezar ya hay algo sin guardar (p. ej., lo recuperado). El mismo formulario puede estar abierto en
+ * otra pestaña: aquí solo se cambia y se borra lo de esta pantalla.
  */
 export function llevarBorradorLocal(clave: string, contenido: () => unknown, modificado = false): BorradorLocal {
   let pendiente = modificado
+  /** Lo que hay anotado de esta pantalla: lo que recuperó al abrirse o lo último que anotó. Lo demás es de otra pestaña. */
+  let suyo = modificado ? formularios.leer(clave) : null
+  /** Si lo anotó ella. Lo que solo ha recuperado, si no se toca, se queda como estaba. */
+  let anotado = false
   let temporizador = 0
-  /** Cuándo empezó lo que aún no se ha anotado; 0 si está todo anotado. */
-  let desde = 0
+  /** Cuándo empezó lo que aún no se ha anotado; null si está todo anotado. No es la hora: esa puede cambiarse o ir hacia atrás. */
+  let desde: number | null = null
   let fuera = false
   const anotarYa = () => {
     window.clearTimeout(temporizador)
-    desde = 0
-    void formularios.anotar(clave, JSON.stringify(contenido()))
+    desde = null
+    const texto = JSON.stringify(contenido())
+    void formularios.anotar(clave, texto, suyo)
+    suyo = texto
+    anotado = true
   }
-  // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar), en el acto.
+  // Al recargar, cerrar o pasar a segundo plano (iPhone y iPad pueden cerrar la app sin avisar), en el acto. Si no se ha
+  // escrito nada desde la última vez, no se anota otra vez encima: en otra pestaña se puede haber escrito algo después.
   const alSalir = () => {
-    if (pendiente) anotarYa()
+    if (desde !== null) anotarYa()
+    else if (anotado && suyo !== null) void formularios.asegurar(clave, suyo)
   }
   const alOcultar = () => {
     if (document.visibilityState === 'hidden') alSalir()
@@ -73,17 +83,18 @@ export function llevarBorradorLocal(clave: string, contenido: () => unknown, mod
     cambio: () => {
       if (fuera) return
       pendiente = true
-      const ahora = Date.now()
-      if (desde === 0) desde = ahora
+      const ahora = performance.now()
+      desde ??= ahora
       window.clearTimeout(temporizador)
       temporizador = window.setTimeout(anotarYa, Math.max(0, Math.min(ESPERA, desde + ESPERA_SIN_PARAR - ahora)))
     },
     anotarYa,
     borrar: () => {
       window.clearTimeout(temporizador)
-      desde = 0
+      desde = null
       pendiente = false
-      borrarBorradorLocal(clave)
+      if (suyo !== null) void formularios.anotar(clave, null, suyo)
+      suyo = null
     },
     destruir: () => {
       window.removeEventListener('pagehide', alSalir)

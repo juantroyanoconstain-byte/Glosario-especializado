@@ -160,20 +160,89 @@ describe('llevarBorradorLocal: al salir de la pantalla, lo escrito se anota y ya
     expect(anotado()).toBe(JSON.stringify({ escrito: 'después ficticio' }))
   })
 
-  it('si se escribe sin parar, no se espera a que se pare: nunca queda por anotar más de un segundo', () => {
-    let teclas = 0
-    const b = llevarBorradorLocal(CLAVE, () => ({ teclas }))
-    const sinAnotar: number[] = []
-    // Una tecla cada 100 ms, durante cinco segundos.
-    for (let i = 0; i < 50; i++) {
-      teclas++
+  /** Una tecla cada 100 ms, durante cinco segundos: cuántas faltaban por anotar después de cada una. */
+  function teclearSinParar(b: { cambio(): void }, tecla: (i: number) => void, anotadas: () => number): number[] {
+    return Array.from({ length: 50 }, (_, i) => {
+      tecla(i)
       b.cambio()
       vi.advanceTimersByTime(100)
-      sinAnotar.push(teclas - (JSON.parse(anotado() ?? '{"teclas":0}') as { teclas: number }).teclas)
-    }
+      return i + 1 - anotadas()
+    })
+  }
+
+  it.each([
+    ['no se espera a que se pare', () => {}],
+    // El aparato se pone en hora solo, o cambia de huso.
+    ['tampoco si entretanto se atrasa el reloj', () => vi.setSystemTime(Date.now() - 60 * 60 * 1000)],
+    ['ni si se adelanta', () => vi.setSystemTime(Date.now() + 60 * 60 * 1000)],
+  ])('si se escribe sin parar, %s: nunca queda por anotar más de un segundo', (_que, cambiarLaHora) => {
+    let teclas = 0
+    const b = llevarBorradorLocal(CLAVE, () => ({ teclas }))
+    const sinAnotar = teclearSinParar(
+      b,
+      (i) => {
+        teclas++
+        if (i === 3) cambiarLaHora()
+      },
+      () => (JSON.parse(anotado() ?? '{"teclas":0}') as { teclas: number }).teclas,
+    )
     expect(Math.max(...sinAnotar)).toBeLessThan(10)
     // Y no se anota a cada tecla.
     expect(sinAnotar.filter((n) => n === 0).length).toBeLessThanOrEqual(5)
+  })
+
+  const irseDeLaApp = () => {
+    Object.assign(document, { visibilityState: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('al pasar a segundo plano se anota en el acto: el teléfono puede cerrar la app sin avisar de nada más', () => {
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito: 'a medias ficticio' }))
+    b.cambio()
+    // Volver a la app no es irse.
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(anotado()).toBeNull()
+    irseDeLaApp()
+    expect(anotado()).toBe(JSON.stringify({ escrito: 'a medias ficticio' }))
+  })
+
+  it('si aquí no se ha escrito nada, al salir no se anota nada', () => {
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito: 'como estaba guardado' }))
+    irseDeLaApp()
+    window.dispatchEvent(new Event('pagehide'))
+    b.destruir()
+    vi.advanceTimersByTime(2000)
+    expect(b.modificado()).toBe(false)
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('lo que se guarda, se cancela o se descarta deja de estar a medias, aunque se acabara de escribir algo más', () => {
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito: 'ya guardado ficticio' }))
+    b.cambio()
+    expect(b.modificado()).toBe(true)
+    vi.advanceTimersByTime(300)
+    b.cambio()
+    b.borrar()
+    expect(b.modificado()).toBe(false)
+    // Ni lo que estaba esperando a anotarse, ni al salir.
+    vi.advanceTimersByTime(2000)
+    irseDeLaApp()
+    window.dispatchEvent(new Event('pagehide'))
+    b.destruir()
+    expect(anotado()).toBeNull()
+  })
+
+  it('si después se sigue escribiendo, se anota al parar, como siempre', () => {
+    const b = llevarBorradorLocal(CLAVE, () => ({ escrito: 'otra vez ficticio' }))
+    b.cambio()
+    vi.advanceTimersByTime(200)
+    b.borrar()
+    vi.advanceTimersByTime(700)
+    b.cambio()
+    vi.advanceTimersByTime(299)
+    expect(anotado()).toBeNull()
+    vi.advanceTimersByTime(1)
+    expect(anotado()).toBe(JSON.stringify({ escrito: 'otra vez ficticio' }))
   })
 })
 

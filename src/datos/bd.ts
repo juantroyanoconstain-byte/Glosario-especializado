@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable, type Transaction } from 'dexie'
+import Dexie, { type DexieOptions, type EntityTable, type Transaction } from 'dexie'
 import { TABLAS_DEL_CRUDO } from './nucleo/crudo'
 import type { ApuntePorTabla, GuardadaPorTabla, Marca } from './nucleo/tipos'
 import { convertirV1 } from './v1/convertir'
@@ -18,6 +18,8 @@ export interface FormularioAnotado {
   texto: string | null
   /** Cuándo se anotó (ms). Siempre avanza, aunque el reloj retroceda. */
   cuando: number
+  /** Solo si el mismo formulario se quedó a medias en varias pestañas: lo de todas, con `texto` al final. */
+  todos?: string[]
 }
 
 /** La base, con la estructura de hoy: guarda cada cosa como la maneja el núcleo (`Crudo`). */
@@ -89,8 +91,15 @@ async function convertirBase1(tx: Transaction): Promise<void> {
 /** Formato de copia que corresponde a los datos de cada versión de la base de datos (ver `copiaDesdeVolcado`, en apertura.ts). */
 export const FORMATO_DE_VERSION_BD: Readonly<Record<number, number>> = { 1: 1, 2: 2 }
 
+/**
+ * Para las bases con lo del dueño: que lo que la app da por guardado esté de verdad en el disco, aunque se vaya la luz justo después. Si no
+ * se pide, el navegador lo da por guardado al pasárselo al sistema, que lo escribe cuando le parece; y como cada base va por su lado, podría
+ * quedar hecho un vaciado, y no la instantánea de antes. (Dexie se lo pide a todos, no solo a Chrome; el que no lo entiende no hace caso.)
+ */
+export const EN_FIRME: DexieOptions = { chromeTransactionDurability: 'strict' }
+
 export function crearBaseDatos(nombre: string = NOMBRE_BD, versiones: readonly VersionBD[] = VERSIONES_BD): BaseDatos {
-  const bd = new Dexie(nombre) as BaseDatos
+  const bd = new Dexie(nombre, EN_FIRME) as BaseDatos
   for (const v of versiones) {
     const version = bd.version(v.numero).stores(v.tablas)
     if (v.migrar) version.upgrade(v.migrar)

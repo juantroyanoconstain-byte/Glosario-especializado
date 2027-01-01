@@ -23,7 +23,20 @@ export interface LoGuardado {
   readonly listas: Listas | null
 }
 
+/** Lo que hay en este aparato, para compararlo con una copia. */
+export interface LoDeAqui extends LoGuardado {
+  /** Cuándo se hizo aquí la última copia, si se sabe. Una con esa fecha es esa, y no de otro sitio, aunque lo pareciera. */
+  readonly ultimaCopia?: number | null
+}
+
+/** Exactamente lo mismo, hasta el orden de los tipos: para volver a leer lo que se acaba de escribir. */
 export const esLoMismo = (a: LoGuardado, b: LoGuardado): boolean => mismoCrudo(a.crudo, b.crudo) && iguales(a.listas, b.listas)
+
+/** Los mismos tipos, en el orden que sea: al juntar dos aparatos, cada uno pone delante los suyos. */
+function mismosTipos(a: Listas | null, b: Listas | null): boolean {
+  const enOrden = (listas: Listas | null) => listas && { tiposAutor: [...listas.tiposAutor].sort(), tiposDocumento: [...listas.tiposDocumento].sort() }
+  return iguales(enOrden(a), enOrden(b))
+}
 
 export const estaVacio = (crudo: Crudo): boolean => TABLAS_DEL_CRUDO.every((tabla) => crudo[tabla].size === 0)
 
@@ -79,28 +92,33 @@ function porQueNoSeLee(texto: string): No {
   }
 }
 
-export function comparar(archivo: Archivo, aqui: LoGuardado): Comparada {
+export function comparar(archivo: Archivo, aqui: LoDeAqui): Comparada {
   if (!archivo.copia) return archivo.no
   const { copia } = archivo
-  if (esLoMismo(copia, aqui)) return { igual: true, frase: 'Esta copia está bien: lleva exactamente lo que hay ahora en este aparato.' }
   if (mismoCrudo(copia.crudo, aqui.crudo)) {
+    if (mismosTipos(copia.listas, aqui.listas)) return { igual: true, frase: 'Esta copia está bien: lleva exactamente lo que hay ahora en este aparato.' }
     return no('tipos', `${SE_LEE} las listas de tipos (de autor y de documento) no son las de ahora. Lo demás es igual. ${HAZ_OTRA}`)
   }
   if (estaVacio(copia.crudo)) return no('vacia', `Esta copia está vacía: no lleva nada de lo que hay ahora en este aparato. ${HAZ_OTRA}`)
   if (estaVacio(aqui.crudo)) return no('distinta', `${SE_LEE} no hay con qué compararla: ahora el glosario de este aparato está vacío.`)
 
+  const esLaUltima = copia.hechaEn !== null && copia.hechaEn === aqui.ultimaCopia
+  const esDeAntes = `${SE_LEE} es de antes de tus últimos cambios`
   const trae = diferencias(aqui.crudo, fusionarCrudo(aqui.crudo, copia.crudo).crudo)
   if (trae.length > 0) {
     const algo = loMasReciente(trae)
     const que = algo ? `lleva cosas que aquí no están o son distintas, como ${nombrar(copia.crudo, algo.tabla, algo.id)}` : 'en ella se vació la papelera, y aquí no'
+    // Aquí se volvió después a algo más antiguo. No se pide otra: lo que lleva esta ya no está aquí, y puede hacer falta.
+    if (esLaUltima) return no('de-antes', `${esDeAntes}: ${que}.`)
     return no('distinta', `${SE_LEE} no es de lo que hay ahora en este aparato: ${que}. Quizá es de otro aparato o de otro momento.`)
   }
   // No trae nada: aquí está todo lo suyo, igual o más reciente. Y si lo único que le falta es lo que deja «Vaciar la papelera»…
   const falta = loMasReciente(diferencias(copia.crudo, aqui.crudo))
   if (!falta) return no('de-antes', `${SE_LEE} es de antes de vaciar la papelera. ${HAZ_OTRA}`)
   const algo = nombrar(aqui.crudo, falta.tabla, falta.id)
-  if (copia.hechaEn === null || falta.cuando >= copia.hechaEn) {
-    return no('de-antes', `${SE_LEE} es de antes de tus últimos cambios (el último, en ${algo}). ${HAZ_OTRA}`)
+  // Lo que falta puede ser más viejo que ella: si se trajo después de otro aparato, o si se hizo con la hora adelantada.
+  if (esLaUltima || copia.hechaEn === null || falta.cuando >= copia.hechaEn) {
+    return no('de-antes', `${esDeAntes} (el último, en ${algo}). ${HAZ_OTRA}`)
   }
   return no('distinta', `${SE_LEE} le faltan cosas que hay en este aparato, como ${algo}. Quizá es de otro aparato. ${HAZ_OTRA}`)
 }
@@ -187,7 +205,7 @@ export interface CopiasAnotadas {
 export function loQueSeAnota(
   copia: Pick<CopiaLeida, 'hechaEn' | 'huella'>,
   igual: boolean,
-  { ultimaCopia, ultimoCambioCopiado, copiaComprobada, ultimoCambio }: CopiasAnotadas,
+  { ultimaCopia, ultimoCambioCopiado, ultimoCambio }: CopiasAnotadas,
   ahora: number,
 ): Partial<CopiasAnotadas> | null {
   if (igual) {
@@ -198,7 +216,6 @@ export function loQueSeAnota(
     return { ultimaCopia: ultima, ultimoCambioCopiado: lleva, copiaComprobada: { hecha, comprobada: ahora, ultimoCambio: lleva } }
   }
   if (ultimaCopia === null || ultimoCambioCopiado === null || copia.hechaEn !== ultimaCopia || copia.huella !== 'coincide') return null
-  if (copiaComprobada && copiaComprobada.hecha > ultimaCopia) return null
   return { copiaComprobada: { hecha: ultimaCopia, comprobada: ahora, ultimoCambio: ultimoCambioCopiado } }
 }
 
@@ -228,7 +245,7 @@ export function situacionDeLasCopias(anotadas: CopiasAnotadas, ahora: number): S
     dias: diasDesde(copiaComprobada.hecha, ahora),
     alDia: (ultimoCambio ?? 0) <= copiaComprobada.ultimoCambio,
   }
-  return { ultima, comprobada, ultimaComprobada: comprobada !== null && comprobada.cuando >= (ultimaCopia ?? 0) }
+  return { ultima, comprobada, ultimaComprobada: comprobada !== null && comprobada.cuando === ultimaCopia }
 }
 
 /** Días del calendario, no de 24 horas: a las nueve de la mañana, lo de anoche fue ayer. */

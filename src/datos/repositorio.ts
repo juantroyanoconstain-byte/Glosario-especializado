@@ -12,7 +12,7 @@ import {
   loQueSeAnota,
   situacionDeLasCopias,
   type CopiasAnotadas,
-  type LoGuardado,
+  type LoDeAqui,
   type No,
   type SituacionDeLasCopias,
 } from './comprobar-copia'
@@ -893,8 +893,8 @@ export class Repositorio {
     })
   }
 
-  #loGuardado(): LoGuardado {
-    return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas }
+  #loGuardado(): LoDeAqui {
+    return { crudo: this.#foto.crudo, listas: this.listasPersonalizadas, ultimaCopia: this.#copiasAnotadas().ultimaCopia }
   }
 
   #darPrueba({ hechaEn, huella }: CopiaLeida): PruebaDeCopia {
@@ -955,7 +955,10 @@ export class Repositorio {
           break
         } catch (err) {
           // Otra pestaña guardó algo antes (ya se releyó todo): si no cambió ningún dato, se vuelve a intentar.
-          if (!esCambioAjeno(err) || intento >= 3) throw err
+          if (esCambioAjeno(err) && intento < 3) continue
+          // Se perdió la conexión, y quizá sí se vació: por si acaso, tampoco queda sitio en el que seguir.
+          if (err instanceof ErrorConexion) guardarPosicion(null)
+          throw err
         }
       }
       guardarPosicion(null)
